@@ -29,7 +29,7 @@ Alle sieben Display-Pins gehen direkt an den ESP32. Die Pins `SDA` und `SCL` des
 
 ## Farbiges Pinout
 
-![Pinout: Display GC9A01 und ESP32-C3 SuperMini, gleiche Kabelfarbe = gleiche Verbindung](pinout.svg)
+![Pinout: Display GC9A01 und ESP32-C3 SuperMini](firmware/docs/pinout.svg)
 
 Jede Farbe entspricht einem Kabel auf dem Breadboard: Der Display-Pin und der ESP32-Pin mit derselben Farbe gehören zusammen. Hohle Kreise am ESP32 sind nicht belegt.
 
