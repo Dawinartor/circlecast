@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 528" width="760" height="528" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-label="Pinout Pager: Display GC9A01 und ESP32-C3 SuperMini">
+<rect x="0" y="0" width="760" height="528" rx="12" fill="#ffffff"/>
+<text x="24" y="32" font-size="15" font-weight="600" fill="#1f2328" text-anchor="start">Gleiche Kabelfarbe bedeutet gleiche Verbindung</text>
+<text x="24" y="52" font-size="11.5" font-weight="400" fill="#656d76" text-anchor="start">Links das Display mit der Pinreihenfolge der Platine, rechts der ESP32-C3 SuperMini von oben</text>
+<text x="140" y="124" font-size="13" font-weight="600" fill="#1f2328" text-anchor="middle">Display GC9A01</text>
+<circle cx="118" cy="296" r="92" fill="#f1efea" stroke="#9a978f" stroke-width="1.25"/>
+<text x="118" y="292" font-size="11.5" font-weight="400" fill="#656d76" text-anchor="middle">1,28″ rund</text>
+<text x="118" y="310" font-size="11.5" font-weight="400" fill="#656d76" text-anchor="middle">240 × 240 Pixel</text>
+<rect x="214" y="180" width="40" height="232" rx="6" fill="none" stroke="#9a978f" stroke-width="1.25"/>
+<circle cx="234" cy="200" r="7" fill="#3b74e8" fill-opacity="0.35" stroke="#3b74e8" stroke-width="2"/>
+<text x="264" y="204" font-size="13" font-weight="600" fill="#1f2328" text-anchor="start">RST</text>
+<line x1="302" x2="334" y1="200" y2="200" stroke="#3b74e8" stroke-width="3" stroke-linecap="round"/>
+<text x="342" y="204" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">GPIO 3</text>
+<circle cx="234" cy="232" r="7" fill="#b8b5ad" fill-opacity="0.35" stroke="#b8b5ad" stroke-width="2"/>
+<text x="264" y="236" font-size="13" font-weight="600" fill="#1f2328" text-anchor="start">CS</text>
+<line x1="302" x2="334" y1="232" y2="232" stroke="#b8b5ad" stroke-width="3" stroke-linecap="round"/>
+<text x="342" y="236" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">GPIO 7</text>
+<circle cx="234" cy="264" r="7" fill="#1f2328" fill-opacity="0.35" stroke="#1f2328" stroke-width="2"/>
+<text x="264" y="268" font-size="13" font-weight="600" fill="#1f2328" text-anchor="start">DC</text>
+<line x1="302" x2="334" y1="264" y2="264" stroke="#1f2328" stroke-width="3" stroke-linecap="round"/>
+<text x="342" y="268" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">GPIO 10</text>
+<circle cx="234" cy="296" r="7" fill="#f07c2a" fill-opacity="0.35" stroke="#f07c2a" stroke-width="2"/>
+<text x="264" y="300" font-size="13" font-weight="600" fill="#1f2328" text-anchor="start">SDA</text>
+<line x1="302" x2="334" y1="296" y2="296" stroke="#f07c2a" stroke-width="3" stroke-linecap="round"/>
+<text x="342" y="300" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">GPIO 6</text>
+<circle cx="234" cy="328" r="7" fill="#f2b705" fill-opacity="0.35" stroke="#f2b705" stroke-width="2"/>
+<text x="264" y="332" font-size="13" font-weight="600" fill="#1f2328" text-anchor="start">SCL</text>
+<line x1="302" x2="334" y1="328" y2="328" stroke="#f2b705" stroke-width="3" stroke-linecap="round"/>
+<text x="342" y="332" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">GPIO 4</text>
+<circle cx="234" cy="360" r="7" fill="#2f9e44" fill-opacity="0.35" stroke="#2f9e44" stroke-width="2"/>
+<text x="264" y="364" font-size="13" font-weight="600" fill="#1f2328" text-anchor="start">GND</text>
+<line x1="302" x2="334" y1="360" y2="360" stroke="#2f9e44" stroke-width="3" stroke-linecap="round"/>
+<text x="342" y="364" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">G</text>
+<circle cx="234" cy="392" r="7" fill="#e5484d" fill-opacity="0.35" stroke="#e5484d" stroke-width="2"/>
+<text x="264" y="396" font-size="13" font-weight="600" fill="#1f2328" text-anchor="start">VCC</text>
+<line x1="302" x2="334" y1="392" y2="392" stroke="#e5484d" stroke-width="3" stroke-linecap="round"/>
+<text x="342" y="396" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">3.3</text>
+<text x="550" y="124" font-size="13" font-weight="600" fill="#1f2328" text-anchor="middle">ESP32-C3 SuperMini</text>
+<rect x="470" y="152" width="160" height="308" rx="8" fill="none" stroke="#9a978f" stroke-width="1.25"/>
+<rect x="520" y="140" width="60" height="24" rx="4" fill="#f1efea" stroke="#9a978f" stroke-width="1.25"/>
+<text x="550" y="156" font-size="11.5" font-weight="400" fill="#1f2328" text-anchor="middle">USB-C</text>
+<text x="550" y="448" font-size="11.5" font-weight="400" fill="#656d76" text-anchor="middle">Antenne</text>
+<text x="482" y="204" font-size="12" font-weight="600" fill="#1f2328" text-anchor="start">GPIO 5</text>
+<circle cx="470" cy="200" r="6" fill="none" stroke="#9a978f" stroke-width="1.25"/>
+<text x="440" y="204" font-size="11.5" font-weight="400" fill="#656d76" text-anchor="end">frei</text>
+<text x="482" y="236" font-size="12" font-weight="600" fill="#1f2328" text-anchor="start">GPIO 6</text>
+<circle cx="470" cy="232" r="7" fill="#f07c2a" fill-opacity="0.35" stroke="#f07c2a" stroke-width="2"/>
+<line x1="442" x2="462" y1="232" y2="232" stroke="#f07c2a" stroke-width="3" stroke-linecap="round"/>
+<text x="436" y="236" font-size="13" font-weight="400" fill="#1f2328" text-anchor="end">SDA</text>
+<text x="482" y="268" font-size="12" font-weight="600" fill="#1f2328" text-anchor="start">GPIO 7</text>
+<circle cx="470" cy="264" r="7" fill="#b8b5ad" fill-opacity="0.35" stroke="#b8b5ad" stroke-width="2"/>
+<line x1="442" x2="462" y1="264" y2="264" stroke="#b8b5ad" stroke-width="3" stroke-linecap="round"/>
+<text x="436" y="268" font-size="13" font-weight="400" fill="#1f2328" text-anchor="end">CS</text>
+<text x="482" y="300" font-size="12" font-weight="600" fill="#1f2328" text-anchor="start">GPIO 8</text>
+<circle cx="470" cy="296" r="6" fill="none" stroke="#9a978f" stroke-width="1.25"/>
+<text x="440" y="300" font-size="11.5" font-weight="400" fill="#656d76" text-anchor="end">LED</text>
+<text x="482" y="332" font-size="12" font-weight="600" fill="#1f2328" text-anchor="start">GPIO 9</text>
+<circle cx="470" cy="328" r="6" fill="none" stroke="#9a978f" stroke-width="1.25"/>
+<text x="440" y="332" font-size="11.5" font-weight="400" fill="#656d76" text-anchor="end">BOOT</text>
+<text x="482" y="364" font-size="12" font-weight="600" fill="#1f2328" text-anchor="start">GPIO 10</text>
+<circle cx="470" cy="360" r="7" fill="#1f2328" fill-opacity="0.35" stroke="#1f2328" stroke-width="2"/>
+<line x1="442" x2="462" y1="360" y2="360" stroke="#1f2328" stroke-width="3" stroke-linecap="round"/>
+<text x="436" y="364" font-size="13" font-weight="400" fill="#1f2328" text-anchor="end">DC</text>
+<text x="482" y="396" font-size="12" font-weight="600" fill="#1f2328" text-anchor="start">GPIO 20</text>
+<circle cx="470" cy="392" r="6" fill="none" stroke="#9a978f" stroke-width="1.25"/>
+<text x="440" y="396" font-size="11.5" font-weight="400" fill="#656d76" text-anchor="end">RX</text>
+<text x="482" y="428" font-size="12" font-weight="600" fill="#1f2328" text-anchor="start">GPIO 21</text>
+<circle cx="470" cy="424" r="6" fill="none" stroke="#9a978f" stroke-width="1.25"/>
+<text x="440" y="428" font-size="11.5" font-weight="400" fill="#656d76" text-anchor="end">TX</text>
+<text x="618" y="204" font-size="12" font-weight="600" fill="#1f2328" text-anchor="end">5V</text>
+<circle cx="630" cy="200" r="6" fill="none" stroke="#9a978f" stroke-width="1.25"/>
+<text x="660" y="204" font-size="11.5" font-weight="400" fill="#656d76" text-anchor="start">nicht belegt</text>
+<text x="618" y="236" font-size="12" font-weight="600" fill="#1f2328" text-anchor="end">G</text>
+<circle cx="630" cy="232" r="7" fill="#2f9e44" fill-opacity="0.35" stroke="#2f9e44" stroke-width="2"/>
+<line x1="638" x2="658" y1="232" y2="232" stroke="#2f9e44" stroke-width="3" stroke-linecap="round"/>
+<text x="666" y="236" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">GND</text>
+<text x="618" y="268" font-size="12" font-weight="600" fill="#1f2328" text-anchor="end">3.3</text>
+<circle cx="630" cy="264" r="7" fill="#e5484d" fill-opacity="0.35" stroke="#e5484d" stroke-width="2"/>
+<line x1="638" x2="658" y1="264" y2="264" stroke="#e5484d" stroke-width="3" stroke-linecap="round"/>
+<text x="666" y="268" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">VCC</text>
+<text x="618" y="300" font-size="12" font-weight="600" fill="#1f2328" text-anchor="end">GPIO 4</text>
+<circle cx="630" cy="296" r="7" fill="#f2b705" fill-opacity="0.35" stroke="#f2b705" stroke-width="2"/>
+<line x1="638" x2="658" y1="296" y2="296" stroke="#f2b705" stroke-width="3" stroke-linecap="round"/>
+<text x="666" y="300" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">SCL</text>
+<text x="618" y="332" font-size="12" font-weight="600" fill="#1f2328" text-anchor="end">GPIO 3</text>
+<circle cx="630" cy="328" r="7" fill="#3b74e8" fill-opacity="0.35" stroke="#3b74e8" stroke-width="2"/>
+<line x1="638" x2="658" y1="328" y2="328" stroke="#3b74e8" stroke-width="3" stroke-linecap="round"/>
+<text x="666" y="332" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">RST</text>
+<text x="618" y="364" font-size="12" font-weight="600" fill="#1f2328" text-anchor="end">GPIO 2</text>
+<circle cx="630" cy="360" r="6" fill="none" stroke="#9a978f" stroke-width="1.25"/>
+<text x="660" y="364" font-size="11.5" font-weight="400" fill="#656d76" text-anchor="start">reserviert</text>
+<text x="618" y="396" font-size="12" font-weight="600" fill="#1f2328" text-anchor="end">GPIO 1</text>
+<circle cx="630" cy="392" r="6" fill="none" stroke="#9a978f" stroke-width="1.25"/>
+<text x="660" y="396" font-size="11.5" font-weight="400" fill="#656d76" text-anchor="start">frei</text>
+<text x="618" y="428" font-size="12" font-weight="600" fill="#1f2328" text-anchor="end">GPIO 0</text>
+<circle cx="630" cy="424" r="6" fill="none" stroke="#9a978f" stroke-width="1.25"/>
+<text x="660" y="428" font-size="11.5" font-weight="400" fill="#656d76" text-anchor="start">frei</text>
+<line x1="24" x2="40" y1="500" y2="500" stroke="#e5484d" stroke-width="3" stroke-linecap="round"/>
+<text x="48" y="504" font-size="11.5" font-weight="400" fill="#1f2328" text-anchor="start">rot · VCC</text>
+<line x1="126" x2="142" y1="500" y2="500" stroke="#2f9e44" stroke-width="3" stroke-linecap="round"/>
+<text x="150" y="504" font-size="11.5" font-weight="400" fill="#1f2328" text-anchor="start">grün · GND</text>
+<line x1="234" x2="250" y1="500" y2="500" stroke="#f2b705" stroke-width="3" stroke-linecap="round"/>
+<text x="258" y="504" font-size="11.5" font-weight="400" fill="#1f2328" text-anchor="start">gelb · SCL</text>
+<line x1="336" x2="352" y1="500" y2="500" stroke="#f07c2a" stroke-width="3" stroke-linecap="round"/>
+<text x="360" y="504" font-size="11.5" font-weight="400" fill="#1f2328" text-anchor="start">orange · SDA</text>
+<line x1="452" x2="468" y1="500" y2="500" stroke="#b8b5ad" stroke-width="3" stroke-linecap="round"/>
+<text x="476" y="504" font-size="11.5" font-weight="400" fill="#1f2328" text-anchor="start">weiß · CS</text>
+<line x1="548" x2="564" y1="500" y2="500" stroke="#1f2328" stroke-width="3" stroke-linecap="round"/>
+<text x="572" y="504" font-size="11.5" font-weight="400" fill="#1f2328" text-anchor="start">schwarz · DC</text>
+<line x1="664" x2="680" y1="500" y2="500" stroke="#3b74e8" stroke-width="3" stroke-linecap="round"/>
+<text x="688" y="504" font-size="11.5" font-weight="400" fill="#1f2328" text-anchor="start">blau · RST</text>
+</svg>
