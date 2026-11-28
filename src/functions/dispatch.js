@@ -1,5 +1,6 @@
-// Timer alle 5 Minuten: liefert die älteste wartende Nachricht an alle Pager aus,
-// wenn seit der letzten Nachricht mindestens 60 Minuten vergangen sind und keine Nachtruhe ist.
+// Timer jede Minute: liefert die älteste wartende Nachricht an alle Pager aus,
+// wenn seit der letzten Nachricht mindestens GAP_MINUTES vergangen sind und keine Nachtruhe ist.
+// Jede Minute sind ca. 43.000 Ausführungen im Monat, weit unter dem Freikontingent.
 const { app } = require('@azure/functions');
 const { Client } = require('azure-iothub');
 const { DefaultAzureCredential } = require('@azure/identity');
@@ -7,7 +8,7 @@ const { table } = require('../lib/clients');
 const { RULES, isQuiet, queuedMessages, lastSentAt } = require('../lib/rules');
 
 app.timer('dispatch', {
-  schedule: '0 */5 * * * *',
+  schedule: '0 * * * * *',
   handler: async (timer, context) => {
     if (isQuiet()) return;
 

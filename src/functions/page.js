@@ -64,7 +64,7 @@ function render() {
   const n = chars($('text').value);
   $('count').textContent = n + '/' + r.maxLength;
   $('count').className = n > r.maxLength ? 'over' : '';
-  $('send').disabled = !n || n > r.maxLength || !!state.waiting || state.remainingToday <= 0;
+  $('send').disabled = !n || n > r.maxLength || state.waitingCount >= r.maxWaiting || state.remainingToday <= 0;
 
   const q = $('queue');
   q.replaceChildren();
@@ -75,7 +75,9 @@ function render() {
     line.textContent = '„' + state.waiting.text + '“ erscheint ' + day(state.waiting.eta) + ' gegen ' + time(state.waiting.eta) + ' Uhr.';
   } else {
     title.textContent = state.queueLength ? state.queueLength + ' Nachricht(en) in der Warteschlange' : 'Warteschlange leer';
-    line.textContent = 'Eine neue Nachricht erscheint ' + day(state.nextFreeSlot) + ' gegen ' + time(state.nextFreeSlot) + ' Uhr. Zwischen zwei Nachrichten liegt mindestens 1 Stunde, nachts (22–7 Uhr) ist Pause.';
+    const gap = r.gapMinutes % 60 === 0 ? (r.gapMinutes === 60 ? '1 Stunde' : (r.gapMinutes / 60) + ' Stunden') : r.gapMinutes + ' Minuten';
+    const quiet = r.quietFrom === r.quietUntil ? '' : ', nachts (' + r.quietFrom + '–' + r.quietUntil + ' Uhr) ist Pause';
+    line.textContent = 'Eine neue Nachricht erscheint ' + day(state.nextFreeSlot) + ' gegen ' + time(state.nextFreeSlot) + ' Uhr. Zwischen zwei Nachrichten liegt mindestens ' + gap + quiet + '.';
   }
   q.append(title, line);
 }

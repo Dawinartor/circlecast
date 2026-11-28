@@ -18,6 +18,7 @@ async function statusFor(deviceId, name) {
     sentToday,
     remainingToday: Math.max(0, RULES.maxPerDay - sentToday),
     waiting: mine >= 0 ? { position: mine + 1, eta: etas[mine].eta, text: queue[mine].text } : null,
+    waitingCount: queue.filter((m) => m.from === deviceId).length,
     queueLength: queue.length,
     nextFreeSlot: (await schedule([...queue, { rowKey: 'neu' }])).at(-1).eta,
   };
@@ -58,7 +59,7 @@ app.http('send', {
     }
 
     const status = await statusFor(body.device, sender.name);
-    if (status.waiting) {
+    if (status.waitingCount >= RULES.maxWaiting) {
       return { status: 429, jsonBody: { error: 'Deine letzte Nachricht wartet noch. Danach kannst du wieder senden.', status } };
     }
     if (status.remainingToday <= 0) {

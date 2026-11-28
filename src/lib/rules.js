@@ -2,13 +2,20 @@
 const crypto = require('node:crypto');
 const { table, registry, getOrNull } = require('./clients');
 
+// Regeln aus den App-Einstellungen der Function App (Settings -> Environment variables).
+// Fehlt eine Einstellung, gilt der Standardwert. Änderungen im Portal starten die App neu.
+function setting(name, fallback) {
+  const value = Number(process.env[name]);
+  return Number.isFinite(value) && process.env[name] !== '' ? value : fallback;
+}
+
 const RULES = {
-  maxLength: 75,          // Zeichen pro Nachricht
-  maxPerDay: 2,           // Nachrichten pro Gerät und Tag
-  maxWaiting: 1,          // gleichzeitig wartende Nachrichten pro Gerät
-  gapMinutes: 60,         // Mindestabstand zwischen zwei Nachrichten in der Runde
-  quietFrom: 22,          // Nachtruhe ab 22 Uhr ...
-  quietUntil: 7,          // ... bis 7 Uhr (Europe/Berlin)
+  maxLength: setting('MAX_LENGTH', 75),      // Zeichen pro Nachricht
+  maxPerDay: setting('MAX_PER_DAY', 2),      // Nachrichten pro Gerät und Tag
+  maxWaiting: setting('MAX_WAITING', 1),     // gleichzeitig wartende Nachrichten pro Gerät
+  gapMinutes: setting('GAP_MINUTES', 60),    // Mindestabstand zwischen zwei Nachrichten in der Runde
+  quietFrom: setting('QUIET_FROM', 22),      // Nachtruhe ab ... Uhr (Europe/Berlin)
+  quietUntil: setting('QUIET_UNTIL', 7),     // ... bis ... Uhr. Gleiche Werte = keine Nachtruhe
 };
 
 const TZ = 'Europe/Berlin';
@@ -25,7 +32,10 @@ function berlinParts(date = new Date()) {
 
 function isQuiet(date = new Date()) {
   const { hour } = berlinParts(date);
-  return hour >= RULES.quietFrom || hour < RULES.quietUntil;
+  const { quietFrom: from, quietUntil: until } = RULES;
+  if (from === until) return false;                       // Nachtruhe aus
+  if (from > until) return hour >= from || hour < until;  // über Mitternacht, z. B. 22–7
+  return hour >= from && hour < until;                    // innerhalb eines Tages, z. B. 13–15
 }
 
 // Nächster Zeitpunkt >= date, der nicht in der Nachtruhe liegt (in 5-Minuten-Schritten gesucht)
