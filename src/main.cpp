@@ -1,8 +1,9 @@
 // Pager-Firmware: ESP32-C3 SuperMini + GC9A01 (rund, 240x240)
 // Empfängt Cloud-to-Device-Nachrichten aus Azure IoT Hub per MQTT und zeigt sie an.
 //
-// Erster Start (oder BOOT 5 s halten): Setup-Portal mit eigenem WLAN,
-// dort werden WLAN und IoT-Hub-Connection-String eingetragen und im Flash gespeichert.
+// Erster Start (oder BOOT 5 s halten): Setup-Portal mit eigenem WLAN. Dort werden
+// WLAN und eine Kopplungs-PIN eingetragen. Nach dem Neustart tauscht der Pager die PIN
+// beim Backend gegen seine IoT-Hub-Zugangsdaten und speichert sie im Flash.
 
 #include <Arduino.h>
 #include <WiFi.h>
@@ -16,6 +17,7 @@
 #include "display.h"
 #include "config.h"
 #include "portal.h"
+#include "claim.h"
 
 PagerConfig cfg;
 IotHubCredentials hub;
@@ -161,6 +163,42 @@ void connectMqtt() {
   showStatus("Bereit");
 }
 
+// ---------- Kopplungs-PIN einlösen ----------
+void redeemPin() {
+  IotHubCredentials existing;
+  bool hasOld = parseConnectionString(cfg.connectionString, existing);
+
+  for (;;) {
+    showStatus("PIN einlösen ...");
+    ClaimResult r = claimPin(cfg.pin);
+
+    if (r.status == ClaimStatus::Ok) {
+      cfg.connectionString = r.connectionString;
+      cfg.name = r.name;
+      cfg.pin = "";
+      saveConfig(cfg);
+      showInfo("Willkommen\n" + (cfg.name.length() ? cfg.name : String("in der Runde")));
+      waitMs(3000);
+      return;
+    }
+
+    if (r.status == ClaimStatus::Rejected) {
+      cfg.pin = "";            // diese PIN nicht noch einmal probieren
+      saveConfig(cfg);
+      if (hasOld) {
+        showInfo(r.message + "\nbisheriges Gerät bleibt aktiv");
+        waitMs(4000);
+        return;
+      }
+      showInfo(r.message + "\nBOOT 5 s halten\n= Setup");
+      for (;;) waitMs(1000);   // wartet auf den Taster
+    }
+
+    showInfo(r.message + "\nneuer Versuch in 30 s");
+    waitMs(30000);
+  }
+}
+
 // ---------- Setup / Loop ----------
 void setup() {
   Serial.begin(115200);
@@ -169,12 +207,18 @@ void setup() {
   tft.init();
 
   cfg = loadConfig();
-  if (!cfg.valid() || !parseConnectionString(cfg.connectionString, hub)) {
+  if (!cfg.valid()) {
     runSetupPortal(cfg);   // erster Start: noch nichts eingerichtet
   }
 
   connectWifi();
-  syncTime();
+  syncTime();              // TLS und SAS-Token brauchen die echte Uhrzeit
+
+  if (cfg.pin.length()) redeemPin();
+  if (!parseConnectionString(cfg.connectionString, hub)) {
+    showInfo("Keine Zugangsdaten\nBOOT 5 s halten\n= Setup");
+    for (;;) waitMs(1000);
+  }
 
   tls.setCACert(root_ca);
   mqtt.setServer(hub.host.c_str(), 8883);

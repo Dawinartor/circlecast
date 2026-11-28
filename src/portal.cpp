@@ -26,6 +26,7 @@ textarea{height:120px;font-family:ui-monospace,monospace;font-size:13px}
 button{margin-top:24px;background:#2b6cb0;border:0;font-weight:600}
 small{display:block;margin-top:6px;color:#999}
 .err{background:#5a1d1d;padding:10px 12px;border-radius:8px}
+details{margin-top:18px}summary{cursor:pointer;color:#9ab}
 </style></head><body>
 <h1>Pager einrichten</h1>
 %ERROR%
@@ -36,9 +37,13 @@ small{display:block;margin-top:6px;color:#999}
 <small>Nur 2,4-GHz-Netze. Antippen zeigt die gefundenen Netze.</small>
 <label for="pass">WLAN-Passwort</label>
 <input id="pass" name="pass" type="password" placeholder="%PASS_HINT%">
-<label for="cs">IoT Hub Connection String</label>
+<label for="pin">Kopplungs-PIN</label>
+<input id="pin" name="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="%PIN_HINT%">
+<small>6 Ziffern, bekommst du vom Admin. Sie ist 15 Minuten gültig.</small>
+<details><summary>Experten: Connection String statt PIN</summary>
 <textarea id="cs" name="cs" placeholder="%CS_HINT%"></textarea>
 <small>Azure-Portal &rarr; IoT Hub &rarr; Devices &rarr; Gerät &rarr; Primary connection string</small>
+</details>
 <button type="submit">Speichern und neu starten</button>
 </form></body></html>)HTML";
 
@@ -85,6 +90,9 @@ static void sendPage() {
   html.replace("%SSID%", htmlEscape(current.ssid));
   html.replace("%NETWORKS%", networkOptions);
   html.replace("%PASS_HINT%", current.password.length() ? "gespeichert, leer lassen zum Beibehalten" : "");
+  html.replace("%PIN_HINT%", current.connectionString.length()
+                               ? "leer lassen = bisheriges Gerät behalten"
+                               : "z. B. 482913");
   html.replace("%CS_HINT%", current.connectionString.length()
                               ? "gespeichert, leer lassen zum Beibehalten"
                               : "HostName=...;DeviceId=...;SharedAccessKey=...");
@@ -96,17 +104,29 @@ static void handleSave() {
   next.ssid = server.arg("ssid");
   next.ssid.trim();
   if (server.arg("pass").length()) next.password = server.arg("pass");
+
+  String pin;
+  for (char c : server.arg("pin")) if (isdigit((unsigned char)c)) pin += c;   // "482 913" -> "482913"
   String cs = server.arg("cs");
   cs.trim();
-  if (cs.length()) next.connectionString = cs;
 
   IotHubCredentials creds;
+  lastError = "";
   if (!next.ssid.length()) {
     lastError = "Bitte einen WLAN-Namen eintragen.";
+  } else if (pin.length() && pin.length() != 6) {
+    lastError = "Die PIN hat genau 6 Ziffern.";
+  } else if (pin.length() == 6) {
+    next.pin = pin;                       // wird nach dem Neustart eingelöst
+  } else if (cs.length()) {
+    if (parseConnectionString(cs, creds)) {
+      next.connectionString = cs;
+      next.pin = "";
+    } else {
+      lastError = "Der Connection String ist unvollständig. Er braucht HostName, DeviceId und SharedAccessKey.";
+    }
   } else if (!parseConnectionString(next.connectionString, creds)) {
-    lastError = "Der Connection String ist unvollständig. Er braucht HostName, DeviceId und SharedAccessKey.";
-  } else {
-    lastError = "";
+    lastError = "Bitte die Kopplungs-PIN eingeben.";
   }
   if (lastError.length()) {
     current.ssid = next.ssid;   // Eingabe im Formular behalten
@@ -119,7 +139,8 @@ static void handleSave() {
               "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
               "<body style='font-family:system-ui;background:#111;color:#eee;padding:24px'>"
               "<h1>Gespeichert</h1><p>Der Pager startet neu und verbindet sich mit <b>" +
-              htmlEscape(next.ssid) + "</b>. Du kannst dieses WLAN jetzt verlassen.</p>");
+              htmlEscape(next.ssid) + "</b>" + (next.pin.length() ? ". Danach löst er die PIN ein" : "") +
+              ". Du kannst dieses WLAN jetzt verlassen.</p>");
   showInfo("Gespeichert\nNeustart ...");
   delay(1500);
   ESP.restart();

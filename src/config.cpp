@@ -10,6 +10,8 @@ PagerConfig loadConfig() {
   cfg.ssid             = prefs.getString("ssid", "");
   cfg.password         = prefs.getString("pass", "");
   cfg.connectionString = prefs.getString("cs", "");
+  cfg.pin              = prefs.getString("pin", "");
+  cfg.name             = prefs.getString("name", "");
   prefs.end();
   return cfg;
 }
@@ -20,6 +22,8 @@ void saveConfig(const PagerConfig& cfg) {
   prefs.putString("ssid", cfg.ssid);
   prefs.putString("pass", cfg.password);
   prefs.putString("cs", cfg.connectionString);
+  prefs.putString("pin", cfg.pin);
+  prefs.putString("name", cfg.name);
   prefs.end();
 }
 
