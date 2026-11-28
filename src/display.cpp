@@ -110,6 +110,5 @@ void showSetupQr(const String& qrText) {
   tft.setTextDatum(MC_DATUM);
   tft.setTextColor(TFT_WHITE, TFT_BLACK);
   tft.drawString("Einrichtung", 120, 30);
-  tft.setTextColor(TFT_DARKGREY, TFT_BLACK);
   tft.drawString("QR scannen", 120, 212);
 }
