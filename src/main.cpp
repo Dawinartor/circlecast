@@ -1,0 +1,262 @@
+// Pager-Firmware: ESP32-C3 SuperMini + GC9A01 (rund, 240x240)
+// Empfängt Cloud-to-Device-Nachrichten aus Azure IoT Hub per MQTT und zeigt sie an.
+
+#include <Arduino.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <PubSubClient.h>
+#include <time.h>
+#include <vector>
+#include <mbedtls/md.h>
+#include <mbedtls/base64.h>
+
+#define LGFX_USE_V1
+#include <LovyanGFX.hpp>
+
+#include "secrets.h"
+#include "fonts/JetBrainsMono20.h"
+#include "fonts/JetBrainsMono14.h"
+
+// ---------- Pins ----------
+constexpr int PIN_SCLK = 4;   // Display SCL
+constexpr int PIN_MOSI = 6;   // Display SDA
+constexpr int PIN_CS   = 7;
+constexpr int PIN_DC   = 10;
+constexpr int PIN_RST  = 3;
+constexpr int PIN_BTN  = 9;   // BOOT-Taster: Nachricht quittieren
+
+// ---------- Display ----------
+class LGFX : public lgfx::LGFX_Device {
+  lgfx::Panel_GC9A01 _panel;
+  lgfx::Bus_SPI _bus;
+public:
+  LGFX() {
+    auto b = _bus.config();
+    b.spi_host   = SPI2_HOST;
+    b.spi_mode   = 0;
+    b.freq_write = 40000000;
+    b.pin_sclk   = PIN_SCLK;
+    b.pin_mosi   = PIN_MOSI;
+    b.pin_miso   = -1;
+    b.pin_dc     = PIN_DC;
+    _bus.config(b);
+    _panel.setBus(&_bus);
+
+    auto p = _panel.config();
+    p.pin_cs       = PIN_CS;
+    p.pin_rst      = PIN_RST;
+    p.panel_width  = 240;
+    p.panel_height = 240;
+    p.invert       = true;
+    _panel.config(p);
+    setPanel(&_panel);
+  }
+};
+
+LGFX tft;
+
+// Text mittig im Kreis anzeigen, mit Zeilenumbruch an Wortgrenzen.
+// Schrift: JetBrains Mono als Smooth Font (VLW) mit Umlauten, siehe tools/make_vlw.py
+void showText(const String& text, uint16_t color, const uint8_t* font) {
+  const int maxWidth = 168;   // etwas schmaler als der Kreis, damit oben/unten nichts anstößt
+
+  tft.fillScreen(TFT_BLACK);
+  tft.loadFont(font);
+  tft.setTextColor(color, TFT_BLACK);
+  tft.setTextDatum(MC_DATUM);
+
+  std::vector<String> lines;
+  String line, word;
+  for (size_t i = 0; i <= text.length(); i++) {
+    char c = i < text.length() ? text[i] : ' ';
+    if (c == ' ' || c == '\n') {
+      String candidate = line.isEmpty() ? word : line + " " + word;
+      if (tft.textWidth(candidate) > maxWidth && !line.isEmpty()) {
+        lines.push_back(line);
+        line = word;
+      } else {
+        line = candidate;
+      }
+      word = "";
+      if (c == '\n') { lines.push_back(line); line = ""; }
+    } else {
+      word += c;
+    }
+  }
+  if (!line.isEmpty()) lines.push_back(line);
+
+  const int lineHeight = tft.fontHeight() + 4;
+  int y = 120 - (int(lines.size()) * lineHeight) / 2 + lineHeight / 2;
+  for (auto& l : lines) {
+    tft.drawString(l, 120, y);
+    y += lineHeight;
+  }
+}
+
+void showStatus(const String& s) {
+  Serial.println(s);
+  showText(s, TFT_DARKGREY, JetBrainsMono14);
+}
+
+// ---------- Connection String zerlegen ----------
+String hubHost, deviceId, deviceKey;
+
+bool parseConnectionString(const String& cs) {
+  int start = 0;
+  while (start < (int)cs.length()) {
+    int end = cs.indexOf(';', start);
+    if (end < 0) end = cs.length();
+    String part = cs.substring(start, end);
+    int eq = part.indexOf('=');
+    if (eq > 0) {
+      String k = part.substring(0, eq);
+      String v = part.substring(eq + 1);   // Key darf selbst '=' enthalten
+      if (k == "HostName") hubHost = v;
+      else if (k == "DeviceId") deviceId = v;
+      else if (k == "SharedAccessKey") deviceKey = v;
+    }
+    start = end + 1;
+  }
+  return hubHost.length() && deviceId.length() && deviceKey.length();
+}
+
+// ---------- SAS-Token ----------
+String urlEncode(const String& s) {
+  const char* hex = "0123456789ABCDEF";
+  String out;
+  for (char c : s) {
+    if (isalnum((unsigned char)c) || c == '-' || c == '_' || c == '.' || c == '~') {
+      out += c;
+    } else {
+      out += '%';
+      out += hex[(c >> 4) & 0x0F];
+      out += hex[c & 0x0F];
+    }
+  }
+  return out;
+}
+
+String makeSasToken(time_t expiry) {
+  String resource = urlEncode(hubHost + "/devices/" + deviceId);
+  String toSign = resource + "\n" + String((long)expiry);
+
+  uint8_t key[64];
+  size_t keyLen = 0;
+  if (mbedtls_base64_decode(key, sizeof(key), &keyLen,
+        (const uint8_t*)deviceKey.c_str(), deviceKey.length()) != 0) {
+    return "";
+  }
+
+  uint8_t hmac[32];
+  mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),
+                  key, keyLen,
+                  (const uint8_t*)toSign.c_str(), toSign.length(), hmac);
+
+  unsigned char sig[64];
+  size_t sigLen = 0;
+  mbedtls_base64_encode(sig, sizeof(sig) - 1, &sigLen, hmac, sizeof(hmac));
+  sig[sigLen] = '\0';
+
+  return "SharedAccessSignature sr=" + resource +
+         "&sig=" + urlEncode(String((char*)sig)) +
+         "&se=" + String((long)expiry);
+}
+
+// ---------- MQTT ----------
+extern const char root_ca[] asm("_binary_certs_DigiCertGlobalRootG2_crt_pem_start");
+
+WiFiClientSecure tls;
+PubSubClient mqtt(tls);
+time_t tokenExpiry = 0;
+constexpr time_t TOKEN_LIFETIME = 60 * 60;   // 1 Stunde, danach neu verbinden
+
+void onMessage(char* topic, byte* payload, unsigned int length) {
+  String msg;
+  msg.reserve(length);
+  for (unsigned int i = 0; i < length; i++) msg += (char)payload[i];
+  Serial.printf("Nachricht: %s\n", msg.c_str());
+  showText(msg, TFT_WHITE, JetBrainsMono20);
+}
+
+void connectWifi() {
+  if (WiFi.status() == WL_CONNECTED) return;
+  showStatus("WLAN verbinden ...");
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);   // SuperMini-Antennenproblem
+
+  int tries = 0;
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.printf("WLAN-Status: %d\n", WiFi.status());
+    if (++tries == 40) {                 // nach 20 s: Netze in Reichweite auflisten
+      Serial.println("Gefundene Netze:");
+      int n = WiFi.scanNetworks();
+      for (int i = 0; i < n; i++)
+        Serial.printf("  %s (%d dBm)\n", WiFi.SSID(i).c_str(), WiFi.RSSI(i));
+      WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+      WiFi.setTxPower(WIFI_POWER_8_5dBm);
+      tries = 0;
+    }
+  }
+  Serial.printf("WLAN ok, IP %s\n", WiFi.localIP().toString().c_str());
+}
+
+void syncTime() {
+  showStatus("Uhrzeit holen ...");
+  configTime(0, 0, "pool.ntp.org", "time.google.com");
+  while (time(nullptr) < 1700000000) delay(250);   // SAS-Token braucht echte Zeit
+}
+
+void connectMqtt() {
+  showStatus("IoT Hub verbinden ...");
+  tokenExpiry = time(nullptr) + TOKEN_LIFETIME;
+  String password = makeSasToken(tokenExpiry);
+  String username = hubHost + "/" + deviceId + "/?api-version=2021-04-12";
+
+  while (!mqtt.connect(deviceId.c_str(), username.c_str(), password.c_str())) {
+    Serial.printf("MQTT-Fehler, Status %d, neuer Versuch in 5 s\n", mqtt.state());
+    showStatus("IoT Hub Fehler " + String(mqtt.state()));
+    delay(5000);
+  }
+  String topic = "devices/" + deviceId + "/messages/devicebound/#";
+  mqtt.subscribe(topic.c_str(), 1);
+  showStatus("Bereit");
+}
+
+// ---------- Setup / Loop ----------
+void setup() {
+  Serial.begin(115200);
+  delay(1500);
+  pinMode(PIN_BTN, INPUT_PULLUP);
+  tft.init();
+
+  if (!parseConnectionString(IOTHUB_CONNECTION_STRING)) {
+    showStatus("Connection String ungültig");
+    while (true) delay(1000);
+  }
+
+  connectWifi();
+  syncTime();
+
+  tls.setCACert(root_ca);
+  mqtt.setServer(hubHost.c_str(), 8883);
+  mqtt.setBufferSize(1024);   // SAS-Token und Topics sind länger als der Standard
+  mqtt.setKeepAlive(60);
+  mqtt.setCallback(onMessage);
+  connectMqtt();
+}
+
+void loop() {
+  connectWifi();
+  if (!mqtt.connected() || time(nullptr) > tokenExpiry - 300) {
+    mqtt.disconnect();
+    connectMqtt();
+  }
+  mqtt.loop();
+
+  if (digitalRead(PIN_BTN) == LOW) {   // BOOT gedrückt -> Nachricht quittieren
+    showStatus("Bereit");
+    delay(300);
+  }
+}
