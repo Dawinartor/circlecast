@@ -1,12 +1,14 @@
-// Kopplungs-PIN beim Backend (Azure Function /api/claim) gegen Zugangsdaten tauschen
+// Backend (Azure Function App): PIN einlösen und Sende-Seite
 #pragma once
 
 #include <Arduino.h>
 
 // Öffentliche Adresse der Function App. Kein Geheimnis, darf im Repo stehen.
-// Mit eigener Domain später z. B. "https://pager.davanna.de/api/claim".
-constexpr const char* CLAIM_URL =
-  "https://func-pager-dev-gwc-001-dahsgebwc7fsahfn.germanywestcentral-01.azurewebsites.net/api/claim";
+// Mit eigener Domain später z. B. "https://pager.davanna.de".
+#define BACKEND_BASE "https://func-pager-dev-gwc-001-dahsgebwc7fsahfn.germanywestcentral-01.azurewebsites.net"
+
+constexpr const char* CLAIM_URL     = BACKEND_BASE "/api/claim";
+constexpr const char* SEND_PAGE_URL = BACKEND_BASE "/api/senden";
 
 enum class ClaimStatus {
     Ok,          // Zugangsdaten erhalten

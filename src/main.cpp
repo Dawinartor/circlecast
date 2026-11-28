@@ -1,6 +1,7 @@
 // Pager-Firmware: ESP32-C3 SuperMini + GC9A01 (rund, 240x240)
 // Empfängt Cloud-to-Device-Nachrichten aus Azure IoT Hub per MQTT und zeigt sie an.
 //
+// BOOT-Taster: kurz = quittieren, 2 s = Sende-QR fürs Handy, 5 s = Setup.
 // Erster Start (oder BOOT 5 s halten): Setup-Portal mit eigenem WLAN. Dort werden
 // WLAN und eine Kopplungs-PIN eingetragen. Nach dem Neustart tauscht der Pager die PIN
 // beim Backend gegen seine IoT-Hub-Zugangsdaten und speichert sie im Flash.
@@ -12,6 +13,7 @@
 #include <time.h>
 #include <mbedtls/md.h>
 #include <mbedtls/base64.h>
+#include <ArduinoJson.h>
 
 #include "pins.h"
 #include "display.h"
@@ -23,8 +25,10 @@ PagerConfig cfg;
 IotHubCredentials hub;
 bool online = false;
 
+String sendPageUrl();   // weiter unten
+
 // ---------- BOOT-Taster ----------
-// kurz drücken = Nachricht quittieren, 5 s halten = Setup-Portal
+// kurz drücken = quittieren, 2 s halten = Sende-QR, 5 s halten = Setup-Portal
 void checkButton() {
   static uint32_t pressedAt = 0;
   bool down = digitalRead(PIN_BTN) == LOW;
@@ -35,8 +39,11 @@ void checkButton() {
     runSetupPortal(cfg);
   }
   if (!down && pressedAt != 0) {
-    if (millis() - pressedAt > 50 && online) showStatus("Bereit");
+    uint32_t held = millis() - pressedAt;
     pressedAt = 0;
+    if (!online) return;
+    if (held >= 2000) showSendQr(sendPageUrl());
+    else if (held > 50) showStatus("Bereit");
   }
 }
 
@@ -91,6 +98,38 @@ String makeSasToken(time_t expiry) {
          "&se=" + String((long)expiry);
 }
 
+// ---------- Sende-Token ----------
+// HMAC-SHA256(Geräteschlüssel, "send-v1"), Base64url, 16 Zeichen. Das Backend rechnet dasselbe nach.
+String sendToken() {
+  uint8_t key[64];
+  size_t keyLen = 0;
+  if (mbedtls_base64_decode(key, sizeof(key), &keyLen,
+        (const uint8_t*)hub.key.c_str(), hub.key.length()) != 0) {
+    return "";
+  }
+  const char* context = "send-v1";
+  uint8_t hmac[32];
+  mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),
+                  key, keyLen, (const uint8_t*)context, strlen(context), hmac);
+
+  unsigned char b64[64];
+  size_t b64Len = 0;
+  mbedtls_base64_encode(b64, sizeof(b64) - 1, &b64Len, hmac, sizeof(hmac));
+  String token;
+  for (size_t i = 0; i < b64Len && token.length() < 16; i++) {
+    char c = b64[i];
+    if (c == '+') c = '-';
+    else if (c == '/') c = '_';
+    else if (c == '=') break;
+    token += c;
+  }
+  return token;
+}
+
+String sendPageUrl() {
+  return String(SEND_PAGE_URL) + "#" + hub.deviceId + "." + sendToken();
+}
+
 // ---------- MQTT ----------
 extern const char root_ca[] asm("_binary_certs_DigiCertGlobalRootG2_crt_pem_start");
 
@@ -104,7 +143,14 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
   msg.reserve(length);
   for (unsigned int i = 0; i < length; i++) msg += (char)payload[i];
   Serial.printf("Nachricht (%u Bytes): %s\n", length, msg.c_str());
-  showMessage(msg);
+
+  // Nachrichten aus der Runde kommen als {"von":"…","text":"…"}, alles andere als reiner Text
+  JsonDocument doc;
+  if (deserializeJson(doc, msg) == DeserializationError::Ok && doc["text"].is<const char*>()) {
+    showMessageFrom(doc["von"] | "", doc["text"].as<String>());
+  } else {
+    showMessage(msg);
+  }
 }
 
 void connectWifi() {

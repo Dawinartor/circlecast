@@ -39,3 +39,5 @@ void showMessage(const String& text);                 // Nachricht, 20 px, Fallb
 void showStatus(const String& text);                  // Statuszeile grau, 14 px
 void showInfo(const String& text);                    // Hinweis weiß, 14 px ('\n' = neue Zeile)
 void showSetupQr(const String& qrText);               // QR-Code für das Setup-WLAN
+void showMessageFrom(const String& from, const String& text);   // Nachricht mit Absender oben
+void showSendQr(const String& url);                   // QR-Code zur Sende-Seite
