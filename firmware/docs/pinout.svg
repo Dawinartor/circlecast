@@ -11,9 +11,9 @@
 <text x="264" y="204" font-size="13" font-weight="600" fill="#1f2328" text-anchor="start">RST</text>
 <line x1="302" x2="334" y1="200" y2="200" stroke="#3b74e8" stroke-width="3" stroke-linecap="round"/>
 <text x="342" y="204" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">GPIO 3</text>
-<circle cx="234" cy="232" r="7" fill="#b8b5ad" fill-opacity="0.35" stroke="#b8b5ad" stroke-width="2"/>
+<circle cx="234" cy="232" r="7" fill="#6e48c9" fill-opacity="0.35" stroke="#6e48c9" stroke-width="2"/>
 <text x="264" y="236" font-size="13" font-weight="600" fill="#1f2328" text-anchor="start">CS</text>
-<line x1="302" x2="334" y1="232" y2="232" stroke="#b8b5ad" stroke-width="3" stroke-linecap="round"/>
+<line x1="302" x2="334" y1="232" y2="232" stroke="#6e48c9" stroke-width="3" stroke-linecap="round"/>
 <text x="342" y="236" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">GPIO 7</text>
 <circle cx="234" cy="264" r="7" fill="#1f2328" fill-opacity="0.35" stroke="#1f2328" stroke-width="2"/>
 <text x="264" y="268" font-size="13" font-weight="600" fill="#1f2328" text-anchor="start">DC</text>
@@ -48,8 +48,8 @@
 <line x1="442" x2="462" y1="232" y2="232" stroke="#f07c2a" stroke-width="3" stroke-linecap="round"/>
 <text x="436" y="236" font-size="13" font-weight="400" fill="#1f2328" text-anchor="end">SDA</text>
 <text x="482" y="268" font-size="12" font-weight="600" fill="#1f2328" text-anchor="start">GPIO 7</text>
-<circle cx="470" cy="264" r="7" fill="#b8b5ad" fill-opacity="0.35" stroke="#b8b5ad" stroke-width="2"/>
-<line x1="442" x2="462" y1="264" y2="264" stroke="#b8b5ad" stroke-width="3" stroke-linecap="round"/>
+<circle cx="470" cy="264" r="7" fill="#6e48c9" fill-opacity="0.35" stroke="#6e48c9" stroke-width="2"/>
+<line x1="442" x2="462" y1="264" y2="264" stroke="#6e48c9" stroke-width="3" stroke-linecap="round"/>
 <text x="436" y="268" font-size="13" font-weight="400" fill="#1f2328" text-anchor="end">CS</text>
 <text x="482" y="300" font-size="12" font-weight="600" fill="#1f2328" text-anchor="start">GPIO 8</text>
 <circle cx="470" cy="296" r="6" fill="none" stroke="#9a978f" stroke-width="1.25"/>
@@ -103,8 +103,8 @@
 <text x="258" y="504" font-size="11.5" font-weight="400" fill="#1f2328" text-anchor="start">gelb · SCL</text>
 <line x1="336" x2="352" y1="500" y2="500" stroke="#f07c2a" stroke-width="3" stroke-linecap="round"/>
 <text x="360" y="504" font-size="11.5" font-weight="400" fill="#1f2328" text-anchor="start">orange · SDA</text>
-<line x1="452" x2="468" y1="500" y2="500" stroke="#b8b5ad" stroke-width="3" stroke-linecap="round"/>
-<text x="476" y="504" font-size="11.5" font-weight="400" fill="#1f2328" text-anchor="start">weiß · CS</text>
+<line x1="452" x2="468" y1="500" y2="500" stroke="#6e48c9" stroke-width="3" stroke-linecap="round"/>
+<text x="476" y="504" font-size="11.5" font-weight="400" fill="#1f2328" text-anchor="start">lila · CS</text>
 <line x1="548" x2="564" y1="500" y2="500" stroke="#1f2328" stroke-width="3" stroke-linecap="round"/>
 <text x="572" y="504" font-size="11.5" font-weight="400" fill="#1f2328" text-anchor="start">schwarz · DC</text>
 <line x1="664" x2="680" y1="500" y2="500" stroke="#3b74e8" stroke-width="3" stroke-linecap="round"/>

@@ -23,7 +23,7 @@ Alle sieben Display-Pins gehen direkt an den ESP32. Die Pins `SDA` und `SCL` des
 | GND | Masse | G | grün |
 | SCL | SPI-Takt (SCLK) | GPIO 4 | gelb |
 | SDA | SPI-Daten (MOSI) | GPIO 6 | orange |
-| CS | Chip Select | GPIO 7 | weiß |
+| CS | Chip Select | GPIO 7 | lila |
 | DC | Data/Command | GPIO 10 | schwarz |
 | RST | Reset | GPIO 3 | blau |
 
