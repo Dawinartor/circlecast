@@ -6,7 +6,11 @@ const PAGE = `<!doctype html>
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#111111">
-<title>Pager – Nachricht senden</title>
+<title>CircleCast – Nachricht senden</title>
+<link rel="icon" type="image/png" href="/api/assets/favicon-32.png">
+<link rel="apple-touch-icon" href="/api/assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="CircleCast">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <style>
 :root{color-scheme:light dark;--bg:#111;--fg:#eee;--muted:#9a9a9a;--card:#1c1c1c;--line:#333;--accent:#2b6cb0;--warn:#b7791f;--err:#c53030}
 @media (prefers-color-scheme:light){:root{--bg:#f6f5f2;--fg:#1f2328;--muted:#656d76;--card:#fff;--line:#ddd}}
