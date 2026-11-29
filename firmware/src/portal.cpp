@@ -62,7 +62,7 @@ static String htmlEscape(const String& s) {
 }
 
 static String randomPassword() {
-  const char* alphabet = "abcdefghjkmnpqrstuvwxyz23456789";   // ohne i, l, o, 0, 1
+  const char* alphabet = "abcdefghjkmnpqrstuvwxyz23456789";   // without i, l, o, 0, 1
   String p;
   for (int i = 0; i < 8; i++) p += alphabet[esp_random() % 31];
   return p;
@@ -75,7 +75,7 @@ static void scanNetworks() {
   int n = WiFi.scanNetworks();
   networkOptions = "";
   String seen = "\n";
-  for (int i = 0; i < n; i++) {   // Ergebnisse sind nach Signalstärke sortiert
+  for (int i = 0; i < n; i++) {   // results are sorted by signal strength
     String ssid = WiFi.SSID(i);
     if (!ssid.length() || seen.indexOf("\n" + ssid + "\n") >= 0) continue;
     seen += ssid + "\n";
@@ -117,7 +117,7 @@ static void handleSave() {
   } else if (pin.length() && pin.length() != 6) {
     lastError = "Die PIN hat genau 6 Ziffern.";
   } else if (pin.length() == 6) {
-    next.pin = pin;                       // wird nach dem Neustart eingelöst
+    next.pin = pin;                       // redeemed after the restart
   } else if (cs.length()) {
     if (parseConnectionString(cs, creds)) {
       next.connectionString = cs;
@@ -129,7 +129,7 @@ static void handleSave() {
     lastError = "Bitte die Kopplungs-PIN eingeben.";
   }
   if (lastError.length()) {
-    current.ssid = next.ssid;   // Eingabe im Formular behalten
+    current.ssid = next.ssid;   // keep the form input
     sendPage();
     return;
   }
@@ -147,7 +147,7 @@ static void handleSave() {
   for (;;) {}
 }
 
-// Jede unbekannte Adresse auf die Setup-Seite umleiten, damit Handys das Portal automatisch öffnen
+// Redirect every unknown URL to the setup page so phones open the portal automatically
 static void handleRedirect() {
   server.sendHeader("Location", "http://" + WiFi.softAPIP().toString() + "/", true);
   server.send(302, "text/plain", "");
@@ -167,17 +167,17 @@ void runSetupPortal(const PagerConfig& cfg) {
 
   WiFi.mode(WIFI_AP);
   WiFi.softAP(apSsid.c_str(), apPass.c_str());
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);   // SuperMini-Antennenproblem
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);   // SuperMini antenna issue
   dns.start(53, "*", WiFi.softAPIP());
 
   server.on("/", HTTP_GET, sendPage);
   server.on("/save", HTTP_POST, handleSave);
   server.onNotFound(handleRedirect);
   server.begin();
-  Serial.printf("Setup-WLAN %s, Passwort %s, Seite http://%s/\n",
+  Serial.printf("Setup AP %s, password %s, page http://%s/\n",
                 apSsid.c_str(), apPass.c_str(), WiFi.softAPIP().toString().c_str());
 
-  // Display wechselt alle 8 s zwischen QR-Code und Zugangsdaten in Textform
+  // Display alternates every 8 s between the QR code and the credentials as text
   const String qr = "WIFI:T:WPA;S:" + apSsid + ";P:" + apPass + ";;";
   const String text = "WLAN\n" + apSsid + "\nPasswort\n" + apPass + "\ndann " + WiFi.softAPIP().toString();
   uint32_t lastSwitch = 0;

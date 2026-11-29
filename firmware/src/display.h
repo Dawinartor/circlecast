@@ -1,4 +1,4 @@
-// Display: GC9A01 rund 240x240 über LovyanGFX, Textlayout für den Kreis
+// Display: round GC9A01 240x240 via LovyanGFX, text layout for the circle
 #pragma once
 
 #include <Arduino.h>
@@ -35,9 +35,9 @@ public:
 
 extern LGFX tft;
 
-void showMessage(const String& text);                 // Nachricht, 20 px, Fallback 14 px
-void showStatus(const String& text);                  // Statuszeile grau, 14 px
-void showInfo(const String& text);                    // Hinweis weiß, 14 px ('\n' = neue Zeile)
-void showSetupQr(const String& qrText);               // QR-Code für das Setup-WLAN
-void showMessageFrom(const String& from, const String& text);   // Nachricht mit Absender oben
-void showSendQr(const String& url);                   // QR-Code zur Sende-Seite
+void showMessage(const String& text);                 // message, 20 px, falls back to 14 px
+void showStatus(const String& text);                  // grey status line, 14 px
+void showInfo(const String& text);                    // white hint, 14 px ('\n' = new line)
+void showSetupQr(const String& qrText);               // QR code for the setup access point
+void showMessageFrom(const String& from, const String& text);   // message with sender on top
+void showSendQr(const String& url);                   // QR code to the send page

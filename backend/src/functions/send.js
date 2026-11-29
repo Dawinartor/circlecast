@@ -1,7 +1,7 @@
-// Senden in die Runde
-//   POST /api/status  { device, token }          -> Name, Limits, Warteschlange
-//   POST /api/send    { device, token, text }    -> Nachricht in die Warteschlange stellen
-// Ausgeliefert wird nicht hier, sondern vom Timer in dispatch.js.
+// Sending to the circle
+//   POST /api/status  { device, token }          -> name, limits, queue
+//   POST /api/send    { device, token, text }    -> put a message in the queue
+// Delivery does not happen here but in the timer in dispatch.js.
 const { app } = require('@azure/functions');
 const crypto = require('node:crypto');
 const { table } = require('../lib/clients');
@@ -20,7 +20,7 @@ async function statusFor(deviceId, name) {
     waiting: mine >= 0 ? { position: mine + 1, eta: etas[mine].eta, text: queue[mine].text } : null,
     waitingCount: queue.filter((m) => m.from === deviceId).length,
     queueLength: queue.length,
-    nextFreeSlot: (await schedule([...queue, { rowKey: 'neu' }])).at(-1).eta,
+    nextFreeSlot: (await schedule([...queue, { rowKey: 'new' }])).at(-1).eta,
   };
 }
 
@@ -52,7 +52,7 @@ app.http('send', {
     if (!sender) return FORBIDDEN;
 
     const text = String(body.text ?? '').replace(/\s+/g, ' ').trim();
-    const length = [...text].length;   // Umlaute und Emojis zählen als ein Zeichen
+    const length = [...text].length;   // umlauts and emojis count as one character
     if (!length) return { status: 400, jsonBody: { error: 'Die Nachricht ist leer.' } };
     if (length > RULES.maxLength) {
       return { status: 400, jsonBody: { error: `Höchstens ${RULES.maxLength} Zeichen, das sind ${length}.` } };
@@ -70,7 +70,7 @@ app.http('send', {
     const now = new Date();
     await messages.createEntity({
       partitionKey: 'msg',
-      rowKey: `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`,   // sortiert nach Eingang
+      rowKey: `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`,   // sorted by arrival
       from: body.device,
       fromName: sender.name,
       text,
@@ -79,7 +79,7 @@ app.http('send', {
       createdAt: now.toISOString(),
     });
 
-    context.log(`Nachricht von ${body.device} (${sender.name}) in die Warteschlange gestellt`);
+    context.log(`Queued message from ${body.device} (${sender.name})`);
     return { status: 202, jsonBody: { ok: true, status: await statusFor(body.device, sender.name) } };
   },
 });

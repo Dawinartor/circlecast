@@ -1,8 +1,8 @@
-// Setup-Portal: eigenes WLAN + Webseite zum Eintragen von WLAN und Connection String
+// Setup portal: own Wi-Fi access point + web page to enter Wi-Fi and pairing PIN
 #pragma once
 
 #include "config.h"
 
-// Startet das Setup-WLAN und die Einrichtungsseite. Kehrt nicht zurück:
-// nach dem Speichern startet der Pager neu.
+// Starts the setup access point and setup page. Does not return:
+// the pager restarts after saving.
 [[noreturn]] void runSetupPortal(const PagerConfig& current);

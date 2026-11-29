@@ -4,7 +4,7 @@
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 
-// Dasselbe Root-Zertifikat wie für den IoT Hub (DigiCert Global Root G2)
+// Same root certificate as for IoT Hub (DigiCert Global Root G2)
 extern const char root_ca[] asm("_binary_certs_DigiCertGlobalRootG2_crt_pem_start");
 
 ClaimResult claimPin(const String& pin) {
@@ -42,6 +42,6 @@ ClaimResult claimPin(const String& pin) {
     if (code == 403 || code == 400) {
         return {ClaimStatus::Rejected, "", "", error.length() ? error : "PIN ungültig"};
     }
-    // 429 (zu viele Versuche), 5xx oder Unerwartetes: später erneut
+    // 429 (too many attempts), 5xx or anything unexpected: retry later
     return {ClaimStatus::Retry, "", "", error.length() ? error : "Serverfehler " + String(code)};
 }

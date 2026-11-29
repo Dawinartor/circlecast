@@ -1,27 +1,27 @@
-// Regeln der Runde und Hilfsfunktionen für Zeit, Sende-Token und Warteschlange
+// Circle rules and helpers for time, send tokens and the queue
 const crypto = require('node:crypto');
 const { table, registry, getOrNull } = require('./clients');
 
-// Regeln aus den App-Einstellungen der Function App (Settings -> Environment variables).
-// Fehlt eine Einstellung, gilt der Standardwert. Änderungen im Portal starten die App neu.
+// Rules come from the Function App's app settings (Settings -> Environment variables).
+// A missing setting falls back to the default. Changing them in the portal restarts the app.
 function setting(name, fallback) {
   const value = Number(process.env[name]);
   return Number.isFinite(value) && process.env[name] !== '' ? value : fallback;
 }
 
 const RULES = {
-  maxLength: setting('MAX_LENGTH', 75),      // Zeichen pro Nachricht
-  maxPerDay: setting('MAX_PER_DAY', 2),      // Nachrichten pro Gerät und Tag
-  maxWaiting: setting('MAX_WAITING', 1),     // gleichzeitig wartende Nachrichten pro Gerät
-  gapMinutes: setting('GAP_MINUTES', 60),    // Mindestabstand zwischen zwei Nachrichten in der Runde
-  quietFrom: setting('QUIET_FROM', 22),      // Nachtruhe ab ... Uhr (Europe/Berlin)
-  quietUntil: setting('QUIET_UNTIL', 7),     // ... bis ... Uhr. Gleiche Werte = keine Nachtruhe
+  maxLength: setting('MAX_LENGTH', 75),      // characters per message
+  maxPerDay: setting('MAX_PER_DAY', 2),      // messages per device and day
+  maxWaiting: setting('MAX_WAITING', 1),     // queued messages per device at a time
+  gapMinutes: setting('GAP_MINUTES', 60),    // minimum gap between two messages in the circle
+  quietFrom: setting('QUIET_FROM', 22),      // quiet hours start at ... o'clock (Europe/Berlin)
+  quietUntil: setting('QUIET_UNTIL', 7),     // ... and end at ... o'clock. Equal values = no quiet hours
 };
 
 const TZ = 'Europe/Berlin';
-const TOKEN_CONTEXT = 'send-v1';   // bei Bedarf hochzählen, dann sind alle alten Sende-QRs ungültig
+const TOKEN_CONTEXT = 'send-v1';   // bump this to invalidate all existing send QR codes
 
-// ---------- Zeit in Berlin ----------
+// ---------- Time in Berlin ----------
 function berlinParts(date = new Date()) {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
@@ -33,20 +33,20 @@ function berlinParts(date = new Date()) {
 function isQuiet(date = new Date()) {
   const { hour } = berlinParts(date);
   const { quietFrom: from, quietUntil: until } = RULES;
-  if (from === until) return false;                       // Nachtruhe aus
-  if (from > until) return hour >= from || hour < until;  // über Mitternacht, z. B. 22–7
-  return hour >= from && hour < until;                    // innerhalb eines Tages, z. B. 13–15
+  if (from === until) return false;                       // quiet hours off
+  if (from > until) return hour >= from || hour < until;  // across midnight, e.g. 22–7
+  return hour >= from && hour < until;                    // within one day, e.g. 13–15
 }
 
-// Nächster Zeitpunkt >= date, der nicht in der Nachtruhe liegt (in 5-Minuten-Schritten gesucht)
+// Next time >= date outside quiet hours (searched in 5-minute steps)
 function nextAllowed(date) {
   let t = new Date(date);
   while (isQuiet(t)) t = new Date(t.getTime() + 5 * 60_000);
   return t;
 }
 
-// ---------- Sende-Token ----------
-// Pager und Backend berechnen dasselbe Token aus dem Geräteschlüssel. Kein Speicher nötig.
+// ---------- Send token ----------
+// Pager and backend derive the same token from the device key. No storage needed.
 function sendToken(deviceKeyBase64) {
   return crypto.createHmac('sha256', Buffer.from(deviceKeyBase64, 'base64'))
     .update(TOKEN_CONTEXT)
@@ -54,7 +54,7 @@ function sendToken(deviceKeyBase64) {
     .slice(0, 16);
 }
 
-// Prüft Gerät + Token. Liefert den Eintrag aus der Devices-Tabelle oder null.
+// Checks device + token. Returns the entry from the Devices table or null.
 async function verifySender(deviceId, token) {
   if (typeof deviceId !== 'string' || typeof token !== 'string' || !/^pager-[a-z0-9-]{1,40}$/.test(deviceId)) return null;
   const devices = await table('Devices');
@@ -73,14 +73,14 @@ async function verifySender(deviceId, token) {
   return entry;
 }
 
-// ---------- Warteschlange ----------
+// ---------- Queue ----------
 async function queuedMessages() {
   const messages = await table('Messages');
   const list = [];
   for await (const m of messages.listEntities({ queryOptions: { filter: "PartitionKey eq 'msg' and status eq 'queued'" } })) {
     list.push(m);
   }
-  return list.sort((a, b) => a.rowKey.localeCompare(b.rowKey));   // älteste zuerst
+  return list.sort((a, b) => a.rowKey.localeCompare(b.rowKey));   // oldest first
 }
 
 async function lastSentAt() {
@@ -89,7 +89,7 @@ async function lastSentAt() {
   return entry ? new Date(entry.at) : null;
 }
 
-// Voraussichtliche Sendezeiten für die aktuelle Warteschlange
+// Expected send times for the current queue
 async function schedule(queue) {
   const last = await lastSentAt();
   let slot = new Date(Math.max(Date.now(), last ? last.getTime() + RULES.gapMinutes * 60_000 : 0));

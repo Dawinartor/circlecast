@@ -1,5 +1,5 @@
-// GET /api/senden  Sende-Seite fürs Handy. Der Sende-QR am Pager zeigt auf
-// /api/senden#<deviceId>.<token>. Das Token steht hinter dem '#' und erreicht so nie die Server-Logs.
+// GET /api/compose  Send page for the phone. The send QR on the pager points to
+// /api/compose#<deviceId>.<token>. The token sits behind the '#', so it never reaches the server logs.
 const { app } = require('@azure/functions');
 
 const PAGE = `<!doctype html>
@@ -114,7 +114,7 @@ setInterval(load, 60000);
 app.http('page', {
   methods: ['GET'],
   authLevel: 'anonymous',
-  route: 'senden',
+  route: 'compose',
   handler: async () => ({
     headers: {
       'Content-Type': 'text/html; charset=utf-8',

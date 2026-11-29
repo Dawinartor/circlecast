@@ -1,13 +1,13 @@
-// POST /api/claim  (öffentlich, wird vom Pager im Setup aufgerufen)
+// POST /api/claim  (public, called by the pager during setup)
 // Body: { "pin": "482913" }
-// Tauscht eine gültige PIN einmalig gegen die Zugangsdaten des Geräts.
-// Erst hier wird das Gerät im IoT Hub angelegt.
+// Exchanges a valid PIN once for the device credentials.
+// The device is only created in IoT Hub at this point.
 const { app } = require('@azure/functions');
 const { table, registry, getOrNull } = require('../lib/clients');
 
-const MAX_FAILS_PER_MINUTE = 10;   // gegen Durchprobieren aller PINs
+const MAX_FAILS_PER_MINUTE = 10;   // prevents brute-forcing all PINs
 
-// Gerät anlegen. Existiert es schon (z. B. bei einem Wiederholungsversuch), wird es nur gelesen.
+// Create the device. If it already exists (e.g. on a retry), just read it.
 async function createOrGetDevice(deviceId) {
   try {
     const { responseBody } = await registry.create({ deviceId, status: 'enabled' });
@@ -25,7 +25,7 @@ app.http('claim', {
   route: 'claim',
   handler: async (request, context) => {
     const throttle = await table('Throttle');
-    const minute = new Date().toISOString().slice(0, 16);   // z. B. 2026-11-28T16:05
+    const minute = new Date().toISOString().slice(0, 16);   // e.g. 2026-11-28T16:05
     const counter = await getOrNull(throttle, 'claim', minute);
     const fails = counter?.fails ?? 0;
     if (fails >= MAX_FAILS_PER_MINUTE) {
@@ -40,11 +40,11 @@ app.http('claim', {
 
     if (!valid) {
       await throttle.upsertEntity({ partitionKey: 'claim', rowKey: minute, fails: fails + 1 }, 'Merge');
-      context.warn(`Ungültige PIN-Eingabe (${fails + 1} in dieser Minute)`);
+      context.warn(`Invalid PIN attempt (${fails + 1} this minute)`);
       return { status: 403, jsonBody: { error: 'PIN ungültig oder abgelaufen.' } };
     }
 
-    // PIN sofort entwerten. Das ETag verhindert, dass zwei Geräte dieselbe PIN gleichzeitig einlösen.
+    // Invalidate the PIN right away. The ETag prevents two devices from redeeming the same PIN at once.
     let claimed;
     try {
       claimed = await pairings.updateEntity(
@@ -61,13 +61,13 @@ app.http('claim', {
     try {
       device = await createOrGetDevice(pairing.deviceId);
     } catch (err) {
-      // Gerät konnte nicht angelegt werden: PIN wieder freigeben, damit ein neuer Versuch möglich ist
+      // Device creation failed: release the PIN again so the pager can retry
       await pairings.updateEntity(
           { partitionKey: 'pin', rowKey: pin, used: false },
           'Merge',
           { etag: claimed.etag }
       ).catch(() => {});
-      context.error(`Gerät ${pairing.deviceId} konnte nicht angelegt werden: ${err.message}`);
+      context.error(`Could not create device ${pairing.deviceId}: ${err.message}`);
       return { status: 503, jsonBody: { error: 'Gerät konnte nicht angelegt werden. Bitte gleich erneut versuchen.' } };
     }
 
@@ -81,7 +81,7 @@ app.http('claim', {
 
     const key = device.authentication.symmetricKey.primaryKey;
     const host = process.env.IOTHUB_HOST;
-    context.log(`PIN eingelöst, Gerät ${pairing.deviceId} (${pairing.name}) angelegt`);
+    context.log(`PIN redeemed, created device ${pairing.deviceId} (${pairing.name})`);
     return {
       jsonBody: {
         deviceId: pairing.deviceId,

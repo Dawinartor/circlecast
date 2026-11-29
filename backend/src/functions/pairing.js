@@ -1,7 +1,7 @@
-// POST /api/pairing  (nur Admin, geschützt durch den Function Key)
+// POST /api/pairing  (admin only, protected by the function key)
 // Body: { "name": "Hanna" }
-// Erzeugt eine 6-stellige PIN, 15 Minuten gültig. Das Gerät im IoT Hub entsteht
-// erst, wenn die PIN eingelöst wird (siehe claim.js). Abgelaufene PINs hinterlassen nichts.
+// Creates a 6-digit PIN, valid for 15 minutes. The IoT Hub device is only created
+// when the PIN is redeemed (see claim.js). Expired PINs leave nothing behind.
 const { app } = require('@azure/functions');
 const crypto = require('node:crypto');
 const { table, getOrNull } = require('../lib/clients');
@@ -18,14 +18,14 @@ function slugify(name) {
       .slice(0, 20) || 'pager';
 }
 
-// Neue PIN, die gerade von keiner noch gültigen Kopplung belegt ist
+// New PIN that is not taken by a pairing that is still valid
 async function freePin(pairings) {
   for (let i = 0; i < 10; i++) {
     const pin = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
     const existing = await getOrNull(pairings, 'pin', pin);
     if (!existing || existing.used || new Date(existing.expiresAt) < new Date()) return pin;
   }
-  throw new Error('Keine freie PIN gefunden');
+  throw new Error('No free PIN found');
 }
 
 app.http('pairing', {
@@ -39,7 +39,7 @@ app.http('pairing', {
       return { status: 400, jsonBody: { error: 'Bitte einen Namen angeben.' } };
     }
 
-    // Geräte-ID schon jetzt festlegen, angelegt wird sie erst beim Einlösen
+    // Fix the device ID now; the device itself is created on redeem
     const deviceId = `pager-${slugify(name)}-${crypto.randomBytes(2).toString('hex')}`;
 
     const pairings = await table('Pairings');
@@ -50,7 +50,7 @@ app.http('pairing', {
         'Replace'
     );
 
-    context.log(`PIN für ${deviceId} (${name}) erzeugt, gültig bis ${expiresAt}`);
+    context.log(`PIN created for ${deviceId} (${name}), valid until ${expiresAt}`);
     return { jsonBody: { pin, deviceId, name, expiresAt } };
   },
 });

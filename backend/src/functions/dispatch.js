@@ -1,6 +1,6 @@
-// Timer jede Minute: liefert die älteste wartende Nachricht an alle Pager aus,
-// wenn seit der letzten Nachricht mindestens GAP_MINUTES vergangen sind und keine Nachtruhe ist.
-// Jede Minute sind ca. 43.000 Ausführungen im Monat, weit unter dem Freikontingent.
+// Timer every minute: delivers the oldest queued message to all pagers
+// if at least GAP_MINUTES have passed since the last one and it's not quiet hours.
+// Once a minute is about 43,000 runs a month, well below the free grant.
 const { app } = require('@azure/functions');
 const { Client } = require('azure-iothub');
 const { DefaultAzureCredential } = require('@azure/identity');
@@ -18,14 +18,14 @@ app.timer('dispatch', {
     const [next] = await queuedMessages();
     if (!next) return;
 
-    // Empfänger: alle gekoppelten Pager, auch der des Absenders (als Bestätigung)
+    // Recipients: all paired pagers, including the sender's (as confirmation)
     const devices = await table('Devices');
     const recipients = [];
     for await (const d of devices.listEntities({ queryOptions: { filter: "PartitionKey eq 'device'" } })) {
       recipients.push(d.rowKey);
     }
 
-    const payload = JSON.stringify({ von: next.fromName, text: next.text });
+    const payload = JSON.stringify({ from: next.fromName, text: next.text });
     const client = Client.fromTokenCredential(process.env.IOTHUB_HOST, new DefaultAzureCredential());
     await client.open();
     let delivered = 0;
@@ -35,7 +35,7 @@ app.timer('dispatch', {
           await client.send(deviceId, payload);
           delivered++;
         } catch (err) {
-          context.warn(`An ${deviceId} nicht zugestellt: ${err.message}`);
+          context.warn(`Not delivered to ${deviceId}: ${err.message}`);
         }
       }
     } finally {
@@ -51,6 +51,6 @@ app.timer('dispatch', {
     const state = await table('State');
     await state.upsertEntity({ partitionKey: 'state', rowKey: 'lastSent', at: sentAt });
 
-    context.log(`Nachricht von ${next.fromName} an ${delivered}/${recipients.length} Pager verschickt`);
+    context.log(`Message from ${next.fromName} sent to ${delivered}/${recipients.length} pagers`);
   },
 });

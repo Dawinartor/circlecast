@@ -6,20 +6,20 @@
 
 LGFX tft;
 
-// ---------- Textlayout im runden Display ----------
-// Jede Zeile bekommt so viel Breite, wie der Kreis auf ihrer Höhe hergibt.
-// Zu lange Wörter werden mit Bindestrich getrennt. Passt der Text nicht in
-// 20 px, wird auf 14 px umgeschaltet. Schrift: JetBrains Mono (tools/make_vlw.py).
+// ---------- Text layout in the round display ----------
+// Each line gets as much width as the circle allows at its height.
+// Words that are too long are hyphenated. If the text doesn't fit in
+// 20 px, it switches to 14 px. Font: JetBrains Mono (tools/make_vlw.py).
 
-// Nutzbare Breite einer Textzeile, deren Mitte yCenter Pixel von der Kreismitte entfernt ist
+// Usable width of a text line whose center is yCenter pixels from the circle center
 static int chordWidth(int yCenter, int halfHeight) {
-  const int r = 116;   // Radius 120 minus Rand
+  const int r = 116;   // radius 120 minus margin
   int d = abs(yCenter) + halfHeight;
   if (d >= r) return 0;
   return int(2 * sqrtf(float(r * r - d * d))) - 8;
 }
 
-// Längster Wortanfang, der mit Bindestrich in maxW passt (trennt nie mitten in einem Umlaut)
+// Longest word prefix that fits in maxW with a hyphen (never splits inside an umlaut)
 static int splitPoint(const String& word, int maxW) {
   int best = 0;
   for (int i = 1; i <= (int)word.length(); i++) {
@@ -30,7 +30,7 @@ static int splitPoint(const String& word, int maxW) {
   return best;
 }
 
-// Versucht, text in genau n Zeilen zu setzen. true = alles passt.
+// Tries to set text in exactly n lines. true = everything fits.
 static bool layoutText(const String& text, int n, int yShift, std::vector<String>& out) {
   const int lh = tft.fontHeight() + 4, half = tft.fontHeight() / 2;
 
@@ -57,7 +57,7 @@ static bool layoutText(const String& text, int n, int yShift, std::vector<String
       if (cur == "\n") { wi++; break; }
       String cand = line.isEmpty() ? cur : line + " " + cur;
       if (tft.textWidth(cand) <= cap) { line = cand; wi++; continue; }
-      if (line.isEmpty()) {              // Wort allein zu lang -> trennen
+      if (line.isEmpty()) {              // single word too long -> hyphenate
         int sp = splitPoint(cur, cap);
         if (sp == 0) return false;
         line = cur.substring(0, sp) + "-";
@@ -70,8 +70,8 @@ static bool layoutText(const String& text, int n, int yShift, std::vector<String
   return wi >= words.size();
 }
 
-// Zeichnet text mit der kleinsten Zeilenzahl, die passt. false = passt in dieser Schrift nicht.
-// maxLines und yShift erlauben Platz für eine Kopfzeile (Absender)
+// Draws text with the fewest lines that fit. false = doesn't fit in this font.
+// maxLines and yShift leave room for a header line (sender)
 static bool drawFitted(const String& text, uint16_t color, const uint8_t* font,
                        int maxLines = 8, int yShift = 0) {
   logoHide();                                   // text screens replace the logo
@@ -97,7 +97,7 @@ void showMessage(const String& text) {
   drawFitted("Nachricht zu lang (" + String(text.length()) + " Bytes)", TFT_RED, JetBrainsMono14);
 }
 
-// Nachricht mit Absendername als graue Kopfzeile
+// Message with the sender name as a grey header line
 void showMessageFrom(const String& from, const String& text) {
   bool ok = drawFitted(text, TFT_WHITE, JetBrainsMono20, 5, 14)
          || drawFitted(text, TFT_WHITE, JetBrainsMono14, 7, 12);
@@ -106,9 +106,9 @@ void showMessageFrom(const String& from, const String& text) {
     return;
   }
   String name = from;
-  if (name.length() > 14) {                     // passt sonst nicht in den Kreis
+  if (name.length() > 14) {                     // otherwise it doesn't fit in the circle
     int cut = 13;
-    while (cut > 0 && (name[cut] & 0xC0) == 0x80) cut--;   // nicht mitten im Umlaut trennen
+    while (cut > 0 && (name[cut] & 0xC0) == 0x80) cut--;   // don't split inside an umlaut
     name = name.substring(0, cut) + "…";
   }
   tft.loadFont(JetBrainsMono14);
@@ -127,11 +127,11 @@ void showInfo(const String& text) {
   drawFitted(text, TFT_WHITE, JetBrainsMono14);
 }
 
-// QR-Code mittig (155 px, Ecken bleiben im Kreis), Text darüber und darunter
+// QR code centered (155 px, corners stay inside the circle), text above and below
 void showSetupQr(const String& qrText) {
   logoHide();
   tft.fillScreen(TFT_BLACK);
-  tft.qrcode(qrText.c_str(), 42, 42, 155, 1, false);   // 29 Module x 5 px + 1 Modul weißer Rand
+  tft.qrcode(qrText.c_str(), 42, 42, 155, 1, false);   // 29 modules x 5 px + 1 module white border
   tft.loadFont(JetBrainsMono14);
   tft.setTextDatum(MC_DATUM);
   tft.setTextColor(TFT_WHITE, TFT_BLACK);
@@ -139,7 +139,7 @@ void showSetupQr(const String& qrText) {
   tft.drawString("QR scannen", 120, 212);
 }
 
-// Sende-QR: Handy scannt und landet auf der Sende-Seite dieses Pagers
+// Send QR: the phone scans it and lands on this pager's send page
 void showSendQr(const String& url) {
   logoHide();
   tft.fillScreen(TFT_BLACK);

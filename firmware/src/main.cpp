@@ -1,10 +1,10 @@
-// Pager-Firmware: ESP32-C3 SuperMini + GC9A01 (rund, 240x240)
-// Empfängt Cloud-to-Device-Nachrichten aus Azure IoT Hub per MQTT und zeigt sie an.
+// CircleCast firmware: ESP32-C3 SuperMini + GC9A01 (round, 240x240)
+// Receives cloud-to-device messages from Azure IoT Hub via MQTT and displays them.
 //
-// BOOT-Taster: kurz = quittieren, 2 s = Sende-QR fürs Handy, 5 s = Setup.
-// Erster Start (oder BOOT 5 s halten): Setup-Portal mit eigenem WLAN. Dort werden
-// WLAN und eine Kopplungs-PIN eingetragen. Nach dem Neustart tauscht der Pager die PIN
-// beim Backend gegen seine IoT-Hub-Zugangsdaten und speichert sie im Flash.
+// BOOT button: short = acknowledge, 2 s = send QR for the phone, 5 s = setup.
+// First boot (or hold BOOT for 5 s): setup portal with its own access point, where
+// Wi-Fi and a pairing PIN are entered. After the restart the pager exchanges the PIN
+// with the backend for its IoT Hub credentials and stores them in flash.
 
 #include <Arduino.h>
 #include <WiFi.h>
@@ -27,10 +27,10 @@ IotHubCredentials hub;
 bool online = false;
 bool everConnected = false;
 
-String sendPageUrl();   // weiter unten
+String sendPageUrl();   // defined below
 
-// ---------- BOOT-Taster ----------
-// kurz drücken = quittieren, 2 s halten = Sende-QR, 5 s halten = Setup-Portal
+// ---------- BOOT button ----------
+// short press = acknowledge, hold 2 s = send QR, hold 5 s = setup portal
 void checkButton() {
   static uint32_t pressedAt = 0;
   bool down = digitalRead(PIN_BTN) == LOW;
@@ -49,7 +49,7 @@ void checkButton() {
   }
 }
 
-// delay(), das währenddessen auf den Taster reagiert
+// delay() that keeps reacting to the button
 void waitMs(uint32_t ms) {
   uint32_t start = millis();
   while (millis() - start < ms) {
@@ -59,7 +59,7 @@ void waitMs(uint32_t ms) {
   }
 }
 
-// ---------- SAS-Token ----------
+// ---------- SAS token ----------
 String urlEncode(const String& s) {
   const char* hex = "0123456789ABCDEF";
   String out;
@@ -101,8 +101,8 @@ String makeSasToken(time_t expiry) {
          "&se=" + String((long)expiry);
 }
 
-// ---------- Sende-Token ----------
-// HMAC-SHA256(Geräteschlüssel, "send-v1"), Base64url, 16 Zeichen. Das Backend rechnet dasselbe nach.
+// ---------- Send token ----------
+// HMAC-SHA256(device key, "send-v1"), base64url, 16 chars. The backend computes the same.
 String sendToken() {
   uint8_t key[64];
   size_t keyLen = 0;
@@ -139,18 +139,18 @@ extern const char root_ca[] asm("_binary_certs_DigiCertGlobalRootG2_crt_pem_star
 WiFiClientSecure tls;
 PubSubClient mqtt(tls);
 time_t tokenExpiry = 0;
-constexpr time_t TOKEN_LIFETIME = 60 * 60;   // 1 Stunde, danach neu verbinden
+constexpr time_t TOKEN_LIFETIME = 60 * 60;   // 1 hour, then reconnect
 
 void onMessage(char* topic, byte* payload, unsigned int length) {
   String msg;
   msg.reserve(length);
   for (unsigned int i = 0; i < length; i++) msg += (char)payload[i];
-  Serial.printf("Nachricht (%u Bytes): %s\n", length, msg.c_str());
+  Serial.printf("Message (%u bytes): %s\n", length, msg.c_str());
 
-  // Nachrichten aus der Runde kommen als {"von":"…","text":"…"}, alles andere als reiner Text
+  // Circle messages arrive as {"from":"…","text":"…"}, anything else as plain text
   JsonDocument doc;
   if (deserializeJson(doc, msg) == DeserializationError::Ok && doc["text"].is<const char*>()) {
-    logoNotify(doc["von"] | "", doc["text"].as<String>(), true);
+    logoNotify(doc["from"] | "", doc["text"].as<String>(), true);
   } else {
     logoNotify("", msg, false);
   }
@@ -163,30 +163,30 @@ void connectWifi() {
   showStatus("WLAN verbinden ...");
   WiFi.mode(WIFI_STA);
   WiFi.begin(cfg.ssid.c_str(), cfg.password.c_str());
-  WiFi.setTxPower(WIFI_POWER_8_5dBm);   // SuperMini-Antennenproblem
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);   // SuperMini antenna issue
 
   uint32_t start = millis();
   bool hintShown = false;
   while (WiFi.status() != WL_CONNECTED) {
     waitMs(500);
-    if (!hintShown && millis() - start > 30000) {   // nach 30 s Hilfe anzeigen
+    if (!hintShown && millis() - start > 30000) {   // show help after 30 s
       showInfo("WLAN " + cfg.ssid + " nicht erreichbar\nBOOT 5 s halten\n= Setup");
       hintShown = true;
     }
-    if (millis() - start > 60000) {                 // alle 60 s neu versuchen
+    if (millis() - start > 60000) {                 // retry every 60 s
       WiFi.disconnect();
       WiFi.begin(cfg.ssid.c_str(), cfg.password.c_str());
       WiFi.setTxPower(WIFI_POWER_8_5dBm);
-      start = millis() - 30001;                     // Hinweis bleibt stehen
+      start = millis() - 30001;                     // keep the hint on screen
     }
   }
-  Serial.printf("WLAN ok, IP %s\n", WiFi.localIP().toString().c_str());
+  Serial.printf("Wi-Fi ok, IP %s\n", WiFi.localIP().toString().c_str());
 }
 
 void syncTime() {
   showStatus("Uhrzeit holen ...");
   configTime(0, 0, "pool.ntp.org", "time.google.com");
-  while (time(nullptr) < 1700000000) waitMs(250);   // SAS-Token braucht echte Zeit
+  while (time(nullptr) < 1700000000) waitMs(250);   // SAS token needs real time
 }
 
 void connectMqtt() {
@@ -194,7 +194,7 @@ void connectMqtt() {
   // Hourly token renewal must not wipe a message or the send QR that is on screen
   bool keepScreen = everConnected && !logoIsIdle();
   if (!keepScreen) logoConnecting();
-  Serial.println("IoT Hub verbinden ...");
+  Serial.println("Connecting to IoT Hub ...");
   tokenExpiry = time(nullptr) + TOKEN_LIFETIME;
   String password = makeSasToken(tokenExpiry);
   String username = hub.host + "/" + hub.deviceId + "/?api-version=2021-04-12";
@@ -203,8 +203,8 @@ void connectMqtt() {
   while (!mqtt.connect(hub.deviceId.c_str(), username.c_str(), password.c_str())) {
     int state = mqtt.state();
     errorShown = true;
-    Serial.printf("MQTT-Fehler, Status %d, neuer Versuch in 5 s\n", state);
-    if (state == 4 || state == 5) {   // Zugangsdaten abgelehnt
+    Serial.printf("MQTT error, state %d, retrying in 5 s\n", state);
+    if (state == 4 || state == 5) {   // credentials rejected
       showInfo("IoT Hub lehnt Zugang ab\nBOOT 5 s halten\n= Setup");
     } else {
       logoHide();
@@ -217,11 +217,11 @@ void connectMqtt() {
   mqtt.subscribe(topic.c_str(), 1);
   online = true;
   everConnected = true;
-  Serial.println("Bereit");
+  Serial.println("Ready");
   if (!keepScreen || errorShown) logoReady();
 }
 
-// ---------- Kopplungs-PIN einlösen ----------
+// ---------- Redeem pairing PIN ----------
 void redeemPin() {
   IotHubCredentials existing;
   bool hasOld = parseConnectionString(cfg.connectionString, existing);
@@ -241,7 +241,7 @@ void redeemPin() {
     }
 
     if (r.status == ClaimStatus::Rejected) {
-      cfg.pin = "";            // diese PIN nicht noch einmal probieren
+      cfg.pin = "";            // don't try this PIN again
       saveConfig(cfg);
       if (hasOld) {
         showInfo(r.message + "\nbisheriges Gerät bleibt aktiv");
@@ -249,7 +249,7 @@ void redeemPin() {
         return;
       }
       showInfo(r.message + "\nBOOT 5 s halten\n= Setup");
-      for (;;) waitMs(1000);   // wartet auf den Taster
+      for (;;) waitMs(1000);   // wait for the button
     }
 
     showInfo(r.message + "\nneuer Versuch in 30 s");
@@ -267,11 +267,11 @@ void setup() {
 
   cfg = loadConfig();
   if (!cfg.valid()) {
-    runSetupPortal(cfg);   // erster Start: noch nichts eingerichtet
+    runSetupPortal(cfg);   // first boot: nothing set up yet
   }
 
   connectWifi();
-  syncTime();              // TLS und SAS-Token brauchen die echte Uhrzeit
+  syncTime();              // TLS and SAS token need the real time
 
   if (cfg.pin.length()) redeemPin();
   if (!parseConnectionString(cfg.connectionString, hub)) {
@@ -281,7 +281,7 @@ void setup() {
 
   tls.setCACert(root_ca);
   mqtt.setServer(hub.host.c_str(), 8883);
-  mqtt.setBufferSize(1024);   // SAS-Token und Topics sind länger als der Standard
+  mqtt.setBufferSize(1024);   // SAS token and topics are longer than the default
   mqtt.setKeepAlive(60);
   mqtt.setCallback(onMessage);
   connectMqtt();

@@ -38,7 +38,7 @@ bool parseConnectionString(const String& cs, IotHubCredentials& out) {
     int eq = part.indexOf('=');
     if (eq > 0) {
       String k = part.substring(0, eq);
-      String v = part.substring(eq + 1);   // Key darf selbst '=' enthalten
+      String v = part.substring(eq + 1);   // the key itself may contain '='
       if (k == "HostName") out.host = v;
       else if (k == "DeviceId") out.deviceId = v;
       else if (k == "SharedAccessKey") out.key = v;
