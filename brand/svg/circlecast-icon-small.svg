@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 264 264" role="img" aria-label="CircleCast">
+  <title>CircleCast</title>
+  <circle cx="120" cy="120" r="96" fill="none" stroke="#1D9E75" stroke-width="12"/>
+  <circle cx="72.00" cy="36.86" r="28" fill="#EF9F27"/>
+  <circle cx="168.00" cy="36.86" r="21" fill="#1D9E75"/>
+  <circle cx="216.00" cy="120.00" r="21" fill="#1D9E75"/>
+  <circle cx="168.00" cy="203.14" r="21" fill="#1D9E75"/>
+  <circle cx="72.00" cy="203.14" r="21" fill="#1D9E75"/>
+  <circle cx="24.00" cy="120.00" r="21" fill="#1D9E75"/>
+</svg>
