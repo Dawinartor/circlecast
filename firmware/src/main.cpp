@@ -37,11 +37,22 @@ bool catchUpHasMessage = false;
 
 String sendPageUrl();   // defined below
 void toggleSendQr();    // defined below
+void endInstant();      // defined below
 
-// Send QR mode: while the QR is shown, incoming messages wait until the pager returns
+// Overlays: the send QR and instant announcements sit on top of the normal screen.
+// While one is shown, incoming messages wait and are animated in afterwards.
 bool sendQrShown = false;
 bool returnToMessage = false;   // a message was on screen when the QR was opened
-bool messageWhileQr = false;    // a new message arrived while the QR was shown
+bool messageWaiting = false;    // a new message arrived while an overlay was shown
+
+// Instant announcement from the admin: shown for a fixed time, then back to the previous screen
+enum class Screen { Logo, Message, SendQr };
+bool instantActive = false;
+uint32_t instantStart = 0;
+uint32_t instantMs = 0;
+Screen instantReturn = Screen::Logo;
+String lastInstantId;
+constexpr uint16_t INSTANT_MAX_SECONDS = 600;
 
 constexpr uint32_t LONG_PRESS_MS = 2000;
 constexpr uint32_t SETUP_PRESS_MS = 8000;
@@ -68,14 +79,19 @@ void checkButton() {
     }
     if (held >= LONG_PRESS_MS && !longHandled) {
       longHandled = true;
-      if (online) toggleSendQr();
+      if (online && !instantActive) toggleSendQr();
     }
     return;
   }
   if (pressedAt != 0) {
     uint32_t held = millis() - pressedAt;
     pressedAt = 0;
-    if (longHandled || !online || sendQrShown) return;
+    if (longHandled || !online) return;
+    if (instantActive) {                      // short press ends an announcement early
+      if (held > 50) endInstant();
+      return;
+    }
+    if (sendQrShown) return;
     if (held > 50 && !logoVisible()) {        // acknowledge: back to the logo
       logoAck();
       markLastMessageAcked();                 // don't show it again after a restart
@@ -176,11 +192,23 @@ time_t tokenExpiry = 0;
 constexpr time_t TOKEN_LIFETIME = 60 * 60;   // 1 hour, then reconnect
 
 void notify(const PagerMessage& m) {
-  if (sendQrShown) {            // don't pull the QR away while someone is scanning
-    messageWhileQr = true;
+  if (sendQrShown || instantActive) {   // don't pull an overlay away, e.g. while someone is scanning
+    messageWaiting = true;
     return;
   }
   logoNotify(m.from, m.text, m.hasFrom, m.own);
+}
+
+// A message arrived while an overlay was shown: animate it in now. false = nothing waiting
+bool showWaitingMessage() {
+  if (!messageWaiting) return false;
+  messageWaiting = false;
+  PagerMessage last;
+  bool acked;
+  if (!loadLastMessage(last, acked)) return false;
+  logoReady();
+  notify(last);
+  return true;
 }
 
 // Redraws the stored message immediately, without the logo animation
@@ -203,18 +231,51 @@ void toggleSendQr() {
     return;
   }
   sendQrShown = false;
-  if (messageWhileQr) {                       // new message arrived meanwhile: animate it in
-    messageWhileQr = false;
-    PagerMessage last;
-    bool acked;
-    if (loadLastMessage(last, acked)) {
-      logoReady();
-      notify(last);
-      return;
-    }
-  }
+  if (showWaitingMessage()) return;
   if (returnToMessage) showStoredMessage();
   else logoReady();
+}
+
+// ---------- Instant announcements ----------
+void startInstant(const PagerMessage& m) {
+  if (m.id.length() && m.id == lastInstantId) return;   // redelivery
+  lastInstantId = m.id;
+  if (!instantActive) {
+    instantReturn = sendQrShown ? Screen::SendQr : (logoIsIdle() ? Screen::Logo : Screen::Message);
+  }
+  sendQrShown = false;
+  instantActive = true;
+  instantStart = millis();
+  uint16_t seconds = m.showSeconds > INSTANT_MAX_SECONDS ? INSTANT_MAX_SECONDS : m.showSeconds;
+  instantMs = uint32_t(seconds) * 1000;
+  showAnnouncement(m.text);
+}
+
+void endInstant() {
+  instantActive = false;
+  if (instantReturn == Screen::SendQr) {
+    sendQrShown = true;
+    showSendQr(sendPageUrl());
+    return;
+  }
+  if (showWaitingMessage()) return;
+  if (instantReturn == Screen::Message) showStoredMessage();
+  else logoReady();
+}
+
+// Called from loop(): shrinks the countdown ring and ends the announcement on time
+void tickInstant() {
+  static uint32_t lastDraw = 0;
+  if (!instantActive) return;
+  uint32_t elapsed = millis() - instantStart;
+  if (elapsed >= instantMs) {
+    endInstant();
+    return;
+  }
+  if (millis() - lastDraw >= 1000) {
+    lastDraw = millis();
+    drawAnnouncementProgress(1.0f - float(elapsed) / instantMs);
+  }
 }
 
 // New message: store it and show it, unless it is the one already stored (redelivery)
@@ -260,10 +321,15 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
     m.text    = doc["text"].as<String>();
     m.hasFrom = true;
     m.own     = doc["own"] | false;
+    m.showSeconds = doc["showSeconds"] | 0;
   } else {
     m.text = msg;
   }
 
+  if (m.showSeconds > 0) {     // instant announcement: show right away, never stored
+    startInstant(m);
+    return;
+  }
   if (catchUpUntil) {          // still collecting after boot: keep only the newest
     catchUpLatest = m;
     catchUpHasMessage = true;
@@ -337,6 +403,7 @@ void connectMqtt() {
   Serial.println("Ready");
   if (!keepScreen || errorShown) {
     sendQrShown = false;                      // the logo replaces whatever was on screen
+    instantActive = false;
     logoReady();
   }
 }
@@ -415,6 +482,7 @@ void loop() {
   }
   mqtt.loop();
   if (catchUpUntil && (int32_t)(millis() - catchUpUntil) >= 0) finishCatchUp();
+  tickInstant();
   checkButton();
   logoTick();
 }

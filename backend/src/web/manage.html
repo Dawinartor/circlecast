@@ -44,6 +44,16 @@ button:disabled{opacity:.45;cursor:default}
 .ok{background:var(--teal-bg);color:var(--teal)}.bad{background:var(--err-bg);color:var(--err)}
 .hidden{display:none}
 footer{margin-top:32px;text-align:center}
+nav{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;gap:4px;margin:16px -16px 0;padding:0 16px;border-bottom:1px solid var(--line);overflow-x:auto}
+nav button{flex:1;background:transparent;color:var(--muted);border-radius:0;padding:12px 6px 10px;font-size:15px;font-weight:600;border-bottom:2px solid transparent;white-space:nowrap}
+nav button .count{font-weight:500;font-size:12px;margin-left:4px;padding:0 6px;border-radius:99px;background:var(--line);color:var(--fg)}
+nav button[aria-selected="true"]{color:var(--tab);border-bottom-color:var(--tab)}
+nav button[aria-selected="true"] .count{background:var(--tab);color:#fff}
+.tab-teal{--tab:var(--teal)}.tab-amber{--tab:var(--amber)}.tab-neutral{--tab:var(--fg)}
+.panel>h2:first-child{margin-top:20px}
+button.amber{background:var(--amber);color:#2c1a00}
+.card.amber{border-color:var(--amber)}
+.lead{font-size:14px;color:var(--muted);margin:0 0 4px}
 </style></head><body><main>
 
 <header>
@@ -67,11 +77,16 @@ footer{margin-top:32px;text-align:center}
 </section>
 
 <div id="app" class="hidden">
+  <nav role="tablist">
+    <button role="tab" class="tab-teal" data-tab="devices">Geräte<span class="count" id="tabDevices"></span></button>
+    <button role="tab" class="tab-teal" data-tab="queue">Warteschlange<span class="count" id="tabQueue"></span></button>
+    <button role="tab" class="tab-amber" data-tab="send">Senden</button>
+    <button role="tab" class="tab-neutral" data-tab="history">Verlauf</button>
+  </nav>
+
+  <section class="panel" id="panel-devices">
   <h2>Geräte <small id="deviceCount"></small></h2>
   <div class="card" id="devices"></div>
-
-  <h2>Warteschlange <small id="queueInfo"></small></h2>
-  <div class="card" id="queue"></div>
 
   <h2>Pager hinzufügen</h2>
   <div class="card"><div class="form">
@@ -86,17 +101,30 @@ footer{margin-top:32px;text-align:center}
     </div>
     <div id="pairError" class="msg bad hidden"></div>
   </div></div>
+  </section>
 
-  <h2>Durchsage</h2>
+  <section class="panel hidden" id="panel-queue">
+  <h2>Warteschlange <small id="queueInfo"></small></h2>
+  <div class="card" id="queue"></div>
+  </section>
+
+  <section class="panel hidden" id="panel-send">
+  <h2>Nachricht an alle</h2>
   <div class="card"><div class="form">
     <textarea id="broadcastText" placeholder="Nachricht an alle Pager" autocomplete="off"></textarea>
-    <div class="hint"><span>Erscheint als „CircleCast“, mit Abstand und Nachtruhe</span><span id="broadcastCount">0/75</span></div>
+    <div class="hint"><span>Erscheint als „CircleCast“</span><span id="broadcastCount">0/75</span></div>
+    <button class="amber" id="instant">Sofort anzeigen (3 Min.)</button>
+    <p class="lead">Erscheint jetzt auf allen Pagern, die online sind, und verschwindet nach 3 Minuten. Die aktuelle Nachricht bleibt danach erhalten.</p>
     <button id="broadcast">In die Warteschlange</button>
+    <p class="lead">Wird wie jede Nachricht eingereiht, mit Abstand und Nachtruhe, und bleibt bis zur nächsten stehen.</p>
     <div id="broadcastMsg" class="msg hidden"></div>
   </div></div>
+  </section>
 
+  <section class="panel hidden" id="panel-history">
   <h2>Verlauf <small>zuletzt gesendet</small></h2>
   <div class="card" id="history"></div>
+  </section>
 
   <footer><button class="ghost" id="logout">Abmelden</button></footer>
 </div>
@@ -211,7 +239,9 @@ function renderHistory() {
     const main = el('div', 'grow');
     let delivery = '';
     if (m.delivered != null) delivery = ' · an ' + m.delivered + (m.recipients != null ? '/' + m.recipients : '') + ' Pager';
-    main.append(el('div', 'title', m.fromName), el('div', 'text', m.text), el('div', 'meta', when(m.sentAt) + delivery));
+    const title = el('div', 'title', m.fromName);
+    if (m.instant) title.append(el('span', 'badge amber', 'Sofort'));
+    main.append(title, el('div', 'text', m.text), el('div', 'meta', when(m.sentAt) + delivery));
     row.append(main);
     box.append(row);
   }
@@ -226,7 +256,21 @@ function render() {
   renderQueue();
   renderHistory();
   updateBroadcastCount();
+  $('tabDevices').textContent = data.devices.filter((d) => d.connected).length + '/' + data.devices.length;
+  $('tabQueue').textContent = data.queue.length;
+  $('tabQueue').classList.toggle('hidden', !data.queue.length);
 }
+
+// ---------- Tabs ----------
+const TABS = ['devices', 'queue', 'send', 'history'];
+function selectTab(name) {
+  if (!TABS.includes(name)) name = 'devices';
+  for (const t of TABS) show('panel-' + t, t === name);
+  document.querySelectorAll('nav button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === name));
+  history.replaceState(null, '', '#' + name);
+}
+document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => selectTab(b.dataset.tab)));
+selectTab(location.hash.slice(1));
 
 async function load() {
   try {
@@ -282,6 +326,7 @@ function updateBroadcastCount() {
   $('broadcastCount').textContent = n + '/' + max;
   $('broadcastCount').className = n > max ? 'over' : '';
   $('broadcast').disabled = !n || n > max;
+  $('instant').disabled = !n || n > max;
 }
 
 async function broadcast() {
@@ -291,6 +336,23 @@ async function broadcast() {
   if (res.ok) {
     $('broadcastText').value = '';
     message('broadcastMsg', 'Durchsage steht in der Warteschlange.', true);
+  } else {
+    message('broadcastMsg', body.error || 'Senden fehlgeschlagen.', false);
+  }
+  updateBroadcastCount();
+  load();
+}
+
+async function instant() {
+  const text = $('broadcastText').value;
+  const quiet = data && data.quietNow ? '\n\nEs ist gerade Nachtruhe. Die Pager zeigen sie trotzdem an.' : '';
+  if (!confirm('Jetzt 3 Minuten lang auf allen Pagern anzeigen?\n\n„' + text.trim() + '“' + quiet)) return;
+  $('instant').disabled = true;
+  const { res, body } = await api('manage/instant', { method: 'POST', body: JSON.stringify({ text }) });
+  show('broadcastMsg', true);
+  if (res.ok) {
+    $('broadcastText').value = '';
+    message('broadcastMsg', 'Wird jetzt angezeigt, auf ' + body.delivered + ' von ' + body.recipients + ' Pagern.', true);
   } else {
     message('broadcastMsg', body.error || 'Senden fehlgeschlagen.', false);
   }
@@ -322,6 +384,7 @@ $('pair').addEventListener('click', pair);
 $('pairName').addEventListener('keydown', (e) => { if (e.key === 'Enter') pair(); });
 $('broadcastText').addEventListener('input', updateBroadcastCount);
 $('broadcast').addEventListener('click', broadcast);
+$('instant').addEventListener('click', instant);
 $('logout').addEventListener('click', () => logout());
 
 key = readKey();

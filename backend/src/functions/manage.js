@@ -3,18 +3,21 @@
 //   GET  /api/manage/overview         devices with online state, queue, history, rules
 //   POST /api/manage/cancel           { rowKey }  remove a queued message
 //   POST /api/manage/broadcast        { text }    queue an announcement from the admin
+//   POST /api/manage/instant          { text }    show an announcement on all pagers right now, for 3 minutes
 // The API routes use the function key (header x-functions-key), like /api/pairing.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { app } = require('@azure/functions');
 const { table, registry, getOrNull } = require('../lib/clients');
+const { deliverToAll } = require('../lib/delivery');
 const { RULES, berlinParts, isQuiet, queuedMessages, schedule, sentTodayCount, lastSentAt } = require('../lib/rules');
 
 const PAGE = fs.readFileSync(path.join(__dirname, '..', 'web', 'manage.html'), 'utf8');
 const HISTORY_LIMIT = 20;
 const ADMIN_SENDER = 'admin';        // "from" value of announcements, never a device ID
 const ADMIN_NAME = 'CircleCast';     // sender name shown on the pagers
+const INSTANT_SECONDS = 180;         // how long an instant announcement stays on the pagers
 
 app.http('manage-page', {
   methods: ['GET'],
@@ -62,6 +65,7 @@ async function recentHistory() {
       sentAt: m.sentAt,
       delivered: m.delivered ?? null,
       recipients: m.recipients ?? null,
+      instant: m.kind === 'instant',
     }));
 }
 
@@ -168,5 +172,46 @@ app.http('manage-broadcast', {
     });
     context.log('Admin queued an announcement');
     return { status: 202, jsonBody: { ok: true } };
+  },
+});
+
+// Bypasses queue, gap and quiet hours. Pagers that are offline for longer than the
+// display time never get it: IoT Hub drops the message when it expires.
+app.http('manage-instant', {
+  methods: ['POST'],
+  authLevel: 'function',
+  route: 'manage/instant',
+  handler: async (request, context) => {
+    const body = await request.json().catch(() => ({}));
+    const text = String(body.text ?? '').replace(/\s+/g, ' ').trim();
+    const length = [...text].length;
+    if (!length) return { status: 400, jsonBody: { error: 'Die Nachricht ist leer.' } };
+    if (length > RULES.maxLength) {
+      return { status: 400, jsonBody: { error: `Höchstens ${RULES.maxLength} Zeichen, das sind ${length}.` } };
+    }
+
+    const now = new Date();
+    const rowKey = `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`;
+    const payload = JSON.stringify({ id: rowKey, from: ADMIN_NAME, text, own: false, showSeconds: INSTANT_SECONDS });
+    const { delivered, recipients } = await deliverToAll(() => payload, context, { expiresInMs: INSTANT_SECONDS * 1000 });
+
+    // Kept in the history, but does not touch lastSent: the queue keeps its own rhythm
+    const messages = await table('Messages');
+    await messages.createEntity({
+      partitionKey: 'msg',
+      rowKey,
+      kind: 'instant',
+      from: ADMIN_SENDER,
+      fromName: ADMIN_NAME,
+      text,
+      status: 'sent',
+      day: berlinParts(now).day,
+      createdAt: now.toISOString(),
+      sentAt: new Date().toISOString(),
+      delivered,
+      recipients,
+    });
+    context.log(`Admin sent an instant announcement to ${delivered}/${recipients} pagers`);
+    return { jsonBody: { ok: true, delivered, recipients, seconds: INSTANT_SECONDS } };
   },
 });

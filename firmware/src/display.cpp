@@ -168,3 +168,30 @@ void showSendQr(const String& url) {
   tft.drawString("Senden", 120, 30);
   tft.drawString("mit Handy scannen", 120, 212);
 }
+
+// ---------- Instant announcement ----------
+// Amber like the sender dot of the logo, so it stands apart from normal messages
+static const uint16_t COLOR_ANNOUNCE = lgfx::color565(0xEF, 0x9F, 0x27);
+constexpr int RING_IN = 116, RING_OUT = 119;   // countdown ring along the display edge
+static int ringErasedTo = 0;                   // degrees of the ring already removed
+
+void showAnnouncement(const String& text) {
+  if (!drawFitted(text, TFT_WHITE, JetBrainsMono20, 5, 14) &&
+      !drawFitted(text, TFT_WHITE, JetBrainsMono14, 7, 12)) {
+    drawFitted("Nachricht zu lang (" + String(text.length()) + " Bytes)", TFT_RED, JetBrainsMono14);
+  }
+  tft.loadFont(JetBrainsMono14);
+  tft.setTextDatum(MC_DATUM);
+  tft.setTextColor(COLOR_ANNOUNCE, TFT_BLACK);
+  tft.drawString("Durchsage", 120, 30);
+  tft.fillArc(120, 120, RING_IN, RING_OUT, 0, 360, COLOR_ANNOUNCE);
+  ringErasedTo = 0;
+}
+
+// The ring shrinks clockwise from 12 o'clock; only the newly elapsed part is erased
+void drawAnnouncementProgress(float remaining) {
+  int erase = int((1.0f - constrain(remaining, 0.0f, 1.0f)) * 360);
+  if (erase <= ringErasedTo) return;
+  tft.fillArc(120, 120, RING_IN, RING_OUT, -90 + ringErasedTo, -90 + erase, TFT_BLACK);
+  ringErasedTo = erase;
+}

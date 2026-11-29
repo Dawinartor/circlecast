@@ -10,6 +10,7 @@ struct PagerMessage {
   String text;
   bool hasFrom = false;
   bool own = false;    // sent from this pager
+  uint16_t showSeconds = 0;   // > 0 = instant announcement, shown this long and not stored
 };
 
 bool loadLastMessage(PagerMessage& msg, bool& acked);   // false = nothing stored yet

@@ -40,4 +40,6 @@ void showStatus(const String& text);                  // grey status line, 14 px
 void showInfo(const String& text);                    // white hint, 14 px ('\n' = new line)
 void showSetupQr(const String& qrText);               // QR code for the setup access point
 void showMessageFrom(const String& from, const String& text, bool own = false);   // message with sender on top, own = sent by this pager
-void showSendQr(const String& url);                   // QR code to the send page
+void showSendQr(const String& url);
+void showAnnouncement(const String& text);           // instant announcement: amber header and countdown ring
+void drawAnnouncementProgress(float remaining);       // 1.0 = full ring, 0.0 = empty                   // QR code to the send page
