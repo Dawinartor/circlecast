@@ -62,6 +62,9 @@ nav button[aria-selected="true"] .count{background:var(--tab);color:#fff}
 button.amber{background:var(--amber);color:#2c1a00}
 .card.amber{border-color:var(--amber)}
 .lead{font-size:14px;color:var(--muted);margin:0 0 4px}
+.actions{display:flex;flex-direction:column;gap:6px;flex:none}
+.actions button{padding:6px 8px;font-size:13px}
+button.ghost.teal{color:var(--teal);border-color:var(--teal)}
 .previews{display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:center}
 .previews canvas{width:100%;max-width:200px;aspect-ratio:1;display:block;margin:0 auto 4px}
 </style></head><body><main>
@@ -213,15 +216,22 @@ function renderDevices() {
     dot.title = d.connected === null ? 'Status unbekannt' : d.connected ? 'online' : 'offline';
     const main = el('div', 'grow');
     const title = el('div', 'title', d.name);
-    if (d.sentToday >= data.rules.maxPerDay) title.append(el('span', 'badge amber', 'Tageslimit erreicht'));
+    if (d.sentToday >= data.rules.maxPerDay) title.append(el('span', 'badge', 'Tageslimit erreicht'));
     if (d.enabled === false) title.append(el('span', 'badge amber', 'gesperrt'));
     const state = d.connected === null ? 'Status unbekannt' : (d.connected ? 'online ' : 'offline ') + ago(d.since);
     const sent = 'heute ' + d.sentToday + ' von ' + data.rules.maxPerDay + ' Nachrichten gesendet';
     const origin = d.nameSource === 'random' ? ' · Zufallsname' : '';
     main.append(title, el('div', 'meta', state + ' · ' + d.deviceId + origin), el('div', 'meta', sent));
+    const actions = el('div', 'actions');
     const edit = el('button', 'ghost', 'Umbenennen');
     edit.addEventListener('click', () => rename(d, edit));
-    row.append(dot, main, edit);
+    actions.append(edit);
+    if (d.sentToday >= data.rules.maxPerDay) {   // only when it matters, next to the badge
+      const reset = el('button', 'ghost teal', 'Limit zurücksetzen');
+      reset.addEventListener('click', () => resetLimit(d, reset));
+      actions.append(reset);
+    }
+    row.append(dot, main, actions);
     box.append(row);
   }
 }
@@ -310,6 +320,14 @@ async function cancel(m, button) {
   button.disabled = true;
   const { res, body } = await api('manage/cancel', { method: 'POST', body: JSON.stringify({ rowKey: m.rowKey }) });
   if (!res.ok) alert(body.error || 'Löschen fehlgeschlagen.');
+  load();
+}
+
+async function resetLimit(d, button) {
+  if (!confirm(d.name + ' darf heute wieder ' + data.rules.maxPerDay + ' Nachrichten senden. Zurücksetzen?')) return;
+  button.disabled = true;
+  const { res, body } = await api('manage/reset-limit', { method: 'POST', body: JSON.stringify({ deviceId: d.deviceId }) });
+  if (!res.ok) alert(body.error || 'Zurücksetzen fehlgeschlagen.');
   load();
 }
 

@@ -107,8 +107,11 @@ async function sentTodayCount(deviceId) {
   const messages = await table('Messages');
   const { day } = berlinParts();
   let count = 0;
-  // Messages cancelled by the admin don't count against the daily limit
-  const filter = `PartitionKey eq 'msg' and from eq '${deviceId}' and day eq '${day}' and status ne 'cancelled'`;
+  // Messages cancelled by the admin don't count against the daily limit,
+  // and neither do messages from before the admin reset the limit (limitResetAt on the device)
+  let filter = `PartitionKey eq 'msg' and from eq '${deviceId}' and day eq '${day}' and status ne 'cancelled'`;
+  const device = await getOrNull(await table('Devices'), 'device', deviceId);
+  if (device?.limitResetAt) filter += ` and createdAt gt '${device.limitResetAt}'`;
   for await (const _ of messages.listEntities({ queryOptions: { filter, select: ['RowKey'] } })) count++;
   return count;
 }

@@ -244,3 +244,25 @@ app.http('manage-rename', {
     return { jsonBody: { ok: true, deviceId, oldName: device.name, name, nameSource } };
   },
 });
+
+// POST /api/manage/reset-limit  { deviceId }
+// Gives the pager its full daily limit again. Today's messages stay in the history,
+// they just stop counting (see sentTodayCount). The next day starts fresh anyway.
+app.http('manage-reset-limit', {
+  methods: ['POST'],
+  authLevel: 'function',
+  route: 'manage/reset-limit',
+  handler: async (request, context) => {
+    const body = await request.json().catch(() => ({}));
+    const deviceId = String(body.deviceId ?? '');
+    const devices = await table('Devices');
+    const device = deviceId ? await getOrNull(devices, 'device', deviceId) : null;
+    if (!device) return { status: 404, jsonBody: { error: 'Diesen Pager gibt es nicht.' } };
+    await devices.updateEntity(
+      { partitionKey: 'device', rowKey: deviceId, limitResetAt: new Date().toISOString() },
+      'Merge'
+    );
+    context.log(`Admin reset the daily limit of ${deviceId} (${device.name})`);
+    return { jsonBody: { ok: true } };
+  },
+});
