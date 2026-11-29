@@ -71,6 +71,10 @@ Handy ── Sende-Seite ──► Azure Function App ──► Warteschlange (T
 
 Du brauchst einen ESP32-C3 SuperMini, ein rundes 1,28″-GC9A01-Display, sieben Jumper-Kabel und ein Azure-Abonnement. Für eine kleine Runde kostet der Azure-Teil fast nichts (IoT Hub Free-Tarif, Freikontingent der Functions, ein paar Cent für Table Storage). Die vollständige Anleitung von der Verkabelung bis zur ersten Nachricht steht in **[docs/SETUP.md](docs/SETUP.md)**.
 
+## Gebaut mit Claude
+
+CircleCast ist zusammen mit [Claude](https://claude.ai) von Anthropic entstanden, von der ersten Verkabelung auf dem Breadboard über Firmware, Azure-Backend und Admin-Seite bis zu Logo und Dokumentation. Von mir kamen die Idee, die Hardware und die Entscheidungen. Claude hat mit mir den Großteil des Codes geschrieben, mir Azure nebenbei erklärt und die Fehler gefunden, an denen ich tagelang festgehangen hätte. Ohne Claude hätte ich dieses Projekt nicht geschafft.
+
 ## Lizenzen
 
 - Für CircleCast selbst ist noch keine Lizenz festgelegt. Bis dahin sind alle Rechte vorbehalten.

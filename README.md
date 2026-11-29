@@ -77,6 +77,10 @@ You need an ESP32-C3 SuperMini, a round 1.28″ GC9A01 display, seven jumper wir
 - [Pinout and wiring](firmware/docs/PINOUT.md)
 - [Logo and colors](brand/README.md)
 
+## Built with Claude
+
+CircleCast was built together with [Claude](https://claude.ai) by Anthropic, from the first wiring on a breadboard to the firmware, the Azure backend, the admin page, the logo and this documentation. I brought the idea, the hardware and the decisions. Claude wrote most of the code with me, explained Azure along the way and found the bugs I would have been stuck on for days. I couldn't have built this project without it.
+
 ## Licenses
 
 - No license has been chosen for CircleCast itself yet. Until then, all rights are reserved.
