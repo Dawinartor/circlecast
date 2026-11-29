@@ -48,7 +48,7 @@ app.timer('dispatch', {
     const sentAt = new Date().toISOString();
     const messages = await table('Messages');
     await messages.updateEntity(
-      { partitionKey: 'msg', rowKey: next.rowKey, status: 'sent', sentAt, delivered },
+      { partitionKey: 'msg', rowKey: next.rowKey, status: 'sent', sentAt, delivered, recipients: recipients.length },
       'Merge'
     );
     const state = await table('State');

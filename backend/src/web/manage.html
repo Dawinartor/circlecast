@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b0b0b">
+<meta name="robots" content="noindex">
+<title>CircleCast – Verwaltung</title>
+<style>
+:root{color-scheme:light dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#9a978e;--card:#1a1a19;--line:#2c2c2a;--teal:#1d9e75;--teal-bg:#0f3b2e;--amber:#ef9f27;--err:#e24b4a;--err-bg:#3a1515}
+@media (prefers-color-scheme:light){:root{--bg:#f6f5f2;--fg:#1f1f1d;--muted:#6b6962;--card:#fff;--line:#e2e0d8;--teal-bg:#e1f5ee;--err-bg:#fcebeb}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);line-height:1.45}
+main{max-width:560px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+header svg{flex:none}
+h1{font-size:22px;margin:0}
+h2{font-size:15px;margin:28px 0 8px;color:var(--muted);font-weight:600;display:flex;justify-content:space-between;align-items:baseline}
+h2 small{font-weight:400;font-size:13px}
+.status{color:var(--muted);font-size:14px;margin:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.row{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.grow{flex:1;min-width:0}
+.title{font-weight:600}
+.meta{color:var(--muted);font-size:13px}
+.text{font-family:ui-monospace,monospace;font-size:14px;word-break:break-word}
+.dot{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none;background:var(--muted)}
+.dot.on{background:var(--teal)}
+.dot.off{background:transparent;border:2px solid var(--muted)}
+.badge{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;background:var(--teal-bg);color:var(--teal);margin-left:6px;font-weight:600}
+.badge.amber{background:transparent;border:1px solid var(--amber);color:var(--amber)}
+.empty{padding:14px;color:var(--muted);font-size:14px}
+input,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:16px system-ui,sans-serif}
+textarea{font-family:ui-monospace,monospace;height:84px;resize:none}
+button{padding:11px 16px;border:0;border-radius:10px;background:var(--teal);color:#fff;font-size:16px;font-weight:600;cursor:pointer}
+button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line);padding:6px 10px;font-size:13px;font-weight:500}
+button:disabled{opacity:.45;cursor:default}
+.form{padding:14px;display:flex;flex-direction:column;gap:10px}
+.inline{display:flex;gap:8px}
+.inline input{flex:1}
+.hint{font-size:13px;color:var(--muted);display:flex;justify-content:space-between}
+.over{color:var(--err);font-weight:600}
+.pin{font:600 36px/1.2 ui-monospace,monospace;letter-spacing:4px;text-align:center;padding:8px 0 2px}
+.msg{padding:10px 12px;border-radius:10px;font-size:14px;margin-top:10px}
+.ok{background:var(--teal-bg);color:var(--teal)}.bad{background:var(--err-bg);color:var(--err)}
+.hidden{display:none}
+footer{margin-top:32px;text-align:center}
+</style></head><body><main>
+
+<header>
+  <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+    <circle cx="18" cy="18" r="13" fill="none" stroke="#1d9e75" stroke-width="2.4"/>
+    <circle cx="11.5" cy="6.7" r="4.2" fill="#ef9f27"/><circle cx="24.5" cy="6.7" r="2.6" fill="#1d9e75"/>
+    <circle cx="31" cy="18" r="2.6" fill="#1d9e75"/><circle cx="24.5" cy="29.3" r="2.6" fill="#1d9e75"/>
+    <circle cx="11.5" cy="29.3" r="2.6" fill="#1d9e75"/><circle cx="5" cy="18" r="2.6" fill="#1d9e75"/>
+  </svg>
+  <div><h1>CircleCast</h1><p class="status" id="status">Verwaltung</p></div>
+</header>
+
+<section id="login" class="hidden">
+  <h2>Anmelden</h2>
+  <div class="card"><div class="form">
+    <label for="key" class="meta">Function Key aus dem Azure-Portal (Function App → App keys)</label>
+    <input id="key" type="password" autocomplete="current-password" placeholder="Schlüssel einfügen">
+    <button id="saveKey">Anmelden</button>
+    <div id="loginError" class="msg bad hidden"></div>
+  </div></div>
+</section>
+
+<div id="app" class="hidden">
+  <h2>Geräte <small id="deviceCount"></small></h2>
+  <div class="card" id="devices"></div>
+
+  <h2>Warteschlange <small id="queueInfo"></small></h2>
+  <div class="card" id="queue"></div>
+
+  <h2>Pager hinzufügen</h2>
+  <div class="card"><div class="form">
+    <div class="inline">
+      <input id="pairName" maxlength="20" placeholder="Name, z. B. Hanna" autocomplete="off">
+      <button id="pair">PIN</button>
+    </div>
+    <div id="pairResult" class="hidden">
+      <div class="pin" id="pinValue"></div>
+      <div class="hint"><span id="pinFor"></span><span id="pinTimer"></span></div>
+      <div class="meta">Am neuen Pager BOOT 8 s halten, mit dem Setup-WLAN verbinden und die PIN eintragen.</div>
+    </div>
+    <div id="pairError" class="msg bad hidden"></div>
+  </div></div>
+
+  <h2>Durchsage</h2>
+  <div class="card"><div class="form">
+    <textarea id="broadcastText" placeholder="Nachricht an alle Pager" autocomplete="off"></textarea>
+    <div class="hint"><span>Erscheint als „CircleCast“, mit Abstand und Nachtruhe</span><span id="broadcastCount">0/75</span></div>
+    <button id="broadcast">In die Warteschlange</button>
+    <div id="broadcastMsg" class="msg hidden"></div>
+  </div></div>
+
+  <h2>Verlauf <small>zuletzt gesendet</small></h2>
+  <div class="card" id="history"></div>
+
+  <footer><button class="ghost" id="logout">Abmelden</button></footer>
+</div>
+
+<script>
+const KEY_STORE = 'circlecast-admin-key';
+const $ = (id) => document.getElementById(id);
+let key = null;
+let data = null;
+let pinTimer = null;
+
+function readKey() { try { return localStorage.getItem(KEY_STORE); } catch { return null; } }
+function writeKey(k) { try { k ? localStorage.setItem(KEY_STORE, k) : localStorage.removeItem(KEY_STORE); } catch {} }
+
+const TZ = 'Europe/Berlin';
+const fmtTime = (iso) => new Date(iso).toLocaleTimeString('de-DE', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
+const dayKey = (d) => d.toLocaleDateString('de-DE', { timeZone: TZ });
+function when(iso) {
+  if (!iso) return '';
+  const d = new Date(iso), now = new Date();
+  const yesterday = new Date(now.getTime() - 86400000);
+  if (dayKey(d) === dayKey(now)) return 'heute ' + fmtTime(iso);
+  if (dayKey(d) === dayKey(yesterday)) return 'gestern ' + fmtTime(iso);
+  return d.toLocaleDateString('de-DE', { timeZone: TZ, day: 'numeric', month: 'numeric' }) + ' ' + fmtTime(iso);
+}
+function ago(iso) {
+  if (!iso) return '';
+  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (min < 1) return 'gerade eben';
+  if (min < 60) return 'seit ' + min + ' Min.';
+  const h = Math.round(min / 60);
+  if (h < 48) return 'seit ' + h + ' Std.';
+  return 'seit ' + Math.round(h / 24) + ' Tagen';
+}
+const chars = (s) => [...s.replace(/\s+/g, ' ').trim()].length;
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function show(id, on) { $(id).classList.toggle('hidden', !on); }
+function message(id, text, ok) {
+  const m = $(id);
+  m.textContent = text;
+  m.className = 'msg ' + (ok ? 'ok' : 'bad');
+}
+
+async function api(path, options = {}) {
+  const res = await fetch('/api/' + path, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', 'x-functions-key': key, ...(options.headers || {}) },
+  });
+  if (res.status === 401) { logout('Der Schlüssel ist ungültig.'); throw new Error('unauthorized'); }
+  const body = await res.json().catch(() => ({}));
+  return { res, body };
+}
+
+// ---------- Rendering ----------
+function renderDevices() {
+  const box = $('devices');
+  box.replaceChildren();
+  const online = data.devices.filter((d) => d.connected).length;
+  $('deviceCount').textContent = data.devices.length ? online + ' von ' + data.devices.length + ' online' : '';
+  if (!data.devices.length) { box.append(el('div', 'empty', 'Noch keine Pager gekoppelt.')); return; }
+  for (const d of data.devices) {
+    const row = el('div', 'row');
+    const dot = el('span', 'dot ' + (d.connected === null ? '' : d.connected ? 'on' : 'off'));
+    dot.title = d.connected === null ? 'Status unbekannt' : d.connected ? 'online' : 'offline';
+    const main = el('div', 'grow');
+    const title = el('div', 'title', d.name);
+    if (d.sentToday) title.append(el('span', 'badge', d.sentToday + '/' + data.rules.maxPerDay + ' heute'));
+    if (d.enabled === false) title.append(el('span', 'badge amber', 'gesperrt'));
+    const state = d.connected === null ? 'Status unbekannt' : (d.connected ? 'online ' : 'offline ') + ago(d.since);
+    main.append(title, el('div', 'meta', state + ' · ' + d.deviceId));
+    row.append(dot, main);
+    box.append(row);
+  }
+}
+
+function renderQueue() {
+  const box = $('queue');
+  box.replaceChildren();
+  $('queueInfo').textContent = data.quietNow ? 'Nachtruhe bis ' + data.rules.quietUntil + ' Uhr' : '';
+  if (!data.queue.length) {
+    const next = data.lastSentAt ? new Date(new Date(data.lastSentAt).getTime() + data.rules.gapMinutes * 60000) : null;
+    const free = !next || next < new Date() ? 'Die nächste Nachricht geht sofort raus.' : 'Nächster freier Platz ' + when(next.toISOString()) + '.';
+    box.append(el('div', 'empty', 'Keine wartenden Nachrichten. ' + free));
+    return;
+  }
+  data.queue.forEach((m, i) => {
+    const row = el('div', 'row');
+    const main = el('div', 'grow');
+    const title = el('div', 'title', (i + 1) + '. ' + m.fromName);
+    if (m.from === 'admin') title.append(el('span', 'badge amber', 'Durchsage'));
+    main.append(title, el('div', 'text', m.text), el('div', 'meta', 'erscheint ' + when(m.eta) + ' · eingegangen ' + when(m.createdAt)));
+    const del = el('button', 'ghost', 'Löschen');
+    del.addEventListener('click', () => cancel(m, del));
+    row.append(main, del);
+    box.append(row);
+  });
+}
+
+function renderHistory() {
+  const box = $('history');
+  box.replaceChildren();
+  if (!data.history.length) { box.append(el('div', 'empty', 'Noch nichts gesendet.')); return; }
+  for (const m of data.history) {
+    const row = el('div', 'row');
+    const main = el('div', 'grow');
+    let delivery = '';
+    if (m.delivered != null) delivery = ' · an ' + m.delivered + (m.recipients != null ? '/' + m.recipients : '') + ' Pager';
+    main.append(el('div', 'title', m.fromName), el('div', 'text', m.text), el('div', 'meta', when(m.sentAt) + delivery));
+    row.append(main);
+    box.append(row);
+  }
+}
+
+function render() {
+  const r = data.rules;
+  $('status').textContent = data.quietNow
+    ? 'Nachtruhe · ' + r.quietFrom + '–' + r.quietUntil + ' Uhr'
+    : 'Abstand ' + r.gapMinutes + ' Min. · ' + r.maxPerDay + ' Nachrichten pro Tag · max. ' + r.maxLength + ' Zeichen';
+  renderDevices();
+  renderQueue();
+  renderHistory();
+  updateBroadcastCount();
+}
+
+async function load() {
+  try {
+    const { res, body } = await api('manage/overview');
+    if (!res.ok) { $('status').textContent = body.error || 'Laden fehlgeschlagen (' + res.status + ')'; return; }
+    data = body;
+    show('login', false);
+    show('app', true);
+    render();
+  } catch (err) {
+    if (err.message !== 'unauthorized') $('status').textContent = 'Keine Verbindung zum Backend.';
+  }
+}
+
+// ---------- Actions ----------
+async function cancel(m, button) {
+  if (!confirm('Nachricht von ' + m.fromName + ' löschen?\n\n„' + m.text + '“')) return;
+  button.disabled = true;
+  const { res, body } = await api('manage/cancel', { method: 'POST', body: JSON.stringify({ rowKey: m.rowKey }) });
+  if (!res.ok) alert(body.error || 'Löschen fehlgeschlagen.');
+  load();
+}
+
+async function pair() {
+  const name = $('pairName').value.trim();
+  show('pairError', false);
+  if (!name) { message('pairError', 'Bitte einen Namen eingeben.', false); show('pairError', true); return; }
+  $('pair').disabled = true;
+  try {
+    const { res, body } = await api('pairing', { method: 'POST', body: JSON.stringify({ name }) });
+    if (!res.ok) { message('pairError', body.error || 'PIN konnte nicht erzeugt werden.', false); show('pairError', true); return; }
+    $('pinValue').textContent = body.pin.slice(0, 3) + ' ' + body.pin.slice(3);
+    $('pinFor').textContent = 'für ' + body.name;
+    show('pairResult', true);
+    $('pairName').value = '';
+    clearInterval(pinTimer);
+    const tick = () => {
+      const s = Math.max(0, Math.round((new Date(body.expiresAt).getTime() - Date.now()) / 1000));
+      $('pinTimer').textContent = s ? 'noch ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : 'abgelaufen';
+      $('pinValue').style.opacity = s ? 1 : 0.35;
+      if (!s) clearInterval(pinTimer);
+    };
+    tick();
+    pinTimer = setInterval(tick, 1000);
+  } finally {
+    $('pair').disabled = false;
+  }
+}
+
+function updateBroadcastCount() {
+  const max = data ? data.rules.maxLength : 75;
+  const n = chars($('broadcastText').value);
+  $('broadcastCount').textContent = n + '/' + max;
+  $('broadcastCount').className = n > max ? 'over' : '';
+  $('broadcast').disabled = !n || n > max;
+}
+
+async function broadcast() {
+  $('broadcast').disabled = true;
+  const { res, body } = await api('manage/broadcast', { method: 'POST', body: JSON.stringify({ text: $('broadcastText').value }) });
+  show('broadcastMsg', true);
+  if (res.ok) {
+    $('broadcastText').value = '';
+    message('broadcastMsg', 'Durchsage steht in der Warteschlange.', true);
+  } else {
+    message('broadcastMsg', body.error || 'Senden fehlgeschlagen.', false);
+  }
+  updateBroadcastCount();
+  load();
+}
+
+function logout(reason) {
+  key = null;
+  writeKey(null);
+  data = null;
+  show('app', false);
+  show('login', true);
+  $('status').textContent = 'Verwaltung';
+  if (reason) { message('loginError', reason, false); show('loginError', true); }
+}
+
+$('saveKey').addEventListener('click', () => {
+  const k = $('key').value.trim();
+  if (!k) return;
+  key = k;
+  writeKey(k);
+  $('key').value = '';
+  show('loginError', false);
+  load();
+});
+$('key').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('saveKey').click(); });
+$('pair').addEventListener('click', pair);
+$('pairName').addEventListener('keydown', (e) => { if (e.key === 'Enter') pair(); });
+$('broadcastText').addEventListener('input', updateBroadcastCount);
+$('broadcast').addEventListener('click', broadcast);
+$('logout').addEventListener('click', () => logout());
+
+key = readKey();
+if (key) load(); else show('login', true);
+setInterval(() => { if (key && !document.hidden) load(); }, 60000);
+</script>
+</main></body></html>

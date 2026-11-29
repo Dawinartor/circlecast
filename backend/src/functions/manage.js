@@ -1,0 +1,172 @@
+// Admin area of the circle
+//   GET  /api/manage                  admin page (static HTML, no data without the key)
+//   GET  /api/manage/overview         devices with online state, queue, history, rules
+//   POST /api/manage/cancel           { rowKey }  remove a queued message
+//   POST /api/manage/broadcast        { text }    queue an announcement from the admin
+// The API routes use the function key (header x-functions-key), like /api/pairing.
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { app } = require('@azure/functions');
+const { table, registry, getOrNull } = require('../lib/clients');
+const { RULES, berlinParts, isQuiet, queuedMessages, schedule, sentTodayCount, lastSentAt } = require('../lib/rules');
+
+const PAGE = fs.readFileSync(path.join(__dirname, '..', 'web', 'manage.html'), 'utf8');
+const HISTORY_LIMIT = 20;
+const ADMIN_SENDER = 'admin';        // "from" value of announcements, never a device ID
+const ADMIN_NAME = 'CircleCast';     // sender name shown on the pagers
+
+app.http('manage-page', {
+  methods: ['GET'],
+  authLevel: 'anonymous',
+  route: 'manage',
+  handler: async () => ({
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Referrer-Policy': 'no-referrer',
+    },
+    body: PAGE,
+  }),
+});
+
+// Online state for all devices in one call to the IoT Hub registry
+async function connectionStates() {
+  const states = new Map();
+  try {
+    const { responseBody } = await registry.list();
+    for (const d of responseBody) {
+      states.set(d.deviceId, {
+        connected: d.connectionState === 'Connected',
+        since: d.connectionStateUpdatedTime || null,
+        enabled: d.status === 'enabled',
+      });
+    }
+  } catch {
+    // Registry not reachable: the page still works, just without online state
+  }
+  return states;
+}
+
+async function recentHistory() {
+  const messages = await table('Messages');
+  const list = [];
+  const filter = "PartitionKey eq 'msg' and status eq 'sent'";
+  for await (const m of messages.listEntities({ queryOptions: { filter } })) list.push(m);
+  return list
+    .sort((a, b) => b.rowKey.localeCompare(a.rowKey))   // newest first
+    .slice(0, HISTORY_LIMIT)
+    .map((m) => ({
+      fromName: m.fromName,
+      text: m.text,
+      sentAt: m.sentAt,
+      delivered: m.delivered ?? null,
+      recipients: m.recipients ?? null,
+    }));
+}
+
+app.http('manage-overview', {
+  methods: ['GET'],
+  authLevel: 'function',
+  route: 'manage/overview',
+  handler: async () => {
+    const devicesTable = await table('Devices');
+    const states = await connectionStates();
+    const devices = [];
+    for await (const d of devicesTable.listEntities({ queryOptions: { filter: "PartitionKey eq 'device'" } })) {
+      const state = states.get(d.rowKey);
+      devices.push({
+        deviceId: d.rowKey,
+        name: d.name,
+        createdAt: d.createdAt,
+        connected: state?.connected ?? null,
+        since: state?.since ?? null,
+        enabled: state?.enabled ?? null,
+        sentToday: await sentTodayCount(d.rowKey),
+      });
+    }
+    devices.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+
+    const names = new Map(devices.map((d) => [d.deviceId, d.name]));
+    const queue = await queuedMessages();
+    const etas = await schedule(queue);
+    const last = await lastSentAt();
+
+    return {
+      jsonBody: {
+        rules: RULES,
+        quietNow: isQuiet(),
+        lastSentAt: last ? last.toISOString() : null,
+        devices,
+        queue: queue.map((m, i) => ({
+          rowKey: m.rowKey,
+          from: m.from,
+          fromName: m.fromName || names.get(m.from) || m.from,
+          text: m.text,
+          createdAt: m.createdAt,
+          eta: etas[i].eta,
+        })),
+        history: await recentHistory(),
+      },
+    };
+  },
+});
+
+app.http('manage-cancel', {
+  methods: ['POST'],
+  authLevel: 'function',
+  route: 'manage/cancel',
+  handler: async (request, context) => {
+    const body = await request.json().catch(() => ({}));
+    const rowKey = String(body.rowKey ?? '');
+    const messages = await table('Messages');
+    const msg = rowKey ? await getOrNull(messages, 'msg', rowKey) : null;
+    if (!msg || msg.status !== 'queued') {
+      return { status: 404, jsonBody: { error: 'Diese Nachricht wartet nicht mehr.' } };
+    }
+    try {
+      // ETag: don't cancel a message that the timer is delivering right now
+      await messages.updateEntity(
+        { partitionKey: 'msg', rowKey, status: 'cancelled', cancelledAt: new Date().toISOString() },
+        'Merge',
+        { etag: msg.etag }
+      );
+    } catch (err) {
+      if (err.statusCode === 412) return { status: 409, jsonBody: { error: 'Die Nachricht wurde gerade verschickt.' } };
+      throw err;
+    }
+    context.log(`Admin cancelled queued message ${rowKey} from ${msg.fromName}`);
+    return { jsonBody: { ok: true } };
+  },
+});
+
+app.http('manage-broadcast', {
+  methods: ['POST'],
+  authLevel: 'function',
+  route: 'manage/broadcast',
+  handler: async (request, context) => {
+    const body = await request.json().catch(() => ({}));
+    const text = String(body.text ?? '').replace(/\s+/g, ' ').trim();
+    const length = [...text].length;
+    if (!length) return { status: 400, jsonBody: { error: 'Die Durchsage ist leer.' } };
+    if (length > RULES.maxLength) {
+      return { status: 400, jsonBody: { error: `Höchstens ${RULES.maxLength} Zeichen, das sind ${length}.` } };
+    }
+
+    // Announcements go through the same queue, so gap and quiet hours apply to them too
+    const messages = await table('Messages');
+    const now = new Date();
+    await messages.createEntity({
+      partitionKey: 'msg',
+      rowKey: `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`,
+      from: ADMIN_SENDER,
+      fromName: ADMIN_NAME,
+      text,
+      status: 'queued',
+      day: berlinParts(now).day,
+      createdAt: now.toISOString(),
+    });
+    context.log('Admin queued an announcement');
+    return { status: 202, jsonBody: { ok: true } };
+  },
+});

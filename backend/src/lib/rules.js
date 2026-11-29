@@ -106,7 +106,8 @@ async function sentTodayCount(deviceId) {
   const messages = await table('Messages');
   const { day } = berlinParts();
   let count = 0;
-  const filter = `PartitionKey eq 'msg' and from eq '${deviceId}' and day eq '${day}'`;
+  // Messages cancelled by the admin don't count against the daily limit
+  const filter = `PartitionKey eq 'msg' and from eq '${deviceId}' and day eq '${day}' and status ne 'cancelled'`;
   for await (const _ of messages.listEntities({ queryOptions: { filter, select: ['RowKey'] } })) count++;
   return count;
 }
