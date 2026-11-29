@@ -18,7 +18,10 @@
 </p>
 
 <p align="center">
-  <img src="brand/readme/display-animation.gif" alt="Display-Animation: Start, neue Nachricht, quittieren" width="300">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/readme/display-animation-dark.gif">
+    <img src="brand/readme/display-animation-light.gif" alt="Display-Animation: Start, neue Nachricht, quittieren" width="300">
+  </picture>
 </p>
 
 Wer ein Gerät hat, kann über einen QR-Code am Pager eine kurze Nachricht in die Runde schicken. Sie erscheint auf allen Pagern, gemächlich nacheinander statt im Sekundentakt.
