@@ -13,7 +13,7 @@ Ein kleiner runder Pager für den engsten Kreis. Wer ein Gerät hat, kann über 
 - **Einrichten:** Beim ersten Start öffnet der Pager ein eigenes WLAN mit QR-Code. Im Setup-Portal werden WLAN und eine 6-stellige Kopplungs-PIN eingetragen. Im Code stehen keine Geheimnisse.
 - **Senden:** BOOT-Taster 2 Sekunden halten zeigt den Sende-QR. Das Handy öffnet die Sende-Seite und schreibt in die Runde.
 - **Regeln der Runde** (einstellbar in der Function App): max. 75 Zeichen, 2 Nachrichten pro Tag und Gerät, 1 wartende Nachricht, mindestens 60 Minuten Abstand, Nachtruhe 22–7 Uhr.
-- **Taster:** kurz = Nachricht quittieren, 2 s = Sende-QR, 5 s = Setup.
+- **Taster:** kurz = Nachricht quittieren, 2 s halten = Sende-QR (noch einmal 2 s = zurück), 8 s halten = Setup.
 
 ## Dokumentation
 

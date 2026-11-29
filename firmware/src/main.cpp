@@ -1,8 +1,8 @@
 // CircleCast firmware: ESP32-C3 SuperMini + GC9A01 (round, 240x240)
 // Receives cloud-to-device messages from Azure IoT Hub via MQTT and displays them.
 //
-// BOOT button: short = acknowledge, 2 s = send QR for the phone, 5 s = setup.
-// First boot (or hold BOOT for 5 s): setup portal with its own access point, where
+// BOOT button: short = acknowledge, hold 2 s = send QR for the phone (again = back), 8 s = setup.
+// First boot (or hold BOOT for 8 s): setup portal with its own access point, where
 // Wi-Fi and a pairing PIN are entered. After the restart the pager exchanges the PIN
 // with the backend for its IoT Hub credentials and stores them in flash.
 
@@ -21,31 +21,65 @@
 #include "portal.h"
 #include "claim.h"
 #include "logo.h"
+#include "inbox.h"
 
 PagerConfig cfg;
 IotHubCredentials hub;
 bool online = false;
 bool everConnected = false;
 
+// After the first connect, IoT Hub delivers messages that were queued while the pager was
+// offline. They are collected for a short time and only the newest one is shown.
+constexpr uint32_t CATCH_UP_MS = 3000;
+uint32_t catchUpUntil = 0;     // 0 = not collecting
+PagerMessage catchUpLatest;
+bool catchUpHasMessage = false;
+
 String sendPageUrl();   // defined below
+void toggleSendQr();    // defined below
+
+// Send QR mode: while the QR is shown, incoming messages wait until the pager returns
+bool sendQrShown = false;
+bool returnToMessage = false;   // a message was on screen when the QR was opened
+bool messageWhileQr = false;    // a new message arrived while the QR was shown
+
+constexpr uint32_t LONG_PRESS_MS = 2000;
+constexpr uint32_t SETUP_PRESS_MS = 8000;
 
 // ---------- BOOT button ----------
-// short press = acknowledge, hold 2 s = send QR, hold 5 s = setup portal
+// short press = acknowledge (message -> logo)
+// hold 2 s = open the send QR, or close it and go back to the previous screen.
+//            Fires while still holding, so the QR shows up without letting go.
+// hold 8 s = setup portal, from any screen
 void checkButton() {
   static uint32_t pressedAt = 0;
+  static bool longHandled = false;
   bool down = digitalRead(PIN_BTN) == LOW;
-  if (down && pressedAt == 0) pressedAt = millis();
-  if (down && millis() - pressedAt > 5000) {
-    showInfo("Setup startet ...");
-    delay(500);
-    runSetupPortal(cfg);
+  if (down && pressedAt == 0) {
+    pressedAt = millis();
+    longHandled = false;
   }
-  if (!down && pressedAt != 0) {
+  if (down) {
+    uint32_t held = millis() - pressedAt;
+    if (held >= SETUP_PRESS_MS) {
+      showInfo("Setup startet ...");
+      delay(500);
+      runSetupPortal(cfg);
+    }
+    if (held >= LONG_PRESS_MS && !longHandled) {
+      longHandled = true;
+      if (online) toggleSendQr();
+    }
+    return;
+  }
+  if (pressedAt != 0) {
     uint32_t held = millis() - pressedAt;
     pressedAt = 0;
-    if (!online) return;
-    if (held >= 2000) showSendQr(sendPageUrl());
-    else if (held > 50 && !logoVisible()) logoAck();   // acknowledge: back to the logo
+    if (longHandled || !online || sendQrShown) return;
+    if (held > 50 && !logoVisible()) {        // acknowledge: back to the logo
+      logoAck();
+      markLastMessageAcked();                 // don't show it again after a restart
+    }
   }
 }
 
@@ -141,20 +175,101 @@ PubSubClient mqtt(tls);
 time_t tokenExpiry = 0;
 constexpr time_t TOKEN_LIFETIME = 60 * 60;   // 1 hour, then reconnect
 
+void notify(const PagerMessage& m) {
+  if (sendQrShown) {            // don't pull the QR away while someone is scanning
+    messageWhileQr = true;
+    return;
+  }
+  logoNotify(m.from, m.text, m.hasFrom, m.own);
+}
+
+// Redraws the stored message immediately, without the logo animation
+void showStoredMessage() {
+  PagerMessage last;
+  bool acked;
+  if (!loadLastMessage(last, acked)) {
+    logoReady();
+    return;
+  }
+  if (last.hasFrom) showMessageFrom(last.from, last.text, last.own);
+  else showMessage(last.text);
+}
+
+void toggleSendQr() {
+  if (!sendQrShown) {
+    returnToMessage = !logoIsIdle();          // message or message animation on screen
+    sendQrShown = true;
+    showSendQr(sendPageUrl());
+    return;
+  }
+  sendQrShown = false;
+  if (messageWhileQr) {                       // new message arrived meanwhile: animate it in
+    messageWhileQr = false;
+    PagerMessage last;
+    bool acked;
+    if (loadLastMessage(last, acked)) {
+      logoReady();
+      notify(last);
+      return;
+    }
+  }
+  if (returnToMessage) showStoredMessage();
+  else logoReady();
+}
+
+// New message: store it and show it, unless it is the one already stored (redelivery)
+void handleMessage(const PagerMessage& m) {
+  PagerMessage last;
+  bool acked;
+  if (loadLastMessage(last, acked) && sameMessage(m, last)) {
+    Serial.println("Message already shown, ignored");
+    return;
+  }
+  saveLastMessage(m);
+  notify(m);
+}
+
+// End of the catch-up window: show the newest queued message, or else the stored one
+void finishCatchUp() {
+  catchUpUntil = 0;
+  PagerMessage last;
+  bool acked = false;
+  bool hasLast = loadLastMessage(last, acked);
+  if (catchUpHasMessage && !(hasLast && sameMessage(catchUpLatest, last))) {
+    saveLastMessage(catchUpLatest);
+    notify(catchUpLatest);
+  } else if (hasLast && !acked) {
+    notify(last);
+  }
+  catchUpHasMessage = false;
+}
+
 void onMessage(char* topic, byte* payload, unsigned int length) {
   String msg;
   msg.reserve(length);
   for (unsigned int i = 0; i < length; i++) msg += (char)payload[i];
   Serial.printf("Message (%u bytes): %s\n", length, msg.c_str());
 
-  // Circle messages arrive as {"from":"…","text":"…","own":true|false}, anything else as plain text.
-  // "own" = the message was sent from this pager.
+  // Circle messages arrive as {"id":"…","from":"…","text":"…","own":true|false},
+  // anything else as plain text. "own" = the message was sent from this pager.
+  PagerMessage m;
   JsonDocument doc;
   if (deserializeJson(doc, msg) == DeserializationError::Ok && doc["text"].is<const char*>()) {
-    logoNotify(doc["from"] | "", doc["text"].as<String>(), true, doc["own"] | false);
+    m.id      = doc["id"] | "";
+    m.from    = doc["from"] | "";
+    m.text    = doc["text"].as<String>();
+    m.hasFrom = true;
+    m.own     = doc["own"] | false;
   } else {
-    logoNotify("", msg, false);
+    m.text = msg;
   }
+
+  if (catchUpUntil) {          // still collecting after boot: keep only the newest
+    catchUpLatest = m;
+    catchUpHasMessage = true;
+    return;
+  }
+  handleMessage(m);
 }
 
 void connectWifi() {
@@ -171,7 +286,7 @@ void connectWifi() {
   while (WiFi.status() != WL_CONNECTED) {
     waitMs(500);
     if (!hintShown && millis() - start > 30000) {   // show help after 30 s
-      showInfo("WLAN " + cfg.ssid + " nicht erreichbar\nBOOT 5 s halten\n= Setup");
+      showInfo("WLAN " + cfg.ssid + " nicht erreichbar\nBOOT 8 s halten\n= Setup");
       hintShown = true;
     }
     if (millis() - start > 60000) {                 // retry every 60 s
@@ -206,7 +321,7 @@ void connectMqtt() {
     errorShown = true;
     Serial.printf("MQTT error, state %d, retrying in 5 s\n", state);
     if (state == 4 || state == 5) {   // credentials rejected
-      showInfo("IoT Hub lehnt Zugang ab\nBOOT 5 s halten\n= Setup");
+      showInfo("IoT Hub lehnt Zugang ab\nBOOT 8 s halten\n= Setup");
     } else {
       logoHide();
       showStatus("IoT Hub Fehler " + String(state));
@@ -217,9 +332,13 @@ void connectMqtt() {
   String topic = "devices/" + hub.deviceId + "/messages/devicebound/#";
   mqtt.subscribe(topic.c_str(), 1);
   online = true;
+  if (!everConnected) catchUpUntil = millis() + CATCH_UP_MS;
   everConnected = true;
   Serial.println("Ready");
-  if (!keepScreen || errorShown) logoReady();
+  if (!keepScreen || errorShown) {
+    sendQrShown = false;                      // the logo replaces whatever was on screen
+    logoReady();
+  }
 }
 
 // ---------- Redeem pairing PIN ----------
@@ -249,7 +368,7 @@ void redeemPin() {
         waitMs(4000);
         return;
       }
-      showInfo(r.message + "\nBOOT 5 s halten\n= Setup");
+      showInfo(r.message + "\nBOOT 8 s halten\n= Setup");
       for (;;) waitMs(1000);   // wait for the button
     }
 
@@ -276,7 +395,7 @@ void setup() {
 
   if (cfg.pin.length()) redeemPin();
   if (!parseConnectionString(cfg.connectionString, hub)) {
-    showInfo("Keine Zugangsdaten\nBOOT 5 s halten\n= Setup");
+    showInfo("Keine Zugangsdaten\nBOOT 8 s halten\n= Setup");
     for (;;) waitMs(1000);
   }
 
@@ -295,6 +414,7 @@ void loop() {
     connectMqtt();
   }
   mqtt.loop();
+  if (catchUpUntil && (int32_t)(millis() - catchUpUntil) >= 0) finishCatchUp();
   checkButton();
   logoTick();
 }

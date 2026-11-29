@@ -11,7 +11,7 @@ Der Pager besteht aus einem ESP32-C3 SuperMini und einem runden GC9A01-Display, 
 | Mikrocontroller | ESP32-C3 SuperMini, USB-C (USB-JTAG/Serial, VID:PID 303A:1001), nur 2,4-GHz-WLAN |
 | Display | 1,28″ rundes TFT, Controller GC9A01, 240 × 240 Pixel, SPI, 7 Pins (RST, CS, DC, SDA, SCL, GND, VCC) |
 | Versorgung | 3,3 V vom ESP32-Pin `3.3`, ESP32 über USB-C |
-| Bedienung | BOOT-Taster auf dem ESP32 (GPIO 9): kurz = Nachricht quittieren, 5 s halten = Setup |
+| Bedienung | BOOT-Taster auf dem ESP32 (GPIO 9): kurz = Nachricht quittieren, 2 s halten = Sende-QR / zurück, 8 s halten = Setup |
 
 ## Verkabelung Display → ESP32-C3
 

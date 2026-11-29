@@ -25,9 +25,10 @@ app.timer('dispatch', {
       recipients.push(d.rowKey);
     }
 
-    // One payload per device: "own" marks the message on the sender's pager
+    // One payload per device: "own" marks the message on the sender's pager,
+    // "id" lets the pager recognize a message it already shows
     const payloadFor = (deviceId) =>
-      JSON.stringify({ from: next.fromName, text: next.text, own: deviceId === next.from });
+      JSON.stringify({ id: next.rowKey, from: next.fromName, text: next.text, own: deviceId === next.from });
     const client = Client.fromTokenCredential(process.env.IOTHUB_HOST, new DefaultAzureCredential());
     await client.open();
     let delivered = 0;
