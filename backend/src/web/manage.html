@@ -96,9 +96,10 @@ button.amber{background:var(--amber);color:#2c1a00}
   <h2>Pager hinzufügen</h2>
   <div class="card"><div class="form">
     <div class="inline">
-      <input id="pairName" maxlength="20" placeholder="Name, z. B. Hanna" autocomplete="off">
+      <input id="pairName" maxlength="14" placeholder="Name (leer = Zufallsname)" autocomplete="off">
       <button id="pair">PIN</button>
     </div>
+    <div class="meta">Ohne Namen bekommt der Pager einen Zufallsnamen. Umbenennen geht jederzeit bei den Geräten.</div>
     <div id="pairResult" class="hidden">
       <div class="pin" id="pinValue"></div>
       <div class="hint"><span id="pinFor"></span><span id="pinTimer"></span></div>
@@ -206,8 +207,11 @@ function renderDevices() {
     if (d.enabled === false) title.append(el('span', 'badge amber', 'gesperrt'));
     const state = d.connected === null ? 'Status unbekannt' : (d.connected ? 'online ' : 'offline ') + ago(d.since);
     const sent = 'heute ' + d.sentToday + ' von ' + data.rules.maxPerDay + ' Nachrichten gesendet';
-    main.append(title, el('div', 'meta', state + ' · ' + d.deviceId), el('div', 'meta', sent));
-    row.append(dot, main);
+    const origin = d.nameSource === 'random' ? ' · Zufallsname' : '';
+    main.append(title, el('div', 'meta', state + ' · ' + d.deviceId + origin), el('div', 'meta', sent));
+    const edit = el('button', 'ghost', 'Umbenennen');
+    edit.addEventListener('click', () => rename(d, edit));
+    row.append(dot, main, edit);
     box.append(row);
   }
 }
@@ -299,16 +303,26 @@ async function cancel(m, button) {
   load();
 }
 
+async function rename(d, button) {
+  const input = prompt('Neuer Name für ' + d.name + ' (höchstens 14 Zeichen).\nLeer lassen für einen neuen Zufallsnamen.', '');
+  if (input === null) return;
+  const name = input.trim();
+  button.disabled = true;
+  const payload = name ? { deviceId: d.deviceId, name } : { deviceId: d.deviceId, random: true };
+  const { res, body } = await api('manage/rename', { method: 'POST', body: JSON.stringify(payload) });
+  if (!res.ok) alert(body.error || 'Umbenennen fehlgeschlagen.');
+  load();
+}
+
 async function pair() {
   const name = $('pairName').value.trim();
   show('pairError', false);
-  if (!name) { message('pairError', 'Bitte einen Namen eingeben.', false); show('pairError', true); return; }
   $('pair').disabled = true;
   try {
-    const { res, body } = await api('pairing', { method: 'POST', body: JSON.stringify({ name }) });
+    const { res, body } = await api('pairing', { method: 'POST', body: JSON.stringify(name ? { name } : {}) });
     if (!res.ok) { message('pairError', body.error || 'PIN konnte nicht erzeugt werden.', false); show('pairError', true); return; }
     $('pinValue').textContent = body.pin.slice(0, 3) + ' ' + body.pin.slice(3);
-    $('pinFor').textContent = 'für ' + body.name;
+    $('pinFor').textContent = 'für ' + body.name + (body.nameSource === 'random' ? ' (Zufallsname)' : '');
     show('pairResult', true);
     $('pairName').value = '';
     clearInterval(pinTimer);

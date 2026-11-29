@@ -4,6 +4,7 @@
 //   POST /api/manage/cancel           { rowKey }  remove a queued message
 //   POST /api/manage/broadcast        { text }    queue an announcement from the admin
 //   POST /api/manage/instant          { text }    show an announcement on all pagers right now, for 3 minutes
+//   POST /api/manage/rename           { deviceId, name } or { deviceId, random: true }  change a display name
 // The API routes use the function key (header x-functions-key), like /api/pairing.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -11,6 +12,7 @@ const crypto = require('node:crypto');
 const { app } = require('@azure/functions');
 const { table, registry, getOrNull } = require('../lib/clients');
 const { deliverToAll } = require('../lib/delivery');
+const { clean, randomName, checkName } = require('../lib/names');
 const { RULES, berlinParts, isQuiet, queuedMessages, schedule, sentTodayCount, lastSentAt } = require('../lib/rules');
 
 const PAGE = fs.readFileSync(path.join(__dirname, '..', 'web', 'manage.html'), 'utf8');
@@ -82,6 +84,7 @@ app.http('manage-overview', {
       devices.push({
         deviceId: d.rowKey,
         name: d.name,
+        nameSource: d.nameSource ?? 'custom',
         createdAt: d.createdAt,
         connected: state?.connected ?? null,
         since: state?.since ?? null,
@@ -213,5 +216,39 @@ app.http('manage-instant', {
     });
     context.log(`Admin sent an instant announcement to ${delivered}/${recipients} pagers`);
     return { jsonBody: { ok: true, delivered, recipients, seconds: INSTANT_SECONDS } };
+  },
+});
+
+// Only the display name changes, the device ID in IoT Hub stays the same.
+// Applies to new messages; queued messages keep the sender name they were written with.
+app.http('manage-rename', {
+  methods: ['POST'],
+  authLevel: 'function',
+  route: 'manage/rename',
+  handler: async (request, context) => {
+    const body = await request.json().catch(() => ({}));
+    const deviceId = String(body.deviceId ?? '');
+    const devices = await table('Devices');
+    const device = deviceId ? await getOrNull(devices, 'device', deviceId) : null;
+    if (!device) return { status: 404, jsonBody: { error: 'Diesen Pager gibt es nicht.' } };
+
+    let name;
+    let nameSource;
+    if (body.random === true) {
+      name = await randomName(deviceId);
+      nameSource = 'random';
+    } else {
+      name = clean(body.name);
+      const problem = await checkName(name, deviceId);
+      if (problem) return { status: 409, jsonBody: { error: problem } };
+      nameSource = 'custom';
+    }
+
+    await devices.updateEntity(
+      { partitionKey: 'device', rowKey: deviceId, name, nameSource, renamedAt: new Date().toISOString() },
+      'Merge'
+    );
+    context.log(`Admin renamed ${deviceId}: ${device.name} -> ${name} (${nameSource})`);
+    return { jsonBody: { ok: true, deviceId, oldName: device.name, name, nameSource } };
   },
 });

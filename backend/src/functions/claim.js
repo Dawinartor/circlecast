@@ -76,6 +76,7 @@ app.http('claim', {
       partitionKey: 'device',
       rowKey: pairing.deviceId,
       name: pairing.name,
+      nameSource: pairing.nameSource ?? 'custom',
       createdAt: new Date().toISOString(),
     });
 

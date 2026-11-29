@@ -1,10 +1,11 @@
 // POST /api/pairing  (admin only, protected by the function key)
-// Body: { "name": "Hanna" }
+// Body: {} for a random name from the pool, or { "name": "Hanna" } for a name picked by the admin
 // Creates a 6-digit PIN, valid for 15 minutes. The IoT Hub device is only created
 // when the PIN is redeemed (see claim.js). Expired PINs leave nothing behind.
 const { app } = require('@azure/functions');
 const crypto = require('node:crypto');
 const { table, getOrNull } = require('../lib/clients');
+const { clean, randomName, checkName } = require('../lib/names');
 
 const PIN_TTL_MINUTES = 15;
 
@@ -34,10 +35,13 @@ app.http('pairing', {
   route: 'pairing',
   handler: async (request, context) => {
     const body = await request.json().catch(() => ({}));
-    const name = String(body.name ?? '').trim().slice(0, 20);
-    if (!name) {
-      return { status: 400, jsonBody: { error: 'Bitte einen Namen angeben.' } };
+    const wanted = clean(body.name);
+    if (wanted) {
+      const problem = await checkName(wanted);
+      if (problem) return { status: 409, jsonBody: { error: problem } };
     }
+    const name = wanted || await randomName();
+    const nameSource = wanted ? 'custom' : 'random';
 
     // Fix the device ID now; the device itself is created on redeem
     const deviceId = `pager-${slugify(name)}-${crypto.randomBytes(2).toString('hex')}`;
@@ -46,11 +50,11 @@ app.http('pairing', {
     const pin = await freePin(pairings);
     const expiresAt = new Date(Date.now() + PIN_TTL_MINUTES * 60_000).toISOString();
     await pairings.upsertEntity(
-        { partitionKey: 'pin', rowKey: pin, deviceId, name, expiresAt, used: false },
+        { partitionKey: 'pin', rowKey: pin, deviceId, name, nameSource, expiresAt, used: false },
         'Replace'
     );
 
     context.log(`PIN created for ${deviceId} (${name}), valid until ${expiresAt}`);
-    return { jsonBody: { pin, deviceId, name, expiresAt } };
+    return { jsonBody: { pin, deviceId, name, nameSource, expiresAt } };
   },
 });
