@@ -169,10 +169,11 @@ function renderDevices() {
     dot.title = d.connected === null ? 'Status unbekannt' : d.connected ? 'online' : 'offline';
     const main = el('div', 'grow');
     const title = el('div', 'title', d.name);
-    if (d.sentToday) title.append(el('span', 'badge', d.sentToday + '/' + data.rules.maxPerDay + ' heute'));
+    if (d.sentToday >= data.rules.maxPerDay) title.append(el('span', 'badge amber', 'Tageslimit erreicht'));
     if (d.enabled === false) title.append(el('span', 'badge amber', 'gesperrt'));
     const state = d.connected === null ? 'Status unbekannt' : (d.connected ? 'online ' : 'offline ') + ago(d.since);
-    main.append(title, el('div', 'meta', state + ' · ' + d.deviceId));
+    const sent = 'heute ' + d.sentToday + ' von ' + data.rules.maxPerDay + ' Nachrichten gesendet';
+    main.append(title, el('div', 'meta', state + ' · ' + d.deviceId), el('div', 'meta', sent));
     row.append(dot, main);
     box.append(row);
   }
