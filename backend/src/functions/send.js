@@ -25,23 +25,12 @@ async function statusFor(deviceId, name) {
   };
 }
 
-// "erscheint gegen 18:55" / "erscheint morgen gegen 07:00", in Berlin time
-function etaLabel(iso) {
-  const eta = new Date(iso);
-  const time = eta.toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });
-  const day = (d) => berlinParts(d).day;
-  const tomorrow = new Date(Date.now() + 86_400_000);
-  if (day(eta) === day(new Date())) return `erscheint gegen ${time}`;
-  if (day(eta) === day(tomorrow)) return `erscheint morgen gegen ${time}`;
-  return `erscheint gegen ${time}`;
-}
-
 // Tells the sending pager that the message is queued, so it can leave the send QR.
 // Short expiry: a confirmation that arrives minutes later would only confuse.
 // Failures are logged but never fail the request, the message is queued either way.
-async function confirmToPager(deviceId, status, context) {
+async function confirmToPager(deviceId, context) {
   try {
-    const payload = JSON.stringify({ type: 'queued', when: status.waiting ? etaLabel(status.waiting.eta) : '' });
+    const payload = JSON.stringify({ type: 'queued' });   // no time on purpose: when it appears stays a surprise
     await deliverTo([deviceId], () => payload, context, { expiresInMs: 60_000 });
   } catch (err) {
     context.warn(`Confirmation to ${deviceId} failed: ${err.message}`);
@@ -101,7 +90,7 @@ app.http('send', {
 
     context.log(`Queued message from ${body.device} (${sender.name})`);
     const after = await statusFor(body.device, sender.name);
-    await confirmToPager(body.device, after, context);
+    await confirmToPager(body.device, context);
     return { status: 202, jsonBody: { ok: true, status: after } };
   },
 });

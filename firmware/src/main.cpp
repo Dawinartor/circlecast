@@ -251,12 +251,12 @@ void toggleSendQr() {
 
 // ---------- Send confirmation ----------
 // The backend confirms a message sent from this pager's QR: show it briefly, then go back
-void startConfirm(const String& when) {
+void startConfirm() {
   if (!sendQrShown) return;                   // QR already closed: nothing to confirm on screen
   sendQrShown = false;
   confirmActive = true;
   confirmShownAt = millis();
-  showQueued(when);
+  showQueued();
 }
 
 void endConfirm() {
@@ -357,9 +357,9 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
   JsonDocument doc;
   bool isJson = deserializeJson(doc, msg) == DeserializationError::Ok;
 
-  // Control messages from the backend, never shown as text: {"type":"queued","when":"…"}
+  // Control messages from the backend, never shown as text: {"type":"queued"}
   if (isJson && doc["type"].is<const char*>()) {
-    if (strcmp(doc["type"].as<const char*>(), "queued") == 0) startConfirm(doc["when"] | "");
+    if (strcmp(doc["type"].as<const char*>(), "queued") == 0) startConfirm();
     return;
   }
 
