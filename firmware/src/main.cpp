@@ -147,10 +147,11 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
   for (unsigned int i = 0; i < length; i++) msg += (char)payload[i];
   Serial.printf("Message (%u bytes): %s\n", length, msg.c_str());
 
-  // Circle messages arrive as {"from":"…","text":"…"}, anything else as plain text
+  // Circle messages arrive as {"from":"…","text":"…","own":true|false}, anything else as plain text.
+  // "own" = the message was sent from this pager.
   JsonDocument doc;
   if (deserializeJson(doc, msg) == DeserializationError::Ok && doc["text"].is<const char*>()) {
-    logoNotify(doc["from"] | "", doc["text"].as<String>(), true);
+    logoNotify(doc["from"] | "", doc["text"].as<String>(), true, doc["own"] | false);
   } else {
     logoNotify("", msg, false);
   }

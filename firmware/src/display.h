@@ -39,5 +39,5 @@ void showMessage(const String& text);                 // message, 20 px, falls b
 void showStatus(const String& text);                  // grey status line, 14 px
 void showInfo(const String& text);                    // white hint, 14 px ('\n' = new line)
 void showSetupQr(const String& qrText);               // QR code for the setup access point
-void showMessageFrom(const String& from, const String& text);   // message with sender on top
+void showMessageFrom(const String& from, const String& text, bool own = false);   // message with sender on top, own = sent by this pager
 void showSendQr(const String& url);                   // QR code to the send page

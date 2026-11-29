@@ -25,14 +25,16 @@ app.timer('dispatch', {
       recipients.push(d.rowKey);
     }
 
-    const payload = JSON.stringify({ from: next.fromName, text: next.text });
+    // One payload per device: "own" marks the message on the sender's pager
+    const payloadFor = (deviceId) =>
+      JSON.stringify({ from: next.fromName, text: next.text, own: deviceId === next.from });
     const client = Client.fromTokenCredential(process.env.IOTHUB_HOST, new DefaultAzureCredential());
     await client.open();
     let delivered = 0;
     try {
       for (const deviceId of recipients) {
         try {
-          await client.send(deviceId, payload);
+          await client.send(deviceId, payloadFor(deviceId));
           delivered++;
         } catch (err) {
           context.warn(`Not delivered to ${deviceId}: ${err.message}`);

@@ -97,24 +97,42 @@ void showMessage(const String& text) {
   drawFitted("Nachricht zu lang (" + String(text.length()) + " Bytes)", TFT_RED, JetBrainsMono14);
 }
 
-// Message with the sender name as a grey header line
-void showMessageFrom(const String& from, const String& text) {
+// Sender name color for own messages: the logo's teal (brand color #1D9E75)
+static const uint16_t COLOR_OWN = lgfx::color565(0x1D, 0x9E, 0x75);
+
+// Message with the sender name as a header line. Own messages get a dot
+// in front of the name and the teal accent color.
+void showMessageFrom(const String& from, const String& text, bool own) {
   bool ok = drawFitted(text, TFT_WHITE, JetBrainsMono20, 5, 14)
          || drawFitted(text, TFT_WHITE, JetBrainsMono14, 7, 12);
   if (!ok) {
     drawFitted("Nachricht zu lang (" + String(text.length()) + " Bytes)", TFT_RED, JetBrainsMono14);
     return;
   }
-  String name = from;
-  if (name.length() > 14) {                     // otherwise it doesn't fit in the circle
-    int cut = 13;
-    while (cut > 0 && (name[cut] & 0xC0) == 0x80) cut--;   // don't split inside an umlaut
-    name = name.substring(0, cut) + "…";
-  }
   tft.loadFont(JetBrainsMono14);
   tft.setTextDatum(MC_DATUM);
-  tft.setTextColor(TFT_DARKGREY, TFT_BLACK);
-  tft.drawString(name, 120, 30);
+
+  const int y = 30;
+  const int dot = own ? 10 : 0;                 // room for dot + gap
+  const int maxW = chordWidth(y - 120, tft.fontHeight() / 2) - dot;
+
+  // Shorten the name until it fits in the circle (with the dot); never split inside an umlaut
+  String name = from;
+  if (tft.textWidth(name) > maxW) {
+    int cut = name.length();
+    do {
+      cut--;
+      while (cut > 0 && (name[cut] & 0xC0) == 0x80) cut--;
+    } while (cut > 0 && tft.textWidth(from.substring(0, cut) + "…") > maxW);
+    name = from.substring(0, cut) + "…";
+  }
+
+  const uint16_t color = own ? COLOR_OWN : TFT_DARKGREY;
+  const int w = tft.textWidth(name);
+  const int x = 120 + dot / 2;                  // center name and dot together
+  tft.setTextColor(color, TFT_BLACK);
+  tft.drawString(name, x, y);
+  if (own) tft.fillCircle(x - w / 2 - 7, y, 3, color);
 }
 
 void showStatus(const String& text) {

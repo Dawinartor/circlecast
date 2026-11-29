@@ -34,6 +34,7 @@ int lastWaveR[2] = {0, 0};
 
 String pendingFrom, pendingText;
 bool pendingHasFrom = false;
+bool pendingOwn = false;
 
 uint16_t dim(uint32_t rgb, float k) {
   k = constrain(k, 0.0f, 1.0f);
@@ -169,10 +170,11 @@ void logoReady() {
   startPhase(Phase::Idle);
 }
 
-void logoNotify(const String& from, const String& text, bool hasFrom) {
+void logoNotify(const String& from, const String& text, bool hasFrom, bool own) {
   pendingFrom = from;
   pendingText = text;
   pendingHasFrom = hasFrom;
+  pendingOwn = own;
 
   if (phase == Phase::Hidden) tft.fillScreen(TFT_BLACK);   // previous message still shown
   else if (phase == Phase::Ripple || phase == Phase::Connecting) eraseRipples();
@@ -235,7 +237,7 @@ void logoTick() {
       drawLogo(1 - x, 1, false);
       if (x >= 1) {
         phase = Phase::Hidden;
-        if (pendingHasFrom) showMessageFrom(pendingFrom, pendingText);
+        if (pendingHasFrom) showMessageFrom(pendingFrom, pendingText, pendingOwn);
         else showMessage(pendingText);
       }
       break;
