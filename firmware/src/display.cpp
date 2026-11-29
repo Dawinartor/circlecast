@@ -195,3 +195,20 @@ void drawAnnouncementProgress(float remaining) {
   tft.fillArc(120, 120, RING_IN, RING_OUT, -90 + ringErasedTo, -90 + erase, TFT_BLACK);
   ringErasedTo = erase;
 }
+
+// ---------- Send confirmation ----------
+// Teal like the own-message marker: "this was you"
+static const uint16_t COLOR_CONFIRM = lgfx::color565(0x1D, 0x9E, 0x75);
+
+void showQueued(const String& when) {
+  drawFitted("In der Warteschlange", TFT_WHITE, JetBrainsMono20, 3, -8);
+  tft.loadFont(JetBrainsMono14);
+  tft.setTextDatum(MC_DATUM);
+  tft.setTextColor(COLOR_CONFIRM, TFT_BLACK);
+  tft.drawString("Gesendet", 120, 30);
+  if (when.length()) {
+    tft.setTextColor(TFT_DARKGREY, TFT_BLACK);
+    tft.drawString(when, 120, 172);
+  }
+  tft.fillArc(120, 120, 116, 119, 0, 360, COLOR_CONFIRM);
+}

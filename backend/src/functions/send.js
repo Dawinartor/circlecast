@@ -5,6 +5,7 @@
 const { app } = require('@azure/functions');
 const crypto = require('node:crypto');
 const { table } = require('../lib/clients');
+const { deliverTo } = require('../lib/delivery');
 const { checkText, RULES, berlinParts, verifySender, queuedMessages, schedule, sentTodayCount } = require('../lib/rules');
 
 async function statusFor(deviceId, name) {
@@ -22,6 +23,29 @@ async function statusFor(deviceId, name) {
     queueLength: queue.length,
     nextFreeSlot: (await schedule([...queue, { rowKey: 'new' }])).at(-1).eta,
   };
+}
+
+// "erscheint gegen 18:55" / "erscheint morgen gegen 07:00", in Berlin time
+function etaLabel(iso) {
+  const eta = new Date(iso);
+  const time = eta.toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });
+  const day = (d) => berlinParts(d).day;
+  const tomorrow = new Date(Date.now() + 86_400_000);
+  if (day(eta) === day(new Date())) return `erscheint gegen ${time}`;
+  if (day(eta) === day(tomorrow)) return `erscheint morgen gegen ${time}`;
+  return `erscheint gegen ${time}`;
+}
+
+// Tells the sending pager that the message is queued, so it can leave the send QR.
+// Short expiry: a confirmation that arrives minutes later would only confuse.
+// Failures are logged but never fail the request, the message is queued either way.
+async function confirmToPager(deviceId, status, context) {
+  try {
+    const payload = JSON.stringify({ type: 'queued', when: status.waiting ? etaLabel(status.waiting.eta) : '' });
+    await deliverTo([deviceId], () => payload, context, { expiresInMs: 60_000 });
+  } catch (err) {
+    context.warn(`Confirmation to ${deviceId} failed: ${err.message}`);
+  }
 }
 
 async function readSender(request) {
@@ -76,6 +100,8 @@ app.http('send', {
     });
 
     context.log(`Queued message from ${body.device} (${sender.name})`);
-    return { status: 202, jsonBody: { ok: true, status: await statusFor(body.device, sender.name) } };
+    const after = await statusFor(body.device, sender.name);
+    await confirmToPager(body.device, after, context);
+    return { status: 202, jsonBody: { ok: true, status: after } };
   },
 });

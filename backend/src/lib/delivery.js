@@ -1,4 +1,4 @@
-// Sends one cloud-to-device message to every paired pager
+// Sends cloud-to-device messages to pagers
 const { Client } = require('azure-iothub');
 const { Message } = require('azure-iothub/dist/common-core/message');
 const { DefaultAzureCredential } = require('@azure/identity');
@@ -6,18 +6,12 @@ const { table } = require('./clients');
 
 // payloadFor(deviceId) returns the JSON payload for that pager.
 // expiresInMs: IoT Hub drops the message for pagers that stay offline longer than this.
-async function deliverToAll(payloadFor, context, { expiresInMs } = {}) {
-  const devices = await table('Devices');
-  const recipients = [];
-  for await (const d of devices.listEntities({ queryOptions: { filter: "PartitionKey eq 'device'" } })) {
-    recipients.push(d.rowKey);
-  }
-
+async function deliverTo(deviceIds, payloadFor, context, { expiresInMs } = {}) {
   const client = Client.fromTokenCredential(process.env.IOTHUB_HOST, new DefaultAzureCredential());
   await client.open();
   let delivered = 0;
   try {
-    for (const deviceId of recipients) {
+    for (const deviceId of deviceIds) {
       const message = new Message(payloadFor(deviceId));
       // Must be a number (ms since epoch): the AMQP encoder throws on a Date object,
       // and the error gets lost inside the SDK, so the send would never finish
@@ -32,7 +26,17 @@ async function deliverToAll(payloadFor, context, { expiresInMs } = {}) {
   } finally {
     await client.close();
   }
-  return { delivered, recipients: recipients.length };
+  return { delivered, recipients: deviceIds.length };
 }
 
-module.exports = { deliverToAll };
+// Every paired pager
+async function deliverToAll(payloadFor, context, options) {
+  const devices = await table('Devices');
+  const recipients = [];
+  for await (const d of devices.listEntities({ queryOptions: { filter: "PartitionKey eq 'device'" } })) {
+    recipients.push(d.rowKey);
+  }
+  return deliverTo(recipients, payloadFor, context, options);
+}
+
+module.exports = { deliverTo, deliverToAll };

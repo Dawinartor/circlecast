@@ -38,6 +38,7 @@ bool catchUpHasMessage = false;
 String sendPageUrl();   // defined below
 void toggleSendQr();    // defined below
 void endInstant();      // defined below
+void endConfirm();      // defined below
 
 // Overlays: the send QR and instant announcements sit on top of the normal screen.
 // While one is shown, incoming messages wait and are animated in afterwards.
@@ -53,6 +54,13 @@ uint32_t instantMs = 0;
 Screen instantReturn = Screen::Logo;
 String lastInstantId;
 constexpr uint16_t INSTANT_MAX_SECONDS = 600;
+
+// The send QR closes by itself after a while, or as soon as the backend confirms a sent message
+constexpr uint32_t QR_TIMEOUT_MS = 2 * 60 * 1000;
+constexpr uint32_t CONFIRM_MS = 4000;
+uint32_t qrShownAt = 0;
+bool confirmActive = false;     // "In der Warteschlange" confirmation on screen
+uint32_t confirmShownAt = 0;
 
 constexpr uint32_t LONG_PRESS_MS = 2000;
 constexpr uint32_t SETUP_PRESS_MS = 8000;
@@ -79,7 +87,7 @@ void checkButton() {
     }
     if (held >= LONG_PRESS_MS && !longHandled) {
       longHandled = true;
-      if (online && !instantActive) toggleSendQr();
+      if (online && !instantActive && !confirmActive) toggleSendQr();
     }
     return;
   }
@@ -89,6 +97,10 @@ void checkButton() {
     if (longHandled || !online) return;
     if (instantActive) {                      // short press ends an announcement early
       if (held > 50) endInstant();
+      return;
+    }
+    if (confirmActive) {                      // ... and the send confirmation
+      if (held > 50) endConfirm();
       return;
     }
     if (sendQrShown) return;
@@ -192,7 +204,7 @@ time_t tokenExpiry = 0;
 constexpr time_t TOKEN_LIFETIME = 60 * 60;   // 1 hour, then reconnect
 
 void notify(const PagerMessage& m) {
-  if (sendQrShown || instantActive) {   // don't pull an overlay away, e.g. while someone is scanning
+  if (sendQrShown || instantActive || confirmActive) {   // don't pull an overlay away, e.g. while someone is scanning
     messageWaiting = true;
     return;
   }
@@ -227,6 +239,7 @@ void toggleSendQr() {
   if (!sendQrShown) {
     returnToMessage = !logoIsIdle();          // message or message animation on screen
     sendQrShown = true;
+    qrShownAt = millis();
     showSendQr(sendPageUrl());
     return;
   }
@@ -236,14 +249,40 @@ void toggleSendQr() {
   else logoReady();
 }
 
+// ---------- Send confirmation ----------
+// The backend confirms a message sent from this pager's QR: show it briefly, then go back
+void startConfirm(const String& when) {
+  if (!sendQrShown) return;                   // QR already closed: nothing to confirm on screen
+  sendQrShown = false;
+  confirmActive = true;
+  confirmShownAt = millis();
+  showQueued(when);
+}
+
+void endConfirm() {
+  confirmActive = false;
+  if (showWaitingMessage()) return;
+  if (returnToMessage) showStoredMessage();
+  else logoReady();
+}
+
+// Called from loop(): QR timeout and end of the confirmation
+void tickSendQr() {
+  if (sendQrShown && millis() - qrShownAt >= QR_TIMEOUT_MS) toggleSendQr();
+  if (confirmActive && millis() - confirmShownAt >= CONFIRM_MS) endConfirm();
+}
+
 // ---------- Instant announcements ----------
 void startInstant(const PagerMessage& m) {
   if (m.id.length() && m.id == lastInstantId) return;   // redelivery
   lastInstantId = m.id;
   if (!instantActive) {
-    instantReturn = sendQrShown ? Screen::SendQr : (logoIsIdle() ? Screen::Logo : Screen::Message);
+    if (sendQrShown) instantReturn = Screen::SendQr;
+    else if (confirmActive) instantReturn = returnToMessage ? Screen::Message : Screen::Logo;
+    else instantReturn = logoIsIdle() ? Screen::Logo : Screen::Message;
   }
   sendQrShown = false;
+  confirmActive = false;
   instantActive = true;
   instantStart = millis();
   uint16_t seconds = m.showSeconds > INSTANT_MAX_SECONDS ? INSTANT_MAX_SECONDS : m.showSeconds;
@@ -255,6 +294,7 @@ void endInstant() {
   instantActive = false;
   if (instantReturn == Screen::SendQr) {
     sendQrShown = true;
+    qrShownAt = millis();
     showSendQr(sendPageUrl());
     return;
   }
@@ -315,7 +355,15 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
   // anything else as plain text. "own" = the message was sent from this pager.
   PagerMessage m;
   JsonDocument doc;
-  if (deserializeJson(doc, msg) == DeserializationError::Ok && doc["text"].is<const char*>()) {
+  bool isJson = deserializeJson(doc, msg) == DeserializationError::Ok;
+
+  // Control messages from the backend, never shown as text: {"type":"queued","when":"…"}
+  if (isJson && doc["type"].is<const char*>()) {
+    if (strcmp(doc["type"].as<const char*>(), "queued") == 0) startConfirm(doc["when"] | "");
+    return;
+  }
+
+  if (isJson && doc["text"].is<const char*>()) {
     m.id      = doc["id"] | "";
     m.from    = doc["from"] | "";
     m.text    = doc["text"].as<String>();
@@ -404,6 +452,7 @@ void connectMqtt() {
   if (!keepScreen || errorShown) {
     sendQrShown = false;                      // the logo replaces whatever was on screen
     instantActive = false;
+    confirmActive = false;
     logoReady();
   }
 }
@@ -483,6 +532,7 @@ void loop() {
   mqtt.loop();
   if (catchUpUntil && (int32_t)(millis() - catchUpUntil) >= 0) finishCatchUp();
   tickInstant();
+  tickSendQr();
   checkButton();
   logoTick();
 }
