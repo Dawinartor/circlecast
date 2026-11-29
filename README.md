@@ -79,7 +79,7 @@ You need an ESP32-C3 SuperMini, a round 1.28″ GC9A01 display, seven jumper wir
 
 ## Built with Claude
 
-CircleCast was built together with [Claude](https://claude.ai) by Anthropic, from the first wiring on a breadboard to the firmware, the Azure backend, the admin page, the logo and this documentation. I brought the idea, the hardware and the decisions. Claude wrote most of the code with me, explained Azure along the way and found the bugs I would have been stuck on for days. I couldn't have built this project without it.
+CircleCast is a learning project. I wanted to get to know the Azure cloud by building something real, and I built it together with [Claude](https://claude.ai) by Anthropic: IoT Hub, Function Apps, managed identities, Table Storage and Application Insights, plus the firmware and the web pages around them. We worked through it step by step, and along the way I learned how the pieces fit together.
 
 ## Licenses
 
