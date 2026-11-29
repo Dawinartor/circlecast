@@ -9,6 +9,9 @@
 <meta name="apple-mobile-web-app-title" content="CircleCast">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/api/assets/manage.webmanifest">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600&display=swap">
+<script src="/api/assets/circle-layout.js?v=1"></script>
 <style>
 :root{color-scheme:light dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#9a978e;--card:#1a1a19;--line:#2c2c2a;--teal:#1d9e75;--teal-bg:#0f3b2e;--amber:#ef9f27;--err:#e24b4a;--err-bg:#3a1515}
 @media (prefers-color-scheme:light){:root{--bg:#f6f5f2;--fg:#1f1f1d;--muted:#6b6962;--card:#fff;--line:#e2e0d8;--teal-bg:#e1f5ee;--err-bg:#fcebeb}}
@@ -59,6 +62,8 @@ nav button[aria-selected="true"] .count{background:var(--tab);color:#fff}
 button.amber{background:var(--amber);color:#2c1a00}
 .card.amber{border-color:var(--amber)}
 .lead{font-size:14px;color:var(--muted);margin:0 0 4px}
+.previews{display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:center}
+.previews canvas{width:100%;max-width:200px;aspect-ratio:1;display:block;margin:0 auto 4px}
 </style></head><body><main>
 
 <header>
@@ -118,7 +123,12 @@ button.amber{background:var(--amber);color:#2c1a00}
   <h2>Nachricht an alle</h2>
   <div class="card"><div class="form">
     <textarea id="broadcastText" placeholder="Nachricht an alle Pager" autocomplete="off"></textarea>
-    <div class="hint"><span>Erscheint als „CircleCast“</span><span id="broadcastCount">0/75</span></div>
+    <div class="hint"><span>Enter = neue Zeile</span><span id="broadcastCount">0/75</span></div>
+    <div class="previews">
+      <div><canvas id="previewInstant" width="480" height="480"></canvas><span class="meta">Sofort</span></div>
+      <div><canvas id="previewQueue" width="480" height="480"></canvas><span class="meta">Warteschlange</span></div>
+    </div>
+    <div id="previewError" class="msg bad hidden">Passt so nicht aufs Display. Bitte kürzer fassen oder weniger Zeilen.</div>
     <button class="amber" id="instant">Sofort anzeigen (3 Min.)</button>
     <p class="lead">Erscheint jetzt auf allen Pagern, die online sind, und verschwindet nach 3 Minuten. Die aktuelle Nachricht bleibt danach erhalten.</p>
     <button id="broadcast">In die Warteschlange</button>
@@ -165,7 +175,7 @@ function ago(iso) {
   if (h < 48) return 'seit ' + h + ' Std.';
   return 'seit ' + Math.round(h / 24) + ' Tagen';
 }
-const chars = (s) => [...s.replace(/\s+/g, ' ').trim()].length;
+const chars = (s) => CircleLayout.length(CircleLayout.normalize(s));
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -341,11 +351,15 @@ async function pair() {
 
 function updateBroadcastCount() {
   const max = data ? data.rules.maxLength : 75;
-  const n = chars($('broadcastText').value);
+  const text = $('broadcastText').value;
+  const n = chars(text);
+  const preview = CircleLayout.render($('previewInstant'), { text, kind: 'announce' });
+  CircleLayout.render($('previewQueue'), { from: 'CircleCast', text });
+  show('previewError', !preview.fits);
   $('broadcastCount').textContent = n + '/' + max;
   $('broadcastCount').className = n > max ? 'over' : '';
-  $('broadcast').disabled = !n || n > max;
-  $('instant').disabled = !n || n > max;
+  $('broadcast').disabled = !n || n > max || !preview.fits;
+  $('instant').disabled = !n || n > max || !preview.fits;
 }
 
 async function broadcast() {
@@ -402,6 +416,7 @@ $('key').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('saveKey'
 $('pair').addEventListener('click', pair);
 $('pairName').addEventListener('keydown', (e) => { if (e.key === 'Enter') pair(); });
 $('broadcastText').addEventListener('input', updateBroadcastCount);
+if (document.fonts) document.fonts.ready.then(updateBroadcastCount);   // redraw previews in the real font
 $('broadcast').addEventListener('click', broadcast);
 $('instant').addEventListener('click', instant);
 $('logout').addEventListener('click', () => logout());

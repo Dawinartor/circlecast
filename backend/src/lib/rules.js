@@ -1,5 +1,6 @@
 // Circle rules and helpers for time, send tokens and the queue
 const crypto = require('node:crypto');
+const CircleLayout = require('../web/shared/circle-layout');
 const { table, registry, getOrNull } = require('./clients');
 
 // Rules come from the Function App's app settings (Settings -> Environment variables).
@@ -112,4 +113,16 @@ async function sentTodayCount(deviceId) {
   return count;
 }
 
-module.exports = { RULES, berlinParts, isQuiet, sendToken, verifySender, queuedMessages, lastSentAt, schedule, sentTodayCount };
+// ---------- Message text ----------
+// Cleans up the text (line breaks kept) and checks the rules and whether it fits on the display.
+// Returns { text } or { error }.
+function checkText(raw) {
+  const text = CircleLayout.normalize(raw);
+  const length = CircleLayout.length(text);   // umlauts, emojis and line breaks count as one character
+  if (!length) return { error: 'Die Nachricht ist leer.' };
+  if (length > RULES.maxLength) return { error: `Höchstens ${RULES.maxLength} Zeichen, das sind ${length}.` };
+  if (!CircleLayout.fits(text)) return { error: 'Die Nachricht passt so nicht aufs Display. Bitte kürzer fassen oder weniger Zeilen.' };
+  return { text };
+}
+
+module.exports = { checkText, RULES, berlinParts, isQuiet, sendToken, verifySender, queuedMessages, lastSentAt, schedule, sentTodayCount };

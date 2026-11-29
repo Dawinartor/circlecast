@@ -1,18 +1,22 @@
-// GET /api/assets/{file}  App icons and the web manifest for the send page and the admin page,
-// so a page saved to the home screen shows the CircleCast icon instead of a letter.
-// Copies of brand/web/*, because only backend/ is deployed.
+// GET /api/assets/{file}  Static files for the send page and the admin page:
+// app icons and web manifest (copies of brand/web/*, because only backend/ is deployed)
+// and the shared display layout script for the live preview.
 const fs = require('node:fs');
 const path = require('node:path');
 const { app } = require('@azure/functions');
 
-const DIR = path.join(__dirname, '..', 'web', 'icons');
-const TYPES = { '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const DIRS = ['icons', 'shared'].map((d) => path.join(__dirname, '..', 'web', d));
+const TYPES = {
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
+  '.js': 'text/javascript; charset=utf-8',
+};
 
 // Loaded once at startup; only these files can be requested
 const FILES = new Map(
-  fs.readdirSync(DIR)
+  DIRS.flatMap((dir) => fs.readdirSync(dir)
     .filter((f) => TYPES[path.extname(f)])
-    .map((f) => [f, fs.readFileSync(path.join(DIR, f))])
+    .map((f) => [f, fs.readFileSync(path.join(dir, f))]))
 );
 
 app.http('assets', {

@@ -11,6 +11,9 @@ const PAGE = `<!doctype html>
 <link rel="apple-touch-icon" href="/api/assets/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="CircleCast">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600&display=swap">
+<script src="/api/assets/circle-layout.js?v=1"></script>
 <style>
 :root{color-scheme:light dark;--bg:#111;--fg:#eee;--muted:#9a9a9a;--card:#1c1c1c;--line:#333;--accent:#2b6cb0;--warn:#b7791f;--err:#c53030}
 @media (prefers-color-scheme:light){:root{--bg:#f6f5f2;--fg:#1f2328;--muted:#656d76;--card:#fff;--line:#ddd}}
@@ -29,12 +32,16 @@ button:disabled{opacity:.45}
 .msg{padding:10px 12px;border-radius:8px;margin-top:16px}
 .ok{background:#22543d;color:#fff}.bad{background:var(--err);color:#fff}
 .hidden{display:none}
+.preview{text-align:center;margin:0 0 16px}
+.preview canvas{width:200px;height:200px}
+.preview span{display:block;color:var(--muted);font-size:13px}
 </style></head><body><main>
 <h1>Pager</h1>
 <p class="sub" id="who">Verbinde …</p>
 <div id="form" class="hidden">
   <textarea id="text" placeholder="Nachricht an die Runde" autocomplete="off"></textarea>
   <div class="row"><span id="limit"></span><span id="count">0/75</span></div>
+  <div class="preview"><canvas id="preview" width="400" height="400"></canvas><span id="previewNote">So sehen es die anderen</span></div>
   <button id="send">Senden</button>
 </div>
 <div id="feedback" class="msg hidden"></div>
@@ -51,7 +58,8 @@ const day = (iso) => {
   const fmt = (x) => x.toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });
   return fmt(d) === fmt(today) ? 'heute' : 'am ' + d.toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', weekday: 'long' });
 };
-const chars = (s) => [...s.replace(/\\s+/g, ' ').trim()].length;
+const chars = (s) => CircleLayout.length(CircleLayout.normalize(s));
+if (document.fonts) document.fonts.ready.then(() => render());   // redraw the preview in the real font
 
 function feedback(text, ok) {
   const f = $('feedback');
@@ -66,9 +74,12 @@ function render() {
   $('form').classList.remove('hidden');
   $('limit').textContent = state.remainingToday === 1 ? 'Heute noch 1 Nachricht' : 'Heute noch ' + state.remainingToday + ' Nachrichten';
   const n = chars($('text').value);
+  const preview = CircleLayout.render($('preview'), { from: state.name, text: $('text').value });
+  $('previewNote').textContent = preview.fits ? 'So sehen es die anderen' : 'Passt so nicht aufs Display, bitte kürzer fassen';
+  $('previewNote').className = preview.fits ? '' : 'over';
   $('count').textContent = n + '/' + r.maxLength;
   $('count').className = n > r.maxLength ? 'over' : '';
-  $('send').disabled = !n || n > r.maxLength || state.waitingCount >= r.maxWaiting || state.remainingToday <= 0;
+  $('send').disabled = !n || n > r.maxLength || !preview.fits || state.waitingCount >= r.maxWaiting || state.remainingToday <= 0;
 
   const q = $('queue');
   q.replaceChildren();

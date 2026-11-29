@@ -13,7 +13,7 @@ const { app } = require('@azure/functions');
 const { table, registry, getOrNull } = require('../lib/clients');
 const { deliverToAll } = require('../lib/delivery');
 const { clean, randomName, checkName } = require('../lib/names');
-const { RULES, berlinParts, isQuiet, queuedMessages, schedule, sentTodayCount, lastSentAt } = require('../lib/rules');
+const { checkText, RULES, berlinParts, isQuiet, queuedMessages, schedule, sentTodayCount, lastSentAt } = require('../lib/rules');
 
 const PAGE = fs.readFileSync(path.join(__dirname, '..', 'web', 'manage.html'), 'utf8');
 const HISTORY_LIMIT = 20;
@@ -153,12 +153,8 @@ app.http('manage-broadcast', {
   route: 'manage/broadcast',
   handler: async (request, context) => {
     const body = await request.json().catch(() => ({}));
-    const text = String(body.text ?? '').replace(/\s+/g, ' ').trim();
-    const length = [...text].length;
-    if (!length) return { status: 400, jsonBody: { error: 'Die Durchsage ist leer.' } };
-    if (length > RULES.maxLength) {
-      return { status: 400, jsonBody: { error: `Höchstens ${RULES.maxLength} Zeichen, das sind ${length}.` } };
-    }
+    const { text, error } = checkText(body.text);
+    if (error) return { status: 400, jsonBody: { error } };
 
     // Announcements go through the same queue, so gap and quiet hours apply to them too
     const messages = await table('Messages');
@@ -186,12 +182,8 @@ app.http('manage-instant', {
   route: 'manage/instant',
   handler: async (request, context) => {
     const body = await request.json().catch(() => ({}));
-    const text = String(body.text ?? '').replace(/\s+/g, ' ').trim();
-    const length = [...text].length;
-    if (!length) return { status: 400, jsonBody: { error: 'Die Nachricht ist leer.' } };
-    if (length > RULES.maxLength) {
-      return { status: 400, jsonBody: { error: `Höchstens ${RULES.maxLength} Zeichen, das sind ${length}.` } };
-    }
+    const { text, error } = checkText(body.text);
+    if (error) return { status: 400, jsonBody: { error } };
 
     const now = new Date();
     const rowKey = `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`;

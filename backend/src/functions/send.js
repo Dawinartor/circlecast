@@ -5,7 +5,7 @@
 const { app } = require('@azure/functions');
 const crypto = require('node:crypto');
 const { table } = require('../lib/clients');
-const { RULES, berlinParts, verifySender, queuedMessages, schedule, sentTodayCount } = require('../lib/rules');
+const { checkText, RULES, berlinParts, verifySender, queuedMessages, schedule, sentTodayCount } = require('../lib/rules');
 
 async function statusFor(deviceId, name) {
   const queue = await queuedMessages();
@@ -51,12 +51,8 @@ app.http('send', {
     const { body, sender } = await readSender(request);
     if (!sender) return FORBIDDEN;
 
-    const text = String(body.text ?? '').replace(/\s+/g, ' ').trim();
-    const length = [...text].length;   // umlauts and emojis count as one character
-    if (!length) return { status: 400, jsonBody: { error: 'Die Nachricht ist leer.' } };
-    if (length > RULES.maxLength) {
-      return { status: 400, jsonBody: { error: `Höchstens ${RULES.maxLength} Zeichen, das sind ${length}.` } };
-    }
+    const { text, error } = checkText(body.text);
+    if (error) return { status: 400, jsonBody: { error } };
 
     const status = await statusFor(body.device, sender.name);
     if (status.waitingCount >= RULES.maxWaiting) {
