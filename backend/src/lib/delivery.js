@@ -19,7 +19,9 @@ async function deliverToAll(payloadFor, context, { expiresInMs } = {}) {
   try {
     for (const deviceId of recipients) {
       const message = new Message(payloadFor(deviceId));
-      if (expiresInMs) message.expiryTimeUtc = new Date(Date.now() + expiresInMs);
+      // Must be a number (ms since epoch): the AMQP encoder throws on a Date object,
+      // and the error gets lost inside the SDK, so the send would never finish
+      if (expiresInMs) message.expiryTimeUtc = Date.now() + expiresInMs;
       try {
         await client.send(deviceId, message);
         delivered++;
