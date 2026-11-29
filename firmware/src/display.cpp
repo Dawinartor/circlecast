@@ -1,4 +1,5 @@
 #include "display.h"
+#include "logo.h"
 #include <vector>
 #include "fonts/JetBrainsMono20.h"
 #include "fonts/JetBrainsMono14.h"
@@ -73,6 +74,7 @@ static bool layoutText(const String& text, int n, int yShift, std::vector<String
 // maxLines und yShift erlauben Platz für eine Kopfzeile (Absender)
 static bool drawFitted(const String& text, uint16_t color, const uint8_t* font,
                        int maxLines = 8, int yShift = 0) {
+  logoHide();                                   // text screens replace the logo
   tft.loadFont(font);
   std::vector<String> lines;
   for (int n = 1; n <= maxLines; n++) {
@@ -117,6 +119,7 @@ void showMessageFrom(const String& from, const String& text) {
 
 void showStatus(const String& text) {
   Serial.println(text);
+  if (logoVisible()) return;                    // while the logo is shown, its animation is the status
   drawFitted(text, TFT_DARKGREY, JetBrainsMono14);
 }
 
@@ -126,6 +129,7 @@ void showInfo(const String& text) {
 
 // QR-Code mittig (155 px, Ecken bleiben im Kreis), Text darüber und darunter
 void showSetupQr(const String& qrText) {
+  logoHide();
   tft.fillScreen(TFT_BLACK);
   tft.qrcode(qrText.c_str(), 42, 42, 155, 1, false);   // 29 Module x 5 px + 1 Modul weißer Rand
   tft.loadFont(JetBrainsMono14);
@@ -137,6 +141,7 @@ void showSetupQr(const String& qrText) {
 
 // Sende-QR: Handy scannt und landet auf der Sende-Seite dieses Pagers
 void showSendQr(const String& url) {
+  logoHide();
   tft.fillScreen(TFT_BLACK);
   tft.qrcode(url.c_str(), 42, 42, 155, 1, false);
   tft.loadFont(JetBrainsMono14);

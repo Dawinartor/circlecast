@@ -20,10 +20,12 @@
 #include "config.h"
 #include "portal.h"
 #include "claim.h"
+#include "logo.h"
 
 PagerConfig cfg;
 IotHubCredentials hub;
 bool online = false;
+bool everConnected = false;
 
 String sendPageUrl();   // weiter unten
 
@@ -43,7 +45,7 @@ void checkButton() {
     pressedAt = 0;
     if (!online) return;
     if (held >= 2000) showSendQr(sendPageUrl());
-    else if (held > 50) showStatus("Bereit");
+    else if (held > 50 && !logoVisible()) logoAck();   // acknowledge: back to the logo
   }
 }
 
@@ -52,6 +54,7 @@ void waitMs(uint32_t ms) {
   uint32_t start = millis();
   while (millis() - start < ms) {
     checkButton();
+    logoTick();
     delay(20);
   }
 }
@@ -147,15 +150,16 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
   // Nachrichten aus der Runde kommen als {"von":"…","text":"…"}, alles andere als reiner Text
   JsonDocument doc;
   if (deserializeJson(doc, msg) == DeserializationError::Ok && doc["text"].is<const char*>()) {
-    showMessageFrom(doc["von"] | "", doc["text"].as<String>());
+    logoNotify(doc["von"] | "", doc["text"].as<String>(), true);
   } else {
-    showMessage(msg);
+    logoNotify("", msg, false);
   }
 }
 
 void connectWifi() {
   if (WiFi.status() == WL_CONNECTED) return;
   online = false;
+  logoConnecting();
   showStatus("WLAN verbinden ...");
   WiFi.mode(WIFI_STA);
   WiFi.begin(cfg.ssid.c_str(), cfg.password.c_str());
@@ -187,17 +191,23 @@ void syncTime() {
 
 void connectMqtt() {
   online = false;
-  showStatus("IoT Hub verbinden ...");
+  // Hourly token renewal must not wipe a message or the send QR that is on screen
+  bool keepScreen = everConnected && !logoIsIdle();
+  if (!keepScreen) logoConnecting();
+  Serial.println("IoT Hub verbinden ...");
   tokenExpiry = time(nullptr) + TOKEN_LIFETIME;
   String password = makeSasToken(tokenExpiry);
   String username = hub.host + "/" + hub.deviceId + "/?api-version=2021-04-12";
 
+  bool errorShown = false;
   while (!mqtt.connect(hub.deviceId.c_str(), username.c_str(), password.c_str())) {
     int state = mqtt.state();
+    errorShown = true;
     Serial.printf("MQTT-Fehler, Status %d, neuer Versuch in 5 s\n", state);
     if (state == 4 || state == 5) {   // Zugangsdaten abgelehnt
       showInfo("IoT Hub lehnt Zugang ab\nBOOT 5 s halten\n= Setup");
     } else {
+      logoHide();
       showStatus("IoT Hub Fehler " + String(state));
     }
     waitMs(5000);
@@ -206,7 +216,9 @@ void connectMqtt() {
   String topic = "devices/" + hub.deviceId + "/messages/devicebound/#";
   mqtt.subscribe(topic.c_str(), 1);
   online = true;
-  showStatus("Bereit");
+  everConnected = true;
+  Serial.println("Bereit");
+  if (!keepScreen || errorShown) logoReady();
 }
 
 // ---------- Kopplungs-PIN einlösen ----------
@@ -251,6 +263,7 @@ void setup() {
   delay(1500);
   pinMode(PIN_BTN, INPUT_PULLUP);
   tft.init();
+  logoIntro();
 
   cfg = loadConfig();
   if (!cfg.valid()) {
@@ -282,4 +295,5 @@ void loop() {
   }
   mqtt.loop();
   checkButton();
+  logoTick();
 }

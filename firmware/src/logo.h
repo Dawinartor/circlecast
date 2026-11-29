@@ -1,0 +1,18 @@
+// CircleCast logo on the round display: ring of friends, one amber sender dot with waves.
+// Boot: ring draws, dots appear, waves run while connecting.
+// New message: amber dot jumps to a random dot, waves run toward the center,
+// logo fades out, then the usual message layout (sender on top, text centered).
+// Acknowledge: logo fades back in with the amber dot top left.
+#pragma once
+
+#include <Arduino.h>
+
+void logoIntro();        // blocking (~2 s): draws ring and dots, then waves while connecting
+void logoConnecting();   // animated waves from the sender dot (driven by logoTick)
+void logoReady();        // static idle logo
+void logoNotify(const String& from, const String& text, bool hasFrom);   // start message animation
+void logoAck();          // message acknowledged: fade the idle logo back in
+void logoHide();         // something else took over the screen
+bool logoVisible();      // logo (or one of its animations) is on screen
+bool logoIsIdle();       // idle or connecting logo, i.e. nothing worth keeping on screen
+void logoTick();         // call often (loop, waitMs); draws the next animation frame
