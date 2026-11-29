@@ -1,0 +1,259 @@
+# Build and setup guide
+
+This guide takes you from loose parts to the first message on your own CircleCast circle. Plan about two hours, most of it for the Azure part the first time.
+
+**Contents**
+
+1. [What you need](#1-what-you-need)
+2. [Wire the pager](#2-wire-the-pager)
+3. [Create the Azure resources](#3-create-the-azure-resources)
+4. [Deploy the backend](#4-deploy-the-backend)
+5. [Flash the firmware](#5-flash-the-firmware)
+6. [Pair the first pager](#6-pair-the-first-pager)
+7. [Send the first message](#7-send-the-first-message)
+8. [Rules of the circle](#8-rules-of-the-circle)
+9. [Troubleshooting](#9-troubleshooting)
+10. [Translating the interface](#translating-the-interface)
+
+The user interface is in German. Wherever you see German text on the pager or a web page, this guide gives the English meaning, and the [glossary](#glossary-of-on-screen-texts) at the end lists all of them.
+
+---
+
+## 1. What you need
+
+**Per pager**
+
+| Part | Notes |
+|---|---|
+| ESP32-C3 SuperMini | USB-C, 2.4 GHz Wi-Fi only |
+| Round 1.28″ TFT, GC9A01 controller, 240 × 240, SPI | The common 7-pin module (RST, CS, DC, SDA, SCL, GND, VCC). An 8-pin module with an extra `BL` (backlight) pin works too: connect `BL` to 3.3 V. Brightness control via `BL` is planned, not implemented yet. |
+| 7 jumper wires (female–female) or a breadboard | |
+| USB-C cable and a USB power supply | The pager runs on USB power, there is no battery. |
+
+**Once, for the circle**
+
+- An Azure subscription
+- A computer with [PlatformIO](https://platformio.org/install) (CLI, or the VS Code / CLion plugin), [Node.js 22](https://nodejs.org/), [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) and [Azure Functions Core Tools v4](https://learn.microsoft.com/azure/azure-functions/functions-run-local)
+
+**Cost:** For a small circle this is close to free. IoT Hub runs on the free tier (8,000 messages per day), the Function App stays within the monthly free grant of the Flex Consumption plan, and Table Storage costs a few cents per month. Set a daily cap on Application Insights so logs can't surprise you.
+
+## 2. Wire the pager
+
+Seven wires, display directly to the ESP32-C3. The full table, a colored pinout diagram and notes on strapping pins are in [PINOUT.md](../firmware/docs/PINOUT.md).
+
+| Display | ESP32-C3 |
+|---|---|
+| VCC | 3.3 (never 5V) |
+| GND | G |
+| SCL | GPIO 4 |
+| SDA | GPIO 6 |
+| CS | GPIO 7 |
+| DC | GPIO 10 |
+| RST | GPIO 3 |
+
+`SDA` and `SCL` are SPI lines on this display despite their names. The BOOT button on the ESP32 (GPIO 9) is the pager's only button.
+
+## 3. Create the Azure resources
+
+Create everything in one resource group and one region. The names below are examples, pick your own.
+
+| Resource | Settings |
+|---|---|
+| **IoT Hub** `iot-circlecast` | Tier **F1 (free)**, one per subscription. B1/S1 work as well. |
+| **Storage account** `stcirclecast` | StorageV2, LRS. Holds the tables (devices, messages, PINs). The tables are created automatically on first use. |
+| **User-assigned managed identity** `id-circlecast` | The backend signs in with it, no keys anywhere. |
+| **Function App** `func-circlecast` | Hosting plan **Flex Consumption**, runtime **Node.js 22**, instance memory 512 MB. Under *Identity*, add the user-assigned identity. Application Insights is created along with it. |
+
+Optional but recommended on the Function App: *Settings → Scale and concurrency*, set the maximum instance count to 2. That caps the cost even if something goes wrong.
+
+### Roles for the managed identity
+
+The identity needs two role assignments (*Access control (IAM) → Add role assignment → Managed identity*):
+
+| Scope | Role | Why |
+|---|---|---|
+| IoT Hub | **IoT Hub Data Contributor** | create devices when a PIN is redeemed, send messages to the pagers, read their online state |
+| Storage account | **Storage Table Data Contributor** | read and write the tables |
+
+With the Azure CLI:
+
+```bash
+PRINCIPAL=$(az identity show -g <resource-group> -n id-circlecast --query principalId -o tsv)
+az role assignment create --assignee "$PRINCIPAL" --role "IoT Hub Data Contributor" \
+  --scope $(az iot hub show -n iot-circlecast --query id -o tsv)
+az role assignment create --assignee "$PRINCIPAL" --role "Storage Table Data Contributor" \
+  --scope $(az storage account show -n stcirclecast --query id -o tsv)
+```
+
+To browse the tables in the portal yourself, give your own account *Storage Table Data Contributor* as well. Being Owner is not enough to read table contents.
+
+### App settings
+
+In the Function App under *Settings → Environment variables*:
+
+| Name | Value |
+|---|---|
+| `AZURE_CLIENT_ID` | Client ID of the managed identity (overview page of `id-circlecast`) |
+| `IOTHUB_HOST` | `iot-circlecast.azure-devices.net` |
+| `TABLE_ENDPOINT` | `https://stcirclecast.table.core.windows.net` |
+
+The rules of the circle are optional settings as well, see [section 8](#8-rules-of-the-circle).
+
+## 4. Deploy the backend
+
+```bash
+az login
+cd backend
+npm install
+func azure functionapp publish func-circlecast --javascript
+```
+
+At the end, `func` lists the functions it found: `assets`, `claim`, `dispatch`, `manage-*`, `page`, `pairing`, `send` and `status`. If that list is empty, `node_modules` is probably missing. Run `npm install` and publish again.
+
+For local runs with `func start`, create `backend/local.settings.json` (it is git-ignored). Locally, the backend signs in with your `az login` account, so that account needs the same two roles as the managed identity.
+
+```json
+{
+  "IsEncrypted": false,
+  "Values": {
+    "FUNCTIONS_WORKER_RUNTIME": "node",
+    "IOTHUB_HOST": "iot-circlecast.azure-devices.net",
+    "TABLE_ENDPOINT": "https://stcirclecast.table.core.windows.net"
+  }
+}
+```
+
+## 5. Flash the firmware
+
+1. Open `firmware/src/claim.h` and set `BACKEND_BASE` to your Function App's address (*Overview → Default domain*, with `https://`, no trailing slash):
+
+   ```cpp
+   #define BACKEND_BASE "https://func-circlecast-xxxx.westeurope-01.azurewebsites.net"
+   ```
+
+   This address is not a secret. It is where the pager redeems its PIN and where the send QR code points.
+
+2. Connect the ESP32 via USB-C and flash:
+
+   ```bash
+   pio run -d firmware -t upload -t monitor
+   ```
+
+   If the upload fails: hold BOOT, press RST briefly, release BOOT, and try again. Close any serial monitor before uploading.
+
+3. The display shows the CircleCast logo and then the setup screen, because nothing is configured yet.
+
+## 6. Pair the first pager
+
+**Create a PIN on the admin page**
+
+1. Open `https://<your-function-app>/api/manage`.
+2. It asks for a key: use the Function App's *App keys → default* key. The browser remembers it.
+3. Tab **Geräte** (devices) → **Pager hinzufügen** (add pager): enter a name, or leave it empty for a random one, and tap **PIN**. The PIN is valid for 15 minutes.
+
+**Set up the pager**
+
+1. The pager shows **Einrichtung / QR scannen** (setup / scan the QR code), alternating every 8 seconds with its Wi-Fi name `Pager-Setup-XXXX` and password as text.
+2. Scan the QR code, or join that Wi-Fi by hand. The setup page opens by itself; if not, go to `http://192.168.4.1`.
+3. Fill in **WLAN-Name** (your Wi-Fi, 2.4 GHz only), **WLAN-Passwort** (Wi-Fi password) and **Kopplungs-PIN** (pairing PIN), then **Speichern und neu starten** (save and restart).
+4. The pager restarts, connects, redeems the PIN and greets you with **Willkommen** and its name.
+
+To change Wi-Fi or pair again later, hold BOOT for 8 seconds. Opening the setup portal changes nothing until you save, and an existing pairing stays active until a new PIN has been redeemed successfully.
+
+## 7. Send the first message
+
+1. On the pager, hold BOOT for 2 seconds. The send QR code appears (**Senden / mit Handy scannen**, send / scan with your phone).
+2. Scan it. The send page shows **Du sendest als …** (you're sending as …), the remaining messages for today and a live preview of the display.
+3. Write something and tap **Senden** (send). The pager confirms with **Gesendet / In der Warteschlange** (sent / queued) and returns to its previous screen.
+4. A timer checks the queue every minute. If the gap since the last message has passed and it isn't quiet hours, the message goes out to all pagers. Your own pager shows your name in teal with a dot.
+
+On the pager, a short press acknowledges a message and brings back the logo.
+
+## 8. Rules of the circle
+
+All optional, set them as app settings on the Function App. Changing a setting restarts the app, no deploy needed.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `MAX_LENGTH` | 75 | characters per message (a line break counts as one) |
+| `MAX_PER_DAY` | 2 | messages per pager per day (Europe/Berlin day) |
+| `MAX_WAITING` | 1 | queued messages per pager at a time |
+| `GAP_MINUTES` | 60 | minimum gap between two messages in the circle |
+| `QUIET_FROM` / `QUIET_UNTIL` | 22 / 7 | quiet hours (hour of day, Europe/Berlin). Equal values switch them off. |
+| `NAME_POOL` | built-in list | comma-separated names for pagers paired without a name, max. 14 characters each |
+
+Messages also have to fit on the round display. The send page blocks text that doesn't fit, and the backend checks again.
+
+The time zone is fixed to Europe/Berlin in `backend/src/lib/rules.js` (`TZ`) and in the web pages. Change it there if your circle lives elsewhere.
+
+## 9. Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| Pager stays at **WLAN verbinden …** (connecting to Wi-Fi) | 2.4 GHz networks only. Many SuperMini boards need reduced transmit power, which the firmware already sets. Move closer to the router. |
+| **PIN ungültig** (invalid PIN) | Expired (15 minutes), already used, or mistyped. Create a new one. |
+| **IoT Hub lehnt Zugang ab** (IoT Hub refuses access) | The device was deleted or disabled in IoT Hub. Pair again. |
+| Admin page shows *Status unbekannt* (state unknown) | The managed identity lacks *IoT Hub Data Contributor*, or the role is still propagating (up to 10 minutes). |
+| `func … publish` fails with "deployment ID couldn't be found" | The Function App is stopped. Start it first: `az functionapp start -g <rg> -n func-circlecast`. |
+| No logs in the terminal | `func azure functionapp logstream` doesn't support Flex Consumption. Use *Application Insights → Logs*, for example `traces \| where timestamp > ago(15m) \| order by timestamp desc`. |
+| A faint ghost of an old message on the display | Image retention of the LCD panel after showing the same picture for hours. It fades over time. |
+
+## Translating the interface
+
+All texts that people see are German. To translate them, these are the places:
+
+| Where | What |
+|---|---|
+| `firmware/src/main.cpp`, `display.cpp`, `portal.cpp`, `claim.cpp` | texts on the pager display and the setup portal |
+| `backend/src/functions/page.js` | send page |
+| `backend/src/web/manage.html` | admin page |
+| `backend/src/functions/*.js`, `backend/src/lib/rules.js` | error messages the pages display |
+| `backend/src/web/shared/circle-layout.js` | text of the display preview ("message too long") |
+| `backend/src/lib/names.js` | default name pool (or just set `NAME_POOL`) |
+
+The display fonts contain ASCII, Latin-1 and common punctuation. For other scripts, regenerate them with `firmware/tools/make_vlw.py` after extending its `CHARSET`. The display layout exists twice, in the firmware and in `circle-layout.js` for the preview: if you change fonts or layout, change both.
+
+## Glossary of on-screen texts
+
+**Pager display**
+
+| German | English |
+|---|---|
+| Einrichtung / QR scannen | Setup / scan the QR code |
+| WLAN … Passwort … dann 192.168.4.1 | Wi-Fi … password … then 192.168.4.1 |
+| Suche WLAN-Netze … | Scanning for Wi-Fi networks … |
+| Gespeichert / Neustart … | Saved / restarting … |
+| WLAN verbinden … | Connecting to Wi-Fi … |
+| Uhrzeit holen … | Getting the time … |
+| PIN einlösen … | Redeeming PIN … |
+| Willkommen | Welcome |
+| Setup startet … | Starting setup … |
+| BOOT 8 s halten = Setup | Hold BOOT for 8 s = setup |
+| WLAN … nicht erreichbar | Wi-Fi … not reachable |
+| IoT Hub lehnt Zugang ab | IoT Hub refuses access |
+| IoT Hub Fehler … | IoT Hub error … |
+| Keine Zugangsdaten | No credentials |
+| Verbindung fehlgeschlagen / Server nicht erreichbar | Connection failed / server not reachable |
+| … neuer Versuch in 30 s | … retrying in 30 s |
+| … bisheriges Gerät bleibt aktiv | … the existing pairing stays active |
+| Senden / mit Handy scannen | Send / scan with your phone |
+| Gesendet / In der Warteschlange | Sent / queued |
+| Durchsage | Announcement |
+| Nachricht zu lang | Message too long |
+
+**Web pages**
+
+| German | English |
+|---|---|
+| Geräte · Warteschlange · Senden · Verlauf | Devices · Queue · Send · History |
+| Pager hinzufügen | Add pager |
+| Umbenennen | Rename |
+| Limit zurücksetzen / Tageslimit erreicht | Reset limit / daily limit reached |
+| heute x von y Nachrichten gesendet | x of y messages sent today |
+| Sofort anzeigen (3 Min.) | Show now (3 min) |
+| In die Warteschlange | Add to queue |
+| Löschen | Delete |
+| Nachtruhe | Quiet hours |
+| Du sendest als … / Heute noch x Nachrichten | You're sending as … / x messages left today |
+| Deine Nachricht wartet | Your message is waiting |
+| So sehen es die anderen | This is how the others see it |

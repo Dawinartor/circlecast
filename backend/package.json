@@ -1,7 +1,7 @@
 {
   "name": "pager-backend",
   "version": "0.1.0",
-  "description": "Azure Functions für den Pager: Pairing per PIN, Senden in die Runde",
+  "description": "CircleCast backend on Azure Functions: pairing by PIN, sending to the circle, admin page",
   "main": "src/functions/*.js",
   "scripts": {
     "start": "func start"

@@ -6,43 +6,78 @@
 </p>
 
 <p align="center">
-  <strong>Ein kleiner runder Pager für den engsten Kreis.</strong>
+  <strong>A small round pager for your closest circle of friends.</strong>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/ESP32--C3-SuperMini-1D9E75?style=flat-square&logo=espressif&logoColor=white" alt="ESP32-C3">
-  <img src="https://img.shields.io/badge/Display-GC9A01_rund-1D9E75?style=flat-square" alt="GC9A01">
+  <img src="https://img.shields.io/badge/Display-GC9A01_round-1D9E75?style=flat-square" alt="GC9A01">
   <img src="https://img.shields.io/badge/PlatformIO-Arduino-EF9F27?style=flat-square&logo=platformio&logoColor=white" alt="PlatformIO">
   <img src="https://img.shields.io/badge/Azure-IoT_Hub_·_Functions-EF9F27?style=flat-square&logo=microsoftazure&logoColor=white" alt="Azure">
   <img src="https://img.shields.io/badge/Node.js-22-5F5E5A?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js 22">
 </p>
 
 <p align="center">
-  <img src="brand/readme/display-animation.webp" alt="Display-Animation: Start, neue Nachricht, quittieren" width="300">
+  <b>English</b> · <a href="README.de.md">Deutsch</a>
 </p>
 
-Wer ein Gerät hat, kann über einen QR-Code am Pager eine kurze Nachricht in die Runde schicken. Sie erscheint auf allen Pagern, gemächlich nacheinander statt im Sekundentakt.
+<p align="center">
+  <img src="brand/readme/display-animation.webp" alt="Display animation: boot, new message, acknowledge" width="300">
+</p>
 
-## Aufbau
+Everyone in the circle has one of these pagers on their desk. Scan the QR code on your pager, type a short message on your phone, and it shows up on every pager in the circle. Not instantly, though: messages arrive one at a time, at least an hour apart, and never at night. CircleCast is deliberately slow. It's meant for small signs of life, not for chatting.
 
-- `firmware/`: ESP32-C3 SuperMini + rundes GC9A01-Display (PlatformIO, Arduino)
-- `backend/`: Azure Function App: Kopplung per PIN, Senden, Warteschlange (Node.js)
-- `brand/`: Logo, Farben und Web-Icons ([Übersicht](brand/README.md))
-- `web/`: (geplant) Admin-Seite als Azure Static Web App
+> [!NOTE]
+> The code and docs are in English. The user interface (pager display, send page, admin page, setup portal) is currently in **German**. See [Translating the interface](docs/SETUP.md#translating-the-interface) if you want to change that.
 
-## So funktioniert es
+## Features
 
-- **Einrichten:** Beim ersten Start öffnet der Pager ein eigenes WLAN mit QR-Code. Im Setup-Portal werden WLAN und eine 6-stellige Kopplungs-PIN eingetragen. Im Code stehen keine Geheimnisse.
-- **Senden:** BOOT-Taster 2 Sekunden halten zeigt den Sende-QR. Das Handy öffnet die Sende-Seite und schreibt in die Runde.
-- **Empfangen:** Der Sender-Punkt im Logo springt an eine zufällige Stelle im Kreis, Wellen laufen zur Mitte, dann erscheint die Nachricht mit Absender.
-- **Regeln der Runde** (einstellbar in der Function App): max. 75 Zeichen, 2 Nachrichten pro Tag und Gerät, 1 wartende Nachricht, mindestens 60 Minuten Abstand, Nachtruhe 22–7 Uhr.
-- **Taster:** kurz = Nachricht quittieren, 2 s halten = Sende-QR (noch einmal 2 s = zurück), 8 s halten = Setup.
+- **Round display, round layout.** Each line gets as much width as the circle allows at its height, long words are hyphenated, and the text switches from 20 px to 14 px when needed. Line breaks are supported.
+- **Send from your phone.** Hold the button for 2 s, scan the QR code, write. No app, no account: the link is signed with the pager's own key. The send page shows a live preview of the round display.
+- **Slow on purpose.** One queue for the whole circle, a minimum gap between messages, a daily limit per pager, and quiet hours at night. All rules are app settings, so changing them needs no deploy.
+- **Your own messages are marked.** Your pager shows your name in teal with a dot, so you know it was delivered. Right after sending, it confirms that the message is queued.
+- **The latest message stays.** It is kept in flash and shown again after a restart, until the next one arrives or you acknowledge it.
+- **Admin page.** Paired pagers with online status, the queue (delete messages), history with delivery count, pairing new pagers by PIN, renaming, resetting a daily limit, and announcements: queued, or shown instantly on all pagers for 3 minutes.
+- **No secrets in the code.** Wi-Fi and pairing PIN are entered in a captive portal on the pager. The backend authenticates with a managed identity, without any keys.
 
-## Dokumentation
+## How it works
 
-- [Pinout und Verkabelung](firmware/docs/PINOUT.md)
-- [Logo und Farben](brand/README.md)
+```
+Phone ── send page ──► Azure Function App ──► queue (Table Storage)
+                         │                       │  timer: gap, daily limit, quiet hours
+                         │                       ▼
+                         │                    IoT Hub ──MQTT──► all pagers
+                         └── admin page (function key)
+```
 
-## Lizenzen
+| Button (BOOT) | Action |
+|---|---|
+| short press | acknowledge the message, back to the logo |
+| hold 2 s | show the send QR code (again: back to the previous screen) |
+| hold 8 s | open the setup portal (Wi-Fi, pairing PIN) |
 
-- Schrift JetBrains Mono: SIL Open Font License 1.1 (`firmware/fonts/OFL.txt`)
+**Pairing:** On the admin page you enter a name (or let it pick a random one) and get a 6-digit PIN, valid for 15 minutes. On the pager you open the setup portal, connect to its Wi-Fi, and enter your Wi-Fi details and the PIN. The pager exchanges the PIN for its IoT Hub credentials and stores them in flash.
+
+## Repository
+
+| Folder | Content |
+|---|---|
+| [`firmware/`](firmware) | ESP32-C3 SuperMini + round GC9A01 display (PlatformIO, Arduino, LovyanGFX) |
+| [`backend/`](backend) | Azure Function App (Node.js 22): pairing, sending, queue, admin page |
+| [`brand/`](brand) | Logo, colors and web icons |
+| [`docs/`](docs) | Build and setup guide |
+
+## Build your own
+
+You need an ESP32-C3 SuperMini, a round 1.28″ GC9A01 display, seven jumper wires and an Azure subscription. For a small circle, the Azure part costs next to nothing (IoT Hub free tier, Functions free grant, a few cents for Table Storage). The full walkthrough, from wiring to the first message, is in **[docs/SETUP.md](docs/SETUP.md)**.
+
+## Documentation
+
+- [Build and setup guide](docs/SETUP.md)
+- [Pinout and wiring](firmware/docs/PINOUT.md)
+- [Logo and colors](brand/README.md)
+
+## Licenses
+
+- No license has been chosen for CircleCast itself yet. Until then, all rights are reserved.
+- Font JetBrains Mono: SIL Open Font License 1.1 ([`firmware/fonts/OFL.txt`](firmware/fonts/OFL.txt))

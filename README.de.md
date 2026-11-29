@@ -1,0 +1,77 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/svg/circlecast-logo-horizontal-dark.svg">
+    <img src="brand/svg/circlecast-logo-horizontal-light.svg" alt="CircleCast" width="420">
+  </picture>
+</p>
+
+<p align="center">
+  <strong>Ein kleiner runder Pager für den engsten Kreis.</strong>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/ESP32--C3-SuperMini-1D9E75?style=flat-square&logo=espressif&logoColor=white" alt="ESP32-C3">
+  <img src="https://img.shields.io/badge/Display-GC9A01_rund-1D9E75?style=flat-square" alt="GC9A01">
+  <img src="https://img.shields.io/badge/PlatformIO-Arduino-EF9F27?style=flat-square&logo=platformio&logoColor=white" alt="PlatformIO">
+  <img src="https://img.shields.io/badge/Azure-IoT_Hub_·_Functions-EF9F27?style=flat-square&logo=microsoftazure&logoColor=white" alt="Azure">
+  <img src="https://img.shields.io/badge/Node.js-22-5F5E5A?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js 22">
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> · <b>Deutsch</b>
+</p>
+
+<p align="center">
+  <img src="brand/readme/display-animation.webp" alt="Display-Animation: Start, neue Nachricht, quittieren" width="300">
+</p>
+
+Jede Person im Kreis hat einen dieser Pager auf dem Schreibtisch. QR-Code am Pager scannen, auf dem Handy eine kurze Nachricht schreiben, und sie erscheint auf allen Pagern der Runde. Allerdings nicht sofort: Nachrichten kommen einzeln, mindestens eine Stunde auseinander und nie nachts. CircleCast ist bewusst langsam. Es ist für kleine Lebenszeichen gedacht, nicht zum Chatten.
+
+> [!NOTE]
+> Die ausführliche Dokumentation ist auf Englisch: [Nachbau und Einrichtung](docs/SETUP.md), [Pinout](firmware/docs/PINOUT.md), [Logo und Farben](brand/README.md). Die Oberfläche (Display, Sende-Seite, Admin-Seite, Setup-Portal) ist auf Deutsch.
+
+## Funktionen
+
+- **Rundes Display, rundes Layout.** Jede Zeile bekommt so viel Breite, wie der Kreis auf ihrer Höhe hergibt. Lange Wörter werden getrennt, bei Bedarf wechselt die Schrift von 20 auf 14 px. Zeilenumbrüche sind möglich.
+- **Senden vom Handy.** Taste 2 s halten, QR-Code scannen, schreiben. Keine App, kein Konto: Der Link ist mit dem Schlüssel des Pagers signiert. Die Sende-Seite zeigt eine Live-Vorschau des runden Displays.
+- **Absichtlich langsam.** Eine Warteschlange für die ganze Runde, Mindestabstand zwischen Nachrichten, Tageslimit pro Pager und Nachtruhe. Alle Regeln sind App-Einstellungen, ändern geht ohne Deploy.
+- **Eigene Nachrichten sind markiert.** Dein Pager zeigt deinen Namen in Teal mit Punkt, so weißt du, dass sie angekommen ist. Direkt nach dem Senden bestätigt er „In der Warteschlange“.
+- **Die letzte Nachricht bleibt.** Sie wird im Flash gespeichert und nach einem Neustart wieder angezeigt, bis die nächste kommt oder du sie quittierst.
+- **Admin-Seite.** Gekoppelte Pager mit Online-Status, Warteschlange (Nachrichten löschen), Verlauf mit Zustellung, neue Pager per PIN koppeln, umbenennen, Tageslimit zurücksetzen und Durchsagen: über die Warteschlange oder sofort für 3 Minuten auf allen Pagern.
+- **Keine Geheimnisse im Code.** WLAN und Kopplungs-PIN werden in einem Captive Portal am Pager eingegeben. Das Backend meldet sich per Managed Identity an, ohne Schlüssel.
+
+## So funktioniert es
+
+```
+Handy ── Sende-Seite ──► Azure Function App ──► Warteschlange (Table Storage)
+                           │                       │  Timer: Abstand, Tageslimit, Nachtruhe
+                           │                       ▼
+                           │                    IoT Hub ──MQTT──► alle Pager
+                           └── Admin-Seite (Function Key)
+```
+
+| Taste (BOOT) | Aktion |
+|---|---|
+| kurz drücken | Nachricht quittieren, zurück zum Logo |
+| 2 s halten | Sende-QR zeigen (noch einmal: zurück zum vorherigen Bildschirm) |
+| 8 s halten | Setup-Portal öffnen (WLAN, Kopplungs-PIN) |
+
+**Koppeln:** Auf der Admin-Seite einen Namen eingeben (oder einen Zufallsnamen wählen lassen), dann erscheint eine 6-stellige PIN, 15 Minuten gültig. Am Pager das Setup-Portal öffnen, mit seinem WLAN verbinden, WLAN-Daten und PIN eintragen. Der Pager tauscht die PIN gegen seine IoT-Hub-Zugangsdaten und speichert sie im Flash.
+
+## Repository
+
+| Ordner | Inhalt |
+|---|---|
+| [`firmware/`](firmware) | ESP32-C3 SuperMini + rundes GC9A01-Display (PlatformIO, Arduino, LovyanGFX) |
+| [`backend/`](backend) | Azure Function App (Node.js 22): Kopplung, Senden, Warteschlange, Admin-Seite |
+| [`brand/`](brand) | Logo, Farben und Web-Icons |
+| [`docs/`](docs) | Anleitung zu Nachbau und Einrichtung (Englisch) |
+
+## Selbst bauen
+
+Du brauchst einen ESP32-C3 SuperMini, ein rundes 1,28″-GC9A01-Display, sieben Jumper-Kabel und ein Azure-Abonnement. Für eine kleine Runde kostet der Azure-Teil fast nichts (IoT Hub Free-Tarif, Freikontingent der Functions, ein paar Cent für Table Storage). Die vollständige Anleitung von der Verkabelung bis zur ersten Nachricht steht in **[docs/SETUP.md](docs/SETUP.md)**.
+
+## Lizenzen
+
+- Für CircleCast selbst ist noch keine Lizenz festgelegt. Bis dahin sind alle Rechte vorbehalten.
+- Schrift JetBrains Mono: SIL Open Font License 1.1 ([`firmware/fonts/OFL.txt`](firmware/fonts/OFL.txt))

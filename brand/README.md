@@ -1,33 +1,34 @@
-# CircleCast – Logo und Markenfarben
+# CircleCast – logo and brand colors
 
-Logo „Freundeskreis“: Ring aus Freunden, ein Punkt sendet (amber) mit Wellen zur Mitte.
-Die Geometrie entspricht genau der Firmware (`firmware/src/logo.cpp`, 240×240).
+The logo shows a circle of friends: a ring of dots, one of which (amber) sends waves toward the center.
+Its geometry matches the boot animation in the firmware exactly (`firmware/src/logo.cpp`, 240×240).
 
-## Farben
+## Colors
 
-| Name | Hex | RGB565 (Display) | Verwendung |
+| Name | Hex | RGB565 (display) | Used for |
 |---|---|---|---|
-| Teal | `#1D9E75` | `0x1CEE` | Ring, Freunde-Punkte |
-| Amber | `#EF9F27` | `0xECE4` | Sender, Wellen, „Cast“ auf dunkel |
-| Amber dunkel | `#BA7517` | – | „Cast“ auf hellem Hintergrund (Kontrast) |
-| Tinte | `#1F1F1D` | – | Text auf hell |
-| Papier | `#F1EFE8` | – | Text auf dunkel |
-| Display | `#0B0B0B` | – | Hintergrund App-Icon |
+| Teal | `#1D9E75` | `0x1CEE` | ring, friend dots, your own messages |
+| Amber | `#EF9F27` | `0xECE4` | sender, waves, "Cast" on dark, announcements |
+| Amber dark | `#BA7517` | – | "Cast" on light backgrounds (contrast) |
+| Ink | `#1F1F1D` | – | text on light |
+| Paper | `#F1EFE8` | – | text on dark |
+| Display | `#0B0B0B` | – | app icon background |
 
-Schrift im Schriftzug: JetBrains Mono SemiBold (wie auf dem Display), in den SVGs als Pfade – keine Schriftart nötig.
+Typeface of the wordmark: JetBrains Mono SemiBold, the same as on the display. In the SVGs it is converted to paths, so no font is needed.
 
-## Dateien
+## Files
 
-- `svg/` – Master-Dateien, beliebig skalierbar
-  - `circlecast-icon.svg` – Logo, transparent
-  - `circlecast-icon-small.svg` – vereinfacht für sehr kleine Größen (ohne Wellen, dickere Punkte)
-  - `circlecast-icon-mono-dark.svg` / `-mono-light.svg` – einfarbig, z. B. für Gehäuse-Prägung
-  - `circlecast-logo-horizontal-light.svg` / `-dark.svg` – Logo mit Schriftzug für hellen/dunklen Hintergrund
-  - `circlecast-app-icon.svg`, `circlecast-maskable.svg` – Quellen der App-Icons
-- `png/` – Logo und Schriftzug als PNG
-- `web/` – fertig für die PWA/Static Web App (in den öffentlichen Ordner der Web-App kopieren)
+- `svg/` – master files, scalable
+  - `circlecast-icon.svg` – logo, transparent
+  - `circlecast-icon-small.svg` – simplified for very small sizes (no waves, thicker dots)
+  - `circlecast-icon-mono-dark.svg` / `-mono-light.svg` – single color, e.g. for embossing a case
+  - `circlecast-logo-horizontal-light.svg` / `-dark.svg` – logo with wordmark for light/dark backgrounds
+  - `circlecast-app-icon.svg`, `circlecast-maskable.svg` – sources of the app icons
+- `png/` – logo and wordmark as PNG
+- `web/` – favicons and app icons, ready for a web app (copy them into its public folder). The backend serves copies of them from `backend/src/web/icons/`.
+- `readme/` – display animation and social preview image for the GitHub page
 
-## Einbinden in der Web-App
+## Using them in a web app
 
 ```html
 <link rel="icon" href="/favicon.ico" sizes="any">
