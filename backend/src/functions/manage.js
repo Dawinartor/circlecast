@@ -45,7 +45,6 @@ async function connectionStates() {
     for (const d of responseBody) {
       states.set(d.deviceId, {
         connected: d.connectionState === 'Connected',
-        since: d.connectionStateUpdatedTime || null,
         enabled: d.status === 'enabled',
       });
     }
@@ -91,7 +90,6 @@ app.http('manage-overview', {
         nameSource: d.nameSource ?? 'custom',
         createdAt: d.createdAt,
         connected: state?.connected ?? null,
-        since: state?.since ?? null,
         enabled: state?.enabled ?? null,
         sentToday: await sentTodayCount(d.rowKey),
       });
