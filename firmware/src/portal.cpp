@@ -4,6 +4,7 @@
 #include <WebServer.h>
 #include <DNSServer.h>
 #include <esp_random.h>
+#include <nvs_flash.h>
 
 #include "display.h"
 #include "pins.h"
@@ -30,6 +31,8 @@ textarea{height:120px;font-family:ui-monospace,monospace;font-size:13px}
 button{margin-top:24px;background:#2b6cb0;border:0;font-weight:600}
 small{display:block;margin-top:6px;color:#999}
 .err{background:#5a1d1d;padding:10px 12px;border-radius:8px}
+.reset{margin-top:40px;padding-top:8px;border-top:1px solid #333}
+.reset button{background:transparent;border:1px solid #e24b4a;color:#e24b4a}
 details{margin-top:18px}summary{cursor:pointer;color:#9ab}
 </style></head><body>
 <h1>Pager einrichten</h1>
@@ -49,7 +52,16 @@ details{margin-top:18px}summary{cursor:pointer;color:#9ab}
 <small>Azure-Portal &rarr; IoT Hub &rarr; Devices &rarr; Gerät &rarr; Primary connection string</small>
 </details>
 <button type="submit">Speichern und neu starten</button>
-</form></body></html>)HTML";
+</form>
+%RESET%
+</body></html>)HTML";
+
+static const char RESET_FORM[] = R"HTML(<form class="reset" method="post" action="/reset"
+ onsubmit="return confirm('Pager wirklich zurücksetzen? WLAN, Gerät und Einstellungen werden gelöscht. Danach muss er neu gekoppelt werden.')">
+<input type="hidden" name="confirm" value="yes">
+<button type="submit">Pager zurücksetzen</button>
+<small>Löscht WLAN-Zugang, Geräteschlüssel, letzte Nachricht und Helligkeit. Vorher in der Admin-Seite „Entfernen“ drücken, wenn der Pager weitergegeben wird.</small>
+</form>)HTML";
 
 static String htmlEscape(const String& s) {
   String out;
@@ -93,6 +105,7 @@ static void sendPage() {
   String html = PAGE;
   html.replace("%ERROR%", lastError.length() ? "<p class=\"err\">" + htmlEscape(lastError) + "</p>" : "");
   html.replace("%SSID%", htmlEscape(current.ssid));
+  html.replace("%RESET%", current.valid() ? RESET_FORM : "");   // nothing to reset on first setup
   html.replace("%NETWORKS%", networkOptions);
   html.replace("%PASS_HINT%", current.password.length() ? "gespeichert, leer lassen zum Beibehalten" : "");
   html.replace("%PIN_HINT%", current.connectionString.length()
@@ -153,6 +166,33 @@ static void handleSave() {
   for (;;) {}
 }
 
+// Factory reset: erases the whole NVS partition (our config, inbox, brightness and anything
+// the Wi-Fi driver stored), then restarts. Without config the pager opens the setup again.
+static void handleReset() {
+  lastActivity = millis();
+  if (server.arg("confirm") != "yes") {
+    server.sendHeader("Location", "/", true);
+    server.send(303, "text/plain", "");
+    return;
+  }
+  server.send(200, "text/html; charset=utf-8",
+              "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
+              "<body style='font-family:system-ui;background:#111;color:#eee;padding:24px'>"
+              "<h1>Zurückgesetzt</h1><p>Alle Daten auf dem Pager sind gelöscht. Er startet neu "
+              "und zeigt dann wieder das Setup.</p>");
+  showInfo("Zurückgesetzt\nNeustart ...");
+  delay(1500);
+  server.stop();
+  dns.stop();
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_OFF);
+  nvs_flash_deinit();
+  esp_err_t err = nvs_flash_erase();
+  Serial.printf("Factory reset: NVS erase %s\n", esp_err_to_name(err));
+  ESP.restart();
+  for (;;) {}
+}
+
 // Redirect every unknown URL to the setup page so phones open the portal automatically
 static void handleRedirect() {
   lastActivity = millis();
@@ -179,6 +219,7 @@ void runSetupPortal(const PagerConfig& cfg) {
 
   server.on("/", HTTP_GET, sendPage);
   server.on("/save", HTTP_POST, handleSave);
+  server.on("/reset", HTTP_POST, handleReset);
   server.onNotFound(handleRedirect);
   server.begin();
   Serial.printf("Setup AP %s, password %s, page http://%s/\n",

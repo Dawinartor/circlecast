@@ -7,6 +7,7 @@
 //   POST /api/manage/instant          { text }    show an announcement on all pagers right now, for 3 minutes
 //   POST /api/manage/rename           { deviceId, name } or { deviceId, random: true }  change a display name
 //   POST /api/manage/reset-limit      { deviceId }  give a pager its full daily limit again
+//   POST /api/manage/remove           { deviceId }  remove a pager from the circle (IoT Hub + table)
 // The API routes use the function key (header x-functions-key), like /api/pairing.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -307,5 +308,55 @@ app.http('manage-reset-limit', {
     );
     context.log(`Admin reset the daily limit of ${deviceId} (${device.name})`);
     return { jsonBody: { ok: true } };
+  },
+});
+
+// POST /api/manage/remove  { deviceId }
+// Removes a pager from the circle, e.g. before it is given away or thrown out:
+//   - deletes the device in IoT Hub, so its key (and anything derived from it) stops working:
+//     MQTT is refused and the send link fails, because verifySender looks the device up there
+//   - deletes the row in Devices, so dispatch and the delivery count skip it
+//   - cancels its queued messages; sent messages stay in the history under the old name
+// The pager itself keeps its Wi-Fi and key until it is reset in the setup portal.
+app.http('manage-remove', {
+  methods: ['POST'],
+  authLevel: 'function',
+  route: 'manage/remove',
+  handler: async (request, context) => {
+    const body = await request.json().catch(() => ({}));
+    const deviceId = String(body.deviceId ?? '');
+    const devices = await table('Devices');
+    const device = deviceId ? await getOrNull(devices, 'device', deviceId) : null;
+    if (!device) return { status: 404, jsonBody: { error: 'Diesen Pager gibt es nicht.' } };
+
+    try {
+      await registry.delete(deviceId);
+    } catch (err) {
+      if (err.name !== 'DeviceNotFoundError') {
+        context.error(`Could not delete ${deviceId} in IoT Hub: ${err.message}`);
+        return { status: 503, jsonBody: { error: 'Pager konnte nicht entfernt werden. Bitte gleich erneut versuchen.' } };
+      }
+    }
+    await devices.deleteEntity('device', deviceId);
+
+    // Cancel what it still has waiting. ETag: skip a message the timer is delivering right now.
+    const messages = await table('Messages');
+    const filter = `PartitionKey eq 'msg' and status eq 'queued' and from eq '${deviceId}'`;
+    let cancelled = 0;
+    for await (const m of messages.listEntities({ queryOptions: { filter } })) {
+      try {
+        await messages.updateEntity(
+          { partitionKey: 'msg', rowKey: m.rowKey, status: 'cancelled', cancelledAt: new Date().toISOString() },
+          'Merge',
+          { etag: m.etag }
+        );
+        cancelled++;
+      } catch (err) {
+        if (err.statusCode !== 412) throw err;
+      }
+    }
+
+    context.log(`Admin removed ${deviceId} (${device.name}), cancelled ${cancelled} queued message(s)`);
+    return { jsonBody: { ok: true, deviceId, name: device.name, cancelled } };
   },
 });

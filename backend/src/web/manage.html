@@ -67,6 +67,7 @@ button.amber{background:var(--amber);color:#2c1a00}
 .actions button{padding:6px 8px;font-size:13px}
 button.ghost.teal{color:var(--teal);border-color:var(--teal)}
 button.ghost.amber{background:transparent;color:var(--amber);border-color:var(--amber)}
+button.ghost.danger{color:var(--err);border-color:var(--err)}
 .previews{display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:center}
 .previews canvas{width:100%;max-width:200px;aspect-ratio:1;display:block;margin:0 auto 4px}
 </style></head><body><main>
@@ -223,6 +224,9 @@ function renderDevices() {
       reset.addEventListener('click', () => resetLimit(d, reset));
       actions.append(reset);
     }
+    const remove = el('button', 'ghost danger', 'Entfernen');
+    remove.addEventListener('click', () => removeDevice(d, remove));
+    actions.append(remove);
     row.append(dot, main, actions);
     box.append(row);
   }
@@ -335,6 +339,14 @@ async function resetLimit(d, button) {
   button.disabled = true;
   const { res, body } = await api('manage/reset-limit', { method: 'POST', body: JSON.stringify({ deviceId: d.deviceId }) });
   if (!res.ok) alert(body.error || 'Zurücksetzen fehlgeschlagen.');
+  load();
+}
+
+async function removeDevice(d, button) {
+  if (!confirm(d.name + ' aus dem Circle entfernen?\n\nDer Pager kann danach nichts mehr empfangen oder senden, sein Sende-Link ist ungültig und wartende Nachrichten von ihm werden gelöscht. Zum Weiterverwenden am Pager BOOT 8 s halten, im Setup „Pager zurücksetzen“ wählen und neu koppeln.')) return;
+  button.disabled = true;
+  const { res, body } = await api('manage/remove', { method: 'POST', body: JSON.stringify({ deviceId: d.deviceId }) });
+  if (!res.ok) alert(body.error || 'Entfernen fehlgeschlagen.');
   load();
 }
 

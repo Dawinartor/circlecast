@@ -167,6 +167,8 @@ For local runs with `func start`, create `backend/local.settings.json` (it is gi
 
 To change Wi-Fi or pair again later, hold BOOT for 8 seconds. Opening the setup portal changes nothing until you save, and an existing pairing stays active until a new PIN has been redeemed successfully. A short press on BOOT leaves the portal again (**BOOT = abbrechen**, BOOT = cancel), and so do 10 minutes without any activity on the setup page.
 
+Before giving a pager away or throwing it out: press **Entfernen** (remove) on the admin page, which deletes the device in IoT Hub so its key, send link and queued messages stop working. Then hold BOOT for 8 s and choose **Pager zurücksetzen** (reset pager) at the bottom of the setup page. This erases the whole NVS on the pager (Wi-Fi password, device key, last message, brightness); it restarts into the setup like a new one.
+
 ## 7. Send the first message
 
 1. On the pager, hold BOOT for 2 seconds. The send QR code appears (**Senden / mit Handy scannen**, send / scan with your phone).
@@ -242,6 +244,7 @@ The display fonts contain ASCII, Latin-1 and common punctuation. For other scrip
 | Willkommen | Welcome |
 | Setup startet … | Starting setup … |
 | BOOT 8 s halten = Setup | Hold BOOT for 8 s = setup |
+| Pager zurücksetzen / Zurückgesetzt | Reset pager (factory reset) / reset done |
 | BOOT = abbrechen / Abgebrochen, Neustart … | BOOT = cancel / cancelled, restarting … |
 | WLAN … nicht erreichbar | Wi-Fi … not reachable |
 | IoT Hub lehnt Zugang ab | IoT Hub refuses access |
@@ -265,6 +268,7 @@ The display fonts contain ASCII, Latin-1 and common punctuation. For other scrip
 | gesperrt | disabled (in IoT Hub) |
 | Pager hinzufügen | Add pager |
 | Umbenennen | Rename |
+| Entfernen | Remove (from the circle) |
 | Limit zurücksetzen / Tageslimit erreicht | Reset limit / daily limit reached |
 | heute x von y Nachrichten gesendet | x of y messages sent today |
 | Sofort anzeigen (3 Min.) | Show now (3 min) |

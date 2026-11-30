@@ -37,7 +37,7 @@ Everyone in the circle has one of these pagers on their desk. Scan the QR code o
 - **Slow on purpose.** One queue for the whole circle, a minimum gap between messages, a daily limit per pager, and quiet hours at night. All rules are app settings, so changing them needs no deploy.
 - **Your own messages are marked.** Your pager shows your name in teal with a dot, so you know it was delivered. Right after sending, it confirms that the message is queued.
 - **The latest message stays.** It is kept in flash and shown again after a restart, until the next one arrives or you acknowledge it. A pager that was switched off for a while picks up the newest message from its device twin when it reconnects.
-- **Admin page.** Paired pagers with online status, the queue (delete a message or send it right away), history with delivery count, pairing new pagers by PIN, renaming, resetting a daily limit, and messages to the whole circle: through the queue, or as an announcement shown instantly on all pagers for 3 minutes.
+- **Admin page.** Paired pagers with online status, the queue (delete a message or send it right away), history with delivery count, pairing new pagers by PIN, renaming, resetting a daily limit, removing a pager from the circle, and messages to the whole circle: through the queue, or as an announcement shown instantly on all pagers for 3 minutes.
 - **No secrets in the code.** Wi-Fi and pairing PIN are entered in a captive portal on the pager. The backend authenticates with a managed identity, without any keys.
 
 ## How it works

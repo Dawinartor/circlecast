@@ -602,6 +602,9 @@ void setup() {
   Serial.begin(115200);
   delay(1500);
   pinMode(PIN_BTN, INPUT_PULLUP);
+  // Wi-Fi credentials live only in our own config. Otherwise the Wi-Fi driver keeps a second
+  // copy in its own NVS area, which would survive a change in the setup portal.
+  WiFi.persistent(false);
   tft.init();
   applyBrightness(loadBrightness());
   logoIntro();
