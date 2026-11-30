@@ -5,7 +5,7 @@ const { app } = require('@azure/functions');
 const PAGE = `<!doctype html>
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#111111">
+<meta name="theme-color" content="#0b0b0b">
 <title>CircleCast – Nachricht senden</title>
 <link rel="icon" type="image/png" href="/api/assets/favicon-32.png">
 <link rel="apple-touch-icon" href="/api/assets/apple-touch-icon.png">
@@ -15,63 +15,193 @@ const PAGE = `<!doctype html>
 <script src="/api/assets/circle-layout.js?v=1"></script>
 <style>
 @font-face{font-family:"JetBrains Mono";font-weight:600;font-display:swap;src:url(/api/assets/JetBrainsMono-SemiBold.woff2) format("woff2")}
-:root{color-scheme:light dark;--bg:#111;--fg:#eee;--muted:#9a9a9a;--card:#1c1c1c;--line:#333;--accent:#2b6cb0;--warn:#b7791f;--err:#c53030}
-@media (prefers-color-scheme:light){:root{--bg:#f6f5f2;--fg:#1f2328;--muted:#656d76;--card:#fff;--line:#ddd}}
+:root{color-scheme:light dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#9a978e;--soft:#c8c5bc;--card:#1a1a19;--line:#2c2c2a;--teal:#1d9e75;--teal-fg:#3fbf93;--teal-bg:#0f3b2e;--err:#e24b4a;--err-bg:#3a1515}
+@media (prefers-color-scheme:light){:root{--bg:#f6f5f2;--fg:#1f1f1d;--muted:#6b6962;--soft:#4a4843;--card:#fff;--line:#e2e0d8;--teal-fg:#13795a;--teal-bg:#e1f5ee;--err-bg:#fcebeb}}
 *{box-sizing:border-box}
-body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg)}
-main{max-width:440px;margin:0 auto;padding:24px 16px}
-h1{font-size:22px;margin:0 0 4px}
-.sub{color:var(--muted);margin:0 0 20px}
-textarea{width:100%;height:120px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:16px/1.4 ui-monospace,monospace;resize:none}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);line-height:1.45}
+main{max-width:440px;margin:0 auto;padding:20px 16px 40px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+header svg{flex:none}
+h1{font-size:22px;margin:0}
+h2{font-size:16px;margin:0 0 10px}
+.sub{color:var(--muted);margin:0;font-size:14px}
+.sub b{color:var(--fg)}
+nav{display:flex;border-bottom:1px solid var(--line);margin:12px -16px 20px;padding:0 16px}
+nav button{flex:1;background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--muted);padding:12px 6px 10px;font-size:15px;font-weight:600;cursor:pointer}
+nav button[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--fg)}
+nav button[data-tab="send"][aria-selected="true"]{color:var(--teal-fg);border-bottom-color:var(--teal)}
+textarea{width:100%;height:110px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:16px/1.4 ui-monospace,monospace;resize:none}
 .row{display:flex;justify-content:space-between;align-items:center;margin:8px 0 16px;color:var(--muted);font-size:14px}
+.badge{font-size:12px;padding:1px 8px;border-radius:99px;background:var(--teal-bg);color:var(--teal-fg);font-weight:600}
 .over{color:var(--err);font-weight:600}
-button{width:100%;padding:14px;border:0;border-radius:10px;background:var(--accent);color:#fff;font-size:17px;font-weight:600}
-button:disabled{opacity:.45}
+.primary{width:100%;padding:14px;border:0;border-radius:10px;background:var(--teal);color:#fff;font-size:17px;font-weight:600;cursor:pointer}
+.primary:disabled{opacity:.45;cursor:default}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:16px;font-size:15px}
-.card b{display:block;margin-bottom:4px}
-.msg{padding:10px 12px;border-radius:8px;margin-top:16px}
-.ok{background:#22543d;color:#fff}.bad{background:var(--err);color:#fff}
-.hidden{display:none}
+.card.mine{background:var(--teal-bg);border-color:var(--teal)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--teal);flex:none;display:inline-block}
+.dot.off{background:transparent;border:2px solid var(--muted)}
+#infoState{display:flex;align-items:center;gap:8px}
+.line{display:flex;align-items:center;gap:8px}
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
+.head b{color:var(--teal-fg)}
+.place{font-size:13px;font-weight:600;padding:4px 10px;min-height:32px;border-radius:99px;white-space:nowrap;cursor:pointer;background:transparent;color:var(--muted);border:1px solid var(--line)}
+.place[aria-pressed="true"]{background:var(--teal);color:#fff;border-color:var(--teal)}
+.quote{color:var(--soft)}
+.msg{padding:10px 12px;border-radius:10px;margin-top:16px;font-size:14px}
+.ok{background:var(--teal-bg);color:var(--teal-fg)}.bad{background:var(--err-bg);color:var(--err)}
+.hidden{display:none!important}
 .preview{text-align:center;margin:0 0 16px}
 .preview canvas{width:200px;height:200px}
 .preview span{display:block;color:var(--muted);font-size:13px}
+.panel{display:flex;flex-direction:column;gap:14px}
+.panel .card{margin-top:0}
+.fold{width:100%;display:flex;align-items:center;gap:12px;padding:0;background:transparent;border:0;color:var(--fg);text-align:left;cursor:pointer;font:inherit}
+.fold svg{flex:none;transition:transform .15s}
+.fold[aria-expanded="true"] svg{transform:rotate(90deg)}
+.fold small{display:block;color:var(--muted);font-size:13px}
+.fold strong{font-size:16px}
+.slider{display:flex;align-items:center;gap:12px;margin-top:10px}
+.slider input{flex:1;height:44px;margin:0;accent-color:var(--teal)}
+.slider output{width:52px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.hint{margin:4px 0 0;color:var(--muted);font-size:13px}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:14px}
+dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
+.mono{font-family:ui-monospace,monospace;font-size:13px;color:var(--soft)}
+.sr{position:absolute;left:-9999px}
 </style></head><body><main>
-<h1>Pager</h1>
-<p class="sub" id="who">Verbinde …</p>
-<div id="form" class="hidden">
-  <textarea id="text" placeholder="Nachricht an die Runde" autocomplete="off"></textarea>
-  <div class="row"><span id="limit"></span><span id="count">0/75</span></div>
-  <div class="preview"><canvas id="preview" width="400" height="400"></canvas><span id="previewNote">So sehen es die anderen</span></div>
-  <button id="send">Senden</button>
+<header>
+  <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+    <circle cx="18" cy="18" r="13" fill="none" stroke="#1d9e75" stroke-width="2.4"/>
+    <circle cx="11.5" cy="6.7" r="4.2" fill="#ef9f27"/><circle cx="24.5" cy="6.7" r="2.6" fill="#1d9e75"/>
+    <circle cx="31" cy="18" r="2.6" fill="#1d9e75"/><circle cx="24.5" cy="29.3" r="2.6" fill="#1d9e75"/>
+    <circle cx="11.5" cy="29.3" r="2.6" fill="#1d9e75"/><circle cx="5" cy="18" r="2.6" fill="#1d9e75"/>
+  </svg>
+  <div><h1>CircleCast</h1><p class="sub" id="who">Verbinde …</p></div>
+</header>
+
+<div id="app" class="hidden">
+  <nav role="tablist">
+    <button role="tab" data-tab="send" aria-selected="true">Senden</button>
+    <button role="tab" data-tab="settings" aria-selected="false">Einstellungen</button>
+  </nav>
+
+  <section id="panel-send">
+    <label for="text" class="sr">Nachricht</label>
+    <textarea id="text" placeholder="Nachricht an die Runde" autocomplete="off"></textarea>
+    <div class="row"><span class="badge" id="limit"></span><span id="count">0/75</span></div>
+    <div class="preview"><canvas id="preview" width="400" height="400"></canvas><span id="previewNote">So sehen es die anderen</span></div>
+    <button class="primary" id="send">Senden</button>
+    <div id="feedback" class="msg hidden"></div>
+    <div id="queue"></div>
+  </section>
+
+  <section id="panel-settings" class="panel hidden">
+    <div class="card">
+      <button class="fold" id="brightFold" aria-expanded="false" aria-controls="brightBody">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span><strong>Helligkeit einstellen</strong><small>Nur für Displays mit regelbarer Beleuchtung (8 Pins)</small></span>
+      </button>
+      <div id="brightBody" class="hidden">
+        <div class="slider">
+          <label for="bright" class="sr">Helligkeit</label>
+          <input id="bright" type="range" min="5" max="100" step="5" value="60">
+          <output id="brightValue" for="bright">60 %</output>
+        </div>
+        <p class="hint">Wirkt sofort auf diesem Pager und bleibt nach einem Neustart erhalten. Bleibt das Display gleich hell, hat es keine regelbare Beleuchtung.</p>
+        <p class="hint" id="brightMsg" aria-live="polite"></p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Geräteinfo</h2>
+      <dl>
+        <dt>Name</dt><dd id="infoName"></dd>
+        <dt>Status</dt><dd id="infoState"></dd>
+        <dt>WLAN</dt><dd id="infoWifi"></dd>
+        <dt>Firmware</dt><dd id="infoFirmware"></dd>
+        <dt>Im Circle seit</dt><dd id="infoPaired"></dd>
+        <dt>Geräte-ID</dt><dd id="infoId" class="mono"></dd>
+      </dl>
+      <p class="hint" style="margin-top:12px">Der Name wird vom Circle Admin vergeben.</p>
+    </div>
+  </section>
 </div>
-<div id="feedback" class="msg hidden"></div>
-<div class="card" id="queue"></div>
 </main>
 <script>
 const [device, token] = decodeURIComponent(location.hash.slice(1)).split('.');
 const $ = (id) => document.getElementById(id);
+const OPEN_KEY = 'circlecast-brightness-open';
 let state = null;
+let placeShown = false;     // queue position: hidden after every page load, shown on request
+let dragging = false;       // don't move the slider under the finger when the status refreshes
 
-const time = (iso) => new Date(iso).toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });
-const day = (iso) => {
-  const d = new Date(iso), today = new Date();
-  const fmt = (x) => x.toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });
-  return fmt(d) === fmt(today) ? 'heute' : 'am ' + d.toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', weekday: 'long' });
-};
 const chars = (s) => CircleLayout.length(CircleLayout.normalize(s));
 if (document.fonts) document.fonts.ready.then(() => render());   // redraw the preview in the real font
 
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
 function feedback(text, ok) {
   const f = $('feedback');
   f.textContent = text;
   f.className = 'msg ' + (ok ? 'ok' : 'bad');
 }
+const date = (iso) => new Date(iso).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });
+// Firmware build date from the compiler, e.g. "Nov 30 2026" -> 30.11.2026
+function buildDate(s) {
+  const m = /^([A-Z][a-z]{2}) +([0-9]{1,2}) ([0-9]{4})$/.exec(s || '');
+  if (!m) return s || 'noch unbekannt';
+  const month = 'JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(m[1]) / 3 + 1;
+  return 'vom ' + m[2].padStart(2, '0') + '.' + String(month).padStart(2, '0') + '.' + m[3];
+}
+
+function renderQueue() {
+  const q = $('queue');
+  q.replaceChildren();
+  if (state.waiting) {
+    const card = el('div', 'card mine');
+    const head = el('div', 'head');
+    const title = el('b', 'line');
+    title.append(el('span', 'dot'), 'Deine Nachricht wartet');
+    const place = el('button', 'place', placeShown ? 'Auf Platz ' + state.waiting.position : 'Platz anzeigen');
+    place.setAttribute('aria-pressed', String(placeShown));
+    place.addEventListener('click', () => { placeShown = !placeShown; renderQueue(); });
+    head.append(title, place);
+    card.append(head, el('span', 'quote', '„' + state.waiting.text + '“'));
+    q.append(card);
+    return;
+  }
+  const n = state.queueLength;
+  const card = el('div', 'card line');
+  card.append(el('span', 'dot'), n === 0 ? 'Warteschlange leer' : n === 1 ? '1 Nachricht in der Warteschlange' : n + ' Nachrichten in der Warteschlange');
+  q.append(card);
+}
+
+function renderSettings() {
+  if (!dragging) {
+    $('bright').min = state.settings.brightnessMin;
+    $('bright').value = state.settings.brightness;
+    $('brightValue').textContent = state.settings.brightness + ' %';
+  }
+  const d = state.device;
+  $('infoName').textContent = d.name;
+  // Like the admin page: only a dot, no "since" time
+  const dot = el('span', 'dot' + (d.connected ? '' : ' off'));
+  $('infoState').replaceChildren(...(d.connected === null ? ['unbekannt'] : [dot, d.connected ? 'online' : 'offline']));
+  $('infoWifi').textContent = d.wifi || 'noch unbekannt';
+  $('infoFirmware').textContent = buildDate(d.firmware);
+  $('infoPaired').textContent = d.pairedAt ? date(d.pairedAt) : 'unbekannt';
+  $('infoId').textContent = d.deviceId;
+}
 
 function render() {
   if (!state) return;
   const r = state.rules;
-  $('who').textContent = 'Du sendest als ' + state.name;
-  $('form').classList.remove('hidden');
+  $('who').replaceChildren('Du sendest als ', el('b', null, state.name));
+  $('app').classList.remove('hidden');
   $('limit').textContent = state.remainingToday === 1 ? 'Heute noch 1 Nachricht' : 'Heute noch ' + state.remainingToday + ' Nachrichten';
   const n = chars($('text').value);
   const preview = CircleLayout.render($('preview'), { from: state.name, text: $('text').value });
@@ -79,22 +209,11 @@ function render() {
   $('previewNote').className = preview.fits ? '' : 'over';
   $('count').textContent = n + '/' + r.maxLength;
   $('count').className = n > r.maxLength ? 'over' : '';
-  $('send').disabled = !n || n > r.maxLength || !preview.fits || state.waitingCount >= r.maxWaiting || state.remainingToday <= 0;
-
-  const q = $('queue');
-  q.replaceChildren();
-  const title = document.createElement('b');
-  const line = document.createElement('span');
-  if (state.waiting) {
-    title.textContent = 'Deine Nachricht wartet (Platz ' + state.waiting.position + ')';
-    line.textContent = '„' + state.waiting.text + '“ erscheint ' + day(state.waiting.eta) + ' gegen ' + time(state.waiting.eta) + ' Uhr.';
-  } else {
-    title.textContent = state.queueLength ? state.queueLength + ' Nachricht(en) in der Warteschlange' : 'Warteschlange leer';
-    const gap = r.gapMinutes % 60 === 0 ? (r.gapMinutes === 60 ? '1 Stunde' : (r.gapMinutes / 60) + ' Stunden') : r.gapMinutes + ' Minuten';
-    const quiet = r.quietFrom === r.quietUntil ? '' : ', nachts (' + r.quietFrom + '–' + r.quietUntil + ' Uhr) ist Pause';
-    line.textContent = 'Eine neue Nachricht erscheint ' + day(state.nextFreeSlot) + ' gegen ' + time(state.nextFreeSlot) + ' Uhr. Zwischen zwei Nachrichten liegt mindestens ' + gap + quiet + '.';
-  }
-  q.append(title, line);
+  const waitingFull = state.waitingCount >= r.maxWaiting;
+  $('send').textContent = waitingFull ? 'Gesendet' : 'Senden';
+  $('send').disabled = !n || n > r.maxLength || !preview.fits || waitingFull || state.remainingToday <= 0;
+  renderQueue();
+  renderSettings();
 }
 
 async function api(path, extra) {
@@ -111,6 +230,39 @@ async function load() {
   state = data;
   render();
 }
+
+// ---------- Tabs (not in the URL: the hash holds the send link) ----------
+function selectTab(name) {
+  for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
+  $('panel-send').classList.toggle('hidden', name !== 'send');
+  $('panel-settings').classList.toggle('hidden', name !== 'settings');
+}
+for (const b of document.querySelectorAll('nav button')) b.addEventListener('click', () => selectTab(b.dataset.tab));
+
+// ---------- Brightness: folded away until someone has used it once ----------
+function setFold(open) {
+  $('brightFold').setAttribute('aria-expanded', String(open));
+  $('brightBody').classList.toggle('hidden', !open);
+}
+try { setFold(localStorage.getItem(OPEN_KEY) === '1'); } catch {}
+$('brightFold').addEventListener('click', () => setFold($('brightFold').getAttribute('aria-expanded') !== 'true'));
+$('bright').addEventListener('input', () => {
+  dragging = true;
+  $('brightValue').textContent = $('bright').value + ' %';
+});
+$('bright').addEventListener('change', async () => {   // on release, not on every step
+  const percent = Number($('bright').value);
+  try { localStorage.setItem(OPEN_KEY, '1'); } catch {}
+  $('brightMsg').textContent = 'Wird gespeichert …';
+  const { res, data } = await api('brightness', { percent });
+  dragging = false;
+  if (res.ok) {
+    if (state) state.settings.brightness = data.brightness;
+    $('brightMsg').textContent = 'Gespeichert';
+  } else {
+    $('brightMsg').textContent = data.error || 'Speichern fehlgeschlagen.';
+  }
+});
 
 $('text').addEventListener('input', render);
 $('send').addEventListener('click', async () => {

@@ -1,10 +1,40 @@
 #include "display.h"
 #include "logo.h"
 #include <vector>
+#include <Preferences.h>
 #include "fonts/JetBrainsMono20.h"
 #include "fonts/JetBrainsMono14.h"
 
 LGFX tft;
+
+// ---------- Backlight ----------
+static uint8_t currentBrightness = 0;
+
+static uint8_t clampBrightness(int percent) {
+  return (uint8_t)constrain(percent, (int)BRIGHTNESS_MIN, 100);
+}
+
+uint8_t loadBrightness() {
+  Preferences prefs;
+  prefs.begin("display", true);   // own namespace: survives a setup reset
+  uint8_t p = prefs.getUChar("bright", BRIGHTNESS_DEFAULT);
+  prefs.end();
+  return clampBrightness(p);
+}
+
+void applyBrightness(uint8_t percent) {
+  percent = clampBrightness(percent);
+  tft.setBrightness((uint8_t)((percent * 255 + 50) / 100));
+  if (percent == currentBrightness) return;
+  bool first = currentBrightness == 0;   // boot: value comes from flash, nothing to store
+  currentBrightness = percent;
+  if (first) return;
+  Preferences prefs;
+  prefs.begin("display", false);
+  prefs.putUChar("bright", percent);
+  prefs.end();
+  Serial.printf("Brightness %u %%\n", percent);
+}
 
 // ---------- Text layout in the round display ----------
 // Each line gets as much width as the circle allows at its height.

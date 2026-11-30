@@ -1,27 +1,58 @@
 // Sending to the circle
-//   POST /api/status  { device, token }          -> name, limits, queue
-//   POST /api/send    { device, token, text }    -> put a message in the queue
+//   POST /api/status      { device, token }            -> name, limits, queue, settings, device info
+//   POST /api/send        { device, token, text }      -> put a message in the queue
+//   POST /api/brightness  { device, token, percent }   -> backlight of this pager (5-100 %)
 // Delivery does not happen here but in the timer in dispatch.js.
 const { app } = require('@azure/functions');
 const crypto = require('node:crypto');
-const { table } = require('../lib/clients');
+const { table, registry } = require('../lib/clients');
 const { deliverTo } = require('../lib/delivery');
-const { checkText, RULES, berlinParts, verifySender, queuedMessages, schedule, sentTodayCount } = require('../lib/rules');
+const { checkText, RULES, berlinParts, verifySender, queuedMessages, sentTodayCount } = require('../lib/rules');
 
-async function statusFor(deviceId, name) {
+const BRIGHTNESS_MIN = 5;
+const BRIGHTNESS_DEFAULT = 60;   // same as the firmware
+
+// Settings and device info from the device twin. A twin that can't be read only
+// leaves those parts empty, sending still works.
+async function twinInfo(deviceId) {
+  try {
+    const { responseBody: twin } = await registry.getTwin(deviceId);
+    const desired = twin.properties?.desired ?? {};
+    const reported = twin.properties?.reported ?? {};
+    return {
+      brightness: Number.isInteger(desired.brightness) ? desired.brightness : BRIGHTNESS_DEFAULT,
+      wifi: typeof reported.wifi === 'string' ? reported.wifi : null,
+      firmware: typeof reported.firmware === 'string' ? reported.firmware : null,
+    };
+  } catch {
+    return { brightness: BRIGHTNESS_DEFAULT, wifi: null, firmware: null };
+  }
+}
+
+// No send times on purpose: when a message appears stays a surprise.
+// Other people's messages are only counted, never shown.
+async function statusFor(deviceId, sender) {
   const queue = await queuedMessages();
-  const etas = await schedule(queue);
   const sentToday = await sentTodayCount(deviceId);
   const mine = queue.findIndex((m) => m.from === deviceId);
+  const twin = await twinInfo(deviceId);
   return {
-    name,
-    rules: RULES,
+    name: sender.name,
+    rules: { maxLength: RULES.maxLength, maxPerDay: RULES.maxPerDay, maxWaiting: RULES.maxWaiting },
     sentToday,
     remainingToday: Math.max(0, RULES.maxPerDay - sentToday),
-    waiting: mine >= 0 ? { position: mine + 1, eta: etas[mine].eta, text: queue[mine].text } : null,
+    waiting: mine >= 0 ? { position: mine + 1, text: queue[mine].text } : null,
     waitingCount: queue.filter((m) => m.from === deviceId).length,
     queueLength: queue.length,
-    nextFreeSlot: (await schedule([...queue, { rowKey: 'new' }])).at(-1).eta,
+    settings: { brightness: twin.brightness, brightnessMin: BRIGHTNESS_MIN },
+    device: {
+      deviceId,
+      name: sender.name,
+      connected: sender.connected ?? null,
+      pairedAt: sender.createdAt ?? null,
+      wifi: twin.wifi,
+      firmware: twin.firmware,
+    },
   };
 }
 
@@ -52,7 +83,7 @@ app.http('status', {
   handler: async (request) => {
     const { body, sender } = await readSender(request);
     if (!sender) return FORBIDDEN;
-    return { jsonBody: await statusFor(body.device, sender.name) };
+    return { jsonBody: await statusFor(body.device, sender) };
   },
 });
 
@@ -67,7 +98,7 @@ app.http('send', {
     const { text, error } = checkText(body.text);
     if (error) return { status: 400, jsonBody: { error } };
 
-    const status = await statusFor(body.device, sender.name);
+    const status = await statusFor(body.device, sender);
     if (status.waitingCount >= RULES.maxWaiting) {
       return { status: 429, jsonBody: { error: 'Deine letzte Nachricht wartet noch. Danach kannst du wieder senden.', status } };
     }
@@ -89,8 +120,32 @@ app.http('send', {
     });
 
     context.log(`Queued message from ${body.device} (${sender.name})`);
-    const after = await statusFor(body.device, sender.name);
+    const after = await statusFor(body.device, sender);
     await confirmToPager(body.device, context);
     return { status: 202, jsonBody: { ok: true, status: after } };
+  },
+});
+
+// Writes the brightness into the device twin. The pager gets it within a second if it is
+// online, otherwise on its next connect, and keeps it in flash.
+app.http('brightness', {
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  route: 'brightness',
+  handler: async (request, context) => {
+    const { body, sender } = await readSender(request);
+    if (!sender) return FORBIDDEN;
+    const percent = Number(body.percent);
+    if (!Number.isInteger(percent) || percent < BRIGHTNESS_MIN || percent > 100) {
+      return { status: 400, jsonBody: { error: `Helligkeit zwischen ${BRIGHTNESS_MIN} und 100 %.` } };
+    }
+    try {
+      await registry.updateTwin(body.device, { properties: { desired: { brightness: percent } } }, '*');
+    } catch (err) {
+      context.warn(`Brightness for ${body.device} not saved: ${err.message}`);
+      return { status: 503, jsonBody: { error: 'Helligkeit konnte nicht gespeichert werden. Bitte gleich nochmal versuchen.' } };
+    }
+    context.log(`Brightness of ${body.device} set to ${percent} %`);
+    return { jsonBody: { ok: true, brightness: percent } };
   },
 });

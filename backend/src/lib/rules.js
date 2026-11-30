@@ -71,6 +71,8 @@ async function verifySender(deviceId, token) {
   const expected = Buffer.from(sendToken(device.authentication.symmetricKey.primaryKey));
   const given = Buffer.from(token);
   if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return null;
+  // Online state for the device info on the send page
+  entry.connected = device.connectionState === 'Connected';
   return entry;
 }
 

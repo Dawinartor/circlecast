@@ -46,7 +46,12 @@ public:
 
 extern LGFX tft;
 
-constexpr uint8_t BRIGHTNESS = 160;   // backlight 0-255 (0 = off). Try values to match the pagers
+// Backlight in percent (5-100). Set from the send page via the device twin, kept in flash.
+// No effect on 7-pin modules without a BLK pin.
+constexpr uint8_t BRIGHTNESS_MIN     = 5;
+constexpr uint8_t BRIGHTNESS_DEFAULT = 60;
+uint8_t loadBrightness();                  // stored value, or the default
+void applyBrightness(uint8_t percent);    // sets the backlight and stores the value if it changed
 
 void showMessage(const String& text);                 // message, 20 px, falls back to 14 px
 void showStatus(const String& text);                  // grey status line, 14 px

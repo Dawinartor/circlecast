@@ -356,9 +356,14 @@ void offerCatchUp(const PagerMessage& m) {
 }
 
 // ---------- Device twin ----------
-// The backend keeps the newest circle message in the desired property "lastMessage".
-// The pager asks for its twin after every connect.
+// Desired properties, set by the backend:
+//   "lastMessage"  newest circle message (read after every connect)
+//   "brightness"   backlight in percent, set on the send page (read after connect and live)
+// Reported properties, set by the pager: "wifi" (network name) and "firmware" (build date),
+// shown under "Geräteinfo" on the send page.
 const char* TWIN_RES_PREFIX = "$iothub/twin/res/";
+const char* TWIN_DESIRED_PREFIX = "$iothub/twin/PATCH/properties/desired/";
+const char* FIRMWARE_BUILD = __DATE__;   // e.g. "Nov 30 2026"
 uint32_t twinRequestId = 0;
 
 void requestTwin() {
@@ -366,15 +371,39 @@ void requestTwin() {
   if (!mqtt.publish(topic.c_str(), "")) Serial.println("Twin request failed");
 }
 
+void reportDeviceInfo() {
+  JsonDocument doc;
+  doc["wifi"] = WiFi.SSID();
+  doc["firmware"] = FIRMWARE_BUILD;
+  String body;
+  serializeJson(doc, body);
+  String topic = "$iothub/twin/PATCH/properties/reported/?$rid=" + String(++twinRequestId);
+  if (!mqtt.publish(topic.c_str(), body.c_str())) Serial.println("Twin report failed");
+}
+
+void applyDesiredBrightness(JsonVariantConst desired) {
+  if (desired["brightness"].is<int>()) applyBrightness(desired["brightness"].as<int>());
+}
+
+// Live change of desired properties: only the brightness is handled here. The newest
+// message also arrives as a cloud-to-device message, so "lastMessage" is ignored.
+void onDesiredPatch(const String& body) {
+  JsonDocument doc;
+  if (deserializeJson(doc, body) != DeserializationError::Ok) return;
+  applyDesiredBrightness(doc.as<JsonVariantConst>());
+}
+
 // Response topic: $iothub/twin/res/{status}/?$rid={id}, payload {"desired":{…},"reported":{…}}
 void onTwinResponse(const char* topic, const String& body) {
   int status = atoi(topic + strlen(TWIN_RES_PREFIX));
+  if (status == 204) return;   // our reported properties were accepted
   if (status != 200) {
     Serial.printf("Twin response %d\n", status);
     return;
   }
   JsonDocument doc;
   if (deserializeJson(doc, body) != DeserializationError::Ok) return;
+  applyDesiredBrightness(doc["desired"]);
   JsonObject last = doc["desired"]["lastMessage"];
   if (last.isNull() || !last["text"].is<const char*>()) return;
 
@@ -406,6 +435,10 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
 
   if (strncmp(topic, TWIN_RES_PREFIX, strlen(TWIN_RES_PREFIX)) == 0) {
     onTwinResponse(topic, msg);
+    return;
+  }
+  if (strncmp(topic, TWIN_DESIRED_PREFIX, strlen(TWIN_DESIRED_PREFIX)) == 0) {
+    onDesiredPatch(msg);
     return;
   }
 
@@ -512,9 +545,11 @@ void connectMqtt() {
   String topic = "devices/" + hub.deviceId + "/messages/devicebound/#";
   mqtt.subscribe(topic.c_str(), 1);
   mqtt.subscribe("$iothub/twin/res/#");
+  mqtt.subscribe("$iothub/twin/PATCH/properties/desired/#");
   online = true;
   if (!everConnected) catchUpUntil = millis() + CATCH_UP_MS;
   requestTwin();             // newest circle message, also if the queued one has expired
+  reportDeviceInfo();        // Wi-Fi name and firmware for the send page
   everConnected = true;
   Serial.println("Ready");
   if (!keepScreen || errorShown) {
@@ -568,7 +603,7 @@ void setup() {
   delay(1500);
   pinMode(PIN_BTN, INPUT_PULLUP);
   tft.init();
-  tft.setBrightness(BRIGHTNESS);
+  applyBrightness(loadBrightness());
   logoIntro();
 
   cfg = loadConfig();

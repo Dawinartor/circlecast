@@ -105,7 +105,7 @@ The diagram is generated: `python3 tools/make_pinout.py docs/pinout.svg`, then `
 | --- | --- |
 | ESP32 not found on USB once the display is connected, found without it | GND and VCC reversed, or a short on the breadboard. Unplug, check both against the board labels. |
 | Display lit but no picture | Backlight works, data lines are wrong. Usually `RES`, `DC` and `CS` are shifted because the wiring of the other module was copied. Rewire by label. |
-| Display dark, picture visible from the side | Backlight off: `BLK` is connected but the brightness is 0, or the module switches the backlight on LOW (set `l.invert = true` in `src/display.h`). |
+| Display dark, picture visible from the side | Backlight off: `BLK` is connected but nothing drives it, or the module switches the backlight on LOW (set `l.invert = true` in `src/display.h`). |
 | Old 7-pin module works, new module doesn't | Not the firmware. Check the wiring of the new module by label. |
 
 ## Software configuration
@@ -124,6 +124,6 @@ constexpr int PIN_BTN  = 9;   // BOOT button
 
 Panel settings in LovyanGFX (`src/display.h`): `Panel_GC9A01`, `SPI2_HOST`, SPI mode 0, 40 MHz, 240 × 240, `invert = true`. RGB color order is confirmed.
 
-Backlight: `Light_PWM` on `PIN_BL`, 12 kHz. The brightness is the constant `BRIGHTNESS` in `src/display.h` (0–255, 0 = off), set once at startup with `tft.setBrightness()`.
+Backlight: `Light_PWM` on `PIN_BL`, 12 kHz. The brightness is set on the send page (tab *Einstellungen*, 5–100 %) and reaches the pager through the desired property `brightness` of its device twin, live and after every connect. The pager keeps the last value in flash (NVS namespace `display`), so it starts with it even without Wi-Fi. Default: `BRIGHTNESS_DEFAULT` (60 %) in `src/display.h`.
 
 PlatformIO environment: `board = esp32-c3-devkitm-1`, `framework = arduino`, build flags `ARDUINO_USB_MODE=1` and `ARDUINO_USB_CDC_ON_BOOT=1` for the serial monitor over USB-C.
