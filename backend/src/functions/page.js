@@ -11,10 +11,10 @@ const PAGE = `<!doctype html>
 <link rel="apple-touch-icon" href="/api/assets/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="CircleCast">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600&display=swap">
+<link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/circle-layout.js?v=1"></script>
 <style>
+@font-face{font-family:"JetBrains Mono";font-weight:600;font-display:swap;src:url(/api/assets/JetBrainsMono-SemiBold.woff2) format("woff2")}
 :root{color-scheme:light dark;--bg:#111;--fg:#eee;--muted:#9a9a9a;--card:#1c1c1c;--line:#333;--accent:#2b6cb0;--warn:#b7791f;--err:#c53030}
 @media (prefers-color-scheme:light){:root{--bg:#f6f5f2;--fg:#1f2328;--muted:#656d76;--card:#fff;--line:#ddd}}
 *{box-sizing:border-box}

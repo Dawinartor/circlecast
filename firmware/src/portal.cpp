@@ -6,12 +6,16 @@
 #include <esp_random.h>
 
 #include "display.h"
+#include "pins.h"
 
 static WebServer server(80);
 static DNSServer dns;
 static PagerConfig current;
 static String networkOptions;
 static String lastError;
+static uint32_t lastActivity = 0;   // last request to the setup page
+
+constexpr uint32_t PORTAL_TIMEOUT_MS = 10 * 60 * 1000;
 
 static const char PAGE[] = R"HTML(<!doctype html>
 <html lang="de"><head><meta charset="utf-8">
@@ -85,6 +89,7 @@ static void scanNetworks() {
 }
 
 static void sendPage() {
+  lastActivity = millis();
   String html = PAGE;
   html.replace("%ERROR%", lastError.length() ? "<p class=\"err\">" + htmlEscape(lastError) + "</p>" : "");
   html.replace("%SSID%", htmlEscape(current.ssid));
@@ -100,6 +105,7 @@ static void sendPage() {
 }
 
 static void handleSave() {
+  lastActivity = millis();
   PagerConfig next = current;
   next.ssid = server.arg("ssid");
   next.ssid.trim();
@@ -149,6 +155,7 @@ static void handleSave() {
 
 // Redirect every unknown URL to the setup page so phones open the portal automatically
 static void handleRedirect() {
+  lastActivity = millis();
   server.sendHeader("Location", "http://" + WiFi.softAPIP().toString() + "/", true);
   server.send(302, "text/plain", "");
 }
@@ -179,12 +186,32 @@ void runSetupPortal(const PagerConfig& cfg) {
 
   // Display alternates every 8 s between the QR code and the credentials as text
   const String qr = "WIFI:T:WPA;S:" + apSsid + ";P:" + apPass + ";;";
-  const String text = "WLAN\n" + apSsid + "\nPasswort\n" + apPass + "\ndann " + WiFi.softAPIP().toString();
+  // Already set up (opened with BOOT 8 s): it can be left again without changes
+  const bool canCancel = cfg.valid();
+  String text = "WLAN\n" + apSsid + "\nPasswort\n" + apPass + "\ndann " + WiFi.softAPIP().toString();
+  if (canCancel) text += "\nBOOT = abbrechen";
   uint32_t lastSwitch = 0;
   bool qrShown = false;
+  // The button is still held from the 8 s press that opened the portal. Cancelling needs a
+  // new press after it was released for a moment (also filters contact bounce).
+  uint32_t releasedSince = 0;
+  bool armed = false;
+  lastActivity = millis();
   for (;;) {
     dns.processNextRequest();
     server.handleClient();
+    if (canCancel) {
+      bool down = digitalRead(PIN_BTN) == LOW;
+      if (down) releasedSince = 0;
+      else if (releasedSince == 0) releasedSince = millis();
+      else if (millis() - releasedSince > 300) armed = true;
+      if ((armed && down) || millis() - lastActivity > PORTAL_TIMEOUT_MS) {
+        Serial.println(down ? "Setup cancelled" : "Setup timed out");
+        showInfo("Abgebrochen\nNeustart ...");
+        delay(1000);
+        ESP.restart();
+      }
+    }
     if (lastSwitch == 0 || millis() - lastSwitch > 8000) {
       lastSwitch = millis();
       qrShown = !qrShown;

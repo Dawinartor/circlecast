@@ -6,6 +6,7 @@
 //   POST /api/manage/broadcast        { text }    queue an announcement from the admin
 //   POST /api/manage/instant          { text }    show an announcement on all pagers right now, for 3 minutes
 //   POST /api/manage/rename           { deviceId, name } or { deviceId, random: true }  change a display name
+//   POST /api/manage/reset-limit      { deviceId }  give a pager its full daily limit again
 // The API routes use the function key (header x-functions-key), like /api/pairing.
 const fs = require('node:fs');
 const path = require('node:path');

@@ -476,8 +476,17 @@ void syncTime() {
   while (time(nullptr) < 1700000000) waitMs(250);   // SAS token needs real time
 }
 
+// After a reconnect the logo replaced whatever was on screen:
+// bring back the stored message unless it was acknowledged
+void restoreAfterReconnect() {
+  PagerMessage last;
+  bool acked;
+  if (loadLastMessage(last, acked) && !acked) showStoredMessage();
+}
+
 void connectMqtt() {
   online = false;
+  const bool reconnect = everConnected;
   // Hourly token renewal must not wipe a message or the send QR that is on screen
   bool keepScreen = everConnected && !logoIsIdle();
   if (!keepScreen) logoConnecting();
@@ -513,6 +522,7 @@ void connectMqtt() {
     instantActive = false;
     confirmActive = false;
     logoReady();
+    if (reconnect) restoreAfterReconnect();   // first connect: the catch-up shows the message
   }
 }
 

@@ -1,6 +1,8 @@
 // GET /api/assets/{file}  Static files for the send page and the admin page:
 // app icons and web manifest (copies of brand/web/*, because only backend/ is deployed)
-// and the shared display layout script for the live preview.
+// and the shared display layout script for the live preview, plus the preview font
+// (JetBrains Mono, SIL Open Font License 1.1, subset to Latin-1). Served from here instead of
+// Google Fonts, so visitors' IP addresses don't go to a third party.
 const fs = require('node:fs');
 const path = require('node:path');
 const { app } = require('@azure/functions');
@@ -10,6 +12,7 @@ const TYPES = {
   '.png': 'image/png',
   '.webmanifest': 'application/manifest+json',
   '.js': 'text/javascript; charset=utf-8',
+  '.woff2': 'font/woff2',
 };
 
 // Loaded once at startup; only these files can be requested

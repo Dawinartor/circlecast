@@ -3,6 +3,7 @@
 
 #include "config.h"
 
-// Starts the setup access point and setup page. Does not return:
-// the pager restarts after saving.
+// Starts the setup access point and setup page. Does not return: the pager restarts after
+// saving. If it was set up before, a short press on BOOT or 10 minutes without any
+// activity on the setup page restart it unchanged.
 [[noreturn]] void runSetupPortal(const PagerConfig& current);
