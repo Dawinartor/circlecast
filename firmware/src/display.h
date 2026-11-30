@@ -9,6 +9,7 @@
 class LGFX : public lgfx::LGFX_Device {
   lgfx::Panel_GC9A01 _panel;
   lgfx::Bus_SPI _bus;
+  lgfx::Light_PWM _light;
 public:
   LGFX() {
     auto b = _bus.config();
@@ -29,11 +30,23 @@ public:
     p.panel_height = 240;
     p.invert       = true;
     _panel.config(p);
+
+    // Backlight via PWM. On modules without a BL pin GPIO 5 stays unconnected: no effect, no harm
+    auto l = _light.config();
+    l.pin_bl      = PIN_BL;
+    l.invert      = false;   // true if the display is dark at high brightness
+    l.freq        = 12000;
+    l.pwm_channel = 0;
+    _light.config(l);
+    _panel.setLight(&_light);
+
     setPanel(&_panel);
   }
 };
 
 extern LGFX tft;
+
+constexpr uint8_t BRIGHTNESS = 160;   // backlight 0-255 (0 = off). Try values to match the pagers
 
 void showMessage(const String& text);                 // message, 20 px, falls back to 14 px
 void showStatus(const String& text);                  // grey status line, 14 px

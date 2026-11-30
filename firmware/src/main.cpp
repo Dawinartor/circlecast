@@ -568,6 +568,7 @@ void setup() {
   delay(1500);
   pinMode(PIN_BTN, INPUT_PULLUP);
   tft.init();
+  tft.setBrightness(BRIGHTNESS);
   logoIntro();
 
   cfg = loadConfig();

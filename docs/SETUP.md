@@ -26,8 +26,8 @@ The user interface is in German. Wherever you see German text on the pager or a 
 | Part | Notes |
 |---|---|
 | ESP32-C3 SuperMini | USB-C, 2.4 GHz Wi-Fi only |
-| Round 1.28″ TFT, GC9A01 controller, 240 × 240, SPI | The common 7-pin module (RST, CS, DC, SDA, SCL, GND, VCC). An 8-pin module with an extra `BL` (backlight) pin works too: connect `BL` to 3.3 V. Brightness control via `BL` is planned, not implemented yet. |
-| 7 jumper wires (female–female) or a breadboard | |
+| Round 1.28″ TFT, GC9A01 controller, 240 × 240, SPI | Recommended: the 8-pin module with a `BLK` (backlight) pin, so the firmware can set the brightness. The common 7-pin module without `BLK` works too, its backlight is always at full brightness. |
+| 8 jumper wires (female–female) or a breadboard | 7 for the 7-pin module |
 | USB-C cable and a USB power supply | The pager runs on USB power, there is no battery. |
 
 **Once, for the circle**
@@ -39,17 +39,20 @@ The user interface is in German. Wherever you see German text on the pager or a 
 
 ## 2. Wire the pager
 
-Seven wires, display directly to the ESP32-C3. The full table, a colored pinout diagram and notes on strapping pins are in [PINOUT.md](../firmware/docs/PINOUT.md).
+Eight wires (seven for the 7-pin module), display directly to the ESP32-C3. The full table, a colored pinout diagram, the pin order of both modules and notes on strapping pins are in [PINOUT.md](../firmware/docs/PINOUT.md).
 
 | Display | ESP32-C3 |
 |---|---|
-| VCC | 3.3 (never 5V) |
+| VCC | 3.3 |
 | GND | G |
 | SCL | GPIO 4 |
 | SDA | GPIO 6 |
-| CS | GPIO 7 |
+| RES / RST | GPIO 3 |
 | DC | GPIO 10 |
-| RST | GPIO 3 |
+| CS | GPIO 7 |
+| BLK (8-pin module only) | GPIO 5 |
+
+> **Connect by the labels on the display board, not by position.** The 8-pin and the 7-pin module have different pin orders (the 8-pin module starts with GND, the 7-pin module with VCC). Copying the wiring from one to the other reverses the power supply and shifts the data lines.
 
 `SDA` and `SCL` are SPI lines on this display despite their names. The BOOT button on the ESP32 (GPIO 9) is the pager's only button.
 
@@ -196,6 +199,8 @@ The time zone is fixed to Europe/Berlin in `backend/src/lib/rules.js` (`TZ`) and
 | Admin page shows *Status unbekannt* (state unknown) | The managed identity lacks *IoT Hub Data Contributor*, or the role is still propagating (up to 10 minutes). |
 | `func … publish` fails with "deployment ID couldn't be found" | The Function App is stopped. Start it first: `az functionapp start -g <rg> -n func-circlecast`. |
 | No logs in the terminal | `func azure functionapp logstream` doesn't support Flex Consumption. Use *Application Insights → Logs*, for example `traces \| where timestamp > ago(15m) \| order by timestamp desc`. |
+| ESP32 disappears from USB as soon as the display is connected | GND and VCC of the display are reversed. Unplug and check them against the board labels. |
+| Display lit but no picture | The data lines are wired by position instead of by label. See *Troubleshooting the wiring* in [PINOUT.md](../firmware/docs/PINOUT.md). |
 | A faint ghost of an old message on the display | Image retention of the LCD panel after showing the same picture for hours. It fades over time. |
 
 ## Translating the interface

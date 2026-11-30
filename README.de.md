@@ -69,7 +69,7 @@ Handy ── Sende-Seite ──► Azure Function App ──► Warteschlange (T
 
 ## Selbst bauen
 
-Du brauchst einen ESP32-C3 SuperMini, ein rundes 1,28″-GC9A01-Display, sieben Jumper-Kabel und ein Azure-Abonnement. Für eine kleine Runde kostet der Azure-Teil fast nichts (IoT Hub Free-Tarif, Freikontingent der Functions, ein paar Cent für Table Storage). Die vollständige Anleitung von der Verkabelung bis zur ersten Nachricht steht in **[docs/SETUP.md](docs/SETUP.md)**.
+Du brauchst einen ESP32-C3 SuperMini, ein rundes 1,28″-GC9A01-Display (am besten das 8-Pin-Modul mit regelbarer Helligkeit), acht Jumper-Kabel und ein Azure-Abonnement. Für eine kleine Runde kostet der Azure-Teil fast nichts (IoT Hub Free-Tarif, Freikontingent der Functions, ein paar Cent für Table Storage). Die vollständige Anleitung von der Verkabelung bis zur ersten Nachricht steht in **[docs/SETUP.md](docs/SETUP.md)**.
 
 ## Gebaut mit Claude
 

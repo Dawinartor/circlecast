@@ -69,7 +69,7 @@ Phone ── send page ──► Azure Function App ──► queue (Table Stora
 
 ## Build your own
 
-You need an ESP32-C3 SuperMini, a round 1.28″ GC9A01 display, seven jumper wires and an Azure subscription. For a small circle, the Azure part costs next to nothing (IoT Hub free tier, Functions free grant, a few cents for Table Storage). The full walkthrough, from wiring to the first message, is in **[docs/SETUP.md](docs/SETUP.md)**.
+You need an ESP32-C3 SuperMini, a round 1.28″ GC9A01 display (ideally the 8-pin module with backlight control), eight jumper wires and an Azure subscription. For a small circle, the Azure part costs next to nothing (IoT Hub free tier, Functions free grant, a few cents for Table Storage). The full walkthrough, from wiring to the first message, is in **[docs/SETUP.md](docs/SETUP.md)**.
 
 ## Documentation
 
