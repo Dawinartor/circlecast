@@ -36,6 +36,7 @@ h2 small{font-weight:400;font-size:13px}
 .dot.off{background:transparent;border:2px solid var(--muted)}
 .badge{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;background:var(--teal-bg);color:var(--teal);margin-left:6px;font-weight:600}
 .badge.amber{background:transparent;border:1px solid var(--amber);color:var(--amber)}
+.badge.neutral{background:transparent;border:1px solid var(--line);color:var(--muted)}
 .empty{padding:14px;color:var(--muted);font-size:14px}
 input,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:16px system-ui,sans-serif}
 textarea{font-family:ui-monospace,monospace;height:84px;resize:none}
@@ -251,7 +252,7 @@ function renderQueue() {
     const row = el('div', 'row');
     const main = el('div', 'grow');
     const title = el('div', 'title', (i + 1) + '. ' + m.fromName);
-    if (m.from === 'admin') title.append(el('span', 'badge amber', 'Durchsage'));
+    if (m.from === 'admin') title.append(el('span', 'badge neutral', 'Admin'));   // "Durchsage" is only the 3-minute kind
     main.append(title, el('div', 'text', m.text), el('div', 'meta', 'erscheint ' + when(m.eta) + ' · eingegangen ' + when(m.createdAt)));
     const actions = el('div', 'actions');
     const now = el('button', 'ghost amber', 'Jetzt senden');
@@ -274,7 +275,8 @@ function renderHistory() {
     let delivery = '';
     if (m.delivered != null) delivery = ' · an ' + m.delivered + (m.recipients != null ? '/' + m.recipients : '') + ' Pager';
     const title = el('div', 'title', m.fromName);
-    if (m.instant) title.append(el('span', 'badge amber', 'Sofort'));
+    if (m.instant) title.append(el('span', 'badge amber', 'Durchsage'));   // same word as on the pager
+    else if (m.admin) title.append(el('span', 'badge neutral', 'Admin'));
     if (m.priority) title.append(el('span', 'badge amber', 'Vorgezogen'));
     main.append(title, el('div', 'text', m.text), el('div', 'meta', when(m.sentAt) + delivery));
     row.append(main);
@@ -401,7 +403,7 @@ async function broadcast() {
   show('broadcastMsg', true);
   if (res.ok) {
     $('broadcastText').value = '';
-    message('broadcastMsg', 'Durchsage steht in der Warteschlange.', true);
+    message('broadcastMsg', 'Nachricht steht in der Warteschlange.', true);
   } else {
     message('broadcastMsg', body.error || 'Senden fehlgeschlagen.', false);
   }

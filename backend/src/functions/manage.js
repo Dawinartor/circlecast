@@ -3,7 +3,7 @@
 //   GET  /api/manage/overview         devices with online state, queue, history, rules
 //   POST /api/manage/cancel           { rowKey }  remove a queued message
 //   POST /api/manage/send-now         { rowKey }  send a queued message to all pagers right now
-//   POST /api/manage/broadcast        { text }    queue an announcement from the admin
+//   POST /api/manage/broadcast        { text }    queue a message from the admin (shown like any message)
 //   POST /api/manage/instant          { text }    show an announcement on all pagers right now, for 3 minutes
 //   POST /api/manage/rename           { deviceId, name } or { deviceId, random: true }  change a display name
 //   POST /api/manage/reset-limit      { deviceId }  give a pager its full daily limit again
@@ -19,7 +19,7 @@ const { checkText, RULES, berlinParts, isQuiet, queuedMessages, schedule, sentTo
 
 const PAGE = fs.readFileSync(path.join(__dirname, '..', 'web', 'manage.html'), 'utf8');
 const HISTORY_LIMIT = 20;
-const ADMIN_SENDER = 'admin';        // "from" value of announcements, never a device ID
+const ADMIN_SENDER = 'admin';        // "from" value of admin messages, never a device ID
 const ADMIN_NAME = 'CircleCast';     // sender name shown on the pagers
 const INSTANT_SECONDS = 180;         // how long an instant announcement stays on the pagers
 
@@ -70,6 +70,7 @@ async function recentHistory() {
       delivered: m.delivered ?? null,
       recipients: m.recipients ?? null,
       instant: m.kind === 'instant',
+      admin: m.from === ADMIN_SENDER,
       priority: m.kind === 'priority',
     }));
 }
@@ -218,7 +219,7 @@ app.http('manage-broadcast', {
       day: berlinParts(now).day,
       createdAt: now.toISOString(),
     });
-    context.log('Admin queued an announcement');
+    context.log('Admin queued a message');
     return { status: 202, jsonBody: { ok: true } };
   },
 });

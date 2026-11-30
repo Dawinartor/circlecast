@@ -37,7 +37,7 @@ Jede Person im Kreis hat einen dieser Pager auf dem Schreibtisch. QR-Code am Pag
 - **Absichtlich langsam.** Eine Warteschlange für die ganze Runde, Mindestabstand zwischen Nachrichten, Tageslimit pro Pager und Nachtruhe. Alle Regeln sind App-Einstellungen, ändern geht ohne Deploy.
 - **Eigene Nachrichten sind markiert.** Dein Pager zeigt deinen Namen in Teal mit Punkt, so weißt du, dass sie angekommen ist. Direkt nach dem Senden bestätigt er „In der Warteschlange“.
 - **Die letzte Nachricht bleibt.** Sie wird im Flash gespeichert und nach einem Neustart wieder angezeigt, bis die nächste kommt oder du sie quittierst.
-- **Admin-Seite.** Gekoppelte Pager mit Online-Status, Warteschlange (Nachrichten löschen), Verlauf mit Zustellung, neue Pager per PIN koppeln, umbenennen, Tageslimit zurücksetzen und Durchsagen: über die Warteschlange oder sofort für 3 Minuten auf allen Pagern.
+- **Admin-Seite.** Gekoppelte Pager mit Online-Status, Warteschlange (Nachrichten löschen), Verlauf mit Zustellung, neue Pager per PIN koppeln, umbenennen, Tageslimit zurücksetzen und Nachrichten an alle: über die Warteschlange oder als Durchsage sofort für 3 Minuten auf allen Pagern.
 - **Keine Geheimnisse im Code.** WLAN und Kopplungs-PIN werden in einem Captive Portal am Pager eingegeben. Das Backend meldet sich per Managed Identity an, ohne Schlüssel.
 
 ## So funktioniert es
