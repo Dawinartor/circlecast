@@ -28,16 +28,16 @@
 Jede Person im Kreis hat einen dieser Pager auf dem Schreibtisch. QR-Code am Pager scannen, auf dem Handy eine kurze Nachricht schreiben, und sie erscheint auf allen Pagern der Runde. Allerdings nicht sofort: Nachrichten kommen einzeln, mindestens eine Stunde auseinander und nie nachts. CircleCast ist bewusst langsam. Es ist für kleine Lebenszeichen gedacht, nicht zum Chatten.
 
 > [!NOTE]
-> Die ausführliche Dokumentation ist auf Englisch: [Nachbau und Einrichtung](docs/SETUP.md), [Pinout](firmware/docs/PINOUT.md), [Logo und Farben](brand/README.md). Die Oberfläche (Display, Sende-Seite, Admin-Seite, Setup-Portal) ist auf Deutsch.
+> Die gesamte Dokumentation gibt es auf Deutsch und Englisch. Die Oberfläche (Display, Sende-Seite, Admin-Seite, Setup-Portal) ist auf Deutsch.
 
 ## Funktionen
 
 - **Rundes Display, rundes Layout.** Jede Zeile bekommt so viel Breite, wie der Kreis auf ihrer Höhe hergibt. Lange Wörter werden getrennt, bei Bedarf wechselt die Schrift von 20 auf 14 px. Zeilenumbrüche sind möglich.
-- **Senden vom Handy.** Taste 2 s halten, QR-Code scannen, schreiben. Keine App, kein Konto: Der Link ist mit dem Schlüssel des Pagers signiert. Die Sende-Seite zeigt eine Live-Vorschau des runden Displays.
+- **Senden vom Handy.** Taste 2 s halten, QR-Code scannen, schreiben. Keine App, kein Konto: Der Link ist mit dem Schlüssel des Pagers signiert. Die Sende-Seite zeigt eine Live-Vorschau des runden Displays, im Tab *Einstellungen* stellst du die Helligkeit ein und siehst die Geräteinfo (WLAN, Firmware, Geräte-ID).
 - **Absichtlich langsam.** Eine Warteschlange für die ganze Runde, Mindestabstand zwischen Nachrichten, Tageslimit pro Pager und Nachtruhe. Alle Regeln sind App-Einstellungen, ändern geht ohne Deploy.
 - **Eigene Nachrichten sind markiert.** Dein Pager zeigt deinen Namen in Teal mit Punkt, so weißt du, dass sie angekommen ist. Direkt nach dem Senden bestätigt er „In der Warteschlange“.
-- **Die letzte Nachricht bleibt.** Sie wird im Flash gespeichert und nach einem Neustart wieder angezeigt, bis die nächste kommt oder du sie quittierst.
-- **Admin-Seite.** Gekoppelte Pager mit Online-Status, Warteschlange (Nachrichten löschen), Verlauf mit Zustellung, neue Pager per PIN koppeln, umbenennen, Tageslimit zurücksetzen und Nachrichten an alle: über die Warteschlange oder als Durchsage sofort für 3 Minuten auf allen Pagern.
+- **Die letzte Nachricht bleibt.** Sie wird im Flash gespeichert und nach einem Neustart wieder angezeigt, bis die nächste kommt oder du sie quittierst. Ein Pager, der länger aus war, holt sich die neueste Nachricht beim Verbinden aus seinem Device Twin.
+- **Admin-Seite.** Gekoppelte Pager mit Online-Status, Warteschlange (Nachrichten löschen oder sofort senden), Verlauf mit Zustellung, neue Pager per PIN koppeln, umbenennen, Tageslimit zurücksetzen und Nachrichten an alle: über die Warteschlange oder als Durchsage sofort für 3 Minuten auf allen Pagern.
 - **Keine Geheimnisse im Code.** WLAN und Kopplungs-PIN werden in einem Captive Portal am Pager eingegeben. Das Backend meldet sich per Managed Identity an, ohne Schlüssel.
 
 ## So funktioniert es
@@ -65,11 +65,21 @@ Handy ── Sende-Seite ──► Azure Function App ──► Warteschlange (T
 | [`firmware/`](firmware) | ESP32-C3 SuperMini + rundes GC9A01-Display (PlatformIO, Arduino, LovyanGFX) |
 | [`backend/`](backend) | Azure Function App (Node.js 22): Kopplung, Senden, Warteschlange, Admin-Seite |
 | [`brand/`](brand) | Logo, Farben und Web-Icons |
-| [`docs/`](docs) | Anleitung zu Nachbau und Einrichtung (Englisch) |
+| [`docs/`](docs) | Anleitung zu Nachbau und Einrichtung |
 
 ## Selbst bauen
 
-Du brauchst einen ESP32-C3 SuperMini, ein rundes 1,28″-GC9A01-Display (am besten das 8-Pin-Modul mit regelbarer Helligkeit), acht Jumper-Kabel und ein Azure-Abonnement. Für eine kleine Runde kostet der Azure-Teil fast nichts (IoT Hub Free-Tarif, Freikontingent der Functions, ein paar Cent für Table Storage). Die vollständige Anleitung von der Verkabelung bis zur ersten Nachricht steht in **[docs/SETUP.md](docs/SETUP.md)**.
+Du brauchst einen ESP32-C3 SuperMini, ein rundes 1,28″-GC9A01-Display (am besten das 8-Pin-Modul mit regelbarer Helligkeit), acht Jumper-Kabel und ein Azure-Abonnement. Für eine kleine Runde kostet der Azure-Teil fast nichts (IoT Hub Free-Tarif, Freikontingent der Functions, ein paar Cent für Table Storage). Die vollständige Anleitung von der Verkabelung bis zur ersten Nachricht steht in **[docs/SETUP.de.md](docs/SETUP.de.md)**.
+
+<p align="center">
+  <a href="firmware/docs/PINOUT.de.md"><img src="firmware/docs/pinout.de.png" alt="Pinout: 8-Pin-Display GC9A01 und ESP32-C3 SuperMini" width="560"></a>
+</p>
+
+## Dokumentation
+
+- [Nachbau und Einrichtung](docs/SETUP.de.md)
+- [Pinout und Verkabelung](firmware/docs/PINOUT.de.md)
+- [Logo und Farben](brand/README.de.md)
 
 ## Gebaut mit Claude
 

@@ -1,5 +1,7 @@
 # Build and setup guide
 
+**English** · [Deutsch](SETUP.de.md)
+
 This guide takes you from loose parts to the first message on your own CircleCast circle. Plan about two hours, most of it for the Azure part the first time.
 
 **Contents**
@@ -39,7 +41,9 @@ The user interface is in German. Wherever you see German text on the pager or a 
 
 ## 2. Wire the pager
 
-Eight wires (seven for the 7-pin module), display directly to the ESP32-C3. The full table, a colored pinout diagram, the pin order of both modules and notes on strapping pins are in [PINOUT.md](../firmware/docs/PINOUT.md).
+Eight wires (seven for the 7-pin module), display directly to the ESP32-C3. The full table, the pin order of both modules and notes on strapping pins are in [PINOUT.md](../firmware/docs/PINOUT.md).
+
+![Pinout: 8-pin GC9A01 display and ESP32-C3 SuperMini](../firmware/docs/pinout.png)
 
 | Display | ESP32-C3 |
 |---|---|
@@ -75,7 +79,7 @@ The identity needs two role assignments (*Access control (IAM) → Add role assi
 
 | Scope | Role | Why |
 |---|---|---|
-| IoT Hub | **IoT Hub Data Contributor** | create devices when a PIN is redeemed, send messages to the pagers, store the newest message in their device twins, read their online state |
+| IoT Hub | **IoT Hub Data Contributor** | create devices when a PIN is redeemed, send messages to the pagers, write the newest message and the brightness into their device twins, read their online state and device info |
 | Storage account | **Storage Table Data Contributor** | read and write the tables |
 
 With the Azure CLI:
@@ -111,7 +115,7 @@ npm install
 func azure functionapp publish func-circlecast --javascript
 ```
 
-At the end, `func` lists the functions it found: `assets`, `claim`, `dispatch`, `manage-*`, `page`, `pairing`, `send` and `status`. If that list is empty, `node_modules` is probably missing. Run `npm install` and publish again.
+At the end, `func` lists the functions it found: `assets`, `brightness`, `claim`, `dispatch`, `manage-*`, `page`, `pairing`, `send` and `status`. If that list is empty, `node_modules` is probably missing. Run `npm install` and publish again.
 
 For local runs with `func start`, create `backend/local.settings.json` (it is git-ignored). Locally, the backend signs in with your `az login` account, so that account needs the same two roles as the managed identity.
 
@@ -170,7 +174,11 @@ To change Wi-Fi or pair again later, hold BOOT for 8 seconds. Opening the setup 
 3. Write something and tap **Senden** (send). The pager confirms with **Gesendet / In der Warteschlange** (sent / queued) and returns to its previous screen.
 4. A timer checks the queue every minute. If the gap since the last message has passed and it isn't quiet hours, the message goes out to all pagers. Your own pager shows your name in teal with a dot.
 
+While your message waits, the send page shows **Deine Nachricht wartet** (your message is waiting); tap **Platz anzeigen** to see its place in the queue. On the admin page, **Jetzt senden** (send now) sends a queued message immediately, ignoring the gap and quiet hours; the rest of the queue keeps its rhythm. The history marks it **Vorgezogen** (sent early).
+
 On the pager, a short press acknowledges a message and brings back the logo.
+
+**Brightness and device info:** The send page has a second tab, **Einstellungen** (settings). There you set the brightness (5–100 %, 8-pin module only) and see the pager's name, online state, Wi-Fi, firmware build, pairing date and device ID. The brightness goes to the pager through its device twin, takes effect immediately and survives a restart.
 
 ## 8. Rules of the circle
 
@@ -252,6 +260,9 @@ The display fonts contain ASCII, Latin-1 and common punctuation. For other scrip
 | German | English |
 |---|---|
 | Geräte · Warteschlange · Senden · Verlauf | Devices · Queue · Send · History |
+| Jetzt senden / Vorgezogen | Send now / sent early |
+| Admin (badge) | message sent by the admin through the queue |
+| gesperrt | disabled (in IoT Hub) |
 | Pager hinzufügen | Add pager |
 | Umbenennen | Rename |
 | Limit zurücksetzen / Tageslimit erreicht | Reset limit / daily limit reached |
@@ -262,4 +273,9 @@ The display fonts contain ASCII, Latin-1 and common punctuation. For other scrip
 | Nachtruhe | Quiet hours |
 | Du sendest als … / Heute noch x Nachrichten | You're sending as … / x messages left today |
 | Deine Nachricht wartet | Your message is waiting |
+| Platz anzeigen / Auf Platz x | Show place / in place x |
 | So sehen es die anderen | This is how the others see it |
+| Senden · Einstellungen | Send · Settings |
+| Helligkeit einstellen / Helligkeit | Set brightness / brightness |
+| Geräteinfo · Im Circle seit · Geräte-ID | Device info · in the circle since · device ID |
+| Der Name wird vom Circle Admin vergeben. | The name is set by the circle admin. |

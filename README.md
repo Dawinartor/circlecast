@@ -33,11 +33,11 @@ Everyone in the circle has one of these pagers on their desk. Scan the QR code o
 ## Features
 
 - **Round display, round layout.** Each line gets as much width as the circle allows at its height, long words are hyphenated, and the text switches from 20 px to 14 px when needed. Line breaks are supported.
-- **Send from your phone.** Hold the button for 2 s, scan the QR code, write. No app, no account: the link is signed with the pager's own key. The send page shows a live preview of the round display.
+- **Send from your phone.** Hold the button for 2 s, scan the QR code, write. No app, no account: the link is signed with the pager's own key. The send page shows a live preview of the round display, and its *Einstellungen* (settings) tab sets the display brightness and shows device info (Wi-Fi, firmware, device ID).
 - **Slow on purpose.** One queue for the whole circle, a minimum gap between messages, a daily limit per pager, and quiet hours at night. All rules are app settings, so changing them needs no deploy.
 - **Your own messages are marked.** Your pager shows your name in teal with a dot, so you know it was delivered. Right after sending, it confirms that the message is queued.
-- **The latest message stays.** It is kept in flash and shown again after a restart, until the next one arrives or you acknowledge it.
-- **Admin page.** Paired pagers with online status, the queue (delete messages), history with delivery count, pairing new pagers by PIN, renaming, resetting a daily limit, and messages to the whole circle: through the queue, or as an announcement shown instantly on all pagers for 3 minutes.
+- **The latest message stays.** It is kept in flash and shown again after a restart, until the next one arrives or you acknowledge it. A pager that was switched off for a while picks up the newest message from its device twin when it reconnects.
+- **Admin page.** Paired pagers with online status, the queue (delete a message or send it right away), history with delivery count, pairing new pagers by PIN, renaming, resetting a daily limit, and messages to the whole circle: through the queue, or as an announcement shown instantly on all pagers for 3 minutes.
 - **No secrets in the code.** Wi-Fi and pairing PIN are entered in a captive portal on the pager. The backend authenticates with a managed identity, without any keys.
 
 ## How it works
@@ -70,6 +70,10 @@ Phone ── send page ──► Azure Function App ──► queue (Table Stora
 ## Build your own
 
 You need an ESP32-C3 SuperMini, a round 1.28″ GC9A01 display (ideally the 8-pin module with backlight control), eight jumper wires and an Azure subscription. For a small circle, the Azure part costs next to nothing (IoT Hub free tier, Functions free grant, a few cents for Table Storage). The full walkthrough, from wiring to the first message, is in **[docs/SETUP.md](docs/SETUP.md)**.
+
+<p align="center">
+  <a href="firmware/docs/PINOUT.md"><img src="firmware/docs/pinout.png" alt="Pinout: 8-pin GC9A01 display and ESP32-C3 SuperMini" width="560"></a>
+</p>
 
 ## Documentation
 

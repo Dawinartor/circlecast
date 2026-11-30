@@ -1,5 +1,16 @@
 # CircleCast – logo and brand colors
 
+**English** · [Deutsch](README.de.md)
+
+<p align="center">
+  <img src="svg/circlecast-icon.svg" alt="CircleCast icon" width="120">
+  &nbsp;&nbsp;
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="svg/circlecast-logo-horizontal-dark.svg">
+    <img src="svg/circlecast-logo-horizontal-light.svg" alt="CircleCast logo" width="320">
+  </picture>
+</p>
+
 The logo shows a circle of friends: a ring of dots, one of which (amber) sends waves toward the center.
 Its geometry matches the boot animation in the firmware exactly (`firmware/src/logo.cpp`, 240×240).
 
@@ -26,7 +37,7 @@ Typeface of the wordmark: JetBrains Mono SemiBold, the same as on the display. I
   - `circlecast-app-icon.svg`, `circlecast-maskable.svg` – sources of the app icons
 - `png/` – logo and wordmark as PNG
 - `web/` – favicons and app icons, ready for a web app (copy them into its public folder). The backend serves copies of them from `backend/src/web/icons/`.
-- `readme/` – display animation and social preview image for the GitHub page
+- `readme/` – display animation (README) and social preview image (set it under *Settings → General → Social preview* on GitHub; it is not linked from the docs)
 
 ## Using them in a web app
 

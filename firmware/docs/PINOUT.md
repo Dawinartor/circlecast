@@ -1,5 +1,7 @@
 # Pinout and wiring
 
+**English** · [Deutsch](PINOUT.de.md)
+
 ## Overview
 
 A CircleCast pager is an ESP32-C3 SuperMini and a round GC9A01 display, connected via SPI. The firmware supports two display modules: the 8-pin module with a backlight pin (recommended) and the older 7-pin module without one.
@@ -57,7 +59,14 @@ The wire colors are a suggestion that matches the diagram below. Any colors work
 
 Each color is one wire: the display pin and the ESP32 pin with the same color belong together. Hollow circles on the ESP32 are not connected. With the 7-pin module, leave out the pink `BLK` wire and follow the labels on its board.
 
-The diagram is generated: `python3 tools/make_pinout.py docs/pinout.svg`, then `rsvg-convert -z 2 docs/pinout.svg -o docs/pinout.png`.
+The diagram is generated in English and German (run from `firmware/`):
+
+```bash
+python3 tools/make_pinout.py docs/pinout.svg
+python3 tools/make_pinout.py docs/pinout.de.svg de
+rsvg-convert -z 2 docs/pinout.svg -o docs/pinout.png
+rsvg-convert -z 2 docs/pinout.de.svg -o docs/pinout.de.png
+```
 
 ## ESP32-C3 SuperMini pin map
 

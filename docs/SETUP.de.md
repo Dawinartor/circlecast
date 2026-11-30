@@ -1,0 +1,227 @@
+# Anleitung: Nachbau und Einrichtung
+
+[English](SETUP.md) · **Deutsch**
+
+Diese Anleitung führt von losen Teilen bis zur ersten Nachricht in deiner eigenen CircleCast-Runde. Plane etwa zwei Stunden ein, beim ersten Mal das meiste davon für den Azure-Teil.
+
+**Inhalt**
+
+1. [Was du brauchst](#1-was-du-brauchst)
+2. [Pager verkabeln](#2-pager-verkabeln)
+3. [Azure-Ressourcen anlegen](#3-azure-ressourcen-anlegen)
+4. [Backend deployen](#4-backend-deployen)
+5. [Firmware flashen](#5-firmware-flashen)
+6. [Ersten Pager koppeln](#6-ersten-pager-koppeln)
+7. [Erste Nachricht senden](#7-erste-nachricht-senden)
+8. [Regeln der Runde](#8-regeln-der-runde)
+9. [Fehlersuche](#9-fehlersuche)
+10. [Oberfläche übersetzen](#oberfläche-übersetzen)
+
+---
+
+## 1. Was du brauchst
+
+**Pro Pager**
+
+| Teil | Hinweise |
+|---|---|
+| ESP32-C3 SuperMini | USB-C, nur 2,4-GHz-WLAN |
+| Rundes 1,28″-TFT, Controller GC9A01, 240 × 240, SPI | Empfohlen: das 8-Pin-Modul mit `BLK`-Pin (Hintergrundlicht), damit die Firmware die Helligkeit einstellen kann. Das verbreitete 7-Pin-Modul ohne `BLK` geht auch, leuchtet aber immer mit voller Helligkeit. |
+| 8 Jumper-Kabel (Buchse–Buchse) oder ein Steckbrett | 7 beim 7-Pin-Modul |
+| USB-C-Kabel und USB-Netzteil | Der Pager läuft am USB-Strom, einen Akku gibt es nicht. |
+
+**Einmal für die Runde**
+
+- Ein Azure-Abonnement
+- Ein Rechner mit [PlatformIO](https://platformio.org/install) (CLI oder Plugin für VS Code / CLion), [Node.js 22](https://nodejs.org/), [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) und [Azure Functions Core Tools v4](https://learn.microsoft.com/azure/azure-functions/functions-run-local)
+
+**Kosten:** Für eine kleine Runde fast nichts. IoT Hub läuft im Free-Tarif (8.000 Nachrichten pro Tag), die Function App bleibt im monatlichen Freikontingent des Flex-Consumption-Plans, Table Storage kostet ein paar Cent im Monat. Setz bei Application Insights eine Tagesobergrenze, damit die Logs keine Überraschung werden.
+
+## 2. Pager verkabeln
+
+Acht Kabel (sieben beim 7-Pin-Modul), Display direkt an den ESP32-C3. Die vollständige Tabelle, die Pin-Reihenfolge beider Module und Hinweise zu den Strapping-Pins stehen in [PINOUT.de.md](../firmware/docs/PINOUT.de.md).
+
+![Pinout: 8-Pin-Display GC9A01 und ESP32-C3 SuperMini](../firmware/docs/pinout.de.png)
+
+| Display | ESP32-C3 |
+|---|---|
+| VCC | 3.3 |
+| GND | G |
+| SCL | GPIO 4 |
+| SDA | GPIO 6 |
+| RES / RST | GPIO 3 |
+| DC | GPIO 10 |
+| CS | GPIO 7 |
+| BLK (nur 8-Pin-Modul) | GPIO 5 |
+
+> **Nach der Beschriftung auf der Display-Platine verbinden, nicht nach Position.** 8-Pin- und 7-Pin-Modul haben eine unterschiedliche Pin-Reihenfolge (das 8-Pin-Modul beginnt mit GND, das 7-Pin-Modul mit VCC). Wer die Verkabelung des einen Moduls auf das andere überträgt, polt die Versorgung um und verschiebt die Datenleitungen.
+
+`SDA` und `SCL` sind bei diesem Display trotz ihrer Namen SPI-Leitungen. Der BOOT-Taster am ESP32 (GPIO 9) ist die einzige Taste des Pagers.
+
+## 3. Azure-Ressourcen anlegen
+
+Alles in einer Ressourcengruppe und einer Region anlegen. Die Namen unten sind Beispiele, wähle deine eigenen.
+
+| Ressource | Einstellungen |
+|---|---|
+| **IoT Hub** `iot-circlecast` | Tarif **F1 (free)**, einer pro Abonnement. B1/S1 gehen auch. |
+| **Speicherkonto** `stcirclecast` | StorageV2, LRS. Enthält die Tabellen (Geräte, Nachrichten, PINs). Die Tabellen entstehen beim ersten Zugriff von selbst. |
+| **Benutzerseitig zugewiesene verwaltete Identität** `id-circlecast` | Damit meldet sich das Backend an, nirgends Schlüssel. |
+| **Function App** `func-circlecast` | Hosting-Plan **Flex Consumption**, Runtime **Node.js 22**, Instanzspeicher 512 MB. Unter *Identität* die benutzerseitig zugewiesene Identität hinzufügen. Application Insights wird mit angelegt. |
+
+Optional, aber empfohlen an der Function App: *Einstellungen → Skalierung und Parallelität*, maximale Instanzanzahl auf 2. Das begrenzt die Kosten, selbst wenn etwas schiefläuft.
+
+### Rollen für die verwaltete Identität
+
+Die Identität braucht zwei Rollenzuweisungen (*Zugriffssteuerung (IAM) → Rollenzuweisung hinzufügen → Verwaltete Identität*):
+
+| Bereich | Rolle | Wozu |
+|---|---|---|
+| IoT Hub | **IoT Hub Data Contributor** | Geräte beim Einlösen einer PIN anlegen, Nachrichten an die Pager senden, neueste Nachricht und Helligkeit in ihre Device Twins schreiben, Online-Status und Geräteinfo lesen |
+| Speicherkonto | **Storage Table Data Contributor** | Tabellen lesen und schreiben |
+
+Mit der Azure CLI:
+
+```bash
+PRINCIPAL=$(az identity show -g <resource-group> -n id-circlecast --query principalId -o tsv)
+az role assignment create --assignee "$PRINCIPAL" --role "IoT Hub Data Contributor" \
+  --scope $(az iot hub show -n iot-circlecast --query id -o tsv)
+az role assignment create --assignee "$PRINCIPAL" --role "Storage Table Data Contributor" \
+  --scope $(az storage account show -n stcirclecast --query id -o tsv)
+```
+
+Wenn du die Tabellen selbst im Portal ansehen willst, gib auch deinem eigenen Konto *Storage Table Data Contributor*. Owner reicht nicht, um Tabelleninhalte zu lesen.
+
+### App-Einstellungen
+
+In der Function App unter *Einstellungen → Umgebungsvariablen*:
+
+| Name | Wert |
+|---|---|
+| `AZURE_CLIENT_ID` | Client-ID der verwalteten Identität (Übersichtsseite von `id-circlecast`) |
+| `IOTHUB_HOST` | `iot-circlecast.azure-devices.net` |
+| `TABLE_ENDPOINT` | `https://stcirclecast.table.core.windows.net` |
+
+Auch die Regeln der Runde sind optionale Einstellungen, siehe [Abschnitt 8](#8-regeln-der-runde).
+
+## 4. Backend deployen
+
+```bash
+az login
+cd backend
+npm install
+func azure functionapp publish func-circlecast --javascript
+```
+
+Am Ende listet `func` die gefundenen Funktionen: `assets`, `brightness`, `claim`, `dispatch`, `manage-*`, `page`, `pairing`, `send` und `status`. Ist die Liste leer, fehlt meist `node_modules`. `npm install` ausführen und erneut veröffentlichen.
+
+Für lokale Läufe mit `func start` die Datei `backend/local.settings.json` anlegen (sie ist in `.gitignore`). Lokal meldet sich das Backend mit deinem `az login`-Konto an, dieses Konto braucht also dieselben zwei Rollen wie die verwaltete Identität.
+
+```json
+{
+  "IsEncrypted": false,
+  "Values": {
+    "FUNCTIONS_WORKER_RUNTIME": "node",
+    "IOTHUB_HOST": "iot-circlecast.azure-devices.net",
+    "TABLE_ENDPOINT": "https://stcirclecast.table.core.windows.net"
+  }
+}
+```
+
+## 5. Firmware flashen
+
+1. `firmware/src/claim.h` öffnen und `BACKEND_BASE` auf die Adresse deiner Function App setzen (*Übersicht → Standarddomäne*, mit `https://`, ohne Schrägstrich am Ende):
+
+   ```cpp
+   #define BACKEND_BASE "https://func-circlecast-xxxx.westeurope-01.azurewebsites.net"
+   ```
+
+   Die Adresse ist kein Geheimnis. Dort löst der Pager seine PIN ein, und dorthin zeigt der Sende-QR-Code.
+
+2. ESP32 per USB-C anschließen und flashen:
+
+   ```bash
+   pio run -d firmware -t upload -t monitor
+   ```
+
+   Schlägt der Upload fehl: BOOT halten, RST kurz drücken, BOOT loslassen und erneut versuchen. Vor dem Upload jeden Serial Monitor schließen.
+
+3. Das Display zeigt das CircleCast-Logo und danach den Einrichtungsbildschirm, weil noch nichts eingerichtet ist.
+
+## 6. Ersten Pager koppeln
+
+**PIN auf der Admin-Seite erzeugen**
+
+1. `https://<deine-function-app>/api/manage` öffnen.
+2. Die Seite fragt nach einem Schlüssel: den Schlüssel *App-Schlüssel → default* der Function App verwenden. Der Browser merkt ihn sich.
+3. Tab **Geräte** → **Pager hinzufügen**: Namen eingeben oder leer lassen für einen Zufallsnamen, dann **PIN** tippen. Die PIN gilt 15 Minuten.
+
+**Pager einrichten**
+
+1. Der Pager zeigt **Einrichtung / QR scannen**, im Wechsel alle 8 Sekunden mit seinem WLAN-Namen `Pager-Setup-XXXX` und dem Passwort als Text.
+2. QR-Code scannen oder dem WLAN von Hand beitreten. Die Einrichtungsseite öffnet sich von selbst, sonst `http://192.168.4.1` aufrufen.
+3. **WLAN-Name** (dein WLAN, nur 2,4 GHz), **WLAN-Passwort** und **Kopplungs-PIN** eintragen, dann **Speichern und neu starten**.
+4. Der Pager startet neu, verbindet sich, löst die PIN ein und begrüßt dich mit **Willkommen** und seinem Namen.
+
+Um später das WLAN zu ändern oder neu zu koppeln, BOOT 8 Sekunden halten. Das Öffnen des Setup-Portals ändert nichts, solange du nicht speicherst, und eine bestehende Kopplung bleibt aktiv, bis eine neue PIN erfolgreich eingelöst wurde. Ein kurzer Druck auf BOOT verlässt das Portal wieder (**BOOT = abbrechen**), ebenso 10 Minuten ohne Aktivität auf der Einrichtungsseite.
+
+## 7. Erste Nachricht senden
+
+1. Am Pager BOOT 2 Sekunden halten. Der Sende-QR-Code erscheint (**Senden / mit Handy scannen**).
+2. Scannen. Die Sende-Seite zeigt **Du sendest als …**, die heute noch möglichen Nachrichten und eine Live-Vorschau des Displays.
+3. Etwas schreiben und **Senden** tippen. Der Pager bestätigt mit **Gesendet / In der Warteschlange** und kehrt zum vorherigen Bildschirm zurück.
+4. Ein Timer prüft die Warteschlange jede Minute. Ist der Abstand zur letzten Nachricht vorbei und keine Nachtruhe, geht die Nachricht an alle Pager. Dein eigener Pager zeigt deinen Namen in Teal mit Punkt.
+
+Solange deine Nachricht wartet, zeigt die Sende-Seite **Deine Nachricht wartet**; **Platz anzeigen** verrät ihren Platz in der Warteschlange. Auf der Admin-Seite verschickt **Jetzt senden** eine wartende Nachricht sofort, ohne Abstand und Nachtruhe; der Rest der Warteschlange behält seinen Rhythmus. Im Verlauf ist sie als **Vorgezogen** markiert.
+
+Am Pager quittiert ein kurzer Druck eine Nachricht und holt das Logo zurück.
+
+**Helligkeit und Geräteinfo:** Die Sende-Seite hat einen zweiten Tab, **Einstellungen**. Dort stellst du die Helligkeit ein (5–100 %, nur 8-Pin-Modul) und siehst Name, Online-Status, WLAN, Firmware-Stand, Kopplungsdatum und Geräte-ID des Pagers. Die Helligkeit erreicht den Pager über seinen Device Twin, wirkt sofort und bleibt nach einem Neustart erhalten.
+
+## 8. Regeln der Runde
+
+Alle optional, als App-Einstellungen der Function App. Eine geänderte Einstellung startet die App neu, ein Deploy ist nicht nötig.
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| `MAX_LENGTH` | 75 | Zeichen pro Nachricht (ein Zeilenumbruch zählt als eins) |
+| `MAX_PER_DAY` | 2 | Nachrichten pro Pager und Tag (Tag nach Europe/Berlin) |
+| `MAX_WAITING` | 1 | gleichzeitig wartende Nachrichten pro Pager |
+| `GAP_MINUTES` | 60 | Mindestabstand zwischen zwei Nachrichten in der Runde |
+| `QUIET_FROM` / `QUIET_UNTIL` | 22 / 7 | Nachtruhe (Stunde, Europe/Berlin). Gleiche Werte schalten sie ab. |
+| `NAME_POOL` | eingebaute Liste | kommagetrennte Namen für Pager, die ohne Namen gekoppelt werden, je max. 14 Zeichen |
+
+Nachrichten müssen außerdem auf das runde Display passen. Die Sende-Seite sperrt Text, der nicht passt, und das Backend prüft noch einmal.
+
+Die Zeitzone ist in `backend/src/lib/rules.js` (`TZ`) und in den Webseiten fest auf Europe/Berlin gesetzt. Dort ändern, falls deine Runde woanders lebt.
+
+## 9. Fehlersuche
+
+| Symptom | Ursache und Lösung |
+|---|---|
+| Pager bleibt bei **WLAN verbinden …** | Nur 2,4-GHz-Netze. Viele SuperMini-Boards brauchen reduzierte Sendeleistung, die die Firmware bereits setzt. Näher an den Router gehen. |
+| **PIN ungültig** | Abgelaufen (15 Minuten), schon benutzt oder vertippt. Neue erzeugen. |
+| **IoT Hub lehnt Zugang ab** | Das Gerät wurde im IoT Hub gelöscht oder deaktiviert. Neu koppeln. |
+| Admin-Seite zeigt *Status unbekannt* | Der verwalteten Identität fehlt *IoT Hub Data Contributor*, oder die Rolle ist noch nicht verteilt (bis zu 10 Minuten). |
+| `func … publish` scheitert mit „deployment ID couldn't be found“ | Die Function App ist gestoppt. Erst starten: `az functionapp start -g <rg> -n func-circlecast`. |
+| Keine Logs im Terminal | `func azure functionapp logstream` unterstützt Flex Consumption nicht. *Application Insights → Protokolle* nutzen, z. B. `traces \| where timestamp > ago(15m) \| order by timestamp desc`. |
+| ESP32 verschwindet vom USB, sobald das Display dran ist | GND und VCC des Displays vertauscht. Abstecken und mit der Platinenbeschriftung vergleichen. |
+| Display leuchtet, aber kein Bild | Datenleitungen nach Position statt nach Beschriftung verkabelt. Siehe *Fehlersuche bei der Verkabelung* in [PINOUT.de.md](../firmware/docs/PINOUT.de.md). |
+| Schwaches Nachbild einer alten Nachricht | Image Retention des LCD-Panels, wenn stundenlang dasselbe Bild steht. Verblasst mit der Zeit. |
+
+## Oberfläche übersetzen
+
+Alle sichtbaren Texte sind deutsch. Für eine Übersetzung sind das die Stellen:
+
+| Wo | Was |
+|---|---|
+| `firmware/src/main.cpp`, `display.cpp`, `portal.cpp`, `claim.cpp` | Texte auf dem Pager-Display und im Setup-Portal |
+| `backend/src/functions/page.js` | Sende-Seite |
+| `backend/src/web/manage.html` | Admin-Seite |
+| `backend/src/functions/*.js`, `backend/src/lib/rules.js` | Fehlermeldungen, die die Seiten anzeigen |
+| `backend/src/web/shared/circle-layout.js` | Text der Display-Vorschau („Nachricht zu lang“) |
+| `backend/src/lib/names.js` | Standard-Namenspool (oder einfach `NAME_POOL` setzen) |
+
+Die Display-Schriften enthalten ASCII, Latin-1 und gängige Satzzeichen. Für andere Schriftsysteme `CHARSET` in `firmware/tools/make_vlw.py` erweitern und die Schriften neu erzeugen. Das Display-Layout gibt es zweimal, in der Firmware und in `circle-layout.js` für die Vorschau: Wer Schriften oder Layout ändert, ändert beide.
+
+Eine Übersicht aller deutschen Bildschirmtexte mit englischer Bedeutung steht im [Glossar der englischen Anleitung](SETUP.md#glossary-of-on-screen-texts).
