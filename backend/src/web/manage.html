@@ -65,6 +65,7 @@ button.amber{background:var(--amber);color:#2c1a00}
 .actions{display:flex;flex-direction:column;gap:6px;flex:none}
 .actions button{padding:6px 8px;font-size:13px}
 button.ghost.teal{color:var(--teal);border-color:var(--teal)}
+button.ghost.amber{background:transparent;color:var(--amber);border-color:var(--amber)}
 .previews{display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:center}
 .previews canvas{width:100%;max-width:200px;aspect-ratio:1;display:block;margin:0 auto 4px}
 </style></head><body><main>
@@ -252,9 +253,13 @@ function renderQueue() {
     const title = el('div', 'title', (i + 1) + '. ' + m.fromName);
     if (m.from === 'admin') title.append(el('span', 'badge amber', 'Durchsage'));
     main.append(title, el('div', 'text', m.text), el('div', 'meta', 'erscheint ' + when(m.eta) + ' · eingegangen ' + when(m.createdAt)));
+    const actions = el('div', 'actions');
+    const now = el('button', 'ghost amber', 'Jetzt senden');
+    now.addEventListener('click', () => sendNow(m, now));
     const del = el('button', 'ghost', 'Löschen');
     del.addEventListener('click', () => cancel(m, del));
-    row.append(main, del);
+    actions.append(now, del);
+    row.append(main, actions);
     box.append(row);
   });
 }
@@ -270,6 +275,7 @@ function renderHistory() {
     if (m.delivered != null) delivery = ' · an ' + m.delivered + (m.recipients != null ? '/' + m.recipients : '') + ' Pager';
     const title = el('div', 'title', m.fromName);
     if (m.instant) title.append(el('span', 'badge amber', 'Sofort'));
+    if (m.priority) title.append(el('span', 'badge amber', 'Vorgezogen'));
     main.append(title, el('div', 'text', m.text), el('div', 'meta', when(m.sentAt) + delivery));
     row.append(main);
     box.append(row);
@@ -320,6 +326,15 @@ async function cancel(m, button) {
   button.disabled = true;
   const { res, body } = await api('manage/cancel', { method: 'POST', body: JSON.stringify({ rowKey: m.rowKey }) });
   if (!res.ok) alert(body.error || 'Löschen fehlgeschlagen.');
+  load();
+}
+
+async function sendNow(m, button) {
+  const quiet = data.quietNow ? '\n\nEs ist gerade Nachtruhe. Die Pager zeigen sie trotzdem an.' : '';
+  if (!confirm('Nachricht von ' + m.fromName + ' jetzt an alle Pager senden?\n\n„' + m.text + '“\n\nAbstand und Nachtruhe werden übersprungen, der Rest der Warteschlange bleibt im Takt.' + quiet)) return;
+  button.disabled = true;
+  const { res, body } = await api('manage/send-now', { method: 'POST', body: JSON.stringify({ rowKey: m.rowKey }) });
+  if (!res.ok) alert(body.error || 'Senden fehlgeschlagen.');
   load();
 }
 

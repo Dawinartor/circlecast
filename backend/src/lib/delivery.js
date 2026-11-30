@@ -61,4 +61,16 @@ async function storeLastMessage(deviceIds, messageFor, context) {
   return stored;
 }
 
-module.exports = { deliverTo, deliverToAll, pairedDeviceIds, storeLastMessage };
+// Sends a circle message from the queue to every pager: as cloud-to-device message and as
+// last message in the device twins. Used by the timer and by the admin's "send now".
+async function sendCircleMessage(msg, context) {
+  // "own" marks the message on the sender's pager, "id" lets the pager recognize a message it already shows
+  const messageFor = (deviceId) => ({ id: msg.rowKey, from: msg.fromName, text: msg.text, own: deviceId === msg.from });
+  const deviceIds = await pairedDeviceIds();
+  const { delivered, recipients } = await deliverTo(deviceIds, (id) => JSON.stringify(messageFor(id)), context);
+  // Also in the device twin, for pagers that are offline longer than IoT Hub keeps the message
+  const twins = await storeLastMessage(deviceIds, messageFor, context);
+  return { delivered, recipients, twins };
+}
+
+module.exports = { deliverTo, deliverToAll, pairedDeviceIds, storeLastMessage, sendCircleMessage };

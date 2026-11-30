@@ -2,6 +2,7 @@
 //   GET  /api/manage                  admin page (static HTML, no data without the key)
 //   GET  /api/manage/overview         devices with online state, queue, history, rules
 //   POST /api/manage/cancel           { rowKey }  remove a queued message
+//   POST /api/manage/send-now         { rowKey }  send a queued message to all pagers right now
 //   POST /api/manage/broadcast        { text }    queue an announcement from the admin
 //   POST /api/manage/instant          { text }    show an announcement on all pagers right now, for 3 minutes
 //   POST /api/manage/rename           { deviceId, name } or { deviceId, random: true }  change a display name
@@ -11,7 +12,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { app } = require('@azure/functions');
 const { table, registry, getOrNull } = require('../lib/clients');
-const { deliverToAll } = require('../lib/delivery');
+const { deliverToAll, sendCircleMessage } = require('../lib/delivery');
 const { clean, randomName, checkName } = require('../lib/names');
 const { checkText, RULES, berlinParts, isQuiet, queuedMessages, schedule, sentTodayCount, lastSentAt } = require('../lib/rules');
 
@@ -68,6 +69,7 @@ async function recentHistory() {
       delivered: m.delivered ?? null,
       recipients: m.recipients ?? null,
       instant: m.kind === 'instant',
+      priority: m.kind === 'priority',
     }));
 }
 
@@ -144,6 +146,52 @@ app.http('manage-cancel', {
     }
     context.log(`Admin cancelled queued message ${rowKey} from ${msg.fromName}`);
     return { jsonBody: { ok: true } };
+  },
+});
+
+// Sends a queued message now, like the timer would, but skips gap and quiet hours.
+// The pagers store and show it as a normal circle message (handy for debugging).
+// Does not touch lastSent: the rest of the queue keeps its own rhythm.
+app.http('manage-send-now', {
+  methods: ['POST'],
+  authLevel: 'function',
+  route: 'manage/send-now',
+  handler: async (request, context) => {
+    const body = await request.json().catch(() => ({}));
+    const rowKey = String(body.rowKey ?? '');
+    const messages = await table('Messages');
+    const msg = rowKey ? await getOrNull(messages, 'msg', rowKey) : null;
+    if (!msg || msg.status !== 'queued') {
+      return { status: 404, jsonBody: { error: 'Diese Nachricht wartet nicht mehr.' } };
+    }
+
+    // Claim it first (ETag), so it can't be cancelled or sent twice from the admin page meanwhile
+    const sentAt = new Date().toISOString();
+    try {
+      await messages.updateEntity(
+        { partitionKey: 'msg', rowKey, status: 'sent', kind: 'priority', sentAt },
+        'Merge',
+        { etag: msg.etag }
+      );
+    } catch (err) {
+      if (err.statusCode === 412) return { status: 409, jsonBody: { error: 'Die Nachricht wurde gerade verschickt.' } };
+      throw err;
+    }
+
+    let result;
+    try {
+      result = await sendCircleMessage(msg, context);
+    } catch (err) {
+      // Nothing went out: put it back into the queue
+      await messages.updateEntity({ partitionKey: 'msg', rowKey, status: 'queued', kind: '', sentAt: '' }, 'Merge');
+      context.error(`Send now failed for ${rowKey}: ${err.message}`);
+      return { status: 502, jsonBody: { error: 'Senden fehlgeschlagen, die Nachricht wartet weiter.' } };
+    }
+
+    const { delivered, recipients, twins } = result;
+    await messages.updateEntity({ partitionKey: 'msg', rowKey, delivered, recipients }, 'Merge');
+    context.log(`Admin sent queued message ${rowKey} from ${msg.fromName} now to ${delivered}/${recipients} pagers, twin updated on ${twins}`);
+    return { jsonBody: { ok: true, delivered, recipients } };
   },
 });
 

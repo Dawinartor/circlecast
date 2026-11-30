@@ -3,7 +3,7 @@
 // Once a minute is about 43,000 runs a month, well below the free grant.
 const { app } = require('@azure/functions');
 const { table } = require('../lib/clients');
-const { deliverTo, pairedDeviceIds, storeLastMessage } = require('../lib/delivery');
+const { sendCircleMessage } = require('../lib/delivery');
 const { RULES, isQuiet, queuedMessages, lastSentAt } = require('../lib/rules');
 
 app.timer('dispatch', {
@@ -17,14 +17,8 @@ app.timer('dispatch', {
     const [next] = await queuedMessages();
     if (!next) return;
 
-    // All paired pagers, including the sender's (as confirmation). One payload per device:
-    // "own" marks the message on the sender's pager, "id" lets the pager recognize a message it already shows
-    const messageFor = (deviceId) =>
-      ({ id: next.rowKey, from: next.fromName, text: next.text, own: deviceId === next.from });
-    const deviceIds = await pairedDeviceIds();
-    const { delivered, recipients } = await deliverTo(deviceIds, (id) => JSON.stringify(messageFor(id)), context);
-    // Also in the device twin, for pagers that are offline longer than IoT Hub keeps the message
-    const twins = await storeLastMessage(deviceIds, messageFor, context);
+    // All paired pagers, including the sender's (as confirmation)
+    const { delivered, recipients, twins } = await sendCircleMessage(next, context);
 
     const sentAt = new Date().toISOString();
     const messages = await table('Messages');
