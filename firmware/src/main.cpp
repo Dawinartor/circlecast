@@ -29,7 +29,8 @@ bool online = false;
 bool everConnected = false;
 
 // After the first connect, IoT Hub delivers messages that were queued while the pager was
-// offline. They are collected for a short time and only the newest one is shown.
+// offline, and the device twin brings the newest circle message (it never expires, unlike
+// queued messages). Both are collected for a short time and only the newest one is shown.
 constexpr uint32_t CATCH_UP_MS = 3000;
 uint32_t catchUpUntil = 0;     // 0 = not collecting
 PagerMessage catchUpLatest;
@@ -319,11 +320,12 @@ void tickInstant() {
 }
 
 // New message: store it and show it, unless it is the one already stored (redelivery)
+// or an older one (e.g. from the twin after a reconnect)
 void handleMessage(const PagerMessage& m) {
   PagerMessage last;
   bool acked;
-  if (loadLastMessage(last, acked) && sameMessage(m, last)) {
-    Serial.println("Message already shown, ignored");
+  if (loadLastMessage(last, acked) && (sameMessage(m, last) || isOlder(m, last))) {
+    Serial.println("Message already shown or older, ignored");
     return;
   }
   saveLastMessage(m);
@@ -336,7 +338,7 @@ void finishCatchUp() {
   PagerMessage last;
   bool acked = false;
   bool hasLast = loadLastMessage(last, acked);
-  if (catchUpHasMessage && !(hasLast && sameMessage(catchUpLatest, last))) {
+  if (catchUpHasMessage && !(hasLast && (sameMessage(catchUpLatest, last) || isOlder(catchUpLatest, last)))) {
     saveLastMessage(catchUpLatest);
     notify(catchUpLatest);
   } else if (hasLast && !acked) {
@@ -345,11 +347,67 @@ void finishCatchUp() {
   catchUpHasMessage = false;
 }
 
+// Catch-up after boot: keep the newest candidate. Queued messages arrive in order;
+// the twin message can come before or after them, so compare IDs where possible.
+void offerCatchUp(const PagerMessage& m) {
+  if (catchUpHasMessage && isOlder(m, catchUpLatest)) return;
+  catchUpLatest = m;
+  catchUpHasMessage = true;
+}
+
+// ---------- Device twin ----------
+// The backend keeps the newest circle message in the desired property "lastMessage".
+// The pager asks for its twin after every connect.
+const char* TWIN_RES_PREFIX = "$iothub/twin/res/";
+uint32_t twinRequestId = 0;
+
+void requestTwin() {
+  String topic = "$iothub/twin/GET/?$rid=" + String(++twinRequestId);
+  if (!mqtt.publish(topic.c_str(), "")) Serial.println("Twin request failed");
+}
+
+// Response topic: $iothub/twin/res/{status}/?$rid={id}, payload {"desired":{…},"reported":{…}}
+void onTwinResponse(const char* topic, const String& body) {
+  int status = atoi(topic + strlen(TWIN_RES_PREFIX));
+  if (status != 200) {
+    Serial.printf("Twin response %d\n", status);
+    return;
+  }
+  JsonDocument doc;
+  if (deserializeJson(doc, body) != DeserializationError::Ok) return;
+  JsonObject last = doc["desired"]["lastMessage"];
+  if (last.isNull() || !last["text"].is<const char*>()) return;
+
+  PagerMessage m;
+  m.id      = last["id"] | "";
+  m.from    = last["from"] | "";
+  m.text    = last["text"].as<String>();
+  m.hasFrom = true;
+  m.own     = last["own"] | false;
+  Serial.printf("Twin: last message %s\n", m.id.c_str());
+
+  if (catchUpUntil) {
+    offerCatchUp(m);
+    return;
+  }
+  // Reconnect (e.g. hourly token renewal): shown only if it is newer than the stored one.
+  // A stored plain-text test message has no ID to compare, so leave it on screen.
+  PagerMessage stored;
+  bool acked;
+  if (loadLastMessage(stored, acked) && !stored.id.length()) return;
+  handleMessage(m);
+}
+
 void onMessage(char* topic, byte* payload, unsigned int length) {
   String msg;
   msg.reserve(length);
   for (unsigned int i = 0; i < length; i++) msg += (char)payload[i];
-  Serial.printf("Message (%u bytes): %s\n", length, msg.c_str());
+  Serial.printf("Message on %s (%u bytes): %s\n", topic, length, msg.c_str());
+
+  if (strncmp(topic, TWIN_RES_PREFIX, strlen(TWIN_RES_PREFIX)) == 0) {
+    onTwinResponse(topic, msg);
+    return;
+  }
 
   // Circle messages arrive as {"id":"…","from":"…","text":"…","own":true|false},
   // anything else as plain text. "own" = the message was sent from this pager.
@@ -379,8 +437,7 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
     return;
   }
   if (catchUpUntil) {          // still collecting after boot: keep only the newest
-    catchUpLatest = m;
-    catchUpHasMessage = true;
+    offerCatchUp(m);
     return;
   }
   handleMessage(m);
@@ -445,8 +502,10 @@ void connectMqtt() {
   }
   String topic = "devices/" + hub.deviceId + "/messages/devicebound/#";
   mqtt.subscribe(topic.c_str(), 1);
+  mqtt.subscribe("$iothub/twin/res/#");
   online = true;
   if (!everConnected) catchUpUntil = millis() + CATCH_UP_MS;
+  requestTwin();             // newest circle message, also if the queued one has expired
   everConnected = true;
   Serial.println("Ready");
   if (!keepScreen || errorShown) {
@@ -517,7 +576,7 @@ void setup() {
 
   tls.setCACert(root_ca);
   mqtt.setServer(hub.host.c_str(), 8883);
-  mqtt.setBufferSize(1024);   // SAS token and topics are longer than the default
+  mqtt.setBufferSize(2048);   // SAS token, topics and the twin document are longer than the default
   mqtt.setKeepAlive(60);
   mqtt.setCallback(onMessage);
   connectMqtt();

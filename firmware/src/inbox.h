@@ -17,3 +17,4 @@ bool loadLastMessage(PagerMessage& msg, bool& acked);   // false = nothing store
 void saveLastMessage(const PagerMessage& msg);          // stores it as not acknowledged
 void markLastMessageAcked();
 bool sameMessage(const PagerMessage& a, const PagerMessage& b);
+bool isOlder(const PagerMessage& a, const PagerMessage& b);   // a was sent before b (only known if both have an ID)

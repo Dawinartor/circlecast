@@ -2,7 +2,7 @@
 const { Client } = require('azure-iothub');
 const { Message } = require('azure-iothub/dist/common-core/message');
 const { DefaultAzureCredential } = require('@azure/identity');
-const { table } = require('./clients');
+const { table, registry } = require('./clients');
 
 // payloadFor(deviceId) returns the JSON payload for that pager.
 // expiresInMs: IoT Hub drops the message for pagers that stay offline longer than this.
@@ -29,14 +29,36 @@ async function deliverTo(deviceIds, payloadFor, context, { expiresInMs } = {}) {
   return { delivered, recipients: deviceIds.length };
 }
 
-// Every paired pager
-async function deliverToAll(payloadFor, context, options) {
+// IDs of every paired pager
+async function pairedDeviceIds() {
   const devices = await table('Devices');
-  const recipients = [];
+  const ids = [];
   for await (const d of devices.listEntities({ queryOptions: { filter: "PartitionKey eq 'device'" } })) {
-    recipients.push(d.rowKey);
+    ids.push(d.rowKey);
   }
-  return deliverTo(recipients, payloadFor, context, options);
+  return ids;
 }
 
-module.exports = { deliverTo, deliverToAll };
+// Every paired pager
+async function deliverToAll(payloadFor, context, options) {
+  return deliverTo(await pairedDeviceIds(), payloadFor, context, options);
+}
+
+// Keeps the newest circle message in each pager's device twin (desired property "lastMessage").
+// Cloud-to-device messages expire in IoT Hub after a while; the twin does not. A pager reads
+// its twin on every connect, so it also gets the message after being switched off for days.
+// messageFor(deviceId) returns the message object for that pager.
+async function storeLastMessage(deviceIds, messageFor, context) {
+  let stored = 0;
+  for (const deviceId of deviceIds) {
+    try {
+      await registry.updateTwin(deviceId, { properties: { desired: { lastMessage: messageFor(deviceId) } } }, '*');
+      stored++;
+    } catch (err) {
+      context.warn(`Twin not updated for ${deviceId}: ${err.message}`);
+    }
+  }
+  return stored;
+}
+
+module.exports = { deliverTo, deliverToAll, pairedDeviceIds, storeLastMessage };

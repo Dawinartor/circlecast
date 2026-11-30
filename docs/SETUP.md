@@ -72,7 +72,7 @@ The identity needs two role assignments (*Access control (IAM) → Add role assi
 
 | Scope | Role | Why |
 |---|---|---|
-| IoT Hub | **IoT Hub Data Contributor** | create devices when a PIN is redeemed, send messages to the pagers, read their online state |
+| IoT Hub | **IoT Hub Data Contributor** | create devices when a PIN is redeemed, send messages to the pagers, store the newest message in their device twins, read their online state |
 | Storage account | **Storage Table Data Contributor** | read and write the tables |
 
 With the Azure CLI:

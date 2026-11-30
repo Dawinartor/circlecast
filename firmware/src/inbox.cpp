@@ -43,3 +43,9 @@ bool sameMessage(const PagerMessage& a, const PagerMessage& b) {
   if (a.id.length() || b.id.length()) return a.id == b.id;
   return a.from == b.from && a.text == b.text;
 }
+
+// Backend IDs start with the send time in ms ("1764488400000-a1b2c3"), so they sort by time
+bool isOlder(const PagerMessage& a, const PagerMessage& b) {
+  if (!a.id.length() || !b.id.length()) return false;
+  return a.id < b.id;
+}
