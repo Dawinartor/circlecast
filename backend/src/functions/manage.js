@@ -15,9 +15,11 @@ const { app } = require('@azure/functions');
 const { table, registry, getOrNull } = require('../lib/clients');
 const { deliverToAll, sendCircleMessage } = require('../lib/delivery');
 const { clean, randomName, checkName } = require('../lib/names');
+const { htmlHeaders } = require('../lib/security');
 const { checkText, RULES, berlinParts, isQuiet, queuedMessages, schedule, sentTodayCount, lastSentAt } = require('../lib/rules');
 
 const PAGE = fs.readFileSync(path.join(__dirname, '..', 'web', 'manage.html'), 'utf8');
+const PAGE_HEADERS = htmlHeaders(PAGE);
 const HISTORY_LIMIT = 20;
 const ADMIN_SENDER = 'admin';        // "from" value of admin messages, never a device ID
 const ADMIN_NAME = 'CircleCast';     // sender name shown on the pagers
@@ -27,14 +29,7 @@ app.http('manage-page', {
   methods: ['GET'],
   authLevel: 'anonymous',
   route: 'manage',
-  handler: async () => ({
-    headers: {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'Referrer-Policy': 'no-referrer',
-    },
-    body: PAGE,
-  }),
+  handler: async () => ({ headers: PAGE_HEADERS, body: PAGE }),
 });
 
 // Online state for all devices in one call to the IoT Hub registry

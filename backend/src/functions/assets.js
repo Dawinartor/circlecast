@@ -33,6 +33,7 @@ app.http('assets', {
       headers: {
         'Content-Type': TYPES[path.extname(file)],
         'Cache-Control': 'public, max-age=604800',
+        'X-Content-Type-Options': 'nosniff',
       },
       body: FILES.get(file),
     };

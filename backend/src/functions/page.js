@@ -1,6 +1,7 @@
 // GET /api/compose  Send page for the phone. The send QR on the pager points to
 // /api/compose#<deviceId>.<token>. The token sits behind the '#', so it never reaches the server logs.
 const { app } = require('@azure/functions');
+const { htmlHeaders } = require('../lib/security');
 
 const PAGE = `<!doctype html>
 <html lang="de"><head><meta charset="utf-8">
@@ -278,16 +279,11 @@ load();
 setInterval(load, 60000);
 </script></body></html>`;
 
+const PAGE_HEADERS = htmlHeaders(PAGE);
+
 app.http('page', {
   methods: ['GET'],
   authLevel: 'anonymous',
   route: 'compose',
-  handler: async () => ({
-    headers: {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'Referrer-Policy': 'no-referrer',
-    },
-    body: PAGE,
-  }),
+  handler: async () => ({ headers: PAGE_HEADERS, body: PAGE }),
 });
