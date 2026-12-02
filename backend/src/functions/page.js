@@ -139,7 +139,13 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
             <label><input type="radio" name="standbyClock" value="12h">2:05 PM</label>
           </div>
         </div>
-        <p class="hint">In der Nachtruhe ist das Display gedimmt. Neue Nachrichten warten und erscheinen danach.</p>
+        <p class="label">Helligkeit in der Nachtruhe</p>
+        <div class="slider">
+          <label for="standbyBright" class="sr">Helligkeit in der Nachtruhe</label>
+          <input id="standbyBright" type="range" min="5" max="100" step="5" value="20">
+          <output id="standbyBrightValue" for="standbyBright">20 %</output>
+        </div>
+        <p class="hint">Neue Nachrichten warten in der Nachtruhe und erscheinen danach.</p>
         <p class="hint" id="standbyMsg" aria-live="polite"></p>
       </div>
     </div>
@@ -164,7 +170,7 @@ const [device, token] = decodeURIComponent(location.hash.slice(1)).split('.');
 const $ = (id) => document.getElementById(id);
 const OPEN_KEY = 'circlecast-brightness-open';
 const STANDBY_OPEN_KEY = 'circlecast-standby-open';
-let savingStandby = false;  // don't jump back to the old choice while saving
+let savingStandby = false;  // don't jump back to the old choice while saving or dragging
 let state = null;
 let placeShown = false;     // queue position: hidden after every page load, shown on request
 let dragging = false;       // don't move the slider under the finger when the status refreshes
@@ -214,6 +220,9 @@ function renderStandby() {
   if (!savingStandby) {
     for (const r of document.querySelectorAll('input[name="standbyShow"]')) r.checked = r.value === st.standby.show;
     for (const r of document.querySelectorAll('input[name="standbyClock"]')) r.checked = r.value === st.standby.clock;
+    $('standbyBright').min = st.brightnessMin;
+    $('standbyBright').value = st.standby.brightness;
+    $('standbyBrightValue').textContent = st.standby.brightness + ' %';
   }
   $('clockChoice').classList.toggle('hidden', standbyValue('standbyShow') === 'logo');
 }
@@ -315,15 +324,20 @@ function setStandbyFold(open) {
 }
 try { setStandbyFold(localStorage.getItem(STANDBY_OPEN_KEY) === '1'); } catch {}
 $('standbyFold').addEventListener('click', () => setStandbyFold($('standbyFold').getAttribute('aria-expanded') !== 'true'));
-for (const r of document.querySelectorAll('input[name="standbyShow"], input[name="standbyClock"]')) {
-  r.addEventListener('change', async () => {
+$('standbyBright').addEventListener('input', () => {
+  savingStandby = true;
+  $('standbyBrightValue').textContent = $('standbyBright').value + ' %';
+});
+for (const r of document.querySelectorAll('input[name="standbyShow"], input[name="standbyClock"], #standbyBright')) {
+  r.addEventListener('change', async () => {   // slider: on release, not on every step
     const show = standbyValue('standbyShow');
     const clock = standbyValue('standbyClock');
+    const brightness = Number($('standbyBright').value);
     $('clockChoice').classList.toggle('hidden', show === 'logo');
     try { localStorage.setItem(STANDBY_OPEN_KEY, '1'); } catch {}
     savingStandby = true;
     $('standbyMsg').textContent = 'Wird gespeichert …';
-    const { res, data } = await api('standby', { show, clock });
+    const { res, data } = await api('standby', { show, clock, brightness });
     savingStandby = false;
     if (res.ok) {
       if (state) state.settings.standby = data.standby;

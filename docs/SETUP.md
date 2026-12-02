@@ -188,7 +188,7 @@ While your message waits, the send page shows **Deine Nachricht wartet** (your m
 
 On the pager, a short press acknowledges a message and brings back the logo. After a restart the latest message is shown again.
 
-**Settings and device info:** The send page has a second tab, **Einstellungen** (settings). There you set the brightness (5–100 %, 8-pin module only), choose what the pager shows during the quiet hours (**Anzeige in der Nachtruhe**: logo, clock or both, and the clock format 14:05, 14:05:30 or 2:05 PM), and see the pager's name, online state, Wi-Fi, firmware version, pairing date and device ID. Both settings go to the pager through its device twin, take effect immediately and survive a restart.
+**Settings and device info:** The send page has a second tab, **Einstellungen** (settings). There you set the brightness (5–100 %, 8-pin module only), choose what the pager shows during the quiet hours (**Anzeige in der Nachtruhe**: logo, clock or both, the clock format 14:05, 14:05:30 or 2:05 PM, and the brightness during that time, 20 % by default), and see the pager's name, online state, Wi-Fi, firmware version, pairing date and device ID. Both settings go to the pager through its device twin, take effect immediately and survive a restart.
 
 ## 8. Rules of the circle
 
@@ -200,7 +200,7 @@ All optional, set them as app settings on the Function App. Changing a setting r
 | `MAX_PER_DAY` | 2 | messages per pager per day (Europe/Berlin day) |
 | `MAX_WAITING` | 1 | queued messages per pager at a time |
 | `GAP_MINUTES` | 60 | minimum gap between two messages in the circle |
-| `QUIET_FROM` / `QUIET_UNTIL` | 22 / 7 | quiet hours (hour of day, Europe/Berlin). Equal values switch them off. The pagers go into standby meanwhile: dimmed, showing only the logo and/or the time, new messages appear afterwards. They learn changed hours at pairing, with the daily cleanup and whenever someone saves the standby choice. |
+| `QUIET_FROM` / `QUIET_UNTIL` | 22 / 7 | quiet hours (hour of day, Europe/Berlin). Equal values switch them off. The pagers go into standby meanwhile: at their own brightness (20 % unless changed on the send page), showing only the logo and/or the time, new messages appear afterwards. They learn changed hours at pairing, with the daily cleanup and whenever someone saves the standby choice. |
 | `NAME_POOL` | built-in list | comma-separated names for pagers paired without a name, max. 14 characters each |
 | `RETENTION_DAYS` | 14 | days a message is kept: in the history on the admin page, in the device twins and on the pagers |
 

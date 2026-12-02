@@ -2,7 +2,7 @@
 //   POST /api/status      { device, token }            -> name, limits, queue, settings, device info
 //   POST /api/send        { device, token, text }      -> put a message in the queue
 //   POST /api/brightness  { device, token, percent }   -> backlight of this pager (5-100 %)
-//   POST /api/standby     { device, token, show, clock } -> what this pager shows during the quiet hours
+//   POST /api/standby     { device, token, show, clock, brightness } -> what this pager shows during the quiet hours
 // Delivery does not happen here but in the timer in dispatch.js.
 const { app } = require('@azure/functions');
 const crypto = require('node:crypto');
@@ -12,16 +12,18 @@ const { checkText, RULES, quietTwin, berlinParts, verifySender, queuedMessages, 
 
 const BRIGHTNESS_MIN = 5;
 const BRIGHTNESS_DEFAULT = 60;   // same as the firmware
-// Standby during the quiet hours (firmware/src/standby.h): logo, clock or both, and the clock format
+// Standby during the quiet hours (firmware/src/standby.h): logo, clock or both, the clock format
+// and its own brightness
 const STANDBY_SHOW = ['logo', 'clock', 'both'];
 const STANDBY_CLOCK = ['24h', '24h-seconds', '12h'];
-const STANDBY_DEFAULT = { show: 'both', clock: '24h' };   // same as the firmware
+const STANDBY_DEFAULT = { show: 'both', clock: '24h', brightness: 20 };   // same as the firmware
 
 function standbyFrom(desired) {
   const s = desired.standby ?? {};
   return {
     show: STANDBY_SHOW.includes(s.show) ? s.show : STANDBY_DEFAULT.show,
     clock: STANDBY_CLOCK.includes(s.clock) ? s.clock : STANDBY_DEFAULT.clock,
+    brightness: Number.isInteger(s.brightness) ? s.brightness : STANDBY_DEFAULT.brightness,
   };
 }
 
@@ -181,17 +183,19 @@ app.http('standby', {
   handler: async (request, context) => {
     const { body, sender } = await readSender(request);
     if (!sender) return FORBIDDEN;
-    if (!STANDBY_SHOW.includes(body.show) || !STANDBY_CLOCK.includes(body.clock)) {
+    const brightness = Number(body.brightness);
+    if (!STANDBY_SHOW.includes(body.show) || !STANDBY_CLOCK.includes(body.clock) ||
+        !Number.isInteger(brightness) || brightness < BRIGHTNESS_MIN || brightness > 100) {
       return { status: 400, jsonBody: { error: 'Ungültige Auswahl für die Nachtruhe.' } };
     }
-    const standby = { show: body.show, clock: body.clock };
+    const standby = { show: body.show, clock: body.clock, brightness };
     try {
       await registry.updateTwin(body.device, { properties: { desired: { standby, quiet: quietTwin() } } }, '*');
     } catch (err) {
       context.warn(`Standby for ${body.device} not saved: ${err.message}`);
       return { status: 503, jsonBody: { error: 'Konnte nicht gespeichert werden. Bitte gleich nochmal versuchen.' } };
     }
-    context.log(`Standby of ${body.device} set to ${standby.show} / ${standby.clock}`);
+    context.log(`Standby of ${body.device} set to ${standby.show} / ${standby.clock} / ${standby.brightness} %`);
     return { jsonBody: { ok: true, standby } };
   },
 });

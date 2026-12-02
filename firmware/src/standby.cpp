@@ -16,7 +16,7 @@ const char* SHOW_NAMES[] = {"logo", "clock", "both"};
 const char* CLOCK_NAMES[] = {"24h", "24h-seconds", "12h"};
 const char* DEFAULT_TZ = "CET-1CEST,M3.5.0,M10.5.0/3";   // Europe/Berlin, like the backend
 
-constexpr uint8_t STANDBY_BRIGHTNESS = 20;   // percent at most: dim at night, also against burn-in
+constexpr uint8_t DEFAULT_BRIGHTNESS = 20;   // percent: dim at night, also against burn-in
 constexpr int MAX_W_CLOCK = 200;             // clock alone: width of the round display minus margin
 constexpr int MAX_W_BOTH = 156;              // inside the logo, between the dots left and right
 
@@ -25,6 +25,7 @@ struct Settings {
   uint8_t clock = CLOCK_24H;
   uint8_t from = 22;                         // until the backend sends QUIET_FROM / QUIET_UNTIL
   uint8_t until = 7;
+  uint8_t brightness = DEFAULT_BRIGHTNESS;   // percent, BRIGHTNESS_MIN-100, chosen on the send page
   String tz = DEFAULT_TZ;
 } cfg;
 
@@ -42,8 +43,10 @@ void load() {
   cfg.clock = prefs.getUChar("clock", CLOCK_24H);
   cfg.from  = prefs.getUChar("from", 22);
   cfg.until = prefs.getUChar("until", 7);
+  cfg.brightness = prefs.getUChar("bright", DEFAULT_BRIGHTNESS);
   cfg.tz    = prefs.getString("tz", DEFAULT_TZ);
   prefs.end();
+  cfg.brightness = constrain((int)cfg.brightness, (int)BRIGHTNESS_MIN, 100);
   if (cfg.show > SHOW_BOTH) cfg.show = SHOW_BOTH;
   if (cfg.clock > CLOCK_12H) cfg.clock = CLOCK_24H;
 }
@@ -55,6 +58,7 @@ void save() {
   prefs.putUChar("clock", cfg.clock);
   prefs.putUChar("from", cfg.from);
   prefs.putUChar("until", cfg.until);
+  prefs.putUChar("bright", cfg.brightness);
   prefs.putString("tz", cfg.tz);
   prefs.end();
 }
@@ -76,8 +80,8 @@ int indexOf(const char* const* names, int count, const char* value) {
 void standbyBegin() {
   load();
   applyTimeZone();
-  Serial.printf("Standby %u-%u h (%s), show %s, clock %s\n", cfg.from, cfg.until, cfg.tz.c_str(),
-                SHOW_NAMES[cfg.show], CLOCK_NAMES[cfg.clock]);
+  Serial.printf("Standby %u-%u h (%s), show %s, clock %s, brightness %u %%\n", cfg.from, cfg.until, cfg.tz.c_str(),
+                SHOW_NAMES[cfg.show], CLOCK_NAMES[cfg.clock], cfg.brightness);
 }
 
 const char* standbyTimeZone() {
@@ -101,14 +105,15 @@ bool applyStandbySettings(JsonVariantConst desired) {
     int clock = indexOf(CLOCK_NAMES, 3, standby["clock"] | "");
     if (show >= 0) cfg.show = show;
     if (clock >= 0) cfg.clock = clock;
+    if (standby["brightness"].is<int>()) cfg.brightness = constrain(standby["brightness"].as<int>(), (int)BRIGHTNESS_MIN, 100);
   }
   bool changed = cfg.show != before.show || cfg.clock != before.clock || cfg.from != before.from ||
-                 cfg.until != before.until || cfg.tz != before.tz;
+                 cfg.until != before.until || cfg.tz != before.tz || cfg.brightness != before.brightness;
   if (!changed) return false;
   save();
   if (cfg.tz != before.tz) applyTimeZone();
-  Serial.printf("Standby %u-%u h (%s), show %s, clock %s\n", cfg.from, cfg.until, cfg.tz.c_str(),
-                SHOW_NAMES[cfg.show], CLOCK_NAMES[cfg.clock]);
+  Serial.printf("Standby %u-%u h (%s), show %s, clock %s, brightness %u %%\n", cfg.from, cfg.until, cfg.tz.c_str(),
+                SHOW_NAMES[cfg.show], CLOCK_NAMES[cfg.clock], cfg.brightness);
   return true;
 }
 
@@ -124,8 +129,7 @@ bool standbyDue() {
 }
 
 void standbyDraw() {
-  uint8_t percent = min(loadBrightness(), STANDBY_BRIGHTNESS);
-  tft.setBrightness((uint8_t)((percent * 255 + 50) / 100));
+  tft.setBrightness((uint8_t)((cfg.brightness * 255 + 50) / 100));   // own value, not stored as the normal brightness
   logoHide();
   tft.fillScreen(TFT_BLACK);
   if (cfg.show != SHOW_CLOCK) logoReady(cfg.show == SHOW_LOGO);   // waves only without the clock

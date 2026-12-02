@@ -186,7 +186,7 @@ Solange deine Nachricht wartet, zeigt die Sende-Seite **Deine Nachricht wartet**
 
 Am Pager quittiert ein kurzer Druck eine Nachricht und holt das Logo zurück. Nach einem Neustart erscheint die letzte Nachricht wieder.
 
-**Einstellungen und Geräteinfo:** Die Sende-Seite hat einen zweiten Tab, **Einstellungen**. Dort stellst du die Helligkeit ein (5–100 %, nur 8-Pin-Modul), wählst, was der Pager in der Nachtruhe zeigt (**Anzeige in der Nachtruhe**: Logo, Uhrzeit oder beides, die Uhrzeit als 14:05, 14:05:30 oder 2:05 PM), und siehst Name, Online-Status, WLAN, Firmware-Version, Kopplungsdatum und Geräte-ID des Pagers. Beides erreicht den Pager über seinen Device Twin, wirkt sofort und bleibt nach einem Neustart erhalten.
+**Einstellungen und Geräteinfo:** Die Sende-Seite hat einen zweiten Tab, **Einstellungen**. Dort stellst du die Helligkeit ein (5–100 %, nur 8-Pin-Modul), wählst, was der Pager in der Nachtruhe zeigt (**Anzeige in der Nachtruhe**: Logo, Uhrzeit oder beides, die Uhrzeit als 14:05, 14:05:30 oder 2:05 PM, und die Helligkeit in dieser Zeit, ab Werk 20 %), und siehst Name, Online-Status, WLAN, Firmware-Version, Kopplungsdatum und Geräte-ID des Pagers. Beides erreicht den Pager über seinen Device Twin, wirkt sofort und bleibt nach einem Neustart erhalten.
 
 ## 8. Regeln der Runde
 
@@ -198,7 +198,7 @@ Alle optional, als App-Einstellungen der Function App. Eine geänderte Einstellu
 | `MAX_PER_DAY` | 2 | Nachrichten pro Pager und Tag (Tag nach Europe/Berlin) |
 | `MAX_WAITING` | 1 | gleichzeitig wartende Nachrichten pro Pager |
 | `GAP_MINUTES` | 60 | Mindestabstand zwischen zwei Nachrichten in der Runde |
-| `QUIET_FROM` / `QUIET_UNTIL` | 22 / 7 | Nachtruhe (Stunde, Europe/Berlin). Gleiche Werte schalten sie ab. Die Pager gehen währenddessen in den Standby: gedimmt, nur Logo und/oder Uhrzeit, neue Nachrichten erscheinen danach. Geänderte Zeiten erfahren sie beim Koppeln, mit dem täglichen Aufräumen und sobald jemand die Nachtruhe-Anzeige speichert. |
+| `QUIET_FROM` / `QUIET_UNTIL` | 22 / 7 | Nachtruhe (Stunde, Europe/Berlin). Gleiche Werte schalten sie ab. Die Pager gehen währenddessen in den Standby: mit eigener Helligkeit (20 %, sofern auf der Sende-Seite nicht anders gewählt), nur Logo und/oder Uhrzeit, neue Nachrichten erscheinen danach. Geänderte Zeiten erfahren sie beim Koppeln, mit dem täglichen Aufräumen und sobald jemand die Nachtruhe-Anzeige speichert. |
 | `NAME_POOL` | eingebaute Liste | kommagetrennte Namen für Pager, die ohne Namen gekoppelt werden, je max. 14 Zeichen |
 | `RETENTION_DAYS` | 14 | Tage, die eine Nachricht aufbewahrt wird: im Verlauf der Admin-Seite, in den Device Twins und auf den Pagern |
 
