@@ -98,19 +98,12 @@ button.ghost.danger{color:var(--err);border-color:var(--err)}
     <button role="tab" class="tab-teal" data-tab="queue">Warteschlange<span class="count" id="tabQueue"></span></button>
     <button role="tab" class="tab-amber" data-tab="send">Senden</button>
     <button role="tab" class="tab-neutral" data-tab="history">Verlauf</button>
+    <button role="tab" class="tab-amber" data-tab="firmware">Firmware<span class="count" id="tabFirmware"></span></button>
   </nav>
 
   <section class="panel" id="panel-devices">
   <h2>Geräte <small id="deviceCount"></small></h2>
   <div class="card" id="devices"></div>
-
-  <h2>Firmware <small id="releaseVersion"></small></h2>
-  <div class="card"><div class="form">
-    <div class="meta" id="releaseText"></div>
-    <button id="rollout">Update verteilen</button>
-    <div class="meta">Nur Pager mit offizieller Firmware bekommen das Update, online sofort, sonst beim nächsten Verbinden. Pager mit eigener Firmware bleiben, wie sie sind.</div>
-    <div id="rolloutMsg" class="msg hidden"></div>
-  </div></div>
 
   <h2>Pager hinzufügen</h2>
   <div class="card"><div class="form">
@@ -149,6 +142,19 @@ button.ghost.danger{color:var(--err);border-color:var(--err)}
     <p class="lead">Wird wie jede Nachricht eingereiht, mit Abstand und Nachtruhe, und bleibt bis zur nächsten stehen.</p>
     <div id="broadcastMsg" class="msg hidden"></div>
   </div></div>
+  </section>
+
+  <section class="panel hidden" id="panel-firmware">
+  <h2>Release <small id="releaseVersion"></small></h2>
+  <div class="card"><div class="form">
+    <div class="meta" id="releaseText"></div>
+    <button class="amber" id="rollout">Update verteilen</button>
+    <p class="lead">Nur Pager mit offizieller Firmware bekommen das Update, online sofort, sonst beim nächsten Verbinden. Pager mit eigener Firmware bleiben, wie sie sind. Veraltete Angebote, etwa nach einem Rückfall, werden dabei aufgeräumt.</p>
+    <div id="rolloutMsg" class="msg hidden"></div>
+  </div></div>
+
+  <h2>Pager <small id="firmwareCount"></small></h2>
+  <div class="card" id="firmwareDevices"></div>
   </section>
 
   <section class="panel hidden" id="panel-history">
@@ -209,37 +215,62 @@ async function api(path, options = {}) {
 const chipName = (c) => c ? c.toUpperCase().replace(/^ESP32/, 'ESP32-') : '';
 const OTA_FAILED = ['failed', 'rolledBack'];
 
-// Firmware line and badges of a pager. Pagers from before OTA report no channel: unknown.
-function firmwareOf(d, title) {
+// Firmware state of a pager, for the badge on "Geräte" and the list on "Firmware".
+// Pagers from before OTA report no channel: unknown.
+function firmwareState(d) {
   const fw = d.firmware;
-  if (!fw || !fw.channel) return [el('div', 'meta', 'Firmware unbekannt')];
-  const lines = [el('div', 'meta', 'Firmware ' + fw.version + (fw.chip ? ' · ' + chipName(fw.chip) : ''))];
-  if (fw.channel !== 'official') {
-    title.append(el('span', 'badge neutral', 'Eigene Firmware'));
-  } else if (fw.offered && fw.offered !== fw.version) {
+  const rel = data.release;
+  if (!fw || !fw.channel) return { kind: 'unknown', text: 'Firmware unbekannt (älter als OTA, einmal per USB flashen)' };
+  if (fw.channel !== 'official') return { kind: 'custom', badge: 'Eigene Firmware', cls: 'neutral', text: 'Eigene Firmware, bekommt keine Updates' };
+  if (fw.offered && fw.offered !== fw.version) {
     if (OTA_FAILED.includes(fw.otaState) && fw.otaTarget === fw.offered) {
-      title.append(el('span', 'badge amber', 'Update fehlgeschlagen'));
-      lines.push(el('div', 'meta', fw.offered + ': ' + (fw.otaError || 'unbekannter Fehler')));
-    } else {
-      title.append(el('span', 'badge neutral', 'Update ausstehend'));
+      const how = fw.otaState === 'rolledBack' ? ' (zurückgefallen)' : '';
+      return { kind: 'failed', badge: 'Update fehlgeschlagen', cls: 'amber', text: fw.offered + ' fehlgeschlagen' + how + ': ' + (fw.otaError || 'unbekannter Fehler') };
     }
+    return { kind: 'pending', badge: 'Update ausstehend', cls: 'neutral', text: 'Update auf ' + fw.offered + ' ausstehend' };
   }
-  return lines;
+  if (rel && fw.version !== rel.version) return { kind: 'behind', text: 'Release ' + rel.version + ' noch nicht verteilt' };
+  return { kind: 'current', text: 'aktuell' };
 }
 
-function renderRelease() {
+// Official pagers that "Update verteilen" would change: other version or an out-of-date offer
+function needsRollout(d) {
+  const fw = d.firmware;
   const rel = data.release;
+  if (!rel || !fw || !fw.channel) return false;
+  if (fw.channel !== 'official') return !!fw.offered;
+  return fw.version !== rel.version || (fw.offered && fw.offered !== rel.version);
+}
+
+function renderFirmware() {
+  const rel = data.release;
+  const official = data.devices.filter((d) => d.firmware && d.firmware.channel === 'official');
+  const current = rel ? official.filter((d) => d.firmware.version === rel.version).length : 0;
   $('releaseVersion').textContent = rel ? rel.version : '';
   if (!rel) {
     $('releaseText').textContent = 'Kein Release im Backend. Mit firmware/tools/release.py bauen und das Backend deployen.';
-    $('rollout').disabled = true;
-    return;
+  } else {
+    const built = rel.createdAt ? ' vom ' + when(rel.createdAt) : '';
+    $('releaseText').textContent = 'Release ' + rel.version + built + ' · ' + current + ' von ' + official.length + ' offiziellen Pagern aktuell';
   }
-  const official = data.devices.filter((d) => d.firmware && d.firmware.channel === 'official');
-  const current = official.filter((d) => d.firmware.version === rel.version).length;
-  const built = rel.createdAt ? ' vom ' + when(rel.createdAt) : '';
-  $('releaseText').textContent = 'Release ' + rel.version + built + ' · ' + current + ' von ' + official.length + ' offiziellen Pagern aktuell';
-  $('rollout').disabled = !official.length || current === official.length;
+  $('rollout').disabled = !data.devices.some(needsRollout);
+
+  const box = $('firmwareDevices');
+  box.replaceChildren();
+  $('firmwareCount').textContent = data.devices.length ? official.length + ' von ' + data.devices.length + ' offiziell' : '';
+  if (!data.devices.length) { box.append(el('div', 'empty', 'Noch keine Pager gekoppelt.')); return; }
+  for (const d of data.devices) {
+    const fw = d.firmware;
+    const st = firmwareState(d);
+    const row = el('div', 'row');
+    const main = el('div', 'grow');
+    const title = el('div', 'title', d.name);
+    if (st.badge) title.append(el('span', 'badge ' + st.cls, st.badge));
+    const version = fw && fw.channel ? fw.version + (fw.chip ? ' · ' + chipName(fw.chip) : '') : '–';
+    main.append(title, el('div', 'meta', version), el('div', 'meta', st.text));
+    row.append(main);
+    box.append(row);
+  }
 }
 
 function renderDevices() {
@@ -258,7 +289,9 @@ function renderDevices() {
     if (d.enabled === false) title.append(el('span', 'badge amber', 'gesperrt'));
     const sent = 'heute ' + d.sentToday + ' von ' + data.rules.maxPerDay + ' Nachrichten gesendet';
     const origin = d.nameSource === 'random' ? ' · Zufallsname' : '';
-    main.append(title, el('div', 'meta', d.deviceId + origin), el('div', 'meta', sent), ...firmwareOf(d, title));
+    const fwState = firmwareState(d);   // details on the "Firmware" tab
+    if (fwState.badge) title.append(el('span', 'badge ' + fwState.cls, fwState.badge));
+    main.append(title, el('div', 'meta', d.deviceId + origin), el('div', 'meta', sent));
     const actions = el('div', 'actions');
     const edit = el('button', 'ghost', 'Umbenennen');
     edit.addEventListener('click', () => rename(d, edit));
@@ -330,17 +363,20 @@ function render() {
     ? 'Nachtruhe · ' + r.quietFrom + '–' + r.quietUntil + ' Uhr'
     : 'Abstand ' + r.gapMinutes + ' Min. · ' + r.maxPerDay + ' Nachrichten pro Tag · max. ' + r.maxLength + ' Zeichen';
   renderDevices();
-  renderRelease();
+  renderFirmware();
   renderQueue();
   renderHistory();
   updateBroadcastCount();
   $('tabDevices').textContent = data.devices.filter((d) => d.connected).length + '/' + data.devices.length;
   $('tabQueue').textContent = data.queue.length;
   $('tabQueue').classList.toggle('hidden', !data.queue.length);
+  const fwOpen = data.devices.filter(needsRollout).length;   // pagers waiting for "Update verteilen"
+  $('tabFirmware').textContent = fwOpen;
+  $('tabFirmware').classList.toggle('hidden', !fwOpen);
 }
 
 // ---------- Tabs ----------
-const TABS = ['devices', 'queue', 'send', 'history'];
+const TABS = ['devices', 'queue', 'send', 'history', 'firmware'];
 function selectTab(name) {
   if (!TABS.includes(name)) name = 'devices';
   for (const t of TABS) show('panel-' + t, t === name);
@@ -445,6 +481,7 @@ async function rollout() {
     if (body.custom) skipped.push(body.custom + ' mit eigener Firmware');
     if (body.unknown) skipped.push(body.unknown + ' mit unbekannter Firmware');
     if (body.failed) skipped.push(body.failed + ' nicht erreichbar');
+    if (body.tidied) skipped.push(body.tidied + ' veraltete Angebote aufgeräumt');
     message('rolloutMsg', 'Update an ' + body.started + ' Pager verteilt' + (skipped.length ? ' (' + skipped.join(', ') + ')' : '') + '.', true);
   } else {
     message('rolloutMsg', body.error || 'Verteilen fehlgeschlagen.', false);

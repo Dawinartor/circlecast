@@ -9,7 +9,7 @@
 //   POST /api/manage/reset-limit      { deviceId }  give a pager its full daily limit again
 //   POST /api/manage/remove           { deviceId }  remove a pager from the circle (IoT Hub + table)
 //   POST /api/manage/cleanup          run the daily cleanup right away (defined in cleanup.js)
-//   POST /api/manage/rollout          offer the current firmware release to all official pagers
+//   POST /api/manage/rollout          offer the current firmware release to all official pagers, tidy old offers
 // The API routes use the function key (header x-functions-key), like /api/pairing.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -369,6 +369,9 @@ app.http('manage-remove', {
 // "ota" of every official pager that runs another version. Pagers with self-built firmware
 // (channel "dev") get nothing, and neither do pagers that don't report their firmware yet.
 // The pagers pick it up right away if online, otherwise on their next connect.
+// Also tidies up offers that are out of date, e.g. a release that was withdrawn or a pager
+// that fell back: current pagers get the current release as offer (a no-op for them), so the
+// admin page stops showing an old failure, and pagers with their own firmware lose the offer.
 app.http('manage-rollout', {
   methods: ['POST'],
   authLevel: 'function',
@@ -378,16 +381,27 @@ app.http('manage-rollout', {
     if (!manifest) return { status: 404, jsonBody: { error: 'Kein Firmware-Release im Backend. Erst release.py ausführen und deployen.' } };
 
     const devicesTable = await table('Devices');
-    const result = { version: manifest.version, started: 0, current: 0, custom: 0, unknown: 0, failed: 0 };
+    const result = { version: manifest.version, started: 0, current: 0, custom: 0, unknown: 0, failed: 0, tidied: 0 };
     for await (const d of devicesTable.listEntities({ queryOptions: { filter: "PartitionKey eq 'device'" } })) {
       try {
         const { responseBody: twin } = await registry.getTwin(d.rowKey);
         const info = firmwareInfo(twin.properties?.reported);
-        if (info.channel === 'dev') { result.custom++; continue; }
+        const offered = twin.properties?.desired?.ota?.version ?? null;
+        const setOffer = (ota) => registry.updateTwin(d.rowKey, { properties: { desired: { ota } } }, '*');   // null removes it
+
+        if (info.channel === 'dev') {
+          result.custom++;
+          if (offered) { await setOffer(null); result.tidied++; }
+          continue;
+        }
         const ota = info.channel === 'official' ? otaFor(manifest, info.chip) : null;
         if (!ota) { result.unknown++; continue; }   // old firmware or a chip without a build
-        if (info.version === manifest.version) { result.current++; continue; }
-        await registry.updateTwin(d.rowKey, { properties: { desired: { ota } } }, '*');
+        if (info.version === manifest.version) {
+          result.current++;
+          if (offered !== manifest.version) { await setOffer(ota); result.tidied++; }
+          continue;
+        }
+        await setOffer(ota);
         result.started++;
       } catch (err) {
         result.failed++;

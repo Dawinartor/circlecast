@@ -153,7 +153,7 @@ def release(args):
         print(f"  {chip}: {b['file']} ({b['size']:,} bytes)")
     print("\nNext:")
     print("  1. Deploy the backend (cd backend && func azure functionapp publish <app> --javascript)")
-    print("  2. Admin page -> Geräte -> \"Update verteilen\"")
+    print("  2. Admin page -> Firmware -> \"Update verteilen\"")
 
 
 def main():

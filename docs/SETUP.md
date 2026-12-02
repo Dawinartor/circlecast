@@ -212,11 +212,13 @@ The time zone is fixed to Europe/Berlin in `backend/src/lib/rules.js` (`TZ`) and
 
 ## 9. Troubleshooting
 
+Errors on the pager show a code such as **Fehler E31**. All codes, with cause and fix, are in [ERRORS.md](ERRORS.md).
+
 | Symptom | Cause and fix |
 |---|---|
 | Pager stays at **WLAN verbinden …** (connecting to Wi-Fi) | 2.4 GHz networks only. Many SuperMini boards need reduced transmit power, which the firmware already sets. Move closer to the router. |
-| **PIN ungültig** (invalid PIN) | Expired (15 minutes), already used, or mistyped. Create a new one. |
-| **IoT Hub lehnt Zugang ab** (IoT Hub refuses access) | The device was deleted or disabled in IoT Hub. Pair again. |
+| **E20 PIN abgelehnt** (PIN refused) | Expired (15 minutes), already used, or mistyped. Create a new one. |
+| **E30 IoT Hub lehnt Zugang ab** (IoT Hub refuses access) | The device was deleted or disabled in IoT Hub. Pair again. |
 | Admin page shows *Status unbekannt* (state unknown) | The managed identity lacks *IoT Hub Data Contributor*, or the role is still propagating (up to 10 minutes). |
 | `func … publish` fails with "deployment ID couldn't be found" | The Function App is stopped. Start it first: `az functionapp start -g <rg> -n func-circlecast`. |
 | No logs in the terminal | `func azure functionapp logstream` doesn't support Flex Consumption. Use *Application Insights → Logs*, for example `traces \| where timestamp > ago(15m) \| order by timestamp desc`. |
@@ -230,7 +232,7 @@ All texts that people see are German. To translate them, these are the places:
 
 | Where | What |
 |---|---|
-| `firmware/src/main.cpp`, `display.cpp`, `portal.cpp`, `claim.cpp` | texts on the pager display and the setup portal |
+| `firmware/src/main.cpp`, `display.cpp`, `portal.cpp`, `claim.cpp`, `errors.h` | texts on the pager display and the setup portal |
 | `backend/src/functions/page.js` | send page |
 | `backend/src/web/manage.html` | admin page |
 | `backend/src/functions/*.js`, `backend/src/lib/rules.js` | error messages the pages display |
@@ -257,23 +259,22 @@ The display fonts contain ASCII, Latin-1 and common punctuation. For other scrip
 | BOOT 8 s halten = Setup | Hold BOOT for 8 s = setup |
 | Pager zurücksetzen / Zurückgesetzt | Reset pager (factory reset) / reset done |
 | BOOT = abbrechen / Abgebrochen, Neustart … | BOOT = cancel / cancelled, restarting … |
-| WLAN … nicht erreichbar | Wi-Fi … not reachable |
-| IoT Hub lehnt Zugang ab | IoT Hub refuses access |
-| IoT Hub Fehler … | IoT Hub error … |
-| Keine Zugangsdaten | No credentials |
+| Fehler E… | Error E…, see [ERRORS.md](ERRORS.md) for every code |
 | Verbindung fehlgeschlagen / Server nicht erreichbar | Connection failed / server not reachable |
-| … neuer Versuch in 30 s | … retrying in 30 s |
-| … bisheriges Gerät bleibt aktiv | … the existing pairing stays active |
+| Nochmal in 30 s / Nochmal in 5 s / Versuche weiter | Retrying in 30 s / in 5 s / keeps trying |
+| Bleibt gekoppelt | Stays paired (existing access kept) |
+| Alte Version aktiv | The old version keeps running |
 | Senden / mit Handy scannen | Send / scan with your phone |
 | Gesendet / In der Warteschlange | Sent / queued |
 | Durchsage | Announcement |
-| Nachricht zu lang | Message too long |
+| Nachricht zu lang | Message too long (E50) |
 
 **Web pages**
 
 | German | English |
 |---|---|
-| Geräte · Warteschlange · Senden · Verlauf | Devices · Queue · Send · History |
+| Geräte · Warteschlange · Senden · Verlauf · Firmware | Devices · Queue · Send · History · Firmware |
+| Update verteilen / Update ausstehend / Update fehlgeschlagen / Eigene Firmware | Distribute update / update pending / update failed / custom firmware |
 | Jetzt senden / Vorgezogen | Send now / sent early |
 | Admin (badge) | message sent by the admin through the queue |
 | gesperrt | disabled (in IoT Hub) |

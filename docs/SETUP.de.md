@@ -210,11 +210,13 @@ Die Zeitzone ist in `backend/src/lib/rules.js` (`TZ`) und in den Webseiten fest 
 
 ## 9. Fehlersuche
 
+Fehler auf dem Pager zeigen einen Code wie **Fehler E31**. Alle Codes mit Ursache und Abhilfe stehen in [ERRORS.de.md](ERRORS.de.md).
+
 | Symptom | Ursache und Lösung |
 |---|---|
 | Pager bleibt bei **WLAN verbinden …** | Nur 2,4-GHz-Netze. Viele SuperMini-Boards brauchen reduzierte Sendeleistung, die die Firmware bereits setzt. Näher an den Router gehen. |
-| **PIN ungültig** | Abgelaufen (15 Minuten), schon benutzt oder vertippt. Neue erzeugen. |
-| **IoT Hub lehnt Zugang ab** | Das Gerät wurde im IoT Hub gelöscht oder deaktiviert. Neu koppeln. |
+| **E20 PIN abgelehnt** | Abgelaufen (15 Minuten), schon benutzt oder vertippt. Neue erzeugen. |
+| **E30 IoT Hub lehnt Zugang ab** | Das Gerät wurde im IoT Hub gelöscht oder deaktiviert. Neu koppeln. |
 | Admin-Seite zeigt *Status unbekannt* | Der verwalteten Identität fehlt *IoT Hub Data Contributor*, oder die Rolle ist noch nicht verteilt (bis zu 10 Minuten). |
 | `func … publish` scheitert mit „deployment ID couldn't be found“ | Die Function App ist gestoppt. Erst starten: `az functionapp start -g <rg> -n func-circlecast`. |
 | Keine Logs im Terminal | `func azure functionapp logstream` unterstützt Flex Consumption nicht. *Application Insights → Protokolle* nutzen, z. B. `traces \| where timestamp > ago(15m) \| order by timestamp desc`. |
@@ -228,7 +230,7 @@ Alle sichtbaren Texte sind deutsch. Für eine Übersetzung sind das die Stellen:
 
 | Wo | Was |
 |---|---|
-| `firmware/src/main.cpp`, `display.cpp`, `portal.cpp`, `claim.cpp` | Texte auf dem Pager-Display und im Setup-Portal |
+| `firmware/src/main.cpp`, `display.cpp`, `portal.cpp`, `claim.cpp`, `errors.h` | Texte auf dem Pager-Display und im Setup-Portal |
 | `backend/src/functions/page.js` | Sende-Seite |
 | `backend/src/web/manage.html` | Admin-Seite |
 | `backend/src/functions/*.js`, `backend/src/lib/rules.js` | Fehlermeldungen, die die Seiten anzeigen |

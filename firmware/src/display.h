@@ -5,6 +5,7 @@
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
 #include "pins.h"
+#include "errors.h"
 
 class LGFX : public lgfx::LGFX_Device {
   lgfx::Panel_GC9A01 _panel;
@@ -56,6 +57,7 @@ void applyBrightness(uint8_t percent);    // sets the backlight and stores the v
 void showMessage(const String& text);                 // message, 20 px, falls back to 14 px
 void showStatus(const String& text);                  // grey status line, 14 px
 void showInfo(const String& text);                    // white hint, 14 px ('\n' = new line)
+void showError(const PagerError& e, const String& detail = "");   // "Fehler Exx" in red, message, hint (see errors.h)
 void showSetupQr(const String& qrText);               // QR code for the setup access point
 void showMessageFrom(const String& from, const String& text, bool own = false);   // message with sender on top, own = sent by this pager
 void showSendQr(const String& url);

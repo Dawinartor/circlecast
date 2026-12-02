@@ -460,7 +460,7 @@ void tickOta() {
   logoHide();
   showStatus("Update " + version + " ...");
   String error = otaInstall(otaOffer.as<JsonVariantConst>(), otaProgress);   // restarts on success
-  showInfo("Update fehlgeschlagen\n" + error);
+  showError(Err::UPDATE_FAILED, error);
   waitMs(4000);
   logoReady();         // loop() reconnects, reports the error and brings the message back
 }
@@ -573,7 +573,7 @@ void connectWifi() {
   while (WiFi.status() != WL_CONNECTED) {
     waitMs(500);
     if (!hintShown && millis() - start > 30000) {   // show help after 30 s
-      showInfo("WLAN " + cfg.ssid + " nicht erreichbar\nBOOT 8 s halten\n= Setup");
+      showError(Err::WIFI_UNREACHABLE, cfg.ssid);
       hintShown = true;
     }
     if (millis() - start > 60000) {                 // retry every 60 s
@@ -589,7 +589,15 @@ void connectWifi() {
 void syncTime() {
   showStatus("Uhrzeit holen ...");
   configTime(0, 0, "pool.ntp.org", "time.google.com");
-  while (time(nullptr) < 1700000000) waitMs(250);   // SAS token needs real time
+  uint32_t start = millis();
+  bool errorShown = false;
+  while (time(nullptr) < 1700000000) {              // SAS token needs real time
+    waitMs(250);
+    if (!errorShown && millis() - start > 30000) {  // e.g. NTP blocked in this network
+      showError(Err::NO_TIME);
+      errorShown = true;
+    }
+  }
 }
 
 // After a reconnect the logo replaced whatever was on screen:
@@ -618,10 +626,9 @@ void connectMqtt() {
     errorShown = true;
     Serial.printf("MQTT error, state %d, retrying in 5 s\n", state);
     if (state == 4 || state == 5) {   // credentials rejected
-      showInfo("IoT Hub lehnt Zugang ab\nBOOT 8 s halten\n= Setup");
+      showError(Err::HUB_REJECTED);
     } else {
-      logoHide();
-      showStatus("IoT Hub Fehler " + String(state));
+      showError(Err::HUB_UNREACHABLE, "MQTT " + String(state));
     }
     waitMs(5000);
     otaHealthTick();   // after an update: fall back if IoT Hub stays out of reach
@@ -670,15 +677,15 @@ void redeemPin() {
       cfg.pin = "";            // don't try this PIN again
       saveConfig(cfg);
       if (hasOld) {
-        showInfo(r.message + "\nbisheriges Gerät bleibt aktiv");
+        showError(Err::PIN_REJECTED_KEPT, r.message);
         waitMs(4000);
         return;
       }
-      showInfo(r.message + "\nBOOT 8 s halten\n= Setup");
+      showError(Err::PIN_REJECTED, r.message);
       for (;;) waitMs(1000);   // wait for the button
     }
 
-    showInfo(r.message + "\nneuer Versuch in 30 s");
+    showError(Err::CLAIM_FAILED, r.message);
     waitMs(30000);
   }
 }
@@ -707,7 +714,7 @@ void setup() {
 
   if (cfg.pin.length()) redeemPin();
   if (!parseConnectionString(cfg.connectionString, hub)) {
-    showInfo("Keine Zugangsdaten\nBOOT 8 s halten\n= Setup");
+    showError(Err::NO_CREDENTIALS);
     for (;;) waitMs(1000);
   }
 

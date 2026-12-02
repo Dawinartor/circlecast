@@ -8,11 +8,11 @@ Pager mit offizieller Firmware aktualisieren sich selbst über WLAN. Für ein Up
 
 1. `firmware/tools/release.py` baut die Firmware als **offiziellen** Build, signiert sie mit deinem privaten Schlüssel und legt sie zusammen mit einer `manifest.json` in `backend/firmware/`.
 2. Du deployst das Backend. Es stellt die Images unter `/api/firmware/…` bereit.
-3. Auf der Admin-Seite trägt **Geräte → Firmware → „Update verteilen“** das Update in den Device Twin jedes offiziellen Pagers ein, der eine andere Version hat.
+3. Auf der Admin-Seite trägt der Tab **Firmware** → **„Update verteilen“** das Update in den Device Twin jedes offiziellen Pagers ein, der eine andere Version hat.
 4. Der Pager lädt das Image in seinen zweiten App-Bereich und prüft Größe, SHA-256 und die **Signatur** gegen den öffentlichen Schlüssel in seiner Firmware (`firmware/certs/ota_signing_pub.pem`). Erst dann wechselt er den Bereich und startet neu.
 5. Die neue Firmware gilt als *ausstehend*, bis sie mit dem IoT Hub verbunden war. Startet sie vorher mehr als dreimal neu, oder läuft das WLAN, aber der IoT Hub bleibt zehn Minuten unerreichbar, wechselt der Pager zurück auf den alten Bereich. Diese Version gilt dann als fehlerhaft, die alte Firmware installiert sie nicht noch einmal.
 
-Die Admin-Seite zeigt bei jedem Pager die Firmware-Version und den Update-Stand: *Update ausstehend*, *Update fehlgeschlagen* (mit Grund) oder *Eigene Firmware*.
+Der Tab **Firmware** der Admin-Seite zeigt bei jedem Pager die Version und den Update-Stand: *Update ausstehend*, *Update fehlgeschlagen* (mit Grund) oder *Eigene Firmware*.
 
 ## Offizielle und eigene Firmware
 
@@ -57,7 +57,7 @@ python3 firmware/tools/release.py   # braucht einen sauberen Arbeitsstand
 cd backend && func azure functionapp publish <deine-function-app> --javascript
 ```
 
-Danach auf der Admin-Seite **„Update verteilen“** drücken. Pager, die online sind, starten sofort, die anderen beim nächsten Verbinden. Der Pager zeigt den Fortschritt auf dem Display und startet mit der neuen Version neu.
+Danach im Tab *Firmware* **„Update verteilen“** drücken. Das räumt auch veraltete Angebote auf, z. B. nach einem Rückfall; nach dem Zurückziehen eines Releases also ebenfalls einmal drücken. Pager, die online sind, starten sofort, die anderen beim nächsten Verbinden. Der Pager zeigt den Fortschritt auf dem Display und startet mit der neuen Version neu.
 
 `backend/firmware/` ist nicht in git: Jedes Release ersetzt den Ordner, und er kommt mit dem nächsten Deployment nach Azure.
 

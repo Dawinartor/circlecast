@@ -124,7 +124,7 @@ static bool drawFitted(const String& text, uint16_t color, const uint8_t* font,
 void showMessage(const String& text) {
   if (drawFitted(text, TFT_WHITE, JetBrainsMono20)) return;
   if (drawFitted(text, TFT_WHITE, JetBrainsMono14)) return;
-  drawFitted("Nachricht zu lang (" + String(text.length()) + " Bytes)", TFT_RED, JetBrainsMono14);
+  showError(Err::MESSAGE_TOO_LONG, String(text.length()) + " Bytes");
 }
 
 // Sender name color for own messages: the logo's teal (brand color #1D9E75)
@@ -136,7 +136,7 @@ void showMessageFrom(const String& from, const String& text, bool own) {
   bool ok = drawFitted(text, TFT_WHITE, JetBrainsMono20, 5, 14)
          || drawFitted(text, TFT_WHITE, JetBrainsMono14, 7, 12);
   if (!ok) {
-    drawFitted("Nachricht zu lang (" + String(text.length()) + " Bytes)", TFT_RED, JetBrainsMono14);
+    showError(Err::MESSAGE_TOO_LONG, String(text.length()) + " Bytes");
     return;
   }
   tft.loadFont(JetBrainsMono14);
@@ -175,6 +175,33 @@ void showInfo(const String& text) {
   drawFitted(text, TFT_WHITE, JetBrainsMono14);
 }
 
+// ---------- Errors ----------
+// Same layout as the announcement and the send confirmation: header line on top, text in the
+// middle, plus a grey hint at the bottom. Red like the error color of the web pages (#E24B4A).
+static const uint16_t COLOR_ERROR = lgfx::color565(0xE2, 0x4B, 0x4A);
+
+void showError(const PagerError& e, const String& detail) {
+  char code[8];
+  snprintf(code, sizeof(code), "E%02u", e.code);
+  Serial.printf("Error %s: %s%s%s\n", code, e.text, detail.length() ? " - " : "", detail.c_str());
+  String body = e.text;
+  if (detail.length()) body += "\n" + detail;
+  // Room for the header and the hint: 3 lines in 20 px or 5 in 14 px; a detail that doesn't
+  // fit (e.g. a long server message) is left out on the display, the log above has it
+  if (!drawFitted(body, TFT_WHITE, JetBrainsMono20, 3, 0) &&
+      !drawFitted(body, TFT_WHITE, JetBrainsMono14, 5, 0)) {
+    drawFitted(e.text, TFT_WHITE, JetBrainsMono14, 5, 0);
+  }
+  tft.loadFont(JetBrainsMono14);
+  tft.setTextDatum(MC_DATUM);
+  tft.setTextColor(COLOR_ERROR, TFT_BLACK);
+  tft.drawString(String("Fehler ") + code, 120, 30);
+  if (*e.hint) {
+    tft.setTextColor(TFT_DARKGREY, TFT_BLACK);
+    tft.drawString(e.hint, 120, 208);
+  }
+}
+
 // QR code centered (155 px, corners stay inside the circle), text above and below
 void showSetupQr(const String& qrText) {
   logoHide();
@@ -208,7 +235,8 @@ static int ringErasedTo = 0;                   // degrees of the ring already re
 void showAnnouncement(const String& text) {
   if (!drawFitted(text, TFT_WHITE, JetBrainsMono20, 5, 14) &&
       !drawFitted(text, TFT_WHITE, JetBrainsMono14, 7, 12)) {
-    drawFitted("Nachricht zu lang (" + String(text.length()) + " Bytes)", TFT_RED, JetBrainsMono14);
+    showError(Err::MESSAGE_TOO_LONG, String(text.length()) + " Bytes");
+    return;
   }
   tft.loadFont(JetBrainsMono14);
   tft.setTextDatum(MC_DATUM);
