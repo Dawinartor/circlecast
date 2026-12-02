@@ -1,5 +1,7 @@
 // Last received message, kept in NVS so it survives a restart.
 // The pager shows it again after boot until the next message arrives or it is acknowledged.
+// After the retention period (RETENTION_DAYS in the backend, sent as desired property
+// "retentionDays") without a new message, the stored message is dropped.
 #pragma once
 
 #include <Arduino.h>
@@ -11,10 +13,18 @@ struct PagerMessage {
   bool hasFrom = false;
   bool own = false;    // sent from this pager
   uint16_t showSeconds = 0;   // > 0 = instant announcement, shown this long and not stored
+  uint32_t at = 0;            // send time (Unix seconds) as stored, 0 = unknown
 };
+
+constexpr uint16_t DEFAULT_RETENTION_DAYS = 14;   // until the backend sends its own value
 
 bool loadLastMessage(PagerMessage& msg, bool& acked);   // false = nothing stored yet
 void saveLastMessage(const PagerMessage& msg);          // stores it as not acknowledged
 void markLastMessageAcked();
+void clearLastMessage();                                // the retention setting stays
 bool sameMessage(const PagerMessage& a, const PagerMessage& b);
 bool isOlder(const PagerMessage& a, const PagerMessage& b);   // a was sent before b (only known if both have an ID)
+uint32_t messageTime(const PagerMessage& m);            // send time from the ID, else the stored time, 0 = unknown
+bool isExpired(const PagerMessage& m);                  // older than the retention period (false without valid clock)
+uint16_t retentionDays();
+void setRetentionDays(int days);                        // 1-365, stored in NVS if it changed

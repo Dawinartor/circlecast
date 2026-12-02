@@ -63,6 +63,9 @@ uint32_t qrShownAt = 0;
 bool confirmActive = false;     // "In der Warteschlange" confirmation on screen
 uint32_t confirmShownAt = 0;
 
+// The stored message is dropped after the retention period; checked at boot and every hour
+constexpr uint32_t EXPIRY_CHECK_MS = 60UL * 60 * 1000;
+
 constexpr uint32_t LONG_PRESS_MS = 2000;
 constexpr uint32_t SETUP_PRESS_MS = 8000;
 
@@ -319,9 +322,37 @@ void tickInstant() {
   }
 }
 
-// New message: store it and show it, unless it is the one already stored (redelivery)
-// or an older one (e.g. from the twin after a reconnect)
+// Drops the stored message once it is older than the retention period. If it is on screen,
+// the logo comes back; overlays return to the logo instead of the message. true = dropped.
+bool discardExpiredMessage() {
+  PagerMessage last;
+  bool acked;
+  if (!loadLastMessage(last, acked) || !isExpired(last)) return false;
+  clearLastMessage();
+  Serial.printf("Stored message older than %u days, discarded\n", retentionDays());
+  returnToMessage = false;
+  if (instantReturn == Screen::Message) instantReturn = Screen::Logo;
+  if (!sendQrShown && !instantActive && !confirmActive && !logoIsIdle()) logoAck();
+  return true;
+}
+
+// Called from loop()
+void tickExpiry() {
+  static uint32_t lastCheck = 0;
+  static bool checked = false;
+  if (checked && millis() - lastCheck < EXPIRY_CHECK_MS) return;
+  checked = true;
+  lastCheck = millis();
+  discardExpiredMessage();
+}
+
+// New message: store it and show it, unless it is the one already stored (redelivery),
+// an older one (e.g. from the twin after a reconnect) or past the retention period
 void handleMessage(const PagerMessage& m) {
+  if (isExpired(m)) {
+    Serial.println("Message past the retention period, ignored");
+    return;
+  }
   PagerMessage last;
   bool acked;
   if (loadLastMessage(last, acked) && (sameMessage(m, last) || isOlder(m, last))) {
@@ -335,6 +366,7 @@ void handleMessage(const PagerMessage& m) {
 // End of the catch-up window: show the newest queued message, or else the stored one
 void finishCatchUp() {
   catchUpUntil = 0;
+  discardExpiredMessage();
   PagerMessage last;
   bool acked = false;
   bool hasLast = loadLastMessage(last, acked);
@@ -350,6 +382,7 @@ void finishCatchUp() {
 // Catch-up after boot: keep the newest candidate. Queued messages arrive in order;
 // the twin message can come before or after them, so compare IDs where possible.
 void offerCatchUp(const PagerMessage& m) {
+  if (isExpired(m)) return;
   if (catchUpHasMessage && isOlder(m, catchUpLatest)) return;
   catchUpLatest = m;
   catchUpHasMessage = true;
@@ -359,6 +392,7 @@ void offerCatchUp(const PagerMessage& m) {
 // Desired properties, set by the backend:
 //   "lastMessage"  newest circle message (read after every connect)
 //   "brightness"   backlight in percent, set on the send page (read after connect and live)
+//   "retentionDays" days the stored message is kept (RETENTION_DAYS, read after connect and live)
 // Reported properties, set by the pager: "wifi" (network name) and "firmware" (build date),
 // shown under "Geräteinfo" on the send page.
 const char* TWIN_RES_PREFIX = "$iothub/twin/res/";
@@ -381,16 +415,22 @@ void reportDeviceInfo() {
   if (!mqtt.publish(topic.c_str(), body.c_str())) Serial.println("Twin report failed");
 }
 
-void applyDesiredBrightness(JsonVariantConst desired) {
+// Brightness and retention period. A shorter retention period applies right away.
+void applyDesiredSettings(JsonVariantConst desired) {
   if (desired["brightness"].is<int>()) applyBrightness(desired["brightness"].as<int>());
+  if (desired["retentionDays"].is<int>()) {
+    setRetentionDays(desired["retentionDays"].as<int>());
+    discardExpiredMessage();
+  }
 }
 
-// Live change of desired properties: only the brightness is handled here. The newest
-// message also arrives as a cloud-to-device message, so "lastMessage" is ignored.
+// Live change of desired properties: only the settings are handled here. The newest
+// message also arrives as a cloud-to-device message, and the cleanup removes an expired
+// one with "lastMessage": null, so "lastMessage" is ignored.
 void onDesiredPatch(const String& body) {
   JsonDocument doc;
   if (deserializeJson(doc, body) != DeserializationError::Ok) return;
-  applyDesiredBrightness(doc.as<JsonVariantConst>());
+  applyDesiredSettings(doc.as<JsonVariantConst>());
 }
 
 // Response topic: $iothub/twin/res/{status}/?$rid={id}, payload {"desired":{…},"reported":{…}}
@@ -403,7 +443,7 @@ void onTwinResponse(const char* topic, const String& body) {
   }
   JsonDocument doc;
   if (deserializeJson(doc, body) != DeserializationError::Ok) return;
-  applyDesiredBrightness(doc["desired"]);
+  applyDesiredSettings(doc["desired"]);
   JsonObject last = doc["desired"]["lastMessage"];
   if (last.isNull() || !last["text"].is<const char*>()) return;
 
@@ -512,6 +552,7 @@ void syncTime() {
 // After a reconnect the logo replaced whatever was on screen:
 // bring back the stored message unless it was acknowledged
 void restoreAfterReconnect() {
+  discardExpiredMessage();
   PagerMessage last;
   bool acked;
   if (loadLastMessage(last, acked) && !acked) showStoredMessage();
@@ -641,6 +682,7 @@ void loop() {
   if (catchUpUntil && (int32_t)(millis() - catchUpUntil) >= 0) finishCatchUp();
   tickInstant();
   tickSendQr();
+  tickExpiry();
   checkButton();
   logoTick();
 }

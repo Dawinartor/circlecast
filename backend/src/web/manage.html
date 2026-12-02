@@ -144,7 +144,7 @@ button.ghost.danger{color:var(--err);border-color:var(--err)}
   </section>
 
   <section class="panel hidden" id="panel-history">
-  <h2>Verlauf <small>zuletzt gesendet</small></h2>
+  <h2>Verlauf <small id="historyHint">zuletzt gesendet</small></h2>
   <div class="card" id="history"></div>
   </section>
 
@@ -262,7 +262,9 @@ function renderQueue() {
 function renderHistory() {
   const box = $('history');
   box.replaceChildren();
-  if (!data.history.length) { box.append(el('div', 'empty', 'Noch nichts gesendet.')); return; }
+  const days = data.rules.retentionDays;   // older messages are deleted by the daily cleanup
+  $('historyHint').textContent = 'letzte ' + days + ' Tage';
+  if (!data.history.length) { box.append(el('div', 'empty', 'In den letzten ' + days + ' Tagen nichts gesendet.')); return; }
   for (const m of data.history) {
     const row = el('div', 'row');
     const main = el('div', 'grow');

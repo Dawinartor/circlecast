@@ -1,7 +1,10 @@
 #include "inbox.h"
 #include <Preferences.h>
+#include <time.h>
 
 static const char* NS = "inbox";
+static const time_t VALID_TIME = 1700000000;   // clock is set (NTP), same check as in main.cpp
+static uint16_t keepDays = 0;                  // 0 = not loaded from NVS yet
 
 bool loadLastMessage(PagerMessage& msg, bool& acked) {
   Preferences prefs;
@@ -13,6 +16,7 @@ bool loadLastMessage(PagerMessage& msg, bool& acked) {
     msg.text    = prefs.getString("text", "");
     msg.hasFrom = prefs.getBool("hasFrom", false);
     msg.own     = prefs.getBool("own", false);
+    msg.at      = prefs.getUInt("at", 0);
     acked       = prefs.getBool("acked", false);
   }
   prefs.end();
@@ -27,6 +31,11 @@ void saveLastMessage(const PagerMessage& msg) {
   prefs.putString("text", msg.text);
   prefs.putBool("hasFrom", msg.hasFrom);
   prefs.putBool("own", msg.own);
+  // Send time for the retention period: from the ID, or the receive time for plain text
+  time_t now = time(nullptr);
+  uint32_t at = messageTime(msg);
+  if (!at && now > VALID_TIME) at = (uint32_t)now;
+  prefs.putUInt("at", at);
   prefs.putBool("acked", false);
   prefs.end();
 }
@@ -35,6 +44,13 @@ void markLastMessageAcked() {
   Preferences prefs;
   prefs.begin(NS, false);
   if (prefs.isKey("text")) prefs.putBool("acked", true);
+  prefs.end();
+}
+
+void clearLastMessage() {
+  Preferences prefs;
+  prefs.begin(NS, false);
+  for (const char* key : {"id", "from", "text", "hasFrom", "own", "at", "acked"}) prefs.remove(key);
   prefs.end();
 }
 
@@ -48,4 +64,39 @@ bool sameMessage(const PagerMessage& a, const PagerMessage& b) {
 bool isOlder(const PagerMessage& a, const PagerMessage& b) {
   if (!a.id.length() || !b.id.length()) return false;
   return a.id < b.id;
+}
+
+uint32_t messageTime(const PagerMessage& m) {
+  if (m.id.length()) {
+    unsigned long long ms = strtoull(m.id.c_str(), nullptr, 10);
+    if (ms / 1000 > (unsigned long long)VALID_TIME) return (uint32_t)(ms / 1000);
+  }
+  return m.at;
+}
+
+bool isExpired(const PagerMessage& m) {
+  time_t now = time(nullptr);
+  uint32_t at = messageTime(m);
+  if (now < VALID_TIME || !at || (uint32_t)now <= at) return false;
+  return (uint32_t)now - at > uint32_t(retentionDays()) * 24 * 60 * 60;
+}
+
+uint16_t retentionDays() {
+  if (!keepDays) {
+    Preferences prefs;
+    prefs.begin(NS, true);
+    keepDays = prefs.getUShort("keepDays", DEFAULT_RETENTION_DAYS);
+    prefs.end();
+  }
+  return keepDays;
+}
+
+void setRetentionDays(int days) {
+  if (days < 1 || days > 365 || days == retentionDays()) return;
+  keepDays = (uint16_t)days;
+  Preferences prefs;
+  prefs.begin(NS, false);
+  prefs.putUShort("keepDays", keepDays);
+  prefs.end();
+  Serial.printf("Retention %u days\n", keepDays);
 }

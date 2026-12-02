@@ -192,8 +192,11 @@ Alle optional, als App-Einstellungen der Function App. Eine geänderte Einstellu
 | `GAP_MINUTES` | 60 | Mindestabstand zwischen zwei Nachrichten in der Runde |
 | `QUIET_FROM` / `QUIET_UNTIL` | 22 / 7 | Nachtruhe (Stunde, Europe/Berlin). Gleiche Werte schalten sie ab. |
 | `NAME_POOL` | eingebaute Liste | kommagetrennte Namen für Pager, die ohne Namen gekoppelt werden, je max. 14 Zeichen |
+| `RETENTION_DAYS` | 14 | Tage, die eine Nachricht aufbewahrt wird: im Verlauf der Admin-Seite, in den Device Twins und auf den Pagern |
 
 Nachrichten müssen außerdem auf das runde Display passen. Die Sende-Seite sperrt Text, der nicht passt, und das Backend prüft noch einmal.
+
+**Tägliches Aufräumen:** Jeden Tag um 06:30 (Europe/Berlin) löscht der Timer `cleanup` gesendete und abgebrochene Nachrichten, die älter als `RETENTION_DAYS` sind (wartende bleiben), entfernt eine abgelaufene neueste Nachricht aus den Device Twins, löscht benutzte und abgelaufene PINs sowie alte Zähler der PIN-Drossel und entfernt Pager, die länger als 60 Tage offline sind, wie **Entfernen** in der Admin-Seite (sie müssen danach neu gekoppelt werden). Ins Log schreibt er nur die Anzahl je Tabelle, dazu ID und Name entfernter Pager, nie Nachrichtentexte. Die Pager erfahren `RETENTION_DAYS` über ihren Device Twin und verwerfen ihre gespeicherte Nachricht nach derselben Zeit ohne neue. Sofort ausführen: `POST /api/manage/cleanup` mit dem Function Key im Header `x-functions-key`.
 
 Die Zeitzone ist in `backend/src/lib/rules.js` (`TZ`) und in den Webseiten fest auf Europe/Berlin gesetzt. Dort ändern, falls deine Runde woanders lebt.
 

@@ -4,6 +4,7 @@
 // The device is only created in IoT Hub at this point.
 const { app } = require('@azure/functions');
 const { table, registry, getOrNull } = require('../lib/clients');
+const { RULES } = require('../lib/rules');
 
 const MAX_FAILS_PER_MINUTE = 10;   // prevents brute-forcing all PINs
 
@@ -79,6 +80,10 @@ app.http('claim', {
       nameSource: pairing.nameSource ?? 'custom',
       createdAt: new Date().toISOString(),
     });
+
+    // Tell the new pager how long to keep a message. The daily cleanup keeps this in sync later.
+    await registry.updateTwin(pairing.deviceId, { properties: { desired: { retentionDays: RULES.retentionDays } } }, '*')
+        .catch((err) => context.warn(`retentionDays not set for ${pairing.deviceId}: ${err.message}`));
 
     const key = device.authentication.symmetricKey.primaryKey;
     const host = process.env.IOTHUB_HOST;

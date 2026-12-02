@@ -17,6 +17,7 @@ const RULES = {
   gapMinutes: setting('GAP_MINUTES', 60),    // minimum gap between two messages in the circle
   quietFrom: setting('QUIET_FROM', 22),      // quiet hours start at ... o'clock (Europe/Berlin)
   quietUntil: setting('QUIET_UNTIL', 7),     // ... and end at ... o'clock. Equal values = no quiet hours
+  retentionDays: Math.max(1, setting('RETENTION_DAYS', 14)),   // days a message is kept (history, twins, pagers)
 };
 
 const TZ = 'Europe/Berlin';
@@ -44,6 +45,18 @@ function nextAllowed(date) {
   let t = new Date(date);
   while (isQuiet(t)) t = new Date(t.getTime() + 5 * 60_000);
   return t;
+}
+
+// ---------- Retention ----------
+// Message IDs (row keys) start with the time in ms: "1764488400000-a1b2c3". 0 = unknown.
+function messageTime(id) {
+  const ms = Number.parseInt(String(id), 10);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+// Messages created before this time (ms, as row key prefix) are past the retention period
+function retentionCutoff(now = Date.now()) {
+  return now - RULES.retentionDays * 24 * 60 * 60_000;
 }
 
 // ---------- Send token ----------
@@ -130,4 +143,4 @@ function checkText(raw) {
   return { text };
 }
 
-module.exports = { checkText, RULES, berlinParts, isQuiet, sendToken, verifySender, queuedMessages, lastSentAt, schedule, sentTodayCount };
+module.exports = { checkText, RULES, berlinParts, messageTime, retentionCutoff, isQuiet, sendToken, verifySender, queuedMessages, lastSentAt, schedule, sentTodayCount };

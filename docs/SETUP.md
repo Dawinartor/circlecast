@@ -194,8 +194,11 @@ All optional, set them as app settings on the Function App. Changing a setting r
 | `GAP_MINUTES` | 60 | minimum gap between two messages in the circle |
 | `QUIET_FROM` / `QUIET_UNTIL` | 22 / 7 | quiet hours (hour of day, Europe/Berlin). Equal values switch them off. |
 | `NAME_POOL` | built-in list | comma-separated names for pagers paired without a name, max. 14 characters each |
+| `RETENTION_DAYS` | 14 | days a message is kept: in the history on the admin page, in the device twins and on the pagers |
 
 Messages also have to fit on the round display. The send page blocks text that doesn't fit, and the backend checks again.
+
+**Daily cleanup:** Every day at 06:30 (Europe/Berlin) the `cleanup` timer deletes sent and cancelled messages older than `RETENTION_DAYS` (queued ones stay), removes an expired newest message from the device twins, deletes used and expired PINs and old throttle counters, and removes pagers that have been offline for more than 60 days, like **Entfernen** on the admin page (they have to be paired again). It logs only counts per table, plus ID and name of removed pagers, never message texts. The pagers learn `RETENTION_DAYS` through their device twin and drop their stored message after the same time without a new one. To run the cleanup right away, call `POST /api/manage/cleanup` with the function key in the `x-functions-key` header.
 
 The time zone is fixed to Europe/Berlin in `backend/src/lib/rules.js` (`TZ`) and in the web pages. Change it there if your circle lives elsewhere.
 
