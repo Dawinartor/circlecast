@@ -77,8 +77,7 @@ button.ghost.danger{color:var(--err);border-color:var(--err)}
 .quick button{flex:1}
 .attn{display:flex;gap:10px;align-items:flex-start;margin-top:20px;padding:10px 12px;border:1px solid var(--amber);border-radius:12px;font-size:14px}
 .attn ul{margin:0;padding-left:18px}
-.menu{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 12px 36px}
-.menu button{padding:6px 10px;font-size:13px}
+.actions button.more{align-self:flex-end;}
 button.more{background:transparent;color:var(--muted);border:1px solid var(--line);padding:2px 10px;font-size:18px;line-height:1.2;font-weight:600}
 button.more[aria-expanded="true"]{color:var(--fg);border-color:var(--fg)}
 button.wide{width:100%;padding:10px}
@@ -343,32 +342,31 @@ function renderDevices() {
     const sent = 'heute ' + d.sentToday + ' von ' + data.rules.maxPerDay + ' gesendet';
     const origin = d.nameSource === 'random' ? ' · Zufallsname' : '';
     main.append(title, el('div', 'meta', sent + origin));
+    const open = openMenu === d.deviceId;
 
+    // Right column: the ⋯ button, and below it the actions once it's pressed
+    const actions = el('div', 'actions');
     const more = el('button', 'more', '⋯');
     more.setAttribute('aria-label', 'Aktionen für ' + d.name);
-    more.setAttribute('aria-expanded', String(openMenu === d.deviceId));
-    more.addEventListener('click', () => { openMenu = openMenu === d.deviceId ? null : d.deviceId; renderDevices(); });
-    row.append(dot, main, more);
-    wrap.append(row);
-
-    if (openMenu === d.deviceId) {
-      const menu = el('div', 'menu');
+    more.setAttribute('aria-expanded', String(open));
+    more.addEventListener('click', () => { openMenu = open ? null : d.deviceId; renderDevices(); });
+    actions.append(more);
+    if (open) {
+      main.append(el('div', 'meta', d.deviceId));
       const edit = el('button', 'ghost', 'Umbenennen');
       edit.addEventListener('click', () => rename(d, edit));
-      menu.append(edit);
+      actions.append(edit);
       if (limitReached) {   // only when it matters
         const reset = el('button', 'ghost teal', 'Limit zurücksetzen');
         reset.addEventListener('click', () => resetLimit(d, reset));
-        menu.append(reset);
+        actions.append(reset);
       }
       const remove = el('button', 'ghost danger', 'Entfernen');
       remove.addEventListener('click', () => removeDevice(d, remove));
-      menu.append(remove);
-      const id = el('div', 'meta', 'Geräte-ID ' + d.deviceId);
-      id.style.flexBasis = '100%';
-      menu.append(id);
-      wrap.append(menu);
+      actions.append(remove);
     }
+    row.append(dot, main, actions);
+    wrap.append(row);
     box.append(wrap);
   }
 }
