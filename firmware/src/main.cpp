@@ -111,7 +111,7 @@ void checkButton() {
     if (sendQrShown) return;
     if (held > 50 && !logoVisible()) {        // acknowledge: back to the logo
       logoAck();
-      markLastMessageAcked();                 // don't show it again after a restart
+      markLastMessageAcked();                 // don't bring it back after a reconnect (a restart does)
     }
   }
 }
@@ -374,8 +374,8 @@ void finishCatchUp() {
   if (catchUpHasMessage && !(hasLast && (sameMessage(catchUpLatest, last) || isOlder(catchUpLatest, last)))) {
     saveLastMessage(catchUpLatest);
     notify(catchUpLatest);
-  } else if (hasLast && !acked) {
-    notify(last);
+  } else if (hasLast) {
+    notify(last);   // after a restart also when it was acknowledged: the pager never boots into an empty logo
   }
   catchUpHasMessage = false;
 }

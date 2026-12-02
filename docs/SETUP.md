@@ -186,7 +186,7 @@ Before giving a pager away or throwing it out: press **Entfernen** (remove) on t
 
 While your message waits, the send page shows **Deine Nachricht wartet** (your message is waiting); tap **Platz anzeigen** to see its place in the queue. On the admin page, **Jetzt senden** (send now) sends a queued message immediately, ignoring the gap and quiet hours; the rest of the queue keeps its rhythm. The history marks it **Vorgezogen** (sent early).
 
-On the pager, a short press acknowledges a message and brings back the logo.
+On the pager, a short press acknowledges a message and brings back the logo. After a restart the latest message is shown again.
 
 **Brightness and device info:** The send page has a second tab, **Einstellungen** (settings). There you set the brightness (5–100 %, 8-pin module only) and see the pager's name, online state, Wi-Fi, firmware build, pairing date and device ID. The brightness goes to the pager through its device twin, takes effect immediately and survives a restart.
 

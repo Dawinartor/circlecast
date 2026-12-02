@@ -1,5 +1,6 @@
 // Last received message, kept in NVS so it survives a restart.
-// The pager shows it again after boot until the next message arrives or it is acknowledged.
+// The pager shows it again after every restart (acknowledged or not), until the next message
+// arrives. Acknowledging only hides it until then, also across reconnects.
 // After the retention period (RETENTION_DAYS in the backend, sent as desired property
 // "retentionDays") without a new message, the stored message is dropped.
 #pragma once

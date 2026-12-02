@@ -184,7 +184,7 @@ Bevor du einen Pager weitergibst oder entsorgst: In der Admin-Seite **Entfernen*
 
 Solange deine Nachricht wartet, zeigt die Sende-Seite **Deine Nachricht wartet**; **Platz anzeigen** verrät ihren Platz in der Warteschlange. Auf der Admin-Seite verschickt **Jetzt senden** eine wartende Nachricht sofort, ohne Abstand und Nachtruhe; der Rest der Warteschlange behält seinen Rhythmus. Im Verlauf ist sie als **Vorgezogen** markiert.
 
-Am Pager quittiert ein kurzer Druck eine Nachricht und holt das Logo zurück.
+Am Pager quittiert ein kurzer Druck eine Nachricht und holt das Logo zurück. Nach einem Neustart erscheint die letzte Nachricht wieder.
 
 **Helligkeit und Geräteinfo:** Die Sende-Seite hat einen zweiten Tab, **Einstellungen**. Dort stellst du die Helligkeit ein (5–100 %, nur 8-Pin-Modul) und siehst Name, Online-Status, WLAN, Firmware-Stand, Kopplungsdatum und Geräte-ID des Pagers. Die Helligkeit erreicht den Pager über seinen Device Twin, wirkt sofort und bleibt nach einem Neustart erhalten.
 
