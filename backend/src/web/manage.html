@@ -460,9 +460,7 @@ function renderDevices() {
     if (d.enabled === false) title.append(el('span', 'badge amber', 'gesperrt'));
     const fwState = firmwareState(d);   // details on the "Wartung" tab
     if (fwState.badge) title.append(el('span', 'badge ' + fwState.cls, fwState.badge));
-    const sent = 'heute ' + d.sentToday + ' von ' + data.rules.maxPerDay + ' gesendet';
-    const origin = d.nameSource === 'random' ? ' · Zufallsname' : '';
-    main.append(title, el('div', 'meta', sent + origin));
+    main.append(title, el('div', 'meta', 'heute ' + d.sentToday + ' von ' + data.rules.maxPerDay + ' gesendet'));
 
     const icons = el('div', 'icons');
     icons.append(
