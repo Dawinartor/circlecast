@@ -16,7 +16,7 @@ const char* SHOW_NAMES[] = {"logo", "clock", "both"};
 const char* CLOCK_NAMES[] = {"24h", "24h-seconds", "12h"};
 const char* DEFAULT_TZ = "CET-1CEST,M3.5.0,M10.5.0/3";   // Europe/Berlin, like the backend
 
-constexpr uint8_t DEFAULT_BRIGHTNESS = 20;   // percent: dim at night, also against burn-in
+constexpr uint8_t DEFAULT_BRIGHTNESS = 20;   // percent: dim at night
 constexpr int MAX_W_CLOCK = 200;             // clock alone: width of the round display minus margin
 constexpr int MAX_W_BOTH = 156;              // inside the logo, between the dots left and right
 
@@ -29,10 +29,8 @@ struct Settings {
   String tz = DEFAULT_TZ;
 } cfg;
 
-// Last drawn time: what, where, and the area to clear
+// Last drawn time and the area it covers
 int lastKey = -1;
-int lastMinute = -1;
-int shiftX = 0, shiftY = 0;
 bool boxValid = false;
 int boxX = 0, boxY = 0, boxW = 0, boxH = 0;
 
@@ -135,7 +133,6 @@ void standbyDraw() {
   if (cfg.show != SHOW_CLOCK) logoReady(cfg.show == SHOW_LOGO);   // waves only without the clock
   boxValid = false;
   lastKey = -1;
-  lastMinute = -1;
   standbyTick();
 }
 
@@ -159,30 +156,21 @@ void standbyTick() {
     snprintf(text, sizeof(text), "%02d:%02d", t.tm_hour, t.tm_min);
   }
 
-  // Moves a few pixels once a minute, so the digits don't burn in over the night
-  bool moved = !boxValid;
-  if (t.tm_min != lastMinute) {
-    lastMinute = t.tm_min;
-    int r = cfg.show == SHOW_BOTH ? 2 : 4;
-    shiftX = int(esp_random() % (2 * r + 1)) - r;
-    shiftY = int(esp_random() % (2 * r + 1)) - r;
-    moved = true;
-  }
+  const bool first = !boxValid;   // first draw after standbyDraw(): nothing to overdraw yet
 
   // Largest font that fits: 48 px, or 32 px for the longer formats
   const int maxW = cfg.show == SHOW_BOTH ? MAX_W_BOTH : MAX_W_CLOCK;
   tft.loadFont(JetBrainsMonoClock48);
   if (tft.textWidth(text) > maxW) tft.loadFont(JetBrainsMonoClock32);
 
-  if (moved && boxValid) tft.fillRect(boxX, boxY, boxW, boxH, TFT_BLACK);
-  const int x = 120 + shiftX, y = 120 + shiftY;
+  const int x = 120, y = 120;
   const int w = tft.textWidth(text), h = tft.fontHeight();
   tft.setTextDatum(MC_DATUM);
   tft.setTextColor(TFT_WHITE, TFT_BLACK);
-  tft.setTextPadding(moved ? 0 : boxW - 4);   // same place: overdraw the old digits, no flicker
+  tft.setTextPadding(first ? 0 : boxW - 4);   // overdraw the old digits in place, no flicker
   tft.drawString(text, x, y);
   tft.setTextPadding(0);
-  int newW = max(w + 4, moved ? 0 : boxW);
+  int newW = max(w + 4, first ? 0 : boxW);
   boxX = x - newW / 2;
   boxY = y - h / 2 - 2;
   boxW = newW;
