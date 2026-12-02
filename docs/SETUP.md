@@ -115,7 +115,7 @@ npm install
 func azure functionapp publish func-circlecast --javascript
 ```
 
-At the end, `func` lists the functions it found: `assets`, `brightness`, `claim`, `dispatch`, `manage-*`, `page`, `pairing`, `send` and `status`. If that list is empty, `node_modules` is probably missing. Run `npm install` and publish again.
+At the end, `func` lists the functions it found: `assets`, `brightness`, `claim`, `dispatch`, `firmware`, `manage-*`, `page`, `pairing`, `send` and `status`. If that list is empty, `node_modules` is probably missing. Run `npm install` and publish again.
 
 For local runs with `func start`, create `backend/local.settings.json` (it is git-ignored). Locally, the backend signs in with your `az login` account, so that account needs the same two roles as the managed identity.
 
@@ -140,15 +140,23 @@ For local runs with `func start`, create `backend/local.settings.json` (it is gi
 
    This address is not a secret. It is where the pager redeems its PIN and where the send QR code points.
 
-2. Connect the ESP32 via USB-C and flash:
+2. Create the key that signs firmware updates (once, see [OTA](OTA.md)). The firmware doesn't build without its public key:
+
+   ```bash
+   python3 firmware/tools/release.py keygen
+   ```
+
+3. Connect the ESP32 via USB-C and flash:
 
    ```bash
    pio run -d firmware -t upload -t monitor
    ```
 
+   This is a `dev` build that ignores updates over the air. For pagers that should update themselves, flash an official build instead: `CIRCLECAST_CHANNEL=official pio run -d firmware -e c3 -t upload`.
+
    If the upload fails: hold BOOT, press RST briefly, release BOOT, and try again. Close any serial monitor before uploading.
 
-3. The display shows the CircleCast logo and then the setup screen, because nothing is configured yet.
+4. The display shows the CircleCast logo and then the setup screen, because nothing is configured yet.
 
 ## 6. Pair the first pager
 

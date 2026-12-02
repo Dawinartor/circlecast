@@ -193,7 +193,8 @@ function renderSettings() {
   const dot = el('span', 'dot' + (d.connected ? '' : ' off'));
   $('infoState').replaceChildren(...(d.connected === null ? ['unbekannt'] : [dot, d.connected ? 'online' : 'offline']));
   $('infoWifi').textContent = d.wifi || 'noch unbekannt';
-  $('infoFirmware').textContent = buildDate(d.firmware);
+  // Version and build date; pagers from before OTA only report the build date
+  $('infoFirmware').textContent = d.firmwareBuilt ? d.firmware + ' ' + buildDate(d.firmwareBuilt) : buildDate(d.firmware);
   $('infoPaired').textContent = d.pairedAt ? date(d.pairedAt) : 'unbekannt';
   $('infoId').textContent = d.deviceId;
 }

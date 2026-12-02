@@ -22,6 +22,7 @@
 #include "claim.h"
 #include "logo.h"
 #include "inbox.h"
+#include "ota.h"
 
 PagerConfig cfg;
 IotHubCredentials hub;
@@ -393,8 +394,10 @@ void offerCatchUp(const PagerMessage& m) {
 //   "lastMessage"  newest circle message (read after every connect)
 //   "brightness"   backlight in percent, set on the send page (read after connect and live)
 //   "retentionDays" days the stored message is kept (RETENTION_DAYS, read after connect and live)
-// Reported properties, set by the pager: "wifi" (network name) and "firmware" (build date),
-// shown under "Geräteinfo" on the send page.
+//   "ota"          firmware update for official builds (see ota.h, read after connect and live)
+// Reported properties, set by the pager: "wifi" (network name), "firmware" (version) and
+// "firmwareBuilt" (build date), shown under "Geräteinfo" on the send page, plus "chip",
+// "channel" (official / dev) and "ota" (state of the last update) for the admin page.
 const char* TWIN_RES_PREFIX = "$iothub/twin/res/";
 const char* TWIN_DESIRED_PREFIX = "$iothub/twin/PATCH/properties/desired/";
 const char* FIRMWARE_BUILD = __DATE__;   // e.g. "Nov 30 2026"
@@ -408,7 +411,11 @@ void requestTwin() {
 void reportDeviceInfo() {
   JsonDocument doc;
   doc["wifi"] = WiFi.SSID();
-  doc["firmware"] = FIRMWARE_BUILD;
+  doc["firmware"] = firmwareVersion();
+  doc["firmwareBuilt"] = FIRMWARE_BUILD;
+  doc["chip"] = firmwareChip();
+  doc["channel"] = firmwareChannel();
+  fillOtaReport(doc["ota"].to<JsonObject>());
   String body;
   serializeJson(doc, body);
   String topic = "$iothub/twin/PATCH/properties/reported/?$rid=" + String(++twinRequestId);
@@ -424,6 +431,40 @@ void applyDesiredSettings(JsonVariantConst desired) {
   }
 }
 
+// ---------- Firmware update ----------
+// The twin callback only takes note of the update. It is installed from loop(), once no
+// overlay is on screen and the catch-up after boot is done (see tickOta).
+JsonDocument otaOffer;
+bool otaOffered = false;
+
+void offerOta(JsonVariantConst ota) {
+  if (ota.isNull() || !otaWanted(ota)) return;
+  otaOffer.set(ota);   // copy: the twin document is gone after the callback
+  otaOffered = true;
+}
+
+void otaProgress(int percent) {
+  showStatus("Update " + String(percent) + " %");
+}
+
+// Called from loop()
+void tickOta() {
+  if (!otaOffered || catchUpUntil || sendQrShown || instantActive || confirmActive) return;
+  otaOffered = false;
+  if (!otaWanted(otaOffer.as<JsonVariantConst>())) return;   // e.g. waiting after a failed download
+  String version = otaOffer["version"] | "";
+  Serial.printf("Installing update %s\n", version.c_str());
+  mqtt.disconnect();   // frees the MQTT TLS connection, the download needs its own
+  tls.stop();
+  online = false;
+  logoHide();
+  showStatus("Update " + version + " ...");
+  String error = otaInstall(otaOffer.as<JsonVariantConst>(), otaProgress);   // restarts on success
+  showInfo("Update fehlgeschlagen\n" + error);
+  waitMs(4000);
+  logoReady();         // loop() reconnects, reports the error and brings the message back
+}
+
 // Live change of desired properties: only the settings are handled here. The newest
 // message also arrives as a cloud-to-device message, and the cleanup removes an expired
 // one with "lastMessage": null, so "lastMessage" is ignored.
@@ -431,6 +472,7 @@ void onDesiredPatch(const String& body) {
   JsonDocument doc;
   if (deserializeJson(doc, body) != DeserializationError::Ok) return;
   applyDesiredSettings(doc.as<JsonVariantConst>());
+  offerOta(doc["ota"]);
 }
 
 // Response topic: $iothub/twin/res/{status}/?$rid={id}, payload {"desired":{…},"reported":{…}}
@@ -444,6 +486,7 @@ void onTwinResponse(const char* topic, const String& body) {
   JsonDocument doc;
   if (deserializeJson(doc, body) != DeserializationError::Ok) return;
   applyDesiredSettings(doc["desired"]);
+  offerOta(doc["desired"]["ota"]);
   JsonObject last = doc["desired"]["lastMessage"];
   if (last.isNull() || !last["text"].is<const char*>()) return;
 
@@ -581,6 +624,7 @@ void connectMqtt() {
       showStatus("IoT Hub Fehler " + String(state));
     }
     waitMs(5000);
+    otaHealthTick();   // after an update: fall back if IoT Hub stays out of reach
     connectWifi();
   }
   String topic = "devices/" + hub.deviceId + "/messages/devicebound/#";
@@ -588,6 +632,7 @@ void connectMqtt() {
   mqtt.subscribe("$iothub/twin/res/#");
   mqtt.subscribe("$iothub/twin/PATCH/properties/desired/#");
   online = true;
+  otaConfirm();              // a pending update works: keep it
   if (!everConnected) catchUpUntil = millis() + CATCH_UP_MS;
   requestTwin();             // newest circle message, also if the queued one has expired
   reportDeviceInfo();        // Wi-Fi name and firmware for the send page
@@ -642,6 +687,8 @@ void redeemPin() {
 void setup() {
   Serial.begin(115200);
   delay(1500);
+  Serial.printf("CircleCast %s (%s, %s)\n", firmwareVersion(), firmwareChannel(), firmwareChip());
+  otaBootCheck();          // after an update: count the start, fall back after too many
   pinMode(PIN_BTN, INPUT_PULLUP);
   // Wi-Fi credentials live only in our own config. Otherwise the Wi-Fi driver keeps a second
   // copy in its own NVS area, which would survive a change in the setup portal.
@@ -683,6 +730,7 @@ void loop() {
   tickInstant();
   tickSendQr();
   tickExpiry();
+  tickOta();
   checkButton();
   logoTick();
 }

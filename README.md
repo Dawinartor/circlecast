@@ -79,6 +79,7 @@ You need an ESP32-C3 SuperMini, a round 1.28″ GC9A01 display (ideally the 8-pi
 
 - [Build and setup guide](docs/SETUP.md)
 - [Pinout and wiring](firmware/docs/PINOUT.md)
+- [Firmware updates over the air](docs/OTA.md)
 - [Logo and colors](brand/README.md)
 
 ## Built with Claude

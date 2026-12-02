@@ -79,6 +79,7 @@ Du brauchst einen ESP32-C3 SuperMini, ein rundes 1,28″-GC9A01-Display (am best
 
 - [Nachbau und Einrichtung](docs/SETUP.de.md)
 - [Pinout und Verkabelung](firmware/docs/PINOUT.de.md)
+- [Firmware-Updates über WLAN](docs/OTA.de.md)
 - [Logo und Farben](brand/README.de.md)
 
 ## Gebaut mit Claude

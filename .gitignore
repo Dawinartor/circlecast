@@ -1,3 +1,5 @@
 .idea/
 .DS_Store
 CLAUDE.md
+# Firmware release for OTA, made by firmware/tools/release.py and deployed with the backend
+backend/firmware/

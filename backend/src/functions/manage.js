@@ -9,6 +9,7 @@
 //   POST /api/manage/reset-limit      { deviceId }  give a pager its full daily limit again
 //   POST /api/manage/remove           { deviceId }  remove a pager from the circle (IoT Hub + table)
 //   POST /api/manage/cleanup          run the daily cleanup right away (defined in cleanup.js)
+//   POST /api/manage/rollout          offer the current firmware release to all official pagers
 // The API routes use the function key (header x-functions-key), like /api/pairing.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -19,6 +20,7 @@ const { deliverToAll, sendCircleMessage } = require('../lib/delivery');
 const { removeDevice } = require('../lib/devices');
 const { clean, randomName, checkName } = require('../lib/names');
 const { htmlHeaders } = require('../lib/security');
+const { loadManifest, otaFor, firmwareInfo } = require('../lib/firmware');
 const { checkText, RULES, berlinParts, isQuiet, queuedMessages, schedule, sentTodayCount, lastSentAt, retentionCutoff } = require('../lib/rules');
 
 const PAGE = fs.readFileSync(path.join(__dirname, '..', 'web', 'manage.html'), 'utf8');
@@ -51,6 +53,23 @@ async function connectionStates() {
   return states;
 }
 
+// Firmware facts from each pager's twin. A twin that can't be read leaves them unknown.
+async function firmwareStates(deviceIds) {
+  const states = new Map();
+  await Promise.all(deviceIds.map(async (deviceId) => {
+    try {
+      const { responseBody: twin } = await registry.getTwin(deviceId);
+      const info = firmwareInfo(twin.properties?.reported);
+      const offered = twin.properties?.desired?.ota;
+      info.offered = offered && typeof offered.version === 'string' ? offered.version : null;
+      states.set(deviceId, info);
+    } catch {
+      // unknown
+    }
+  }));
+  return states;
+}
+
 // Only messages within the retention period: older ones are deleted by the daily cleanup,
 // and the row key range keeps the query small until then
 async function recentHistory() {
@@ -79,8 +98,11 @@ app.http('manage-overview', {
   handler: async () => {
     const devicesTable = await table('Devices');
     const states = await connectionStates();
+    const rows = [];
+    for await (const d of devicesTable.listEntities({ queryOptions: { filter: "PartitionKey eq 'device'" } })) rows.push(d);
+    const firmware = await firmwareStates(rows.map((d) => d.rowKey));
     const devices = [];
-    for await (const d of devicesTable.listEntities({ queryOptions: { filter: "PartitionKey eq 'device'" } })) {
+    for (const d of rows) {
       const state = states.get(d.rowKey);
       devices.push({
         deviceId: d.rowKey,
@@ -90,6 +112,7 @@ app.http('manage-overview', {
         connected: state?.connected ?? null,
         enabled: state?.enabled ?? null,
         sentToday: await sentTodayCount(d.rowKey),
+        firmware: firmware.get(d.rowKey) ?? null,
       });
     }
     devices.sort((a, b) => a.name.localeCompare(b.name, 'de'));
@@ -98,6 +121,7 @@ app.http('manage-overview', {
     const queue = await queuedMessages();
     const etas = await schedule(queue);
     const last = await lastSentAt();
+    const manifest = loadManifest();
 
     return {
       jsonBody: {
@@ -105,6 +129,7 @@ app.http('manage-overview', {
         quietNow: isQuiet(),
         lastSentAt: last ? last.toISOString() : null,
         devices,
+        release: manifest ? { version: manifest.version, createdAt: manifest.createdAt ?? null, chips: Object.keys(manifest.builds) } : null,
         queue: queue.map((m, i) => ({
           rowKey: m.rowKey,
           from: m.from,
@@ -336,5 +361,40 @@ app.http('manage-remove', {
 
     context.log(`Admin removed ${deviceId} (${device.name}), cancelled ${cancelled} queued message(s)`);
     return { jsonBody: { ok: true, deviceId, name: device.name, cancelled } };
+  },
+});
+
+// POST /api/manage/rollout
+// Puts the current release (backend/firmware, see lib/firmware.js) into the desired property
+// "ota" of every official pager that runs another version. Pagers with self-built firmware
+// (channel "dev") get nothing, and neither do pagers that don't report their firmware yet.
+// The pagers pick it up right away if online, otherwise on their next connect.
+app.http('manage-rollout', {
+  methods: ['POST'],
+  authLevel: 'function',
+  route: 'manage/rollout',
+  handler: async (request, context) => {
+    const manifest = loadManifest();
+    if (!manifest) return { status: 404, jsonBody: { error: 'Kein Firmware-Release im Backend. Erst release.py ausführen und deployen.' } };
+
+    const devicesTable = await table('Devices');
+    const result = { version: manifest.version, started: 0, current: 0, custom: 0, unknown: 0, failed: 0 };
+    for await (const d of devicesTable.listEntities({ queryOptions: { filter: "PartitionKey eq 'device'" } })) {
+      try {
+        const { responseBody: twin } = await registry.getTwin(d.rowKey);
+        const info = firmwareInfo(twin.properties?.reported);
+        if (info.channel === 'dev') { result.custom++; continue; }
+        const ota = info.channel === 'official' ? otaFor(manifest, info.chip) : null;
+        if (!ota) { result.unknown++; continue; }   // old firmware or a chip without a build
+        if (info.version === manifest.version) { result.current++; continue; }
+        await registry.updateTwin(d.rowKey, { properties: { desired: { ota } } }, '*');
+        result.started++;
+      } catch (err) {
+        result.failed++;
+        context.warn(`Rollout: ${d.rowKey} not updated: ${err.message}`);
+      }
+    }
+    context.log(`Admin rolled out ${manifest.version}: ${JSON.stringify(result)}`);
+    return { jsonBody: { ok: true, ...result } };
   },
 });

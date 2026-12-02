@@ -22,10 +22,11 @@ async function twinInfo(deviceId) {
     return {
       brightness: Number.isInteger(desired.brightness) ? desired.brightness : BRIGHTNESS_DEFAULT,
       wifi: typeof reported.wifi === 'string' ? reported.wifi : null,
-      firmware: typeof reported.firmware === 'string' ? reported.firmware : null,
+      firmware: typeof reported.firmware === 'string' ? reported.firmware : null,          // version (build date on old pagers)
+      firmwareBuilt: typeof reported.firmwareBuilt === 'string' ? reported.firmwareBuilt : null,
     };
   } catch {
-    return { brightness: BRIGHTNESS_DEFAULT, wifi: null, firmware: null };
+    return { brightness: BRIGHTNESS_DEFAULT, wifi: null, firmware: null, firmwareBuilt: null };
   }
 }
 
@@ -52,6 +53,7 @@ async function statusFor(deviceId, sender) {
       pairedAt: sender.createdAt ?? null,
       wifi: twin.wifi,
       firmware: twin.firmware,
+      firmwareBuilt: twin.firmwareBuilt,
     },
   };
 }

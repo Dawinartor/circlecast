@@ -104,6 +104,14 @@ button.ghost.danger{color:var(--err);border-color:var(--err)}
   <h2>Geräte <small id="deviceCount"></small></h2>
   <div class="card" id="devices"></div>
 
+  <h2>Firmware <small id="releaseVersion"></small></h2>
+  <div class="card"><div class="form">
+    <div class="meta" id="releaseText"></div>
+    <button id="rollout">Update verteilen</button>
+    <div class="meta">Nur Pager mit offizieller Firmware bekommen das Update, online sofort, sonst beim nächsten Verbinden. Pager mit eigener Firmware bleiben, wie sie sind.</div>
+    <div id="rolloutMsg" class="msg hidden"></div>
+  </div></div>
+
   <h2>Pager hinzufügen</h2>
   <div class="card"><div class="form">
     <div class="inline">
@@ -198,6 +206,42 @@ async function api(path, options = {}) {
 }
 
 // ---------- Rendering ----------
+const chipName = (c) => c ? c.toUpperCase().replace(/^ESP32/, 'ESP32-') : '';
+const OTA_FAILED = ['failed', 'rolledBack'];
+
+// Firmware line and badges of a pager. Pagers from before OTA report no channel: unknown.
+function firmwareOf(d, title) {
+  const fw = d.firmware;
+  if (!fw || !fw.channel) return [el('div', 'meta', 'Firmware unbekannt')];
+  const lines = [el('div', 'meta', 'Firmware ' + fw.version + (fw.chip ? ' · ' + chipName(fw.chip) : ''))];
+  if (fw.channel !== 'official') {
+    title.append(el('span', 'badge neutral', 'Eigene Firmware'));
+  } else if (fw.offered && fw.offered !== fw.version) {
+    if (OTA_FAILED.includes(fw.otaState) && fw.otaTarget === fw.offered) {
+      title.append(el('span', 'badge amber', 'Update fehlgeschlagen'));
+      lines.push(el('div', 'meta', fw.offered + ': ' + (fw.otaError || 'unbekannter Fehler')));
+    } else {
+      title.append(el('span', 'badge neutral', 'Update ausstehend'));
+    }
+  }
+  return lines;
+}
+
+function renderRelease() {
+  const rel = data.release;
+  $('releaseVersion').textContent = rel ? rel.version : '';
+  if (!rel) {
+    $('releaseText').textContent = 'Kein Release im Backend. Mit firmware/tools/release.py bauen und das Backend deployen.';
+    $('rollout').disabled = true;
+    return;
+  }
+  const official = data.devices.filter((d) => d.firmware && d.firmware.channel === 'official');
+  const current = official.filter((d) => d.firmware.version === rel.version).length;
+  const built = rel.createdAt ? ' vom ' + when(rel.createdAt) : '';
+  $('releaseText').textContent = 'Release ' + rel.version + built + ' · ' + current + ' von ' + official.length + ' offiziellen Pagern aktuell';
+  $('rollout').disabled = !official.length || current === official.length;
+}
+
 function renderDevices() {
   const box = $('devices');
   box.replaceChildren();
@@ -214,7 +258,7 @@ function renderDevices() {
     if (d.enabled === false) title.append(el('span', 'badge amber', 'gesperrt'));
     const sent = 'heute ' + d.sentToday + ' von ' + data.rules.maxPerDay + ' Nachrichten gesendet';
     const origin = d.nameSource === 'random' ? ' · Zufallsname' : '';
-    main.append(title, el('div', 'meta', d.deviceId + origin), el('div', 'meta', sent));
+    main.append(title, el('div', 'meta', d.deviceId + origin), el('div', 'meta', sent), ...firmwareOf(d, title));
     const actions = el('div', 'actions');
     const edit = el('button', 'ghost', 'Umbenennen');
     edit.addEventListener('click', () => rename(d, edit));
@@ -286,6 +330,7 @@ function render() {
     ? 'Nachtruhe · ' + r.quietFrom + '–' + r.quietUntil + ' Uhr'
     : 'Abstand ' + r.gapMinutes + ' Min. · ' + r.maxPerDay + ' Nachrichten pro Tag · max. ' + r.maxLength + ' Zeichen';
   renderDevices();
+  renderRelease();
   renderQueue();
   renderHistory();
   updateBroadcastCount();
@@ -388,6 +433,25 @@ async function pair() {
   }
 }
 
+async function rollout() {
+  const rel = data.release;
+  if (!rel || !confirm('Firmware ' + rel.version + ' an alle offiziellen Pager verteilen?\n\nJeder Pager lädt das Update, startet neu und fällt auf die alte Version zurück, falls die neue nicht läuft.')) return;
+  $('rollout').disabled = true;
+  const { res, body } = await api('manage/rollout', { method: 'POST' });
+  show('rolloutMsg', true);
+  if (res.ok) {
+    const skipped = [];
+    if (body.current) skipped.push(body.current + ' schon aktuell');
+    if (body.custom) skipped.push(body.custom + ' mit eigener Firmware');
+    if (body.unknown) skipped.push(body.unknown + ' mit unbekannter Firmware');
+    if (body.failed) skipped.push(body.failed + ' nicht erreichbar');
+    message('rolloutMsg', 'Update an ' + body.started + ' Pager verteilt' + (skipped.length ? ' (' + skipped.join(', ') + ')' : '') + '.', true);
+  } else {
+    message('rolloutMsg', body.error || 'Verteilen fehlgeschlagen.', false);
+  }
+  load();
+}
+
 function updateBroadcastCount() {
   const max = data ? data.rules.maxLength : 75;
   const text = $('broadcastText').value;
@@ -459,6 +523,7 @@ if (document.fonts) document.fonts.ready.then(updateBroadcastCount);   // redraw
 $('broadcast').addEventListener('click', broadcast);
 $('instant').addEventListener('click', instant);
 $('logout').addEventListener('click', () => logout());
+$('rollout').addEventListener('click', rollout);
 
 key = readKey();
 if (key) load(); else show('login', true);

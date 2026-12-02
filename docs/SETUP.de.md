@@ -113,7 +113,7 @@ npm install
 func azure functionapp publish func-circlecast --javascript
 ```
 
-Am Ende listet `func` die gefundenen Funktionen: `assets`, `brightness`, `claim`, `dispatch`, `manage-*`, `page`, `pairing`, `send` und `status`. Ist die Liste leer, fehlt meist `node_modules`. `npm install` ausführen und erneut veröffentlichen.
+Am Ende listet `func` die gefundenen Funktionen: `assets`, `brightness`, `claim`, `dispatch`, `firmware`, `manage-*`, `page`, `pairing`, `send` und `status`. Ist die Liste leer, fehlt meist `node_modules`. `npm install` ausführen und erneut veröffentlichen.
 
 Für lokale Läufe mit `func start` die Datei `backend/local.settings.json` anlegen (sie ist in `.gitignore`). Lokal meldet sich das Backend mit deinem `az login`-Konto an, dieses Konto braucht also dieselben zwei Rollen wie die verwaltete Identität.
 
@@ -138,15 +138,23 @@ Für lokale Läufe mit `func start` die Datei `backend/local.settings.json` anle
 
    Die Adresse ist kein Geheimnis. Dort löst der Pager seine PIN ein, und dorthin zeigt der Sende-QR-Code.
 
-2. ESP32 per USB-C anschließen und flashen:
+2. Den Schlüssel erzeugen, der Firmware-Updates signiert (einmalig, siehe [OTA](OTA.de.md)). Ohne seinen öffentlichen Schlüssel baut die Firmware nicht:
+
+   ```bash
+   python3 firmware/tools/release.py keygen
+   ```
+
+3. ESP32 per USB-C anschließen und flashen:
 
    ```bash
    pio run -d firmware -t upload -t monitor
    ```
 
+   Das ist ein `dev`-Build, der Updates über WLAN ignoriert. Für Pager, die sich selbst aktualisieren sollen, stattdessen einen offiziellen Build flashen: `CIRCLECAST_CHANNEL=official pio run -d firmware -e c3 -t upload`.
+
    Schlägt der Upload fehl: BOOT halten, RST kurz drücken, BOOT loslassen und erneut versuchen. Vor dem Upload jeden Serial Monitor schließen.
 
-3. Das Display zeigt das CircleCast-Logo und danach den Einrichtungsbildschirm, weil noch nichts eingerichtet ist.
+4. Das Display zeigt das CircleCast-Logo und danach den Einrichtungsbildschirm, weil noch nichts eingerichtet ist.
 
 ## 6. Ersten Pager koppeln
 
