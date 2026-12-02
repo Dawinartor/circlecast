@@ -2,15 +2,28 @@
 //   POST /api/status      { device, token }            -> name, limits, queue, settings, device info
 //   POST /api/send        { device, token, text }      -> put a message in the queue
 //   POST /api/brightness  { device, token, percent }   -> backlight of this pager (5-100 %)
+//   POST /api/standby     { device, token, show, clock } -> what this pager shows during the quiet hours
 // Delivery does not happen here but in the timer in dispatch.js.
 const { app } = require('@azure/functions');
 const crypto = require('node:crypto');
 const { table, registry } = require('../lib/clients');
 const { deliverTo } = require('../lib/delivery');
-const { checkText, RULES, berlinParts, verifySender, queuedMessages, sentTodayCount } = require('../lib/rules');
+const { checkText, RULES, quietTwin, berlinParts, verifySender, queuedMessages, sentTodayCount } = require('../lib/rules');
 
 const BRIGHTNESS_MIN = 5;
 const BRIGHTNESS_DEFAULT = 60;   // same as the firmware
+// Standby during the quiet hours (firmware/src/standby.h): logo, clock or both, and the clock format
+const STANDBY_SHOW = ['logo', 'clock', 'both'];
+const STANDBY_CLOCK = ['24h', '24h-seconds', '12h'];
+const STANDBY_DEFAULT = { show: 'both', clock: '24h' };   // same as the firmware
+
+function standbyFrom(desired) {
+  const s = desired.standby ?? {};
+  return {
+    show: STANDBY_SHOW.includes(s.show) ? s.show : STANDBY_DEFAULT.show,
+    clock: STANDBY_CLOCK.includes(s.clock) ? s.clock : STANDBY_DEFAULT.clock,
+  };
+}
 
 // Settings and device info from the device twin. A twin that can't be read only
 // leaves those parts empty, sending still works.
@@ -21,12 +34,13 @@ async function twinInfo(deviceId) {
     const reported = twin.properties?.reported ?? {};
     return {
       brightness: Number.isInteger(desired.brightness) ? desired.brightness : BRIGHTNESS_DEFAULT,
+      standby: standbyFrom(desired),
       wifi: typeof reported.wifi === 'string' ? reported.wifi : null,
       firmware: typeof reported.firmware === 'string' ? reported.firmware : null,          // version (build date on old pagers)
       firmwareBuilt: typeof reported.firmwareBuilt === 'string' ? reported.firmwareBuilt : null,
     };
   } catch {
-    return { brightness: BRIGHTNESS_DEFAULT, wifi: null, firmware: null, firmwareBuilt: null };
+    return { brightness: BRIGHTNESS_DEFAULT, standby: { ...STANDBY_DEFAULT }, wifi: null, firmware: null, firmwareBuilt: null };
   }
 }
 
@@ -45,7 +59,13 @@ async function statusFor(deviceId, sender) {
     waiting: mine >= 0 ? { position: mine + 1, text: queue[mine].text } : null,
     waitingCount: queue.filter((m) => m.from === deviceId).length,
     queueLength: queue.length,
-    settings: { brightness: twin.brightness, brightnessMin: BRIGHTNESS_MIN },
+    settings: {
+      brightness: twin.brightness,
+      brightnessMin: BRIGHTNESS_MIN,
+      standby: twin.standby,
+      quietFrom: RULES.quietFrom,
+      quietUntil: RULES.quietUntil,
+    },
     device: {
       deviceId,
       name: sender.name,
@@ -149,5 +169,29 @@ app.http('brightness', {
     }
     context.log(`Brightness of ${body.device} set to ${percent} %`);
     return { jsonBody: { ok: true, brightness: percent } };
+  },
+});
+
+// Writes the standby choice into the device twin, together with the current quiet hours, so a
+// pager that hasn't had them yet (paired before the standby existed) gets them right away.
+app.http('standby', {
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  route: 'standby',
+  handler: async (request, context) => {
+    const { body, sender } = await readSender(request);
+    if (!sender) return FORBIDDEN;
+    if (!STANDBY_SHOW.includes(body.show) || !STANDBY_CLOCK.includes(body.clock)) {
+      return { status: 400, jsonBody: { error: 'Ungültige Auswahl für die Nachtruhe.' } };
+    }
+    const standby = { show: body.show, clock: body.clock };
+    try {
+      await registry.updateTwin(body.device, { properties: { desired: { standby, quiet: quietTwin() } } }, '*');
+    } catch (err) {
+      context.warn(`Standby for ${body.device} not saved: ${err.message}`);
+      return { status: 503, jsonBody: { error: 'Konnte nicht gespeichert werden. Bitte gleich nochmal versuchen.' } };
+    }
+    context.log(`Standby of ${body.device} set to ${standby.show} / ${standby.clock}`);
+    return { jsonBody: { ok: true, standby } };
   },
 });

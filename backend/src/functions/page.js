@@ -69,6 +69,12 @@ dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:1
 dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 .mono{font-family:ui-monospace,monospace;font-size:13px;color:var(--soft)}
 .sr{position:absolute;left:-9999px}
+.choice{display:flex;gap:6px;margin-top:8px}
+.choice label{flex:1;position:relative;text-align:center;padding:10px 4px;border:1px solid var(--line);border-radius:10px;font-size:14px;cursor:pointer;color:var(--soft)}
+.choice input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.choice label:has(input:checked){border-color:var(--teal);color:var(--teal-fg);font-weight:600;background:var(--teal-bg)}
+.choice.mono label{font-family:ui-monospace,monospace}
+.label{margin:14px 0 0;color:var(--muted);font-size:13px}
 </style></head><body><main>
 <header>
   <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
@@ -100,7 +106,7 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
     <div class="card">
       <button class="fold" id="brightFold" aria-expanded="false" aria-controls="brightBody">
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span><strong>Helligkeit einstellen</strong><small>Nur für Displays mit regelbarer Beleuchtung (8 Pins)</small></span>
+        <span><strong>Helligkeit einstellen</strong></span>
       </button>
       <div id="brightBody" class="hidden">
         <div class="slider">
@@ -108,8 +114,33 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
           <input id="bright" type="range" min="5" max="100" step="5" value="60">
           <output id="brightValue" for="bright">60 %</output>
         </div>
-        <p class="hint">Wirkt sofort auf diesem Pager und bleibt nach einem Neustart erhalten. Bleibt das Display gleich hell, hat es keine regelbare Beleuchtung.</p>
+        <p class="hint">Wirkt sofort auf diesem Pager und bleibt nach einem Neustart erhalten.</p>
         <p class="hint" id="brightMsg" aria-live="polite"></p>
+      </div>
+    </div>
+
+    <div class="card">
+      <button class="fold" id="standbyFold" aria-expanded="false" aria-controls="standbyBody">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span><strong>Anzeige in der Nachtruhe</strong><small id="standbyHours"></small></span>
+      </button>
+      <div id="standbyBody" class="hidden">
+        <p class="label">Der Pager zeigt</p>
+        <div class="choice" role="radiogroup" aria-label="Der Pager zeigt">
+          <label><input type="radio" name="standbyShow" value="logo">Logo</label>
+          <label><input type="radio" name="standbyShow" value="clock">Uhrzeit</label>
+          <label><input type="radio" name="standbyShow" value="both">Beides</label>
+        </div>
+        <div id="clockChoice">
+          <p class="label">Uhrzeit als</p>
+          <div class="choice mono" role="radiogroup" aria-label="Uhrzeit als">
+            <label><input type="radio" name="standbyClock" value="24h">14:05</label>
+            <label><input type="radio" name="standbyClock" value="24h-seconds">14:05:30</label>
+            <label><input type="radio" name="standbyClock" value="12h">2:05 PM</label>
+          </div>
+        </div>
+        <p class="hint">In der Nachtruhe ist das Display gedimmt. Neue Nachrichten warten und erscheinen danach.</p>
+        <p class="hint" id="standbyMsg" aria-live="polite"></p>
       </div>
     </div>
 
@@ -132,6 +163,8 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 const [device, token] = decodeURIComponent(location.hash.slice(1)).split('.');
 const $ = (id) => document.getElementById(id);
 const OPEN_KEY = 'circlecast-brightness-open';
+const STANDBY_OPEN_KEY = 'circlecast-standby-open';
+let savingStandby = false;  // don't jump back to the old choice while saving
 let state = null;
 let placeShown = false;     // queue position: hidden after every page load, shown on request
 let dragging = false;       // don't move the slider under the finger when the status refreshes
@@ -151,14 +184,6 @@ function feedback(text, ok) {
   f.className = 'msg ' + (ok ? 'ok' : 'bad');
 }
 const date = (iso) => new Date(iso).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });
-// Firmware build date from the compiler, e.g. "Nov 30 2026" -> 30.11.2026
-function buildDate(s) {
-  const m = /^([A-Z][a-z]{2}) +([0-9]{1,2}) ([0-9]{4})$/.exec(s || '');
-  if (!m) return s || 'noch unbekannt';
-  const month = 'JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(m[1]) / 3 + 1;
-  return 'vom ' + m[2].padStart(2, '0') + '.' + String(month).padStart(2, '0') + '.' + m[3];
-}
-
 function renderQueue() {
   const q = $('queue');
   q.replaceChildren();
@@ -181,20 +206,37 @@ function renderQueue() {
   q.append(card);
 }
 
+function renderStandby() {
+  const st = state.settings;
+  $('standbyHours').textContent = st.quietFrom === st.quietUntil
+    ? 'Nachtruhe ist ausgeschaltet'
+    : 'Nachtruhe ' + st.quietFrom + '–' + st.quietUntil + ' Uhr';
+  if (!savingStandby) {
+    for (const r of document.querySelectorAll('input[name="standbyShow"]')) r.checked = r.value === st.standby.show;
+    for (const r of document.querySelectorAll('input[name="standbyClock"]')) r.checked = r.value === st.standby.clock;
+  }
+  $('clockChoice').classList.toggle('hidden', standbyValue('standbyShow') === 'logo');
+}
+
+function standbyValue(name) {
+  const r = document.querySelector('input[name="' + name + '"]:checked');
+  return r ? r.value : null;
+}
+
 function renderSettings() {
   if (!dragging) {
     $('bright').min = state.settings.brightnessMin;
     $('bright').value = state.settings.brightness;
     $('brightValue').textContent = state.settings.brightness + ' %';
   }
+  renderStandby();
   const d = state.device;
   $('infoName').textContent = d.name;
   // Like the admin page: only a dot, no "since" time
   const dot = el('span', 'dot' + (d.connected ? '' : ' off'));
   $('infoState').replaceChildren(...(d.connected === null ? ['unbekannt'] : [dot, d.connected ? 'online' : 'offline']));
   $('infoWifi').textContent = d.wifi || 'noch unbekannt';
-  // Version and build date; pagers from before OTA only report the build date
-  $('infoFirmware').textContent = d.firmwareBuilt ? d.firmware + ' ' + buildDate(d.firmwareBuilt) : buildDate(d.firmware);
+  $('infoFirmware').textContent = d.firmware || 'noch unbekannt';
   $('infoPaired').textContent = d.pairedAt ? date(d.pairedAt) : 'unbekannt';
   $('infoId').textContent = d.deviceId;
 }
@@ -265,6 +307,32 @@ $('bright').addEventListener('change', async () => {   // on release, not on eve
     $('brightMsg').textContent = data.error || 'Speichern fehlgeschlagen.';
   }
 });
+
+// ---------- Standby during the quiet hours: saved on every change ----------
+function setStandbyFold(open) {
+  $('standbyFold').setAttribute('aria-expanded', String(open));
+  $('standbyBody').classList.toggle('hidden', !open);
+}
+try { setStandbyFold(localStorage.getItem(STANDBY_OPEN_KEY) === '1'); } catch {}
+$('standbyFold').addEventListener('click', () => setStandbyFold($('standbyFold').getAttribute('aria-expanded') !== 'true'));
+for (const r of document.querySelectorAll('input[name="standbyShow"], input[name="standbyClock"]')) {
+  r.addEventListener('change', async () => {
+    const show = standbyValue('standbyShow');
+    const clock = standbyValue('standbyClock');
+    $('clockChoice').classList.toggle('hidden', show === 'logo');
+    try { localStorage.setItem(STANDBY_OPEN_KEY, '1'); } catch {}
+    savingStandby = true;
+    $('standbyMsg').textContent = 'Wird gespeichert …';
+    const { res, data } = await api('standby', { show, clock });
+    savingStandby = false;
+    if (res.ok) {
+      if (state) state.settings.standby = data.standby;
+      $('standbyMsg').textContent = 'Gespeichert';
+    } else {
+      $('standbyMsg').textContent = data.error || 'Speichern fehlgeschlagen.';
+    }
+  });
+}
 
 $('text').addEventListener('input', render);
 $('send').addEventListener('click', async () => {

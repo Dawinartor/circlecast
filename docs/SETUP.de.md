@@ -186,7 +186,7 @@ Solange deine Nachricht wartet, zeigt die Sende-Seite **Deine Nachricht wartet**
 
 Am Pager quittiert ein kurzer Druck eine Nachricht und holt das Logo zurück. Nach einem Neustart erscheint die letzte Nachricht wieder.
 
-**Helligkeit und Geräteinfo:** Die Sende-Seite hat einen zweiten Tab, **Einstellungen**. Dort stellst du die Helligkeit ein (5–100 %, nur 8-Pin-Modul) und siehst Name, Online-Status, WLAN, Firmware-Stand, Kopplungsdatum und Geräte-ID des Pagers. Die Helligkeit erreicht den Pager über seinen Device Twin, wirkt sofort und bleibt nach einem Neustart erhalten.
+**Einstellungen und Geräteinfo:** Die Sende-Seite hat einen zweiten Tab, **Einstellungen**. Dort stellst du die Helligkeit ein (5–100 %, nur 8-Pin-Modul), wählst, was der Pager in der Nachtruhe zeigt (**Anzeige in der Nachtruhe**: Logo, Uhrzeit oder beides, die Uhrzeit als 14:05, 14:05:30 oder 2:05 PM), und siehst Name, Online-Status, WLAN, Firmware-Version, Kopplungsdatum und Geräte-ID des Pagers. Beides erreicht den Pager über seinen Device Twin, wirkt sofort und bleibt nach einem Neustart erhalten.
 
 ## 8. Regeln der Runde
 
@@ -198,7 +198,7 @@ Alle optional, als App-Einstellungen der Function App. Eine geänderte Einstellu
 | `MAX_PER_DAY` | 2 | Nachrichten pro Pager und Tag (Tag nach Europe/Berlin) |
 | `MAX_WAITING` | 1 | gleichzeitig wartende Nachrichten pro Pager |
 | `GAP_MINUTES` | 60 | Mindestabstand zwischen zwei Nachrichten in der Runde |
-| `QUIET_FROM` / `QUIET_UNTIL` | 22 / 7 | Nachtruhe (Stunde, Europe/Berlin). Gleiche Werte schalten sie ab. |
+| `QUIET_FROM` / `QUIET_UNTIL` | 22 / 7 | Nachtruhe (Stunde, Europe/Berlin). Gleiche Werte schalten sie ab. Die Pager gehen währenddessen in den Standby: gedimmt, nur Logo und/oder Uhrzeit, neue Nachrichten erscheinen danach. Geänderte Zeiten erfahren sie beim Koppeln, mit dem täglichen Aufräumen und sobald jemand die Nachtruhe-Anzeige speichert. |
 | `NAME_POOL` | eingebaute Liste | kommagetrennte Namen für Pager, die ohne Namen gekoppelt werden, je max. 14 Zeichen |
 | `RETENTION_DAYS` | 14 | Tage, die eine Nachricht aufbewahrt wird: im Verlauf der Admin-Seite, in den Device Twins und auf den Pagern |
 
@@ -206,7 +206,7 @@ Nachrichten müssen außerdem auf das runde Display passen. Die Sende-Seite sper
 
 **Tägliches Aufräumen:** Jeden Tag um 06:30 (Europe/Berlin) löscht der Timer `cleanup` gesendete und abgebrochene Nachrichten, die älter als `RETENTION_DAYS` sind (wartende bleiben), entfernt eine abgelaufene neueste Nachricht aus den Device Twins, löscht benutzte und abgelaufene PINs sowie alte Zähler der PIN-Drossel und entfernt Pager, die länger als 60 Tage offline sind, wie **Entfernen** in der Admin-Seite (sie müssen danach neu gekoppelt werden). Ins Log schreibt er nur die Anzahl je Tabelle, dazu ID und Name entfernter Pager, nie Nachrichtentexte. Die Pager erfahren `RETENTION_DAYS` über ihren Device Twin und verwerfen ihre gespeicherte Nachricht nach derselben Zeit ohne neue. Sofort ausführen: `POST /api/manage/cleanup` mit dem Function Key im Header `x-functions-key`.
 
-Die Zeitzone ist in `backend/src/lib/rules.js` (`TZ`) und in den Webseiten fest auf Europe/Berlin gesetzt. Dort ändern, falls deine Runde woanders lebt.
+Die Zeitzone ist in `backend/src/lib/rules.js` (`TZ`, und `POSIX_TZ` für die Standby-Uhr der Pager) und in den Webseiten fest auf Europe/Berlin gesetzt. Dort ändern, falls deine Runde woanders lebt.
 
 ## 9. Fehlersuche
 

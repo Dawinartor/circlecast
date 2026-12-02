@@ -4,7 +4,11 @@ and writes it as a C header that is compiled straight into the firmware.
 
 Usage:
   pip install freetype-py
-  python3 tools/make_vlw.py <font.ttf> <pixel-size> <variable-name> <output.h>
+  python3 tools/make_vlw.py <font.ttf> <pixel-size> <variable-name> <output.h> [characters]
+
+Without [characters] the font gets the full CHARSET below. With it, only those characters,
+e.g. for the large standby clock:
+  python3 tools/make_vlw.py JetBrainsMono-SemiBold.ttf 48 JetBrainsMonoClock48 include/fonts/JetBrainsMonoClock48.h "0123456789: AMP"
 
 Example:
   python3 tools/make_vlw.py JetBrainsMono-SemiBold.ttf 20 JetBrainsMono20 include/fonts/JetBrainsMono20.h
@@ -22,12 +26,12 @@ CHARSET = (
 )
 
 
-def build_vlw(ttf_path: str, size: int) -> bytes:
+def build_vlw(ttf_path: str, size: int, charset=None) -> bytes:
     face = freetype.Face(ttf_path)
     face.set_pixel_sizes(0, size)
 
     glyphs = []
-    for code in sorted(set(CHARSET)):
+    for code in sorted(set(charset or CHARSET)):
         if face.get_char_index(code) == 0:
             continue  # glyph missing in the font
         face.load_char(code, freetype.FT_LOAD_RENDER | freetype.FT_LOAD_TARGET_LIGHT)
@@ -68,9 +72,10 @@ def write_header(data: bytes, name: str, path: str, source: str, size: int) -> N
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 5:
+    if len(sys.argv) not in (5, 6):
         sys.exit(__doc__)
     ttf, px, var, out_path = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
-    vlw = build_vlw(ttf, px)
+    chars = [ord(c) for c in sys.argv[5]] if len(sys.argv) == 6 else None
+    vlw = build_vlw(ttf, px, chars)
     write_header(vlw, var, out_path, ttf.split("/")[-1], px)
     print(f"{out_path}: {len(vlw)} Bytes")

@@ -21,6 +21,13 @@ const RULES = {
 };
 
 const TZ = 'Europe/Berlin';
+// The same time zone for the pagers (POSIX format, for the standby clock)
+const POSIX_TZ = 'CET-1CEST,M3.5.0,M10.5.0/3';
+
+// Desired property "quiet" for the pagers: they go into standby during the quiet hours
+function quietTwin() {
+  return { from: RULES.quietFrom, until: RULES.quietUntil, tz: POSIX_TZ };
+}
 const TOKEN_CONTEXT = 'send-v1';   // bump this to invalidate all existing send QR codes
 
 // ---------- Time in Berlin ----------
@@ -143,4 +150,4 @@ function checkText(raw) {
   return { text };
 }
 
-module.exports = { checkText, RULES, berlinParts, messageTime, retentionCutoff, isQuiet, sendToken, verifySender, queuedMessages, lastSentAt, schedule, sentTodayCount };
+module.exports = { checkText, RULES, quietTwin, berlinParts, messageTime, retentionCutoff, isQuiet, sendToken, verifySender, queuedMessages, lastSentAt, schedule, sentTodayCount };

@@ -250,8 +250,7 @@ function renderFirmware() {
   if (!rel) {
     $('releaseText').textContent = 'Kein Release im Backend. Mit firmware/tools/release.py bauen und das Backend deployen.';
   } else {
-    const built = rel.createdAt ? ' vom ' + when(rel.createdAt) : '';
-    $('releaseText').textContent = 'Release ' + rel.version + built + ' · ' + current + ' von ' + official.length + ' offiziellen Pagern aktuell';
+    $('releaseText').textContent = 'Release ' + rel.version + ' · ' + current + ' von ' + official.length + ' offiziellen Pagern aktuell';
   }
   $('rollout').disabled = !data.devices.some(needsRollout);
 

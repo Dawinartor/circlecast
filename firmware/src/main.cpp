@@ -23,6 +23,7 @@
 #include "logo.h"
 #include "inbox.h"
 #include "ota.h"
+#include "standby.h"
 
 PagerConfig cfg;
 IotHubCredentials hub;
@@ -46,7 +47,10 @@ void endConfirm();      // defined below
 // While one is shown, incoming messages wait and are animated in afterwards.
 bool sendQrShown = false;
 bool returnToMessage = false;   // a message was on screen when the QR was opened
-bool messageWaiting = false;    // a new message arrived while an overlay was shown
+bool messageWaiting = false;    // a new message arrived while an overlay or the standby was shown
+
+// Standby during the quiet hours (see standby.h): logo and/or time, messages wait until it ends
+bool standbyActive = false;
 
 // Instant announcement from the admin: shown for a fixed time, then back to the previous screen
 enum class Screen { Logo, Message, SendQr };
@@ -108,7 +112,7 @@ void checkButton() {
       if (held > 50) endConfirm();
       return;
     }
-    if (sendQrShown) return;
+    if (sendQrShown || standbyActive) return;   // nothing to acknowledge in standby
     if (held > 50 && !logoVisible()) {        // acknowledge: back to the logo
       logoAck();
       markLastMessageAcked();                 // don't bring it back after a reconnect (a restart does)
@@ -208,8 +212,13 @@ PubSubClient mqtt(tls);
 time_t tokenExpiry = 0;
 constexpr time_t TOKEN_LIFETIME = 60 * 60;   // 1 hour, then reconnect
 
+bool overlayShown() {
+  return sendQrShown || instantActive || confirmActive;
+}
+
 void notify(const PagerMessage& m) {
-  if (sendQrShown || instantActive || confirmActive) {   // don't pull an overlay away, e.g. while someone is scanning
+  // Don't pull an overlay away (e.g. while someone is scanning), and keep the quiet hours quiet
+  if (overlayShown() || standbyActive) {
     messageWaiting = true;
     return;
   }
@@ -249,6 +258,10 @@ void toggleSendQr() {
     return;
   }
   sendQrShown = false;
+  if (standbyActive) {
+    standbyDraw();
+    return;
+  }
   if (showWaitingMessage()) return;
   if (returnToMessage) showStoredMessage();
   else logoReady();
@@ -266,6 +279,10 @@ void startConfirm() {
 
 void endConfirm() {
   confirmActive = false;
+  if (standbyActive) {
+    standbyDraw();
+    return;
+  }
   if (showWaitingMessage()) return;
   if (returnToMessage) showStoredMessage();
   else logoReady();
@@ -303,6 +320,10 @@ void endInstant() {
     showSendQr(sendPageUrl());
     return;
   }
+  if (standbyActive) {
+    standbyDraw();
+    return;
+  }
   if (showWaitingMessage()) return;
   if (instantReturn == Screen::Message) showStoredMessage();
   else logoReady();
@@ -333,7 +354,7 @@ bool discardExpiredMessage() {
   Serial.printf("Stored message older than %u days, discarded\n", retentionDays());
   returnToMessage = false;
   if (instantReturn == Screen::Message) instantReturn = Screen::Logo;
-  if (!sendQrShown && !instantActive && !confirmActive && !logoIsIdle()) logoAck();
+  if (!overlayShown() && !standbyActive && !logoIsIdle()) logoAck();
   return true;
 }
 
@@ -424,11 +445,39 @@ void reportDeviceInfo() {
 
 // Brightness and retention period. A shorter retention period applies right away.
 void applyDesiredSettings(JsonVariantConst desired) {
-  if (desired["brightness"].is<int>()) applyBrightness(desired["brightness"].as<int>());
+  bool brightness = desired["brightness"].is<int>();
+  if (brightness) applyBrightness(desired["brightness"].as<int>());
   if (desired["retentionDays"].is<int>()) {
     setRetentionDays(desired["retentionDays"].as<int>());
     discardExpiredMessage();
   }
+  bool standbyChanged = applyStandbySettings(desired);   // "quiet" and "standby"
+  // In standby: show the new choice right away, and stay dimmed after a brightness change
+  if (standbyActive && !overlayShown() && (standbyChanged || brightness)) standbyDraw();
+}
+
+// Called from loop(): enters and leaves the standby with the quiet hours
+void tickStandby() {
+  if (standbyActive && !overlayShown()) standbyTick();   // clock
+  static uint32_t lastCheck = 0;
+  if (millis() - lastCheck < 1000) return;
+  lastCheck = millis();
+  if (catchUpUntil || overlayShown()) return;            // not in the middle of something
+  bool due = standbyDue();
+  if (due == standbyActive) return;
+  standbyActive = due;
+  if (due) {
+    Serial.println("Standby: quiet hours");
+    standbyDraw();
+    return;
+  }
+  Serial.println("Standby ended");
+  standbyEnd();
+  if (showWaitingMessage()) return;          // arrived during the quiet hours: animate it in
+  PagerMessage last;
+  bool acked;
+  if (loadLastMessage(last, acked) && !acked) showStoredMessage();
+  else logoReady();
 }
 
 // ---------- Firmware update ----------
@@ -588,7 +637,7 @@ void connectWifi() {
 
 void syncTime() {
   showStatus("Uhrzeit holen ...");
-  configTime(0, 0, "pool.ntp.org", "time.google.com");
+  configTzTime(standbyTimeZone(), "pool.ntp.org", "time.google.com");   // local time for the standby clock
   uint32_t start = millis();
   bool errorShown = false;
   while (time(nullptr) < 1700000000) {              // SAS token needs real time
@@ -613,7 +662,8 @@ void connectMqtt() {
   online = false;
   const bool reconnect = everConnected;
   // Hourly token renewal must not wipe a message or the send QR that is on screen
-  bool keepScreen = everConnected && !logoIsIdle();
+  // In standby nothing is animated on reconnect; the standby screen is drawn again afterwards
+  bool keepScreen = everConnected && (standbyActive || !logoIsIdle());
   if (!keepScreen) logoConnecting();
   Serial.println("Connecting to IoT Hub ...");
   tokenExpiry = time(nullptr) + TOKEN_LIFETIME;
@@ -649,9 +699,12 @@ void connectMqtt() {
     sendQrShown = false;                      // the logo replaces whatever was on screen
     instantActive = false;
     confirmActive = false;
-    logoReady();
-    if (reconnect) restoreAfterReconnect();   // first connect: the catch-up shows the message
+    if (!standbyActive) {
+      logoReady();
+      if (reconnect) restoreAfterReconnect(); // first connect: the catch-up shows the message
+    }
   }
+  if (standbyActive && !overlayShown()) standbyDraw();   // e.g. after "WLAN verbinden ..." or an error
 }
 
 // ---------- Redeem pairing PIN ----------
@@ -700,6 +753,7 @@ void setup() {
   // Wi-Fi credentials live only in our own config. Otherwise the Wi-Fi driver keeps a second
   // copy in its own NVS area, which would survive a change in the setup portal.
   WiFi.persistent(false);
+  standbyBegin();          // standby settings and time zone, kept in flash
   tft.init();
   applyBrightness(loadBrightness());
   logoIntro();
@@ -711,6 +765,7 @@ void setup() {
 
   connectWifi();
   syncTime();              // TLS and SAS token need the real time
+  standbyActive = standbyDue();   // quiet hours: messages from the catch-up wait, connectMqtt draws the standby
 
   if (cfg.pin.length()) redeemPin();
   if (!parseConnectionString(cfg.connectionString, hub)) {
@@ -738,6 +793,7 @@ void loop() {
   tickSendQr();
   tickExpiry();
   tickOta();
+  tickStandby();
   checkButton();
   logoTick();
 }

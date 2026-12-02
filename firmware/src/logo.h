@@ -9,7 +9,7 @@
 
 void logoIntro();        // blocking (~2 s): draws ring and dots, then waves while connecting
 void logoConnecting();   // animated waves from the sender dot (driven by logoTick)
-void logoReady();        // static idle logo
+void logoReady(bool waves = true);   // static idle logo; without waves for the standby clock in the middle
 void logoNotify(const String& from, const String& text, bool hasFrom, bool own = false);   // start message animation, own = sent by this pager
 void logoAck();          // message acknowledged: fade the idle logo back in
 void logoHide();         // something else took over the screen

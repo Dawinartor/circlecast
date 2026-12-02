@@ -163,10 +163,10 @@ void logoConnecting() {
   startPhase(Phase::Connecting);
 }
 
-void logoReady() {
+void logoReady(bool waves) {
   sender = prevSender = HOME_DOT;
   if (phase == Phase::Hidden) tft.fillScreen(TFT_BLACK);
-  drawLogo(1, 1, true);
+  drawLogo(1, 1, waves);
   startPhase(Phase::Idle);
 }
 
