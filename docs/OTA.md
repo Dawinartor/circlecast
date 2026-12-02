@@ -51,13 +51,15 @@ If you run your own circle from this repo, create your own key pair. It replaces
 
 ## Release an update
 
+The full checklist, including new pagers and pitfalls, is in [RELEASE.md](RELEASE.md).
+
 ```bash
 git tag v0.3.0                      # the version is "git describe"
 python3 firmware/tools/release.py   # needs a clean working tree
 cd backend && func azure functionapp publish <your-function-app> --javascript
 ```
 
-Then press **„Update verteilen“** on the *Firmware* tab. It also tidies up out-of-date offers, e.g. after a pager fell back, so pass it once after withdrawing a release as well. Online pagers start right away, the others when they next connect. The pager shows the download progress on its display and restarts with the new version.
+Then press **„Update verteilen“** on the *Firmware* tab. It also tidies up out-of-date offers, e.g. after a pager fell back, so press it once after withdrawing a release as well. Online pagers start right away, the others when they next connect. The pager shows the download progress on its display and restarts with the new version.
 
 `backend/firmware/` is not in git: each release replaces it, and it reaches Azure with the next deployment.
 

@@ -1,0 +1,60 @@
+# Release-Checkliste
+
+[English](RELEASE.md) · **Deutsch**
+
+So kommt eine Änderung Schritt für Schritt auf die Pager deines Circles. Hintergrund, die einmalige Einrichtung des Signierschlüssels und wie der Rückfall funktioniert, stehen in [OTA.de.md](OTA.de.md). Alle Befehle laufen im Hauptordner des Repos.
+
+## 1. Änderung prüfen
+
+```bash
+git status                          # sauber, nichts übrig
+pio run -d firmware -e c3           # baut es?
+```
+
+Nur das Backend geändert? Dann deployen (Schritt 3), fertig: kein Tag, kein Release.
+
+## 2. Release bauen
+
+```bash
+git tag v0.3.4                      # nächste freie Version
+python3 firmware/tools/release.py
+```
+
+`release.py` baut eine offizielle Firmware, signiert sie und legt sie in `backend/firmware/`. Bei offenen Änderungen oder ungetrackten Dateien bricht es ab, damit die Version genau einen Commit bezeichnet.
+
+## 3. Backend deployen
+
+```bash
+cd backend && func azure functionapp publish <deine-function-app> --javascript && cd ..
+```
+
+Scheitert das Deployment mit „deployment ID couldn't be found“, ist die Function App gestoppt. Erst starten.
+
+## 4. Verteilen
+
+Admin-Seite → Tab **Firmware** → **„Update verteilen“**. Die Zahl am Tab zeigt, wie viele Pager darauf warten.
+
+Pager, die online sind, starten sofort, die anderen beim nächsten Verbinden. Zum Zuschauen: `pio device monitor -d firmware`. Zu sehen sind `OTA: loading …`, `installed, restarting` und nach dem Neustart `OTA: … confirmed`. Der Tab *Firmware* zeigt danach die neue Version.
+
+## 5. Pushen
+
+```bash
+git push origin main --tags
+```
+
+## Neue Pager
+
+Updates über WLAN bekommt ein Pager nur mit einem offiziellen Build. Jeden neuen Pager einmal per USB flashen:
+
+```bash
+CIRCLECAST_CHANNEL=official pio run -d firmware -e c3 -t upload -t monitor
+```
+
+Im Monitor muss `CircleCast <version> (official, esp32c3)` stehen. Ein normaler Upload, z. B. aus der IDE, ist ein `dev`-Build: Er ignoriert Updates, und die Admin-Seite markiert ihn als *Eigene Firmware*.
+
+## Stolperfallen
+
+- **Nach dem Taggen nicht per USB flashen.** Sonst hat der Pager die Release-Version schon und bekommt kein Update. Zum Testen eines Updates eine neue Version taggen.
+- **Vor einem USB-Upload den Serial Monitor schließen**, sonst ist der Port belegt.
+- `-d firmware` funktioniert nur im Hauptordner des Repos. Im Ordner `firmware/` weglassen.
+- Schlägt ein Update fehl, behält der Pager die alte Version oder fällt auf sie zurück. Den Grund zeigt der Tab *Firmware*, die Fehlercodes auf dem Display stehen in [ERRORS.de.md](ERRORS.de.md). Beheben, neue Version taggen, erneut verteilen.

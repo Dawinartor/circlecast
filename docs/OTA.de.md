@@ -51,6 +51,8 @@ Wer mit diesem Repo einen eigenen Circle betreibt, erzeugt sein eigenes Schlüss
 
 ## Ein Update veröffentlichen
 
+Die vollständige Checkliste, mit neuen Pagern und Stolperfallen, steht in [RELEASE.de.md](RELEASE.de.md).
+
 ```bash
 git tag v0.3.0                      # die Version ist "git describe"
 python3 firmware/tools/release.py   # braucht einen sauberen Arbeitsstand
