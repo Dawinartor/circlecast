@@ -10,6 +10,7 @@
 //   POST /api/manage/remove           { deviceId }  remove a pager from the circle (IoT Hub + table)
 //   POST /api/manage/cleanup          run the daily cleanup right away (defined in cleanup.js)
 //   POST /api/manage/rollout          offer the current firmware release to all official pagers, tidy old offers
+//   POST /api/manage/send-link        { deviceId }  the pager's send page link (developer tools on the admin page)
 // The API routes use the function key (header x-functions-key), like /api/pairing.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -21,7 +22,7 @@ const { removeDevice } = require('../lib/devices');
 const { clean, randomName, checkName } = require('../lib/names');
 const { htmlHeaders } = require('../lib/security');
 const { loadManifest, otaFor, firmwareInfo } = require('../lib/firmware');
-const { checkText, RULES, berlinParts, isQuiet, queuedMessages, schedule, sentTodayCount, lastSentAt, retentionCutoff } = require('../lib/rules');
+const { checkText, RULES, berlinParts, isQuiet, queuedMessages, schedule, sentTodayCount, lastSentAt, retentionCutoff, sendToken } = require('../lib/rules');
 
 const PAGE = fs.readFileSync(path.join(__dirname, '..', 'web', 'manage.html'), 'utf8');
 const PAGE_HEADERS = htmlHeaders(PAGE);
@@ -410,5 +411,33 @@ app.http('manage-rollout', {
     }
     context.log(`Admin rolled out ${manifest.version}: ${JSON.stringify(result)}`);
     return { jsonBody: { ok: true, ...result } };
+  },
+});
+
+// POST /api/manage/send-link  { deviceId }
+// The link the pager's send QR points to, so the admin can pass it on (e.g. to someone whose
+// pager is out of reach). It carries the pager's send token: whoever has it can send as this
+// pager, until the pager is removed. Never logged.
+app.http('manage-send-link', {
+  methods: ['POST'],
+  authLevel: 'function',
+  route: 'manage/send-link',
+  handler: async (request, context) => {
+    const body = await request.json().catch(() => ({}));
+    const deviceId = String(body.deviceId ?? '');
+    const devices = await table('Devices');
+    const entry = deviceId ? await getOrNull(devices, 'device', deviceId) : null;
+    if (!entry) return { status: 404, jsonBody: { error: 'Diesen Pager gibt es nicht.' } };
+    let device;
+    try {
+      ({ responseBody: device } = await registry.get(deviceId));
+    } catch (err) {
+      context.warn(`Send link for ${deviceId}: device not readable: ${err.message}`);
+      return { status: 503, jsonBody: { error: 'Pager im IoT Hub nicht gefunden.' } };
+    }
+    const token = sendToken(device.authentication.symmetricKey.primaryKey);
+    const origin = new URL(request.url).origin;   // same host as the admin page, like the pager's BACKEND_BASE
+    context.log(`Admin copied the send link of ${deviceId} (${entry.name})`);
+    return { jsonBody: { ok: true, name: entry.name, url: `${origin}/api/compose#${deviceId}.${token}` } };
   },
 });

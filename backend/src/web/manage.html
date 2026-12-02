@@ -88,6 +88,10 @@ button.wide{width:100%;padding:10px}
 .rules{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0;font-size:14px}
 .rules dt{color:var(--muted)}.rules dd{margin:0}
 code{font-size:12px}
+.tag{display:inline-block;font:600 12px/1.6 ui-monospace,monospace;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--soft);cursor:pointer;vertical-align:middle}
+.tag:active{border-color:var(--fg)}
+button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px;font-weight:400;text-decoration:underline;cursor:pointer}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:8px 16px;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.3);z-index:5;white-space:nowrap}
 .attn a{color:var(--fg)}
 .attn b{color:var(--amber)}
 </style></head><body><main>
@@ -207,6 +211,15 @@ code{font-size:12px}
     <div id="cleanupMsg" class="msg hidden"></div>
   </div></div>
 
+  <!-- Hidden until a version tag is tapped 7 times (like Android's developer options) -->
+  <div id="devTools" class="hidden">
+  <h2>Entwickler <small><button class="link" id="devHide">ausblenden</button></small></h2>
+  <div class="card">
+    <div class="form"><div class="meta">Sende-Link eines Pagers, z. B. um ihn jemandem zu schicken. Wer den Link hat, kann als dieser Pager senden, bis du ihn entfernst.</div></div>
+    <div id="devDevices"></div>
+  </div>
+  </div>
+
   <h2>Sitzung</h2>
   <div class="card"><div class="form">
     <div class="meta">Der Function Key bleibt in diesem Browser gespeichert, bis du dich abmeldest.</div>
@@ -214,6 +227,7 @@ code{font-size:12px}
   </div></div>
   </section>
 </div>
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
 <script>
 const KEY_STORE = 'circlecast-admin-key';
@@ -292,11 +306,81 @@ function needsRollout(d) {
   return fw.version !== rel.version || (fw.offered && fw.offered !== rel.version);
 }
 
+// ---------- Developer tools: tap a version tag 7 times ----------
+const DEV_STORE = 'circlecast-dev';
+const DEV_TAPS = 7;
+let devTaps = 0;
+let devTapAt = 0;
+let toastTimer = null;
+
+function toast(text) {
+  $('toast').textContent = text;
+  show('toast', true);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => show('toast', false), 2000);
+}
+function devUnlocked() { try { return localStorage.getItem(DEV_STORE) === '1'; } catch { return false; } }
+function setDev(on) {
+  try { on ? localStorage.setItem(DEV_STORE, '1') : localStorage.removeItem(DEV_STORE); } catch {}
+  show('devTools', on);
+}
+
+function versionTag(version) {
+  const tag = el('button', 'tag', version);
+  tag.title = 'Version';
+  tag.addEventListener('click', () => {
+    if (devUnlocked()) { toast('Entwickler-Werkzeuge sind schon aktiv'); return; }
+    const now = Date.now();
+    devTaps = now - devTapAt < 1500 ? devTaps + 1 : 1;   // a pause starts over
+    devTapAt = now;
+    const left = DEV_TAPS - devTaps;
+    if (left <= 0) {
+      devTaps = 0;
+      setDev(true);
+      renderDev();
+      toast('Entwickler-Werkzeuge aktiv');
+      $('devTools').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (left <= 3) {
+      toast('Noch ' + left + '× tippen');
+    }
+  });
+  return tag;
+}
+
+function renderDev() {
+  show('devTools', devUnlocked());
+  const box = $('devDevices');
+  box.replaceChildren();
+  if (!data.devices.length) { box.append(el('div', 'empty', 'Noch keine Pager gekoppelt.')); return; }
+  for (const d of data.devices) {
+    const row = el('div', 'row');
+    const main = el('div', 'grow');
+    main.append(el('div', 'title', d.name), el('div', 'meta', d.deviceId));
+    const icons = el('div', 'icons');
+    icons.append(iconButton('copy', 'Sende-Link kopieren', '', (b) => copySendLink(d, b)));
+    row.append(main, icons);
+    box.append(row);
+  }
+}
+
+async function copySendLink(d, button) {
+  button.disabled = true;
+  const { res, body } = await api('manage/send-link', { method: 'POST', body: JSON.stringify({ deviceId: d.deviceId }) });
+  button.disabled = false;
+  if (!res.ok) { toast(body.error || 'Link nicht verfügbar'); return; }
+  try {
+    await navigator.clipboard.writeText(body.url);
+    toast('Sende-Link für ' + d.name + ' kopiert');
+  } catch {
+    prompt('Sende-Link für ' + d.name + ':', body.url);   // clipboard blocked: copy by hand
+  }
+}
+
 function renderFirmware() {
   const rel = data.release;
   const official = data.devices.filter((d) => d.firmware && d.firmware.channel === 'official');
   const current = rel ? official.filter((d) => d.firmware.version === rel.version).length : 0;
-  $('releaseVersion').textContent = rel ? rel.version : '';
+  $('releaseVersion').replaceChildren(...(rel ? [versionTag(rel.version)] : []));
   if (!rel) {
     $('releaseText').textContent = 'Kein Release im Backend. Mit firmware/tools/release.py bauen und das Backend deployen.';
   } else {
@@ -315,8 +399,10 @@ function renderFirmware() {
     const main = el('div', 'grow');
     const title = el('div', 'title', d.name);
     if (st.badge) title.append(el('span', 'badge ' + st.cls, st.badge));
-    const version = fw && fw.channel ? fw.version + (fw.chip ? ' · ' + chipName(fw.chip) : '') : '–';
-    main.append(title, el('div', 'meta', version), el('div', 'meta', st.text));
+    const version = el('div', 'meta');
+    if (fw && fw.channel) version.append(versionTag(fw.version), fw.chip ? ' ' + chipName(fw.chip) : '');
+    else version.textContent = '–';
+    main.append(title, version, el('div', 'meta', st.text));
     row.append(main);
     box.append(row);
   }
@@ -328,6 +414,7 @@ const ICONS = {
   rename: ['M4 20h4L19 9l-4-4L4 16z', 'M13.5 6.5l4 4'],
   remove: ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13', 'M10 11v6', 'M14 11v6'],
   reset: ['M4 12a8 8 0 1 0 2.4-5.7', 'M4 4v4.5h4.5'],
+  copy: ['M9 9h10v10H9z', 'M15 9V5H5v10h4'],
 };
 function svgIcon(name) {
   const svg = document.createElementNS(SVG_NS, 'svg');
@@ -505,6 +592,7 @@ function render() {
   renderDevices();
   renderFirmware();
   renderRules();
+  renderDev();
   renderQueue();
   renderHistory();
   updateBroadcastCount();
@@ -722,6 +810,7 @@ $('instant').addEventListener('click', instant);
 $('logout').addEventListener('click', () => logout());
 $('rollout').addEventListener('click', rollout);
 $('cleanup').addEventListener('click', cleanup);
+$('devHide').addEventListener('click', () => { setDev(false); toast('Entwickler-Werkzeuge ausgeblendet'); });
 
 key = readKey();
 if (key) load(); else show('login', true);
