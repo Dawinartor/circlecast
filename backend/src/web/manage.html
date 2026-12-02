@@ -77,14 +77,17 @@ button.ghost.danger{color:var(--err);border-color:var(--err)}
 .quick button{flex:1}
 .attn{display:flex;gap:10px;align-items:flex-start;margin-top:20px;padding:10px 12px;border:1px solid var(--amber);border-radius:12px;font-size:14px}
 .attn ul{margin:0;padding-left:18px}
-.actions button.more{align-self:flex-end;}
-button.more{background:transparent;color:var(--muted);border:1px solid var(--line);padding:2px 10px;font-size:18px;line-height:1.2;font-weight:600}
-button.more[aria-expanded="true"]{color:var(--fg);border-color:var(--fg)}
+.icons{display:flex;gap:6px;flex:none;align-self:center}
+button.icon{width:30px;height:30px;padding:0;display:grid;place-items:center;background:transparent;border:1px solid var(--line);border-radius:8px;color:var(--muted)}
+button.icon svg,button.badge svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button.icon:hover,button.icon:focus-visible{color:var(--fg);border-color:var(--fg)}
+button.icon.danger:hover,button.icon.danger:focus-visible{color:var(--err);border-color:var(--err)}
+button.badge.action{border:0;cursor:pointer;display:inline-flex;align-items:center;gap:4px;vertical-align:middle}
+button.badge.action svg{width:12px;height:12px}
 button.wide{width:100%;padding:10px}
 .rules{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0;font-size:14px}
 .rules dt{color:var(--muted)}.rules dd{margin:0}
 code{font-size:12px}
-.device+.device{border-top:1px solid var(--line)}
 .attn a{color:var(--fg)}
 .attn b{color:var(--amber)}
 </style></head><body><main>
@@ -143,7 +146,7 @@ code{font-size:12px}
       <input id="pairName" maxlength="14" placeholder="Name (leer = Zufallsname)" autocomplete="off">
       <button id="pair">PIN</button>
     </div>
-    <div class="meta">Ohne Namen bekommt der Pager einen Zufallsnamen. Umbenennen geht jederzeit über ⋯ beim Pager.</div>
+    <div class="meta">Ohne Namen bekommt der Pager einen Zufallsnamen. Umbenennen geht jederzeit über den Stift beim Pager.</div>
     <div id="pairResult" class="hidden">
       <div class="pin" id="pinValue"></div>
       <div class="hint"><span id="pinFor"></span><span id="pinTimer"></span></div>
@@ -319,7 +322,32 @@ function renderFirmware() {
   }
 }
 
-let openMenu = null;   // deviceId whose ⋯ menu is open (survives the refresh every minute)
+// Small square icon buttons (24x24 grid, stroked like the logo)
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const ICONS = {
+  rename: ['M4 20h4L19 9l-4-4L4 16z', 'M13.5 6.5l4 4'],
+  remove: ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13', 'M10 11v6', 'M14 11v6'],
+  reset: ['M4 12a8 8 0 1 0 2.4-5.7', 'M4 4v4.5h4.5'],
+};
+function svgIcon(name) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of ICONS[name]) {
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
+function iconButton(name, label, cls, onClick) {
+  const b = el('button', 'icon' + (cls ? ' ' + cls : ''));
+  b.title = label;
+  b.setAttribute('aria-label', label);
+  b.append(svgIcon(name));
+  b.addEventListener('click', () => onClick(b));
+  return b;
+}
 
 function renderDevices() {
   const box = $('devices');
@@ -328,46 +356,34 @@ function renderDevices() {
   $('deviceCount').textContent = data.devices.length ? online + ' von ' + data.devices.length + ' online' : '';
   if (!data.devices.length) { box.append(el('div', 'empty', 'Noch keine Pager gekoppelt.')); return; }
   for (const d of data.devices) {
-    const wrap = el('div', 'device');
-    const row = el('div', 'row');
+    const row = el('div', 'row device');
     const dot = el('span', 'dot ' + (d.connected === null ? '' : d.connected ? 'on' : 'off'));
     dot.title = d.connected === null ? 'Status unbekannt' : d.connected ? 'online' : 'offline';
     const main = el('div', 'grow');
     const title = el('div', 'title', d.name);
-    const limitReached = d.sentToday >= data.rules.maxPerDay;
-    if (limitReached) title.append(el('span', 'badge', 'Tageslimit erreicht'));
+    title.title = 'Geräte-ID ' + d.deviceId;
+    if (d.sentToday >= data.rules.maxPerDay) {
+      // The badge itself resets the limit: no extra button that only sometimes exists
+      const limit = el('button', 'badge action', 'Tageslimit erreicht');
+      limit.title = 'Limit zurücksetzen';
+      limit.append(svgIcon('reset'));
+      limit.addEventListener('click', () => resetLimit(d, limit));
+      title.append(limit);
+    }
     if (d.enabled === false) title.append(el('span', 'badge amber', 'gesperrt'));
     const fwState = firmwareState(d);   // details on the "Wartung" tab
     if (fwState.badge) title.append(el('span', 'badge ' + fwState.cls, fwState.badge));
     const sent = 'heute ' + d.sentToday + ' von ' + data.rules.maxPerDay + ' gesendet';
     const origin = d.nameSource === 'random' ? ' · Zufallsname' : '';
     main.append(title, el('div', 'meta', sent + origin));
-    const open = openMenu === d.deviceId;
 
-    // Right column: the ⋯ button, and below it the actions once it's pressed
-    const actions = el('div', 'actions');
-    const more = el('button', 'more', '⋯');
-    more.setAttribute('aria-label', 'Aktionen für ' + d.name);
-    more.setAttribute('aria-expanded', String(open));
-    more.addEventListener('click', () => { openMenu = open ? null : d.deviceId; renderDevices(); });
-    actions.append(more);
-    if (open) {
-      main.append(el('div', 'meta', d.deviceId));
-      const edit = el('button', 'ghost', 'Umbenennen');
-      edit.addEventListener('click', () => rename(d, edit));
-      actions.append(edit);
-      if (limitReached) {   // only when it matters
-        const reset = el('button', 'ghost teal', 'Limit zurücksetzen');
-        reset.addEventListener('click', () => resetLimit(d, reset));
-        actions.append(reset);
-      }
-      const remove = el('button', 'ghost danger', 'Entfernen');
-      remove.addEventListener('click', () => removeDevice(d, remove));
-      actions.append(remove);
-    }
-    row.append(dot, main, actions);
-    wrap.append(row);
-    box.append(wrap);
+    const icons = el('div', 'icons');
+    icons.append(
+      iconButton('rename', 'Umbenennen', '', (b) => rename(d, b)),
+      iconButton('remove', 'Entfernen', 'danger', (b) => removeDevice(d, b)),
+    );
+    row.append(dot, main, icons);
+    box.append(row);
   }
 }
 
@@ -563,7 +579,7 @@ async function removeDevice(d, button) {
 }
 
 async function rename(d, button) {
-  const input = prompt('Neuer Name für ' + d.name + ' (höchstens 14 Zeichen).\nLeer lassen für einen neuen Zufallsnamen.', '');
+  const input = prompt('Neuer Name für ' + d.name + ' (höchstens 14 Zeichen).\nLeer lassen für einen neuen Zufallsnamen.\n\nGeräte-ID: ' + d.deviceId, '');
   if (input === null) return;
   const name = input.trim();
   button.disabled = true;
