@@ -164,7 +164,7 @@ For local runs with `func start`, create `backend/local.settings.json` (it is gi
 
 1. Open `https://<your-function-app>/api/manage`.
 2. It asks for a key: use the Function App's *App keys → default* key. The browser remembers it.
-3. Tab **Geräte** (devices) → **Pager hinzufügen** (add pager): enter a name, or leave it empty for a random one, and tap **PIN**. The PIN is valid for 15 minutes.
+3. Tab **Circle** → **Pager hinzufügen** (add pager), or the button of the same name on the **Übersicht** (overview): enter a name, or leave it empty for a random one, and tap **PIN**. The PIN is valid for 15 minutes.
 
 **Set up the pager**
 
@@ -175,7 +175,7 @@ For local runs with `func start`, create `backend/local.settings.json` (it is gi
 
 To change Wi-Fi or pair again later, hold BOOT for 8 seconds. Opening the setup portal changes nothing until you save, and an existing pairing stays active until a new PIN has been redeemed successfully. A short press on BOOT leaves the portal again (**BOOT = abbrechen**, BOOT = cancel), and so do 10 minutes without any activity on the setup page.
 
-Before giving a pager away or throwing it out: press **Entfernen** (remove) on the admin page, which deletes the device in IoT Hub so its key, send link and queued messages stop working. Then hold BOOT for 8 s and choose **Pager zurücksetzen** (reset pager) at the bottom of the setup page. This erases the whole NVS on the pager (Wi-Fi password, device key, last message, brightness); it restarts into the setup like a new one.
+Before giving a pager away or throwing it out: press **⋯ → Entfernen** (remove) next to the pager on the admin page, which deletes the device in IoT Hub so its key, send link and queued messages stop working. Then hold BOOT for 8 s and choose **Pager zurücksetzen** (reset pager) at the bottom of the setup page. This erases the whole NVS on the pager (Wi-Fi password, device key, last message, brightness); it restarts into the setup like a new one.
 
 ## 7. Send the first message
 
@@ -273,7 +273,10 @@ The display fonts contain ASCII, Latin-1 and common punctuation. For other scrip
 
 | German | English |
 |---|---|
-| Geräte · Warteschlange · Senden · Verlauf · Firmware | Devices · Queue · Send · History · Firmware |
+| Übersicht · Circle · Nachrichten · Wartung | Overview · circle (pagers) · messages · maintenance |
+| Zu tun | To do (things that need the admin) |
+| Warteschlange · Verlauf · Nachricht an alle | Queue · history · message to everyone |
+| Regeln der Runde · Aufräumen / Jetzt aufräumen · Abmelden | Rules of the circle · cleanup / clean up now · sign out |
 | Update verteilen / Update ausstehend / Update fehlgeschlagen / Eigene Firmware | Distribute update / update pending / update failed / custom firmware |
 | Jetzt senden / Vorgezogen | Send now / sent early |
 | Admin (badge) | message sent by the admin through the queue |

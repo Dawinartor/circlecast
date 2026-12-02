@@ -8,11 +8,11 @@ Pagers with official firmware update themselves over Wi-Fi. Nobody has to plug a
 
 1. `firmware/tools/release.py` builds the firmware as an **official** build, signs it with your private key and puts it into `backend/firmware/` together with a `manifest.json`.
 2. You deploy the backend. It serves the images at `/api/firmware/…`.
-3. On the admin page, the **Firmware** tab → **„Update verteilen“** (*distribute update*) writes the update into the device twin of every official pager that runs another version.
+3. On the admin page, the **Wartung** (*maintenance*) tab → **„Update verteilen“** (*distribute update*) writes the update into the device twin of every official pager that runs another version.
 4. The pager downloads the image into its second app slot and checks size, SHA-256 and the **signature** against the public key built into its firmware (`firmware/certs/ota_signing_pub.pem`). Only then does it switch slots and restart.
 5. The new firmware counts as *pending* until it has connected to IoT Hub. If it restarts more than three times before that, or Wi-Fi works but IoT Hub stays out of reach for ten minutes, it switches back to the old slot. That version is then marked as bad, so the old firmware doesn't install it again.
 
-The **Firmware** tab of the admin page shows the version of each pager and its update state: *Update ausstehend* (pending), *Update fehlgeschlagen* (failed, with the reason) or *Eigene Firmware* (custom firmware).
+The **Wartung** tab of the admin page shows the version of each pager and its update state: *Update ausstehend* (pending), *Update fehlgeschlagen* (failed, with the reason) or *Eigene Firmware* (custom firmware).
 
 ## Official and custom firmware
 
@@ -59,7 +59,7 @@ python3 firmware/tools/release.py   # needs a clean working tree
 cd backend && func azure functionapp publish <your-function-app> --javascript
 ```
 
-Then press **„Update verteilen“** on the *Firmware* tab. It also tidies up out-of-date offers, e.g. after a pager fell back, so press it once after withdrawing a release as well. Online pagers start right away, the others when they next connect. The pager shows the download progress on its display and restarts with the new version.
+Then press **„Update verteilen“** on the *Wartung* tab. It also tidies up out-of-date offers, e.g. after a pager fell back, so press it once after withdrawing a release as well. Online pagers start right away, the others when they next connect. The pager shows the download progress on its display and restarts with the new version.
 
 `backend/firmware/` is not in git: each release replaces it, and it reaches Azure with the next deployment.
 

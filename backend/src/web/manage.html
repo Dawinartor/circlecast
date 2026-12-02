@@ -54,8 +54,8 @@ button:disabled{opacity:.45;cursor:default}
 .hidden{display:none}
 footer{margin-top:32px;text-align:center}
 nav{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;gap:4px;margin:16px -16px 0;padding:0 16px;border-bottom:1px solid var(--line);overflow-x:auto}
-nav button{flex:1;background:transparent;color:var(--muted);border-radius:0;padding:12px 6px 10px;font-size:15px;font-weight:600;border-bottom:2px solid transparent;white-space:nowrap}
-nav button .count{font-weight:500;font-size:12px;margin-left:4px;padding:0 6px;border-radius:99px;background:var(--line);color:var(--fg)}
+nav button{flex:1 1 auto;background:transparent;color:var(--muted);border-radius:0;padding:12px 4px 10px;font-size:14px;font-weight:600;border-bottom:2px solid transparent;white-space:nowrap}
+nav button .count{font-weight:500;font-size:11px;margin-left:3px;padding:0 5px;border-radius:99px;background:var(--line);color:var(--fg)}
 nav button[aria-selected="true"]{color:var(--tab);border-bottom-color:var(--tab)}
 nav button[aria-selected="true"] .count{background:var(--tab);color:#fff}
 .tab-teal{--tab:var(--teal)}.tab-amber{--tab:var(--amber)}.tab-neutral{--tab:var(--fg)}
@@ -70,6 +70,24 @@ button.ghost.amber{background:transparent;color:var(--amber);border-color:var(--
 button.ghost.danger{color:var(--err);border-color:var(--err)}
 .previews{display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:center}
 .previews canvas{width:100%;max-width:200px;aspect-ratio:1;display:block;margin:0 auto 4px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}
+.tile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-weight:400;font-size:14px}
+.tile b{font-size:18px}
+.quick{display:flex;gap:10px;margin-top:14px}
+.quick button{flex:1}
+.attn{display:flex;gap:10px;align-items:flex-start;margin-top:20px;padding:10px 12px;border:1px solid var(--amber);border-radius:12px;font-size:14px}
+.attn ul{margin:0;padding-left:18px}
+.menu{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 12px 36px}
+.menu button{padding:6px 10px;font-size:13px}
+button.more{background:transparent;color:var(--muted);border:1px solid var(--line);padding:2px 10px;font-size:18px;line-height:1.2;font-weight:600}
+button.more[aria-expanded="true"]{color:var(--fg);border-color:var(--fg)}
+button.wide{width:100%;padding:10px}
+.rules{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0;font-size:14px}
+.rules dt{color:var(--muted)}.rules dd{margin:0}
+code{font-size:12px}
+.device+.device{border-top:1px solid var(--line)}
+.attn a{color:var(--fg)}
+.attn b{color:var(--amber)}
 </style></head><body><main>
 
 <header>
@@ -94,24 +112,39 @@ button.ghost.danger{color:var(--err);border-color:var(--err)}
 
 <div id="app" class="hidden">
   <nav role="tablist">
-    <button role="tab" class="tab-teal" data-tab="devices">Geräte<span class="count" id="tabDevices"></span></button>
-    <button role="tab" class="tab-teal" data-tab="queue">Warteschlange<span class="count" id="tabQueue"></span></button>
-    <button role="tab" class="tab-amber" data-tab="send">Senden</button>
-    <button role="tab" class="tab-neutral" data-tab="history">Verlauf</button>
-    <button role="tab" class="tab-amber" data-tab="firmware">Firmware<span class="count" id="tabFirmware"></span></button>
+    <button role="tab" class="tab-neutral" data-tab="overview">Übersicht</button>
+    <button role="tab" class="tab-teal" data-tab="circle">Circle<span class="count" id="tabCircle"></span></button>
+    <button role="tab" class="tab-teal" data-tab="messages">Nachrichten<span class="count" id="tabMessages"></span></button>
+    <button role="tab" class="tab-amber" data-tab="maintenance">Wartung<span class="count" id="tabMaintenance"></span></button>
   </nav>
 
-  <section class="panel" id="panel-devices">
-  <h2>Geräte <small id="deviceCount"></small></h2>
+  <!-- Overview: the state of the circle at a glance; every card leads to its tab -->
+  <section class="panel" id="panel-overview">
+  <div id="attention"></div>
+  <div class="tiles">
+    <button class="tile" data-goto="circle"><span class="meta">Circle</span><b id="ovCircle"></b><span class="meta" id="ovCircleSub"></span></button>
+    <button class="tile" data-goto="messages"><span class="meta">Warteschlange</span><b id="ovQueue"></b><span class="meta" id="ovQueueSub"></span></button>
+    <button class="tile" data-goto="messages" data-scroll="historyHead"><span class="meta">Zuletzt gesendet</span><b id="ovLast"></b><span class="meta" id="ovLastSub"></span></button>
+    <button class="tile" data-goto="maintenance"><span class="meta">Firmware</span><b id="ovFirmware"></b><span class="meta" id="ovFirmwareSub"></span></button>
+  </div>
+  <div class="quick">
+    <button class="amber" data-goto="messages" data-scroll="sendHead">Nachricht an alle</button>
+    <button data-goto="circle" data-scroll="pairHead">Pager hinzufügen</button>
+  </div>
+  </section>
+
+  <!-- Circle: the pagers -->
+  <section class="panel hidden" id="panel-circle">
+  <h2>Pager <small id="deviceCount"></small></h2>
   <div class="card" id="devices"></div>
 
-  <h2>Pager hinzufügen</h2>
+  <h2 id="pairHead">Pager hinzufügen</h2>
   <div class="card"><div class="form">
     <div class="inline">
       <input id="pairName" maxlength="14" placeholder="Name (leer = Zufallsname)" autocomplete="off">
       <button id="pair">PIN</button>
     </div>
-    <div class="meta">Ohne Namen bekommt der Pager einen Zufallsnamen. Umbenennen geht jederzeit bei den Geräten.</div>
+    <div class="meta">Ohne Namen bekommt der Pager einen Zufallsnamen. Umbenennen geht jederzeit über ⋯ beim Pager.</div>
     <div id="pairResult" class="hidden">
       <div class="pin" id="pinValue"></div>
       <div class="hint"><span id="pinFor"></span><span id="pinTimer"></span></div>
@@ -121,13 +154,9 @@ button.ghost.danger{color:var(--err);border-color:var(--err)}
   </div></div>
   </section>
 
-  <section class="panel hidden" id="panel-queue">
-  <h2>Warteschlange <small id="queueInfo"></small></h2>
-  <div class="card" id="queue"></div>
-  </section>
-
-  <section class="panel hidden" id="panel-send">
-  <h2>Nachricht an alle</h2>
+  <!-- Messages: send to everyone, the queue, the history -->
+  <section class="panel hidden" id="panel-messages">
+  <h2 id="sendHead">Nachricht an alle</h2>
   <div class="card"><div class="form">
     <textarea id="broadcastText" placeholder="Nachricht an alle Pager" autocomplete="off"></textarea>
     <div class="hint"><span>Enter = neue Zeile</span><span id="broadcastCount">0/75</span></div>
@@ -142,10 +171,17 @@ button.ghost.danger{color:var(--err);border-color:var(--err)}
     <p class="lead">Wird wie jede Nachricht eingereiht, mit Abstand und Nachtruhe, und bleibt bis zur nächsten stehen.</p>
     <div id="broadcastMsg" class="msg hidden"></div>
   </div></div>
+
+  <h2>Warteschlange <small id="queueInfo"></small></h2>
+  <div class="card" id="queue"></div>
+
+  <h2 id="historyHead">Verlauf <small id="historyHint">zuletzt gesendet</small></h2>
+  <div class="card" id="history"></div>
   </section>
 
-  <section class="panel hidden" id="panel-firmware">
-  <h2>Release <small id="releaseVersion"></small></h2>
+  <!-- Maintenance: firmware, rules, cleanup, sign-out -->
+  <section class="panel hidden" id="panel-maintenance">
+  <h2>Firmware <small id="releaseVersion"></small></h2>
   <div class="card"><div class="form">
     <div class="meta" id="releaseText"></div>
     <button class="amber" id="rollout">Update verteilen</button>
@@ -153,16 +189,28 @@ button.ghost.danger{color:var(--err);border-color:var(--err)}
     <div id="rolloutMsg" class="msg hidden"></div>
   </div></div>
 
-  <h2>Pager <small id="firmwareCount"></small></h2>
+  <h2>Firmware je Pager <small id="firmwareCount"></small></h2>
   <div class="card" id="firmwareDevices"></div>
-  </section>
 
-  <section class="panel hidden" id="panel-history">
-  <h2>Verlauf <small id="historyHint">zuletzt gesendet</small></h2>
-  <div class="card" id="history"></div>
-  </section>
+  <h2>Regeln der Runde</h2>
+  <div class="card"><div class="form">
+    <dl class="rules" id="rules"></dl>
+    <div class="meta">Ändern in den App-Einstellungen der Function App (z. B. <code>QUIET_FROM</code>). Die Pager erfahren neue Nachtruhe-Zeiten beim nächsten Aufräumen.</div>
+  </div></div>
 
-  <footer><button class="ghost" id="logout">Abmelden</button></footer>
+  <h2>Aufräumen</h2>
+  <div class="card"><div class="form">
+    <div class="meta">Läuft jeden Morgen um 6:30 Uhr von selbst: löscht alte Nachrichten, abgelaufene PINs und lange offline gebliebene Pager und bringt Aufbewahrung und Nachtruhe auf alle Pager.</div>
+    <button class="ghost wide" id="cleanup">Jetzt aufräumen</button>
+    <div id="cleanupMsg" class="msg hidden"></div>
+  </div></div>
+
+  <h2>Sitzung</h2>
+  <div class="card"><div class="form">
+    <div class="meta">Der Function Key bleibt in diesem Browser gespeichert, bis du dich abmeldest.</div>
+    <button class="ghost wide" id="logout">Abmelden</button>
+  </div></div>
+  </section>
 </div>
 
 <script>
@@ -272,6 +320,8 @@ function renderFirmware() {
   }
 }
 
+let openMenu = null;   // deviceId whose ⋯ menu is open (survives the refresh every minute)
+
 function renderDevices() {
   const box = $('devices');
   box.replaceChildren();
@@ -279,33 +329,111 @@ function renderDevices() {
   $('deviceCount').textContent = data.devices.length ? online + ' von ' + data.devices.length + ' online' : '';
   if (!data.devices.length) { box.append(el('div', 'empty', 'Noch keine Pager gekoppelt.')); return; }
   for (const d of data.devices) {
+    const wrap = el('div', 'device');
     const row = el('div', 'row');
     const dot = el('span', 'dot ' + (d.connected === null ? '' : d.connected ? 'on' : 'off'));
     dot.title = d.connected === null ? 'Status unbekannt' : d.connected ? 'online' : 'offline';
     const main = el('div', 'grow');
     const title = el('div', 'title', d.name);
-    if (d.sentToday >= data.rules.maxPerDay) title.append(el('span', 'badge', 'Tageslimit erreicht'));
+    const limitReached = d.sentToday >= data.rules.maxPerDay;
+    if (limitReached) title.append(el('span', 'badge', 'Tageslimit erreicht'));
     if (d.enabled === false) title.append(el('span', 'badge amber', 'gesperrt'));
-    const sent = 'heute ' + d.sentToday + ' von ' + data.rules.maxPerDay + ' Nachrichten gesendet';
-    const origin = d.nameSource === 'random' ? ' · Zufallsname' : '';
-    const fwState = firmwareState(d);   // details on the "Firmware" tab
+    const fwState = firmwareState(d);   // details on the "Wartung" tab
     if (fwState.badge) title.append(el('span', 'badge ' + fwState.cls, fwState.badge));
-    main.append(title, el('div', 'meta', d.deviceId + origin), el('div', 'meta', sent));
-    const actions = el('div', 'actions');
-    const edit = el('button', 'ghost', 'Umbenennen');
-    edit.addEventListener('click', () => rename(d, edit));
-    actions.append(edit);
-    if (d.sentToday >= data.rules.maxPerDay) {   // only when it matters, next to the badge
-      const reset = el('button', 'ghost teal', 'Limit zurücksetzen');
-      reset.addEventListener('click', () => resetLimit(d, reset));
-      actions.append(reset);
+    const sent = 'heute ' + d.sentToday + ' von ' + data.rules.maxPerDay + ' gesendet';
+    const origin = d.nameSource === 'random' ? ' · Zufallsname' : '';
+    main.append(title, el('div', 'meta', sent + origin));
+
+    const more = el('button', 'more', '⋯');
+    more.setAttribute('aria-label', 'Aktionen für ' + d.name);
+    more.setAttribute('aria-expanded', String(openMenu === d.deviceId));
+    more.addEventListener('click', () => { openMenu = openMenu === d.deviceId ? null : d.deviceId; renderDevices(); });
+    row.append(dot, main, more);
+    wrap.append(row);
+
+    if (openMenu === d.deviceId) {
+      const menu = el('div', 'menu');
+      const edit = el('button', 'ghost', 'Umbenennen');
+      edit.addEventListener('click', () => rename(d, edit));
+      menu.append(edit);
+      if (limitReached) {   // only when it matters
+        const reset = el('button', 'ghost teal', 'Limit zurücksetzen');
+        reset.addEventListener('click', () => resetLimit(d, reset));
+        menu.append(reset);
+      }
+      const remove = el('button', 'ghost danger', 'Entfernen');
+      remove.addEventListener('click', () => removeDevice(d, remove));
+      menu.append(remove);
+      const id = el('div', 'meta', 'Geräte-ID ' + d.deviceId);
+      id.style.flexBasis = '100%';
+      menu.append(id);
+      wrap.append(menu);
     }
-    const remove = el('button', 'ghost danger', 'Entfernen');
-    remove.addEventListener('click', () => removeDevice(d, remove));
-    actions.append(remove);
-    row.append(dot, main, actions);
-    box.append(row);
+    box.append(wrap);
   }
+}
+
+// ---------- Overview ----------
+function renderOverview() {
+  const r = data.rules;
+  const online = data.devices.filter((d) => d.connected).length;
+  $('ovCircle').textContent = data.devices.length ? online + ' von ' + data.devices.length + ' online' : 'keine Pager';
+  const offline = data.devices.filter((d) => d.connected === false).map((d) => d.name);
+  $('ovCircleSub').textContent = offline.length ? 'offline: ' + offline.join(', ') : data.devices.length ? 'alle erreichbar' : 'Pager hinzufügen';
+
+  $('ovQueue').textContent = data.queue.length ? data.queue.length + ' wartend' : 'leer';
+  $('ovQueueSub').textContent = data.queue.length
+    ? 'nächste ' + when(data.queue[0].eta) + (data.quietNow ? ' · Nachtruhe' : '')
+    : data.quietNow ? 'Nachtruhe bis ' + r.quietUntil + ' Uhr' : 'nächste ginge sofort raus';
+
+  const last = data.history[0];
+  $('ovLast').textContent = last ? last.fromName : '–';
+  $('ovLastSub').textContent = last ? when(last.sentAt) : 'in den letzten ' + r.retentionDays + ' Tagen nichts';
+
+  const rel = data.release;
+  const official = data.devices.filter((d) => d.firmware && d.firmware.channel === 'official');
+  const waiting = data.devices.filter(needsRollout).length;
+  $('ovFirmware').textContent = rel ? rel.version : 'kein Release';
+  $('ovFirmwareSub').textContent = !rel ? '' : waiting ? waiting + ' Pager warten auf Update'
+    : 'alle ' + official.length + ' offiziellen aktuell';
+
+  // Things that need the admin, each with the tab to fix it
+  const items = [];
+  for (const d of data.devices) {
+    const st = firmwareState(d);
+    if (st.kind === 'failed') items.push([d.name + ': Update fehlgeschlagen', 'maintenance']);
+    if (d.enabled === false) items.push([d.name + ' ist im IoT Hub gesperrt', 'circle']);
+    if (d.sentToday >= r.maxPerDay) items.push([d.name + ' hat das Tageslimit erreicht', 'circle']);
+  }
+  if (rel && waiting && !items.some(([, t]) => t === 'maintenance')) items.push([waiting + ' Pager warten auf „Update verteilen“', 'maintenance']);
+  const box = $('attention');
+  box.replaceChildren();
+  if (!items.length) return;
+  const card = el('div', 'attn');
+  const list = el('ul');
+  for (const [text, tab] of items) {
+    const li = el('li');
+    const link = el('a', null, text);
+    link.href = '#' + tab;
+    link.addEventListener('click', (e) => { e.preventDefault(); selectTab(tab); });
+    li.append(link);
+    list.append(li);
+  }
+  card.append(el('b', null, 'Zu tun'), list);
+  card.style.flexDirection = 'column';
+  box.append(card);
+}
+
+function renderRules() {
+  const r = data.rules;
+  const rows = [
+    ['Nachrichten pro Pager', r.maxPerDay + ' pro Tag, ' + r.maxWaiting + ' wartend'],
+    ['Abstand', r.gapMinutes + ' Min. zwischen zwei Nachrichten'],
+    ['Länge', 'max. ' + r.maxLength + ' Zeichen'],
+    ['Nachtruhe', r.quietFrom === r.quietUntil ? 'aus' : r.quietFrom + '–' + r.quietUntil + ' Uhr'],
+    ['Aufbewahrung', r.retentionDays + ' Tage'],
+  ];
+  $('rules').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', null, k), el('dd', null, v)]));
 }
 
 function renderQueue() {
@@ -358,31 +486,35 @@ function renderHistory() {
 
 function render() {
   const r = data.rules;
-  $('status').textContent = data.quietNow
-    ? 'Nachtruhe · ' + r.quietFrom + '–' + r.quietUntil + ' Uhr'
-    : 'Abstand ' + r.gapMinutes + ' Min. · ' + r.maxPerDay + ' Nachrichten pro Tag · max. ' + r.maxLength + ' Zeichen';
+  $('status').textContent = data.quietNow ? 'Nachtruhe bis ' + r.quietUntil + ' Uhr' : 'Verwaltung';
+  renderOverview();
   renderDevices();
   renderFirmware();
+  renderRules();
   renderQueue();
   renderHistory();
   updateBroadcastCount();
-  $('tabDevices').textContent = data.devices.filter((d) => d.connected).length + '/' + data.devices.length;
-  $('tabQueue').textContent = data.queue.length;
-  $('tabQueue').classList.toggle('hidden', !data.queue.length);
-  const fwOpen = data.devices.filter(needsRollout).length;   // pagers waiting for "Update verteilen"
-  $('tabFirmware').textContent = fwOpen;
-  $('tabFirmware').classList.toggle('hidden', !fwOpen);
+  const count = (id, n, text) => { $(id).textContent = text ?? n; $(id).classList.toggle('hidden', !n); };
+  count('tabCircle', data.devices.length, data.devices.filter((d) => d.connected).length + '/' + data.devices.length);
+  count('tabMessages', data.queue.length);                           // waiting messages
+  count('tabMaintenance', data.devices.filter(needsRollout).length);  // pagers waiting for "Update verteilen"
 }
 
 // ---------- Tabs ----------
-const TABS = ['devices', 'queue', 'send', 'history', 'firmware'];
-function selectTab(name) {
-  if (!TABS.includes(name)) name = 'devices';
+const TABS = ['overview', 'circle', 'messages', 'maintenance'];
+// Old links (before the tabs were merged) still land in the right place
+const OLD_TABS = { devices: 'circle', queue: 'messages', send: 'messages', history: 'messages', firmware: 'maintenance' };
+function selectTab(name, scrollTo) {
+  name = OLD_TABS[name] || name;
+  if (!TABS.includes(name)) name = 'overview';
   for (const t of TABS) show('panel-' + t, t === name);
   document.querySelectorAll('nav button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === name));
   history.replaceState(null, '', '#' + name);
+  if (scrollTo) $(scrollTo).scrollIntoView({ behavior: 'smooth', block: 'start' });
+  else window.scrollTo(0, 0);
 }
 document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => selectTab(b.dataset.tab)));
+document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => selectTab(b.dataset.goto, b.dataset.scroll)));
 selectTab(location.hash.slice(1));
 
 async function load() {
@@ -466,6 +598,21 @@ async function pair() {
   } finally {
     $('pair').disabled = false;
   }
+}
+
+async function cleanup() {
+  if (!confirm('Jetzt aufräumen?\n\nLöscht Nachrichten älter als ' + data.rules.retentionDays + ' Tage, abgelaufene PINs und Pager, die länger als 60 Tage offline sind (wie „Entfernen“). Wartende Nachrichten bleiben.')) return;
+  $('cleanup').disabled = true;
+  const { res, body } = await api('manage/cleanup', { method: 'POST' });
+  show('cleanupMsg', true);
+  if (res.ok) {
+    const n = (v) => (v == null ? 'Fehler' : v);
+    message('cleanupMsg', 'Erledigt: ' + n(body.messages) + ' Nachrichten, ' + n(body.pairings) + ' PINs und ' + n(body.devices) + ' Pager gelöscht, ' + n(body.twins && body.twins.synced) + ' Pager mit neuen Einstellungen.', true);
+  } else {
+    message('cleanupMsg', body.error || 'Aufräumen fehlgeschlagen.', false);
+  }
+  $('cleanup').disabled = false;
+  load();
 }
 
 async function rollout() {
@@ -560,6 +707,7 @@ $('broadcast').addEventListener('click', broadcast);
 $('instant').addEventListener('click', instant);
 $('logout').addEventListener('click', () => logout());
 $('rollout').addEventListener('click', rollout);
+$('cleanup').addEventListener('click', cleanup);
 
 key = readKey();
 if (key) load(); else show('login', true);

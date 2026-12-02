@@ -162,7 +162,7 @@ Für lokale Läufe mit `func start` die Datei `backend/local.settings.json` anle
 
 1. `https://<deine-function-app>/api/manage` öffnen.
 2. Die Seite fragt nach einem Schlüssel: den Schlüssel *App-Schlüssel → default* der Function App verwenden. Der Browser merkt ihn sich.
-3. Tab **Geräte** → **Pager hinzufügen**: Namen eingeben oder leer lassen für einen Zufallsnamen, dann **PIN** tippen. Die PIN gilt 15 Minuten.
+3. Tab **Circle** → **Pager hinzufügen**, oder der gleichnamige Knopf in der **Übersicht**: Namen eingeben oder leer lassen für einen Zufallsnamen, dann **PIN** tippen. Die PIN gilt 15 Minuten.
 
 **Pager einrichten**
 
@@ -173,7 +173,7 @@ Für lokale Läufe mit `func start` die Datei `backend/local.settings.json` anle
 
 Um später das WLAN zu ändern oder neu zu koppeln, BOOT 8 Sekunden halten. Das Öffnen des Setup-Portals ändert nichts, solange du nicht speicherst, und eine bestehende Kopplung bleibt aktiv, bis eine neue PIN erfolgreich eingelöst wurde. Ein kurzer Druck auf BOOT verlässt das Portal wieder (**BOOT = abbrechen**), ebenso 10 Minuten ohne Aktivität auf der Einrichtungsseite.
 
-Bevor du einen Pager weitergibst oder entsorgst: In der Admin-Seite **Entfernen** drücken. Das löscht das Gerät im IoT Hub, damit sind Schlüssel, Sende-Link und wartende Nachrichten ungültig. Dann am Pager BOOT 8 s halten und unten auf der Einrichtungsseite **Pager zurücksetzen** wählen. Das löscht den ganzen NVS-Speicher (WLAN-Passwort, Geräteschlüssel, letzte Nachricht, Helligkeit); der Pager startet danach wie neu im Setup.
+Bevor du einen Pager weitergibst oder entsorgst: In der Admin-Seite beim Pager **⋯ → Entfernen** drücken. Das löscht das Gerät im IoT Hub, damit sind Schlüssel, Sende-Link und wartende Nachrichten ungültig. Dann am Pager BOOT 8 s halten und unten auf der Einrichtungsseite **Pager zurücksetzen** wählen. Das löscht den ganzen NVS-Speicher (WLAN-Passwort, Geräteschlüssel, letzte Nachricht, Helligkeit); der Pager startet danach wie neu im Setup.
 
 ## 7. Erste Nachricht senden
 

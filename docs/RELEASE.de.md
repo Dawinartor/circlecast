@@ -32,9 +32,9 @@ Scheitert das Deployment mit „deployment ID couldn't be found“, ist die Func
 
 ## 4. Verteilen
 
-Admin-Seite → Tab **Firmware** → **„Update verteilen“**. Die Zahl am Tab zeigt, wie viele Pager darauf warten.
+Admin-Seite → Tab **Wartung** → **„Update verteilen“**. Die Zahl am Tab zeigt, wie viele Pager darauf warten, die *Übersicht* nennt sie unter *Zu tun*.
 
-Pager, die online sind, starten sofort, die anderen beim nächsten Verbinden. Zum Zuschauen: `pio device monitor -d firmware`. Zu sehen sind `OTA: loading …`, `installed, restarting` und nach dem Neustart `OTA: … confirmed`. Der Tab *Firmware* zeigt danach die neue Version.
+Pager, die online sind, starten sofort, die anderen beim nächsten Verbinden. Zum Zuschauen: `pio device monitor -d firmware`. Zu sehen sind `OTA: loading …`, `installed, restarting` und nach dem Neustart `OTA: … confirmed`. Der Tab *Wartung* zeigt danach die neue Version.
 
 ## 5. Pushen
 
@@ -57,4 +57,4 @@ Im Monitor muss `CircleCast <version> (official, esp32c3)` stehen. Ein normaler 
 - **Nach dem Taggen nicht per USB flashen.** Sonst hat der Pager die Release-Version schon und bekommt kein Update. Zum Testen eines Updates eine neue Version taggen.
 - **Vor einem USB-Upload den Serial Monitor schließen**, sonst ist der Port belegt.
 - `-d firmware` funktioniert nur im Hauptordner des Repos. Im Ordner `firmware/` weglassen.
-- Schlägt ein Update fehl, behält der Pager die alte Version oder fällt auf sie zurück. Den Grund zeigt der Tab *Firmware*, die Fehlercodes auf dem Display stehen in [ERRORS.de.md](ERRORS.de.md). Beheben, neue Version taggen, erneut verteilen.
+- Schlägt ein Update fehl, behält der Pager die alte Version oder fällt auf sie zurück. Den Grund zeigt der Tab *Wartung*, die Fehlercodes auf dem Display stehen in [ERRORS.de.md](ERRORS.de.md). Beheben, neue Version taggen, erneut verteilen.
