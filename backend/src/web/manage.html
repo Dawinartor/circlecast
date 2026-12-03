@@ -195,8 +195,8 @@ button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px
     <p class="lead">Erscheint jetzt auf allen Pagern, die online sind, und verschwindet nach 3 Minuten. Die aktuelle Nachricht bleibt danach erhalten.</p>
     <button id="broadcast">In die Warteschlange</button>
     <p class="lead">Wird wie jede Nachricht eingereiht, mit Abstand und Nachtruhe, und bleibt bis zur nächsten stehen.</p>
-    <button class="ghost wide" id="broadcastPark">Für später parken …</button>
-    <p class="lead">Wartet bis zu einem Zeitpunkt, z. B. für einen Geburtstagsgruß, und kommt dann als Nächste dran.</p>
+    <button class="ghost wide" id="broadcastPark">Für später vormerken …</button>
+    <p class="lead">Erscheint ab einem Zeitpunkt, z. B. für einen Geburtstagsgruß, und kommt dann als Nächste dran.</p>
     <div id="broadcastMsg" class="msg hidden"></div>
   </div></div>
 
@@ -222,7 +222,7 @@ button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px
   </div>
 
   <div id="parkedBox" class="hidden">
-  <h2>Geparkt <small id="parkedInfo"></small></h2>
+  <h2>Vorgemerkt <small id="parkedInfo"></small></h2>
   <div class="card" id="parked"></div>
   </div>
 
@@ -269,13 +269,13 @@ button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px
 
 <dialog id="parkDialog">
   <form method="dialog" class="form">
-    <b id="parkTitle">Nachricht parken</b>
+    <b id="parkTitle">Nachricht vormerken</b>
     <div class="meta" id="parkText"></div>
-    <label class="meta" for="parkUntil">Wieder in die Warteschlange am</label>
+    <label class="meta" for="parkUntil">In die Warteschlange ab</label>
     <input id="parkUntil" type="datetime-local">
-    <div class="meta">Sie kommt dann als Nächste dran. Ohne Zeitpunkt bleibt sie geparkt, bis du sie freigibst.</div>
-    <button id="parkAt" value="at">Parken bis dahin</button>
-    <button id="parkOpen" class="ghost wide" value="open">Ohne Zeitpunkt parken</button>
+    <div class="meta">Sie kommt dann als Nächste dran. Ohne Zeitpunkt bleibt sie vorgemerkt, bis du sie freigibst.</div>
+    <button id="parkAt" value="at">Bis dahin vormerken</button>
+    <button id="parkOpen" class="ghost wide" value="open">Ohne Zeitpunkt vormerken</button>
     <button class="ghost wide" value="cancel">Abbrechen</button>
   </form>
 </dialog>
@@ -488,7 +488,7 @@ const ICONS = {
   copy: ['M9 9h10v10H9z', 'M15 9V5H5v10h4'],
   up: ['M12 19V5', 'M6 11l6-6 6 6'],
   down: ['M12 5v14', 'M6 13l6 6 6-6'],
-  park: ['M9 6v12', 'M15 6v12'],
+  park: ['M12 3a9 9 0 1 0 0.01 0z', 'M12 7v5l3 2'],   // clock: "for later"
   release: ['M8 5l11 7-11 7z'],
   sendNow: ['M21 3L3 10.5l7 3 3 7.5z', 'M10 13.5L21 3'],
 };
@@ -562,7 +562,7 @@ function renderOverview() {
   $('ovQueueSub').textContent = (data.queue.length
     ? (data.queueSettings.mode === 'random' ? 'nächste frühestens ' : 'nächste ') + when(data.queue[0].eta) + (data.quietNow ? ' · Nachtruhe' : '')
     : data.quietNow ? 'Nachtruhe bis ' + r.quietUntil + ' Uhr' : 'nächste ginge sofort raus')
-    + (parkedN ? ' · ' + parkedN + ' geparkt' : '');
+    + (parkedN ? ' · ' + parkedN + ' vorgemerkt' : '');
   $('ovMode').textContent = { order: 'Fest', fair: 'Reihum', random: 'Zufall' }[data.queueSettings.mode];
   $('ovModeSub').textContent = MODE_NAMES[data.queueSettings.mode];
   $('ovGap').textContent = data.queueSettings.gap + ' Min.';
@@ -666,7 +666,7 @@ function renderQueue() {
     main.append(title, el('div', 'text', m.text), el('div', 'meta', time + ' · eingegangen ' + when(m.createdAt)));
     const icons = el('div', 'icons');
     // Only the admin's own messages can be parked: what friends write is never held back
-    if (m.from === 'admin') icons.append(iconButton('park', 'Parken', '', (b) => park(m, b)));
+    if (m.from === 'admin') icons.append(iconButton('park', 'Vormerken', '', (b) => park(m, b)));
     icons.append(
       iconButton('sendNow', 'Jetzt senden', 'amber', (b) => sendNow(m, b)),
       iconButton('remove', 'Löschen', 'danger', (b) => cancel(m, b)),
@@ -677,14 +677,14 @@ function renderQueue() {
 
   const parked = data.parked || [];
   show('parkedBox', parked.length > 0);
-  $('parkedInfo').textContent = parked.length ? parked.length + ' zurückgehalten' : '';
+  $('parkedInfo').textContent = parked.length ? parked.length + (parked.length === 1 ? ' Nachricht' : ' Nachrichten') : '';
   const pbox = $('parked');
   pbox.replaceChildren();
   for (const m of parked) {
     const row = el('div', 'row');
     const main = el('div', 'grow');
-    const title = el('div', 'title', m.fromName);   // no Admin badge: only the admin's own messages can be parked
-    const until = m.parkedUntil ? 'kommt ' + when(m.parkedUntil) + ' zurück' : 'ohne Zeitpunkt, bis du sie freigibst';
+    const title = el('div', 'title', m.fromName);   // no Admin badge: only the admin's own messages can be put aside
+    const until = m.parkedUntil ? 'erscheint ab ' + when(m.parkedUntil) : 'ohne Zeitpunkt, bis du sie freigibst';
     main.append(title, el('div', 'text', m.text), el('div', 'meta', until));
     const icons = el('div', 'icons');
     icons.append(
@@ -812,10 +812,10 @@ function openParkDialog(title, text, onPark) {
 }
 
 function park(m, button) {
-  openParkDialog('Nachricht parken', '„' + m.text + '“', async (until) => {
+  openParkDialog('Nachricht vormerken', '„' + m.text + '“', async (until) => {
     button.disabled = true;
     const { res, body } = await api('manage/park', { method: 'POST', body: JSON.stringify({ rowKey: m.rowKey, until }) });
-    toast(res.ok ? (until ? 'Geparkt bis ' + when(until) : 'Geparkt') : body.error || 'Parken fehlgeschlagen');
+    toast(res.ok ? (until ? 'Vorgemerkt ab ' + when(until) : 'Vorgemerkt') : body.error || 'Vormerken fehlgeschlagen');
     load();
   });
 }
@@ -823,15 +823,15 @@ function park(m, button) {
 // A new message from the admin, parked right away instead of queued
 function broadcastPark() {
   const text = $('broadcastText').value;
-  openParkDialog('Für später parken', '„' + text.trim() + '“', async (until) => {
+  openParkDialog('Für später vormerken', '„' + text.trim() + '“', async (until) => {
     $('broadcastPark').disabled = true;
     const { res, body } = await api('manage/broadcast', { method: 'POST', body: JSON.stringify({ text, park: { until } }) });
     show('broadcastMsg', true);
     if (res.ok) {
       $('broadcastText').value = '';
-      message('broadcastMsg', until ? 'Geparkt bis ' + when(until) + ', kommt dann als Nächste dran.' : 'Geparkt, bis du sie freigibst.', true);
+      message('broadcastMsg', until ? 'Vorgemerkt ab ' + when(until) + ', kommt dann als Nächste dran.' : 'Vorgemerkt, bis du sie freigibst.', true);
     } else {
-      message('broadcastMsg', body.error || 'Parken fehlgeschlagen.', false);
+      message('broadcastMsg', body.error || 'Vormerken fehlgeschlagen.', false);
     }
     updateBroadcastCount();
     load();

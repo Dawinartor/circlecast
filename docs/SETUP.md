@@ -206,13 +206,13 @@ All optional, set them as app settings on the Function App. Changing a setting r
 
 Messages also have to fit on the round display. The send page blocks text that doesn't fit, and the backend checks again.
 
-**Queue order, gap and parking** are set on the admin page, tab *Nachrichten* (messages), and kept in the `State` table:
+**Queue order, gap and putting aside** are set on the admin page, tab *Nachrichten* (messages), and kept in the `State` table:
 
 - **Reihenfolge** (order): *Fest* (fixed) sends in the order of the list, which the arrows change; new messages go to the end. *Reihum* (taking turns): whoever had a message out longest ago is next, each sender's own messages in order. *Zufall* (chance): the next message is drawn, older ones are more likely, and none waits longer than 12 hours.
 - **Abstand** (gap): 15, 30, 45 or 60 minutes between two messages. Until you choose one, `GAP_MINUTES` applies.
-- **Parken** (park): only for your own messages from the admin page, never for what friends write. *Für später parken …* under *Nachricht an alle* (message to everyone), or the pause icon at one of your queued messages, holds it back until a set time or until you release it. Then it goes to the front of the queue. The cleanup leaves parked messages alone.
+- **Vormerken** (put aside for later): only for your own messages from the admin page, never for what friends write. *Für später vormerken …* under *Nachricht an alle* (message to everyone), or the clock icon at one of your queued messages, takes it out of the queue until a set time or until you release it. Then it goes to the front of the queue and out in the next free slot; gap and quiet hours still apply. The cleanup leaves these messages alone.
 
-**Daily cleanup:** Every day at 06:30 (Europe/Berlin) the `cleanup` timer deletes sent and cancelled messages older than `RETENTION_DAYS` (queued and parked ones stay), removes an expired newest message from the device twins, deletes used and expired PINs and old throttle counters, and removes pagers that have been offline for more than 60 days, like **Entfernen** on the admin page (they have to be paired again). It logs only counts per table, plus ID and name of removed pagers, never message texts. The pagers learn `RETENTION_DAYS` through their device twin and drop their stored message after the same time without a new one. To run the cleanup right away, call `POST /api/manage/cleanup` with the function key in the `x-functions-key` header.
+**Daily cleanup:** Every day at 06:30 (Europe/Berlin) the `cleanup` timer deletes sent and cancelled messages older than `RETENTION_DAYS` (queued and put-aside ones stay), removes an expired newest message from the device twins, deletes used and expired PINs and old throttle counters, and removes pagers that have been offline for more than 60 days, like **Entfernen** on the admin page (they have to be paired again). It logs only counts per table, plus ID and name of removed pagers, never message texts. The pagers learn `RETENTION_DAYS` through their device twin and drop their stored message after the same time without a new one. To run the cleanup right away, call `POST /api/manage/cleanup` with the function key in the `x-functions-key` header.
 
 The time zone is fixed to Europe/Berlin in `backend/src/lib/rules.js` (`TZ`, and `POSIX_TZ` for the pagers' standby clock) and in the web pages. Change it there if your circle lives elsewhere.
 
@@ -284,7 +284,7 @@ The display fonts contain ASCII, Latin-1 and common punctuation. For other scrip
 | Warteschlange · Verlauf · Nachricht an alle | Queue · history · message to everyone |
 | Regeln des Circles · Abmelden | Rules of the circle · sign out |
 | Reihenfolge: Fest / Reihum / Zufall · Abstand | Order: fixed / taking turns / chance · gap |
-| Parken · Geparkt · Freigeben · Jetzt senden | Park · parked · release · send now |
+| Vormerken · Vorgemerkt · Freigeben · Jetzt senden | Put aside for later · put aside · release · send now |
 | Update verteilen / Update ausstehend / Update fehlgeschlagen / Eigene Firmware | Distribute update / update pending / update failed / custom firmware |
 | Jetzt senden / Vorgezogen | Send now / sent early |
 | Admin (badge) | message sent by the admin through the queue |

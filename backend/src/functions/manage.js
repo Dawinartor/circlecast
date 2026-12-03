@@ -530,7 +530,7 @@ app.http('manage-park', {
     const msg = rowKey ? await getOrNull(messages, 'msg', rowKey) : null;
     if (!msg || msg.status !== 'queued') return { status: 404, jsonBody: { error: 'Diese Nachricht wartet nicht mehr.' } };
     // Only the admin's own messages: what friends write is never held back
-    if (msg.from !== ADMIN_SENDER) return { status: 403, jsonBody: { error: 'Nur eigene Nachrichten lassen sich parken.' } };
+    if (msg.from !== ADMIN_SENDER) return { status: 403, jsonBody: { error: 'Nur eigene Nachrichten lassen sich vormerken.' } };
     try {
       // ETag: not while the timer is delivering it
       await messages.updateEntity(
@@ -556,7 +556,7 @@ app.http('manage-unpark', {
     const rowKey = String(body.rowKey ?? '');
     const messages = await table('Messages');
     const msg = rowKey ? await getOrNull(messages, 'msg', rowKey) : null;
-    if (!msg || msg.status !== 'parked') return { status: 404, jsonBody: { error: 'Diese Nachricht ist nicht geparkt.' } };
+    if (!msg || msg.status !== 'parked') return { status: 404, jsonBody: { error: 'Diese Nachricht ist nicht vorgemerkt.' } };
     const order = frontOrder(await queuedMessages());
     await messages.updateEntity(
       { partitionKey: 'msg', rowKey, status: 'queued', order, parkedUntil: '', releasedAt: new Date().toISOString() },
