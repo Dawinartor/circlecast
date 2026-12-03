@@ -683,8 +683,7 @@ function renderQueue() {
   for (const m of parked) {
     const row = el('div', 'row');
     const main = el('div', 'grow');
-    const title = el('div', 'title', m.fromName);
-    if (m.from === 'admin') title.append(el('span', 'badge neutral', 'Admin'));
+    const title = el('div', 'title', m.fromName);   // no Admin badge: only the admin's own messages can be parked
     const until = m.parkedUntil ? 'kommt ' + when(m.parkedUntil) + ' zurück' : 'ohne Zeitpunkt, bis du sie freigibst';
     main.append(title, el('div', 'text', m.text), el('div', 'meta', until));
     const icons = el('div', 'icons');
