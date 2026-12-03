@@ -1,12 +1,12 @@
 // Timer every minute: brings parked messages back whose time has come, and delivers the next
 // queued message to all pagers once the gap since the last one has passed and it's not quiet
-// hours. Which message is next and how long the gap is depends on the queue settings
+// hours. Which message is next and how long the gap is comes from the queue settings
 // (lib/queue.js). Once a minute is about 43,000 runs a month, well below the free grant.
 const { app } = require('@azure/functions');
 const { table } = require('../lib/clients');
 const { sendCircleMessage } = require('../lib/delivery');
 const { isQuiet } = require('../lib/rules');
-const { queueSettings, queuedMessages, releaseDueParked, lastSent, nextTurns, nextSlot, drawGap, pickNext } = require('../lib/queue');
+const { queueSettings, queuedMessages, releaseDueParked, lastSent, nextTurns, nextSlot, pickNext } = require('../lib/queue');
 
 app.timer('dispatch', {
   schedule: '0 * * * * *',
@@ -32,10 +32,9 @@ app.timer('dispatch', {
       'Merge'
     );
     const state = await table('State');
-    const gapMinutes = drawGap(settings);   // until the next one
     const turns = JSON.stringify(nextTurns(last.turns, next.from));   // for taking turns ("fair")
-    await state.upsertEntity({ partitionKey: 'state', rowKey: 'lastSent', at: sentAt, from: next.from, gapMinutes, turns }, 'Replace');
+    await state.upsertEntity({ partitionKey: 'state', rowKey: 'lastSent', at: sentAt, from: next.from, turns }, 'Replace');
 
-    context.log(`Message from ${next.fromName} sent to ${delivered}/${recipients} pagers, twin updated on ${twins} (${settings.mode}, next gap ${gapMinutes} min)`);
+    context.log(`Message from ${next.fromName} sent to ${delivered}/${recipients} pagers, twin updated on ${twins} (${settings.mode}, gap ${settings.gap} min)`);
   },
 });

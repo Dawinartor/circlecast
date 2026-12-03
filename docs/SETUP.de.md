@@ -13,7 +13,7 @@ Diese Anleitung führt von losen Teilen bis zur ersten Nachricht in deiner eigen
 5. [Firmware flashen](#5-firmware-flashen)
 6. [Ersten Pager koppeln](#6-ersten-pager-koppeln)
 7. [Erste Nachricht senden](#7-erste-nachricht-senden)
-8. [Regeln der Runde](#8-regeln-der-runde)
+8. [Regeln des Circles](#8-regeln-des-circles)
 9. [Fehlersuche](#9-fehlersuche)
 10. [Oberfläche übersetzen](#oberfläche-übersetzen)
 
@@ -102,7 +102,7 @@ In der Function App unter *Einstellungen → Umgebungsvariablen*:
 | `IOTHUB_HOST` | `iot-circlecast.azure-devices.net` |
 | `TABLE_ENDPOINT` | `https://stcirclecast.table.core.windows.net` |
 
-Auch die Regeln der Runde sind optionale Einstellungen, siehe [Abschnitt 8](#8-regeln-der-runde).
+Auch die Regeln des Circles sind optionale Einstellungen, siehe [Abschnitt 8](#8-regeln-des-circles).
 
 ## 4. Backend deployen
 
@@ -188,7 +188,7 @@ Am Pager quittiert ein kurzer Druck eine Nachricht und holt das Logo zurück. Na
 
 **Einstellungen und Geräteinfo:** Die Sende-Seite hat einen zweiten Tab, **Einstellungen**. Dort stellst du die Helligkeit ein (5–100 %, nur 8-Pin-Modul), wählst, was der Pager in der Nachtruhe zeigt (**Anzeige in der Nachtruhe**: Logo, Uhrzeit oder beides, die Uhrzeit als 14:05, 14:05:30 oder 2:05 PM, und die Helligkeit in dieser Zeit, ab Werk 20 %), und siehst Name, Online-Status, WLAN, Firmware-Version, Kopplungsdatum und Geräte-ID des Pagers. Beides erreicht den Pager über seinen Device Twin, wirkt sofort und bleibt nach einem Neustart erhalten.
 
-## 8. Regeln der Runde
+## 8. Regeln des Circles
 
 Alle optional, als App-Einstellungen der Function App. Eine geänderte Einstellung startet die App neu, ein Deploy ist nicht nötig.
 
@@ -197,7 +197,7 @@ Alle optional, als App-Einstellungen der Function App. Eine geänderte Einstellu
 | `MAX_LENGTH` | 75 | Zeichen pro Nachricht (ein Zeilenumbruch zählt als eins) |
 | `MAX_PER_DAY` | 2 | Nachrichten pro Pager und Tag (Tag nach Europe/Berlin) |
 | `MAX_WAITING` | 1 | gleichzeitig wartende Nachrichten pro Pager |
-| `GAP_MINUTES` | 60 | Mindestabstand zwischen zwei Nachrichten in der Runde (wenn der Abstand in der Admin-Seite auf *Fest* steht) |
+| `GAP_MINUTES` | 60 | Abstand zwischen zwei Nachrichten im Circle, bis in der Admin-Seite einer gewählt ist (15, 30, 45 oder 60) |
 | `QUIET_FROM` / `QUIET_UNTIL` | 22 / 7 | Nachtruhe (Stunde, Europe/Berlin). Gleiche Werte schalten sie ab. Die Pager gehen währenddessen in den Standby: mit eigener Helligkeit (20 %, sofern auf der Sende-Seite nicht anders gewählt), nur Logo und/oder Uhrzeit, neue Nachrichten erscheinen danach. Geänderte Zeiten erfahren sie beim Koppeln, mit dem täglichen Aufräumen und sobald jemand die Nachtruhe-Anzeige speichert. |
 | `NAME_POOL` | eingebaute Liste | kommagetrennte Namen für Pager, die ohne Namen gekoppelt werden, je max. 14 Zeichen |
 | `RETENTION_DAYS` | 14 | Tage, die eine Nachricht aufbewahrt wird: im Verlauf der Admin-Seite, in den Device Twins und auf den Pagern |
@@ -207,7 +207,7 @@ Nachrichten müssen außerdem auf das runde Display passen. Die Sende-Seite sper
 **Reihenfolge, Abstand und Parken** stellst du in der Admin-Seite im Tab *Nachrichten* ein. Gespeichert wird das in der Tabelle `State`:
 
 - **Reihenfolge:** *Fest* sendet in der Reihenfolge der Liste, die du mit den Pfeilen änderst; neue Nachrichten kommen ans Ende. *Reihum*: Wer am längsten keine Nachricht mehr hatte, ist als Nächstes dran, die eigenen Nachrichten in ihrer Reihenfolge. *Zufall*: Die nächste Nachricht wird ausgelost, ältere sind wahrscheinlicher, und keine wartet länger als 12 Stunden.
-- **Abstand:** *Fest* nimmt `GAP_MINUTES`. *Zufällig* lost bei jeder gesendeten Nachricht 15, 30, 45 oder 60 Minuten aus.
+- **Abstand:** 15, 30, 45 oder 60 Minuten zwischen zwei Nachrichten. Solange du keinen wählst, gilt `GAP_MINUTES`.
 - **Parken:** nur für deine eigenen Nachrichten aus der Admin-Seite, nie für das, was Freunde schreiben. *Für später parken …* unter *Nachricht an alle* oder das Pause-Symbol an einer deiner wartenden Nachrichten hält sie zurück, bis zu einem Zeitpunkt oder bis du sie freigibst. Dann kommt sie als Nächste dran. Das Aufräumen lässt geparkte Nachrichten in Ruhe.
 
 **Tägliches Aufräumen:** Jeden Tag um 06:30 (Europe/Berlin) löscht der Timer `cleanup` gesendete und abgebrochene Nachrichten, die älter als `RETENTION_DAYS` sind (wartende und geparkte bleiben), entfernt eine abgelaufene neueste Nachricht aus den Device Twins, löscht benutzte und abgelaufene PINs sowie alte Zähler der PIN-Drossel und entfernt Pager, die länger als 60 Tage offline sind, wie **Entfernen** in der Admin-Seite (sie müssen danach neu gekoppelt werden). Ins Log schreibt er nur die Anzahl je Tabelle, dazu ID und Name entfernter Pager, nie Nachrichtentexte. Die Pager erfahren `RETENTION_DAYS` über ihren Device Twin und verwerfen ihre gespeicherte Nachricht nach derselben Zeit ohne neue. Sofort ausführen: `POST /api/manage/cleanup` mit dem Function Key im Header `x-functions-key`.

@@ -144,6 +144,8 @@ button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px
     <button class="tile" data-goto="circle"><span class="meta">Circle</span><b id="ovCircle"></b><span class="meta" id="ovCircleSub"></span></button>
     <button class="tile" data-goto="messages"><span class="meta">Warteschlange</span><b id="ovQueue"></b><span class="meta" id="ovQueueSub"></span></button>
     <button class="tile" data-goto="messages" data-scroll="historyHead"><span class="meta">Zuletzt gesendet</span><b id="ovLast"></b><span class="meta" id="ovLastSub"></span></button>
+    <button class="tile" data-goto="messages" data-scroll="queueHead"><span class="meta">Reihenfolge</span><b id="ovMode"></b><span class="meta" id="ovModeSub"></span></button>
+    <button class="tile" data-goto="messages" data-scroll="queueHead"><span class="meta">Abstand</span><b id="ovGap"></b><span class="meta">zwischen zwei Nachrichten</span></button>
     <button class="tile" data-goto="maintenance"><span class="meta">Firmware</span><b id="ovFirmware"></b><span class="meta" id="ovFirmwareSub"></span></button>
   </div>
   <div class="quick">
@@ -193,7 +195,7 @@ button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px
     <div id="broadcastMsg" class="msg hidden"></div>
   </div></div>
 
-  <h2>Warteschlange <small id="queueInfo"></small></h2>
+  <h2 id="queueHead">Warteschlange <small id="queueInfo"></small></h2>
   <div class="card"><div class="form">
     <div class="meta">Reihenfolge</div>
     <div class="choice" role="radiogroup" aria-label="Reihenfolge">
@@ -203,8 +205,10 @@ button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px
     </div>
     <div class="meta">Abstand</div>
     <div class="choice" role="radiogroup" aria-label="Abstand">
-      <label><input type="radio" name="queueGap" value="fixed"><span id="gapFixedLabel">Fest</span></label>
-      <label><input type="radio" name="queueGap" value="random">Zufällig 15–60 Min.</label>
+      <label><input type="radio" name="queueGap" value="15">15 Min.</label>
+      <label><input type="radio" name="queueGap" value="30">30 Min.</label>
+      <label><input type="radio" name="queueGap" value="45">45 Min.</label>
+      <label><input type="radio" name="queueGap" value="60">60 Min.</label>
     </div>
     <p class="lead" id="queueModeHint"></p>
   </div></div>
@@ -219,7 +223,7 @@ button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px
   <div class="card" id="history"></div>
   </section>
 
-  <!-- Maintenance: firmware, rules, cleanup, sign-out -->
+  <!-- Maintenance: firmware, rules, sign-out -->
   <section class="panel hidden" id="panel-maintenance">
   <h2>Firmware <small id="releaseVersion"></small></h2>
   <div class="card"><div class="form">
@@ -232,17 +236,10 @@ button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px
   <h2>Firmware je Pager <small id="firmwareCount"></small></h2>
   <div class="card" id="firmwareDevices"></div>
 
-  <h2>Regeln der Runde</h2>
+  <h2>Regeln des Circles</h2>
   <div class="card"><div class="form">
     <dl class="rules" id="rules"></dl>
-    <div class="meta">Ändern in den App-Einstellungen der Function App (z. B. <code>QUIET_FROM</code>). Die Pager erfahren neue Nachtruhe-Zeiten beim nächsten Aufräumen.</div>
-  </div></div>
-
-  <h2>Aufräumen</h2>
-  <div class="card"><div class="form">
-    <div class="meta">Läuft jeden Morgen um 6:30 Uhr von selbst: löscht alte Nachrichten, abgelaufene PINs und lange offline gebliebene Pager und bringt Aufbewahrung und Nachtruhe auf alle Pager.</div>
-    <button class="ghost wide" id="cleanup">Jetzt aufräumen</button>
-    <div id="cleanupMsg" class="msg hidden"></div>
+    <div class="meta">Reihenfolge und Abstand stellst du im Tab Nachrichten ein, den Rest in den App-Einstellungen der Function App (z. B. <code>QUIET_FROM</code>). Neue Nachtruhe-Zeiten erfahren die Pager beim täglichen Aufräumen um 6:30 Uhr.</div>
   </div></div>
 
   <!-- Hidden until a version tag is tapped 7 times (like Android's developer options) -->
@@ -534,11 +531,14 @@ function renderOverview() {
 
   const parkedN = (data.parked || []).length;
   $('ovQueue').textContent = data.queue.length ? data.queue.length + ' wartend' : 'leer';
-  const MODE_NAMES = { order: 'feste Reihenfolge', fair: 'reihum', random: 'Zufall' };
+  const MODE_NAMES = { order: 'in Reihenfolge der Liste', fair: 'alle abwechselnd', random: 'ausgelost, ältere zuerst' };
   $('ovQueueSub').textContent = (data.queue.length
-    ? (data.queue[0].exact ? 'nächste ' : 'nächste frühestens ') + when(data.queue[0].eta) + (data.quietNow ? ' · Nachtruhe' : '')
+    ? (data.queueSettings.mode === 'random' ? 'nächste frühestens ' : 'nächste ') + when(data.queue[0].eta) + (data.quietNow ? ' · Nachtruhe' : '')
     : data.quietNow ? 'Nachtruhe bis ' + r.quietUntil + ' Uhr' : 'nächste ginge sofort raus')
-    + ' · ' + MODE_NAMES[data.queueSettings.mode] + (parkedN ? ' · ' + parkedN + ' geparkt' : '');
+    + (parkedN ? ' · ' + parkedN + ' geparkt' : '');
+  $('ovMode').textContent = { order: 'Fest', fair: 'Reihum', random: 'Zufall' }[data.queueSettings.mode];
+  $('ovModeSub').textContent = MODE_NAMES[data.queueSettings.mode];
+  $('ovGap').textContent = data.queueSettings.gap + ' Min.';
 
   const last = data.history[0];
   $('ovLast').textContent = last ? last.fromName : '–';
@@ -582,7 +582,7 @@ function renderRules() {
   const r = data.rules;
   const rows = [
     ['Nachrichten pro Pager', r.maxPerDay + ' pro Tag, ' + r.maxWaiting + ' wartend'],
-    ['Abstand', data.queueSettings.gap === 'random' ? 'zufällig 15, 30, 45 oder 60 Min.' : r.gapMinutes + ' Min. zwischen zwei Nachrichten'],
+    ['Abstand', data.queueSettings.gap + ' Min. zwischen zwei Nachrichten'],
     ['Reihenfolge', { order: 'fest (Pfeile)', fair: 'reihum', random: 'Zufall mit Garantie nach ' + data.queueOptions.guaranteeHours + ' h' }[data.queueSettings.mode]],
     ['Länge', 'max. ' + r.maxLength + ' Zeichen'],
     ['Nachtruhe', r.quietFrom === r.quietUntil ? 'aus' : r.quietFrom + '–' + r.quietUntil + ' Uhr'],
@@ -600,8 +600,7 @@ const QUEUE_HINTS = {
 function renderQueueSettings() {
   const st = data.queueSettings;
   for (const r of document.querySelectorAll('input[name="queueMode"]')) r.checked = r.value === st.mode;
-  for (const r of document.querySelectorAll('input[name="queueGap"]')) r.checked = r.value === st.gap;
-  $('gapFixedLabel').textContent = 'Fest ' + data.rules.gapMinutes + ' Min.';
+  for (const r of document.querySelectorAll('input[name="queueGap"]')) r.checked = Number(r.value) === st.gap;
   $('queueModeHint').textContent = QUEUE_HINTS[st.mode].replace('{h}', data.queueOptions.guaranteeHours);
 }
 
@@ -631,7 +630,7 @@ function renderQueue() {
     if (m.from === 'admin') title.append(el('span', 'badge neutral', 'Admin'));   // "Durchsage" is only the 3-minute kind
     const time = mode === 'random'
       ? (i === 0 && data.queue.length ? 'Zufall · nächste frühestens ' + when(m.eta) : 'Zufall')
-      : (m.exact ? 'erscheint ' : 'frühestens ') + when(m.eta);
+      : 'erscheint ' + when(m.eta);
     main.append(title, el('div', 'text', m.text), el('div', 'meta', time + ' · eingegangen ' + when(m.createdAt)));
     const icons = el('div', 'icons');
     // Only the admin's own messages can be parked: what friends write is never held back
@@ -807,7 +806,7 @@ async function unpark(m, button) {
 
 async function saveQueueSettings() {
   const mode = document.querySelector('input[name="queueMode"]:checked')?.value;
-  const gap = document.querySelector('input[name="queueGap"]:checked')?.value;
+  const gap = Number(document.querySelector('input[name="queueGap"]:checked')?.value);
   const { res, body } = await api('manage/queue-settings', { method: 'POST', body: JSON.stringify({ mode, gap }) });
   toast(res.ok ? 'Gespeichert' : body.error || 'Speichern fehlgeschlagen');
   load();
@@ -872,21 +871,6 @@ async function pair() {
   } finally {
     $('pair').disabled = false;
   }
-}
-
-async function cleanup() {
-  if (!confirm('Jetzt aufräumen?\n\nLöscht Nachrichten älter als ' + data.rules.retentionDays + ' Tage, abgelaufene PINs und Pager, die länger als 60 Tage offline sind (wie „Entfernen“). Wartende Nachrichten bleiben.')) return;
-  $('cleanup').disabled = true;
-  const { res, body } = await api('manage/cleanup', { method: 'POST' });
-  show('cleanupMsg', true);
-  if (res.ok) {
-    const n = (v) => (v == null ? 'Fehler' : v);
-    message('cleanupMsg', 'Erledigt: ' + n(body.messages) + ' Nachrichten, ' + n(body.pairings) + ' PINs und ' + n(body.devices) + ' Pager gelöscht, ' + n(body.twins && body.twins.synced) + ' Pager mit neuen Einstellungen.', true);
-  } else {
-    message('cleanupMsg', body.error || 'Aufräumen fehlgeschlagen.', false);
-  }
-  $('cleanup').disabled = false;
-  load();
 }
 
 async function rollout() {
@@ -983,7 +967,6 @@ $('broadcastPark').addEventListener('click', broadcastPark);
 $('instant').addEventListener('click', instant);
 $('logout').addEventListener('click', () => logout());
 $('rollout').addEventListener('click', rollout);
-$('cleanup').addEventListener('click', cleanup);
 document.querySelectorAll('input[name="queueMode"], input[name="queueGap"]').forEach((r) => r.addEventListener('change', saveQueueSettings));
 $('devHide').addEventListener('click', () => { setDev(false); toast('Entwickler-Werkzeuge ausgeblendet'); });
 

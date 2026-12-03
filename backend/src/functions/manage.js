@@ -3,7 +3,7 @@
 //   GET  /api/manage/overview         devices with online state, queue, history, rules
 //   POST /api/manage/cancel           { rowKey }  remove a queued or parked message
 //   POST /api/manage/send-now         { rowKey }  send a queued or parked message to all pagers right now
-//   POST /api/manage/queue-settings   { mode, gap }  order of the queue and gap between messages (lib/queue.js)
+//   POST /api/manage/queue-settings   { mode, gap }  order of the queue and gap in minutes (15/30/45/60, lib/queue.js)
 //   POST /api/manage/move             { rowKey, direction: "up" | "down" }  change the queue order
 //   POST /api/manage/park             { rowKey, until }  hold one of the admin's own queued messages back, until a time (ISO) or null
 //   POST /api/manage/unpark           { rowKey }  put a parked message back, at the front of the queue
@@ -13,7 +13,7 @@
 //   POST /api/manage/rename           { deviceId, name } or { deviceId, random: true }  change a display name
 //   POST /api/manage/reset-limit      { deviceId }  give a pager its full daily limit again
 //   POST /api/manage/remove           { deviceId }  remove a pager from the circle (IoT Hub + table)
-//   POST /api/manage/cleanup          run the daily cleanup right away (defined in cleanup.js)
+//   POST /api/manage/cleanup          run the daily cleanup right away (defined in cleanup.js, for testing with curl)
 //   POST /api/manage/rollout          offer the current firmware release to all official pagers, tidy old offers
 //   POST /api/manage/send-link        { deviceId }  the pager's send page link (developer tools on the admin page)
 // The API routes use the function key (header x-functions-key), like /api/pairing.
@@ -151,10 +151,10 @@ app.http('manage-overview', {
         lastSentAt: last.at ? last.at.toISOString() : null,
         nextSlot: last.at ? new Date(nextSlot(last, settings)).toISOString() : null,
         queueSettings: settings,
-        queueOptions: { randomGaps: queueLib.RANDOM_GAPS, guaranteeHours: queueLib.GUARANTEE_HOURS },
+        queueOptions: { gapChoices: queueLib.GAP_CHOICES, guaranteeHours: queueLib.GUARANTEE_HOURS },
         devices,
         release: manifest ? { version: manifest.version, createdAt: manifest.createdAt ?? null, chips: Object.keys(manifest.builds) } : null,
-        queue: ordered.map((m, i) => ({ ...shown(m), eta: etas[i].eta, exact: etas[i].exact })),
+        queue: ordered.map((m, i) => ({ ...shown(m), eta: etas[i].eta })),
         parked: parked.map((m) => ({ ...shown(m), parkedUntil: m.parkedUntil || null })),
         history: await recentHistory(),
       },
@@ -478,12 +478,13 @@ app.http('manage-queue-settings', {
   route: 'manage/queue-settings',
   handler: async (request, context) => {
     const body = await request.json().catch(() => ({}));
-    if (!queueLib.QUEUE_MODES.includes(body.mode) || !queueLib.GAP_MODES.includes(body.gap)) {
+    const gap = Number(body.gap);
+    if (!queueLib.QUEUE_MODES.includes(body.mode) || !queueLib.GAP_CHOICES.includes(gap)) {
       return { status: 400, jsonBody: { error: 'Ungültige Einstellung.' } };
     }
-    const settings = { mode: body.mode, gap: body.gap };
+    const settings = { mode: body.mode, gap };
     await queueLib.saveQueueSettings(settings);
-    context.log(`Admin set the queue to ${settings.mode}, gap ${settings.gap}`);
+    context.log(`Admin set the queue to ${settings.mode}, gap ${settings.gap} min`);
     return { jsonBody: { ok: true, settings } };
   },
 });

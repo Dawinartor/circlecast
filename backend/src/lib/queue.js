@@ -7,27 +7,23 @@
 //                   each sender's own messages in order
 //         "random"  by chance, older messages more likely; one that has waited longer than
 //                   GUARANTEE_HOURS goes next
-//   gap   "fixed"   GAP_MINUTES between two messages
-//         "random"  15, 30, 45 or 60 minutes, drawn when a message goes out
+//   gap   minutes between two messages: 15, 30, 45 or 60 (until chosen: GAP_MINUTES)
 //
 // Parked messages (status "parked", only the admin's own) wait outside the queue: until a set
 // time, or until the admin releases them. Then they go to the front.
-const crypto = require('node:crypto');
 const { table, getOrNull } = require('./clients');
 const { RULES, nextAllowed, messageTime } = require('./rules');
 
 const QUEUE_MODES = ['order', 'fair', 'random'];
-const GAP_MODES = ['fixed', 'random'];
-const RANDOM_GAPS = [15, 30, 45, 60];   // minutes
+const GAP_CHOICES = [15, 30, 45, 60];   // minutes
 const GUARANTEE_HOURS = 12;             // random mode: nobody waits longer than this
-const DEFAULT_SETTINGS = { mode: 'order', gap: 'fixed' };
 
 // ---------- Settings ----------
 async function queueSettings() {
   const entry = await getOrNull(await table('State'), 'state', 'queueSettings');
   return {
-    mode: QUEUE_MODES.includes(entry?.mode) ? entry.mode : DEFAULT_SETTINGS.mode,
-    gap: GAP_MODES.includes(entry?.gap) ? entry.gap : DEFAULT_SETTINGS.gap,
+    mode: QUEUE_MODES.includes(entry?.mode) ? entry.mode : 'order',
+    gap: GAP_CHOICES.includes(entry?.gap) ? entry.gap : RULES.gapMinutes,
   };
 }
 
@@ -89,7 +85,7 @@ async function releaseDueParked(now = Date.now()) {
 }
 
 // ---------- Timing ----------
-// The last message that went out through the queue: when, from whom, the gap drawn for it,
+// The last message that went out through the queue: when, from whom,
 // and the senders in the order they last had a message out (oldest first, for taking turns)
 async function lastSent() {
   const entry = await getOrNull(await table('State'), 'state', 'lastSent');
@@ -98,7 +94,6 @@ async function lastSent() {
   return {
     at: entry?.at ? new Date(entry.at) : null,
     from: entry?.from ?? null,
-    gapMinutes: Number.isInteger(entry?.gapMinutes) ? entry.gapMinutes : null,
     turns: Array.isArray(turns) ? turns : [],
   };
 }
@@ -112,20 +107,9 @@ async function lastSentAt() {
   return (await lastSent()).at;
 }
 
-// Minutes after the last message before the next may go out
-function gapAfter(last, settings) {
-  if (settings.gap === 'random' && last.gapMinutes != null) return last.gapMinutes;
-  return RULES.gapMinutes;
-}
-
 // Earliest time (ms) the next message may go out, quiet hours not yet considered
 function nextSlot(last, settings) {
-  return last.at ? last.at.getTime() + gapAfter(last, settings) * 60_000 : 0;
-}
-
-// Gap after the message that goes out now
-function drawGap(settings) {
-  return settings.gap === 'random' ? RANDOM_GAPS[crypto.randomInt(RANDOM_GAPS.length)] : RULES.gapMinutes;
+  return last.at ? last.at.getTime() + settings.gap * 60_000 : 0;
 }
 
 // ---------- Choosing the next message ----------
@@ -174,21 +158,19 @@ function predictedOrder(queue, settings, turns = []) {
   return result;
 }
 
-// Expected send times for messages in delivery order. "exact" for the next one and with a
-// fixed gap; with random gaps the later ones are only "earliest" (shortest gap assumed).
+// Expected send times for messages in delivery order
 function schedule(ordered, settings, last) {
   let slot = new Date(Math.max(Date.now(), nextSlot(last, settings)));
-  const step = (settings.gap === 'random' ? Math.min(...RANDOM_GAPS) : RULES.gapMinutes) * 60_000;
-  return ordered.map((m, i) => {
+  return ordered.map((m) => {
     slot = nextAllowed(slot);
-    const entry = { rowKey: m.rowKey, eta: slot.toISOString(), exact: i === 0 || settings.gap === 'fixed' };
-    slot = new Date(slot.getTime() + step);
+    const entry = { rowKey: m.rowKey, eta: slot.toISOString() };
+    slot = new Date(slot.getTime() + settings.gap * 60_000);
     return entry;
   });
 }
 
 module.exports = {
-  QUEUE_MODES, GAP_MODES, RANDOM_GAPS, GUARANTEE_HOURS,
+  QUEUE_MODES, GAP_CHOICES, GUARANTEE_HOURS,
   queueSettings, saveQueueSettings, sortKey, queuedMessages, parkedMessages, frontOrder, releaseDueParked,
-  lastSent, lastSentAt, nextTurns, nextSlot, drawGap, pickNext, predictedOrder, schedule,
+  lastSent, lastSentAt, nextTurns, nextSlot, pickNext, predictedOrder, schedule,
 };
