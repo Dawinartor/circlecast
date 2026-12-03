@@ -15,6 +15,8 @@ const PAGE = `<!doctype html>
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/circle-layout.js?v=2"></script>
 <style>
+/* The five CircleCast emojis in the text, instead of the phone's own (only for these characters) */
+@font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2764,U+2B55,U+FE0F,U+1F338,U+1F389,U+1F602}
 @font-face{font-family:"JetBrains Mono";font-weight:600;font-display:swap;src:url(/api/assets/JetBrainsMono-SemiBold.woff2) format("woff2")}
 :root{color-scheme:light dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#9a978e;--soft:#c8c5bc;--card:#1a1a19;--line:#2c2c2a;--teal:#1d9e75;--teal-fg:#3fbf93;--teal-bg:#0f3b2e;--err:#e24b4a;--err-bg:#3a1515}
 @media (prefers-color-scheme:light){:root{--bg:#f6f5f2;--fg:#1f1f1d;--muted:#6b6962;--soft:#4a4843;--card:#fff;--line:#e2e0d8;--teal-fg:#13795a;--teal-bg:#e1f5ee;--err-bg:#fcebeb}}
@@ -31,7 +33,7 @@ nav{display:flex;border-bottom:1px solid var(--line);margin:12px -16px 20px;padd
 nav button{flex:1;background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--muted);padding:12px 6px 10px;font-size:15px;font-weight:600;cursor:pointer}
 nav button[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--fg)}
 nav button[data-tab="send"][aria-selected="true"]{color:var(--teal-fg);border-bottom-color:var(--teal)}
-textarea{width:100%;height:110px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:16px/1.4 ui-monospace,monospace;resize:none}
+textarea{width:100%;height:110px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:16px/1.4 "CircleCast Emoji",ui-monospace,monospace;resize:none}
 .row{display:flex;justify-content:space-between;align-items:center;margin:8px 0 16px;color:var(--muted);font-size:14px}
 .badge{font-size:12px;padding:1px 8px;border-radius:99px;background:var(--teal-bg);color:var(--teal-fg);font-weight:600}
 .over{color:var(--err);font-weight:600}
@@ -47,7 +49,7 @@ textarea{width:100%;height:110px;padding:12px;border-radius:10px;border:1px soli
 .head b{color:var(--teal-fg)}
 .place{font-size:13px;font-weight:600;padding:4px 10px;min-height:32px;border-radius:99px;white-space:nowrap;cursor:pointer;background:transparent;color:var(--muted);border:1px solid var(--line)}
 .place[aria-pressed="true"]{background:var(--teal);color:#fff;border-color:var(--teal)}
-.quote{color:var(--soft)}
+.quote{color:var(--soft);font-family:"CircleCast Emoji",system-ui,sans-serif}
 .msg{padding:10px 12px;border-radius:10px;margin-top:16px;font-size:14px}
 .ok{background:var(--teal-bg);color:var(--teal-fg)}.bad{background:var(--err-bg);color:var(--err)}
 .hidden{display:none!important}

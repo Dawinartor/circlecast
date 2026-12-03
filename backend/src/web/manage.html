@@ -12,6 +12,8 @@
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/circle-layout.js?v=2"></script>
 <style>
+/* The five CircleCast emojis in the text, instead of the system's own (only for these characters) */
+@font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2764,U+2B55,U+FE0F,U+1F338,U+1F389,U+1F602}
 @font-face{font-family:"JetBrains Mono";font-weight:600;font-display:swap;src:url(/api/assets/JetBrainsMono-SemiBold.woff2) format("woff2")}
 :root{color-scheme:light dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#9a978e;--card:#1a1a19;--line:#2c2c2a;--teal:#1d9e75;--teal-bg:#0f3b2e;--amber:#ef9f27;--err:#e24b4a;--err-bg:#3a1515}
 @media (prefers-color-scheme:light){:root{--bg:#f6f5f2;--fg:#1f1f1d;--muted:#6b6962;--card:#fff;--line:#e2e0d8;--teal-bg:#e1f5ee;--err-bg:#fcebeb}}
@@ -30,7 +32,7 @@ h2 small{font-weight:400;font-size:13px}
 .grow{flex:1;min-width:0}
 .title{font-weight:600}
 .meta{color:var(--muted);font-size:13px}
-.text{font-family:ui-monospace,monospace;font-size:14px;word-break:break-word}
+.text{font-family:"CircleCast Emoji",ui-monospace,monospace;font-size:14px;word-break:break-word}
 .dot{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none;background:var(--muted)}
 .dot.on{background:var(--teal)}
 .dot.off{background:transparent;border:2px solid var(--muted)}
@@ -39,7 +41,7 @@ h2 small{font-weight:400;font-size:13px}
 .badge.neutral{background:transparent;border:1px solid var(--line);color:var(--muted)}
 .empty{padding:14px;color:var(--muted);font-size:14px}
 input,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:16px system-ui,sans-serif}
-textarea{font-family:ui-monospace,monospace;height:84px;resize:none}
+textarea{font-family:"CircleCast Emoji",ui-monospace,monospace;height:84px;resize:none}
 button{padding:11px 16px;border:0;border-radius:10px;background:var(--teal);color:#fff;font-size:16px;font-weight:600;cursor:pointer}
 button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line);padding:6px 10px;font-size:13px;font-weight:500}
 button:disabled{opacity:.45;cursor:default}

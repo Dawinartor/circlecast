@@ -37,7 +37,7 @@ Schrift der Wortmarke: JetBrains Mono SemiBold, dieselbe wie auf dem Display. In
   - `circlecast-app-icon.svg`, `circlecast-maskable.svg` – Quellen der App-Icons
 - `png/` – Logo und Wortmarke als PNG
 - `web/` – Favicons und App-Icons, fertig für eine Web-App (in deren Public-Ordner kopieren). Das Backend liefert Kopien davon aus `backend/src/web/icons/` aus.
-- `emoji/` – die fünf Emojis im CircleCast-Stil (⭕ 🌸 ❤️ 🎉 😂), aus den Markenfarben gezeichnet. `firmware/tools/make_emoji.py` macht daraus Bilder fürs Display und kopiert sie nach `backend/src/web/emoji/` für die Webseiten; nach einer Änderung neu ausführen.
+- `emoji/` – die fünf Emojis im CircleCast-Stil (⭕ 🌸 ❤️ 🎉 😂), aus den Markenfarben gezeichnet. `firmware/tools/make_emoji.py` macht daraus Bilder fürs Display kopiert sie nach `backend/src/web/emoji/` für die Webseiten und baut daraus eine kleine Farbschrift (`backend/src/web/shared/CircleCastEmoji.woff2`), damit die Textfelder sie statt der Handy-Emojis zeigen; nach einer Änderung neu ausführen.
 - `readme/` – Display-Animation (README) und Social-Preview-Bild (auf GitHub unter *Settings → General → Social preview* hinterlegen; es ist in der Doku nicht verlinkt)
 
 ## Einbinden in eine Web-App
