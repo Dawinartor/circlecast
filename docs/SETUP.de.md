@@ -186,7 +186,7 @@ Solange deine Nachricht wartet, zeigt die Sende-Seite **Deine Nachricht wartet**
 
 Am Pager quittiert ein kurzer Druck eine Nachricht und holt das Logo zurück. Nach einem Neustart erscheint die letzte Nachricht wieder.
 
-**Einstellungen und Geräteinfo:** Die Sende-Seite hat einen zweiten Tab, **Einstellungen**. Dort stellst du die Helligkeit ein (5–100 %, nur 8-Pin-Modul), wählst, was der Pager in der Nachtruhe zeigt (**Anzeige in der Nachtruhe**: Logo, Uhrzeit oder beides, die Uhrzeit als 14:05, 14:05:30 oder 2:05 PM, und die Helligkeit in dieser Zeit, ab Werk 20 %), und siehst Name, Online-Status, WLAN, Firmware-Version, Kopplungsdatum und Geräte-ID des Pagers. Beides erreicht den Pager über seinen Device Twin, wirkt sofort und bleibt nach einem Neustart erhalten.
+**Einstellungen und Geräteinfo:** Die Sende-Seite hat einen zweiten Tab, **Einstellungen**. Dort stellst du die Helligkeit ein (5–100 %, nur 8-Pin-Modul), wählst, was der Pager in der Nachtruhe zeigt (**Anzeige in der Nachtruhe**: Logo, Uhrzeit oder beides, die Uhrzeit als 14:05, 14:05:30 oder 2:05 PM, und die Helligkeit in dieser Zeit, ab Werk 20 %; der Augen-Knopf in der Ecke dieser Karte zeigt den Standby 15 Sekunden lang am Pager, auch tagsüber, ein kurzer Druck am Pager beendet ihn früher), und siehst Name, Online-Status, WLAN, Firmware-Version, Kopplungsdatum und Geräte-ID des Pagers. Beides erreicht den Pager über seinen Device Twin, wirkt sofort und bleibt nach einem Neustart erhalten.
 
 ## 8. Regeln des Circles
 

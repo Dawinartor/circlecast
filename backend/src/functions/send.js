@@ -3,6 +3,7 @@
 //   POST /api/send        { device, token, text }      -> put a message in the queue
 //   POST /api/brightness  { device, token, percent }   -> backlight of this pager (5-100 %)
 //   POST /api/standby     { device, token, show, clock, brightness } -> what this pager shows during the quiet hours
+//   POST /api/standby/preview { device, token }        -> shows that standby on this pager for 15 s
 // Delivery does not happen here but in the timer in dispatch.js.
 const { app } = require('@azure/functions');
 const crypto = require('node:crypto');
@@ -18,6 +19,7 @@ const BRIGHTNESS_DEFAULT = 60;   // same as the firmware
 const STANDBY_SHOW = ['logo', 'clock', 'both'];
 const STANDBY_CLOCK = ['24h', '24h-seconds', '12h'];
 const STANDBY_DEFAULT = { show: 'both', clock: '24h', brightness: 20 };   // same as the firmware
+const PREVIEW_SECONDS = 15;
 
 function standbyFrom(desired) {
   const s = desired.standby ?? {};
@@ -202,5 +204,32 @@ app.http('standby', {
     }
     context.log(`Standby of ${body.device} set to ${standby.show} / ${standby.clock} / ${standby.brightness} %`);
     return { jsonBody: { ok: true, standby } };
+  },
+});
+
+// Shows the standby on this pager for a few seconds, with the choice already saved in the twin,
+// also outside the quiet hours. Only a control message: nothing is stored, and a pager that
+// doesn't get it within a short time never shows it (a late preview would only confuse).
+// Pagers with firmware before the preview ignore it.
+app.http('standbyPreview', {
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  route: 'standby/preview',
+  handler: async (request, context) => {
+    const { body, sender } = await readSender(request);
+    if (!sender) return FORBIDDEN;
+    if (!sender.connected) {
+      return { status: 409, jsonBody: { error: 'Dein Pager ist gerade offline.' } };
+    }
+    try {
+      const payload = JSON.stringify({ type: 'standby-preview', seconds: PREVIEW_SECONDS });
+      const { delivered } = await deliverTo([body.device], () => payload, context, { expiresInMs: 20_000 });
+      if (!delivered) throw new Error('not delivered');
+    } catch (err) {
+      context.warn(`Standby preview for ${body.device} failed: ${err.message}`);
+      return { status: 503, jsonBody: { error: 'Vorschau konnte nicht gesendet werden. Bitte gleich nochmal versuchen.' } };
+    }
+    context.log(`Standby preview on ${body.device}`);
+    return { jsonBody: { ok: true, seconds: PREVIEW_SECONDS } };
   },
 });

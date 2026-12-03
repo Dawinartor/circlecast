@@ -77,6 +77,11 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 .choice label:has(input:checked){border-color:var(--teal);color:var(--teal-fg);font-weight:600;background:var(--teal-bg)}
 .choice.mono label{font-family:ui-monospace,monospace}
 .label{margin:14px 0 0;color:var(--muted);font-size:13px}
+.card.corner{position:relative}
+.card.corner .fold{padding-right:44px}
+.peek{position:absolute;top:10px;right:10px;width:32px;height:32px;display:flex;align-items:center;justify-content:center;padding:0;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;font:600 13px ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.peek[aria-pressed="true"]{border-color:var(--teal);color:var(--teal-fg);background:var(--teal-bg);cursor:default}
+.peek:disabled:not([aria-pressed="true"]){opacity:.4;cursor:default}
 </style></head><body><main>
 <header>
   <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
@@ -121,7 +126,8 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
       </div>
     </div>
 
-    <div class="card">
+    <div class="card corner">
+      <button class="peek" id="standbyPeek" aria-pressed="false" aria-label="Vorschau am Pager, 15 Sekunden" title="Vorschau am Pager (15 s)"><svg id="peekIcon" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M1.5 9s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="9" cy="9" r="2.3" fill="currentColor"/></svg><span id="peekLeft" class="hidden"></span></button>
       <button class="fold" id="standbyFold" aria-expanded="false" aria-controls="standbyBody">
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span><strong>Anzeige in der Nachtruhe</strong><small id="standbyHours"></small></span>
@@ -232,6 +238,23 @@ function renderStandby() {
     $('standbyBrightValue').textContent = st.standby.brightness + ' %';
   }
   $('clockChoice').classList.toggle('hidden', standbyValue('standbyShow') === 'logo');
+  renderPeek();
+}
+
+// ---------- Standby preview on the pager: small button in the corner of the card ----------
+let peekUntil = 0;     // end of a running preview (ms), 0 = none
+let peekTimer = null;
+function renderPeek() {
+  const b = $('standbyPeek');
+  const left = Math.ceil((peekUntil - Date.now()) / 1000);
+  const running = left > 0;
+  const offline = state && state.device.connected === false;
+  b.setAttribute('aria-pressed', String(running));
+  b.disabled = running || offline;
+  b.title = running ? 'Vorschau läuft am Pager' : offline ? 'Pager ist offline' : 'Vorschau am Pager (15 s)';
+  $('peekLeft').textContent = running ? String(left) : '';
+  $('peekLeft').classList.toggle('hidden', !running);
+  $('peekIcon').classList.toggle('hidden', running);
 }
 
 function standbyValue(name) {
@@ -356,6 +379,26 @@ for (const r of document.querySelectorAll('input[name="standbyShow"], input[name
     }
   });
 }
+
+$('standbyPeek').addEventListener('click', async () => {
+  const b = $('standbyPeek');
+  b.disabled = true;
+  const { res, data } = await api('standby/preview');
+  if (!res.ok) {
+    setStandbyFold(true);   // the message sits in the folded part
+    $('standbyMsg').textContent = data.error || 'Vorschau fehlgeschlagen.';
+    renderPeek();
+    return;
+  }
+  $('standbyMsg').textContent = '';
+  peekUntil = Date.now() + data.seconds * 1000;
+  clearInterval(peekTimer);
+  peekTimer = setInterval(() => {
+    renderPeek();
+    if (Date.now() >= peekUntil) { clearInterval(peekTimer); peekUntil = 0; renderPeek(); }
+  }, 250);
+  renderPeek();
+});
 
 $('text').addEventListener('input', render);
 $('send').addEventListener('click', async () => {

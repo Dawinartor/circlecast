@@ -188,7 +188,7 @@ While your message waits, the send page shows **Deine Nachricht wartet** (your m
 
 On the pager, a short press acknowledges a message and brings back the logo. After a restart the latest message is shown again.
 
-**Settings and device info:** The send page has a second tab, **Einstellungen** (settings). There you set the brightness (5–100 %, 8-pin module only), choose what the pager shows during the quiet hours (**Anzeige in der Nachtruhe**: logo, clock or both, the clock format 14:05, 14:05:30 or 2:05 PM, and the brightness during that time, 20 % by default), and see the pager's name, online state, Wi-Fi, firmware version, pairing date and device ID. Both settings go to the pager through its device twin, take effect immediately and survive a restart.
+**Settings and device info:** The send page has a second tab, **Einstellungen** (settings). There you set the brightness (5–100 %, 8-pin module only), choose what the pager shows during the quiet hours (**Anzeige in der Nachtruhe**: logo, clock or both, the clock format 14:05, 14:05:30 or 2:05 PM, and the brightness during that time, 20 % by default; the eye button in the corner of that card shows the standby on the pager for 15 seconds, also during the day, and a short press on the pager ends it early), and see the pager's name, online state, Wi-Fi, firmware version, pairing date and device ID. Both settings go to the pager through its device twin, take effect immediately and survive a restart.
 
 ## 8. Rules of the circle
 
@@ -305,5 +305,6 @@ The display fonts contain ASCII, Latin-1 and common punctuation. For other scrip
 | Senden · Einstellungen | Send · Settings |
 | Helligkeit einstellen / Helligkeit | Set brightness / brightness |
 | Anzeige in der Nachtruhe · Der Pager zeigt Logo / Uhrzeit / Beides · Uhrzeit als | Display during quiet hours · the pager shows logo / time / both · time as |
+| Vorschau am Pager · Dein Pager ist gerade offline. | Preview on the pager · your pager is offline right now. |
 | Geräteinfo · Im Circle seit · Geräte-ID | Device info · in the circle since · device ID |
 | Der Name wird vom Circle Admin vergeben. | The name is set by the circle admin. |

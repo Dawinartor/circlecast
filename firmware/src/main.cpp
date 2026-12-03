@@ -42,6 +42,7 @@ String sendPageUrl();   // defined below
 void toggleSendQr();    // defined below
 void endInstant();      // defined below
 void endConfirm();      // defined below
+void endPreview();      // defined below
 
 // Overlays: the send QR and instant announcements sit on top of the normal screen.
 // While one is shown, incoming messages wait and are animated in afterwards.
@@ -60,6 +61,13 @@ uint32_t instantMs = 0;
 Screen instantReturn = Screen::Logo;
 String lastInstantId;
 constexpr uint16_t INSTANT_MAX_SECONDS = 600;
+
+// Standby preview from the send page: the standby screen for a few seconds, also outside the
+// quiet hours, then back to the previous screen
+bool previewActive = false;
+uint32_t previewStart = 0;
+uint32_t previewMs = 0;
+constexpr int PREVIEW_MAX_SECONDS = 60;
 
 // The send QR closes by itself after a while, or as soon as the backend confirms a sent message
 constexpr uint32_t QR_TIMEOUT_MS = 2 * 60 * 1000;
@@ -96,7 +104,7 @@ void checkButton() {
     }
     if (held >= LONG_PRESS_MS && !longHandled) {
       longHandled = true;
-      if (online && !instantActive && !confirmActive) toggleSendQr();
+      if (online && !instantActive && !confirmActive && !previewActive) toggleSendQr();
     }
     return;
   }
@@ -110,6 +118,10 @@ void checkButton() {
     }
     if (confirmActive) {                      // ... and the send confirmation
       if (held > 50) endConfirm();
+      return;
+    }
+    if (previewActive) {                      // ... and the standby preview
+      if (held > 50) endPreview();
       return;
     }
     if (sendQrShown || standbyActive) return;   // nothing to acknowledge in standby
@@ -213,7 +225,7 @@ time_t tokenExpiry = 0;
 constexpr time_t TOKEN_LIFETIME = 60 * 60;   // 1 hour, then reconnect
 
 bool overlayShown() {
-  return sendQrShown || instantActive || confirmActive;
+  return sendQrShown || instantActive || confirmActive || previewActive;
 }
 
 void notify(const PagerMessage& m) {
@@ -298,6 +310,7 @@ void tickSendQr() {
 void startInstant(const PagerMessage& m) {
   if (m.id.length() && m.id == lastInstantId) return;   // redelivery
   lastInstantId = m.id;
+  if (previewActive) endPreview();                      // the announcement goes first
   if (!instantActive) {
     if (sendQrShown) instantReturn = Screen::SendQr;
     else if (confirmActive) instantReturn = returnToMessage ? Screen::Message : Screen::Logo;
@@ -342,6 +355,42 @@ void tickInstant() {
     lastDraw = millis();
     drawAnnouncementProgress(1.0f - float(elapsed) / instantMs);
   }
+}
+
+// ---------- Standby preview ----------
+// Asked for on the send page: the standby screen with the saved choice (logo/clock, format,
+// brightness) for a few seconds. An open send QR or confirmation closes, the phone already
+// has the page. An announcement from the admin is not interrupted.
+void startPreview(int seconds) {
+  if (instantActive) return;
+  if (sendQrShown || confirmActive) {         // returnToMessage was set when the QR opened
+    sendQrShown = false;
+    confirmActive = false;
+  } else if (!previewActive && !standbyActive) {
+    returnToMessage = !logoIsIdle();          // message or message animation on screen
+  }
+  previewActive = true;
+  previewStart = millis();
+  previewMs = uint32_t(constrain(seconds, 1, PREVIEW_MAX_SECONDS)) * 1000;
+  Serial.printf("Standby preview for %u s\n", previewMs / 1000);
+  standbyDraw();
+}
+
+void endPreview() {
+  previewActive = false;
+  if (standbyActive) {                        // real quiet hours: stay in standby
+    standbyDraw();
+    return;
+  }
+  standbyEnd();                               // normal brightness again
+  if (showWaitingMessage()) return;
+  if (returnToMessage) showStoredMessage();
+  else logoReady();
+}
+
+// Called from loop()
+void tickPreview() {
+  if (previewActive && millis() - previewStart >= previewMs) endPreview();
 }
 
 // Drops the stored message once it is older than the retention period. If it is on screen,
@@ -453,12 +502,13 @@ void applyDesiredSettings(JsonVariantConst desired) {
   }
   bool standbyChanged = applyStandbySettings(desired);   // "quiet" and "standby"
   // In standby: show the new choice right away, and stay dimmed after a brightness change
-  if (standbyActive && !overlayShown() && (standbyChanged || brightness)) standbyDraw();
+  // Same during a preview, so a choice changed meanwhile shows up right away
+  if ((previewActive || (standbyActive && !overlayShown())) && (standbyChanged || brightness)) standbyDraw();
 }
 
 // Called from loop(): enters and leaves the standby with the quiet hours
 void tickStandby() {
-  if (standbyActive && !overlayShown()) standbyTick();   // clock
+  if (previewActive || (standbyActive && !overlayShown())) standbyTick();   // clock
   static uint32_t lastCheck = 0;
   if (millis() - lastCheck < 1000) return;
   lastCheck = millis();
@@ -580,9 +630,12 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
   JsonDocument doc;
   bool isJson = deserializeJson(doc, msg) == DeserializationError::Ok;
 
-  // Control messages from the backend, never shown as text: {"type":"queued"}
+  // Control messages from the backend, never shown as text:
+  //   {"type":"queued"}  {"type":"standby-preview","seconds":15}
   if (isJson && doc["type"].is<const char*>()) {
-    if (strcmp(doc["type"].as<const char*>(), "queued") == 0) startConfirm();
+    const char* type = doc["type"].as<const char*>();
+    if (strcmp(type, "queued") == 0) startConfirm();
+    else if (strcmp(type, "standby-preview") == 0) startPreview(doc["seconds"] | 15);
     return;
   }
 
@@ -659,6 +712,7 @@ void restoreAfterReconnect() {
 }
 
 void connectMqtt() {
+  if (previewActive) endPreview();   // a reconnect redraws the screen anyway
   online = false;
   const bool reconnect = everConnected;
   // Hourly token renewal must not wipe a message or the send QR that is on screen
@@ -790,6 +844,7 @@ void loop() {
   mqtt.loop();
   if (catchUpUntil && (int32_t)(millis() - catchUpUntil) >= 0) finishCatchUp();
   tickInstant();
+  tickPreview();
   tickSendQr();
   tickExpiry();
   tickOta();
