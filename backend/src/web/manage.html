@@ -25,6 +25,7 @@ header svg{flex:none}
 h1{font-size:22px;margin:0}
 h2{font-size:15px;margin:28px 0 8px;color:var(--muted);font-weight:600;display:flex;justify-content:space-between;align-items:baseline}
 h2 small{font-weight:400;font-size:13px}
+h2{scroll-margin-top:56px}   /* not under the sticky tabs */
 .status{color:var(--muted);font-size:14px;margin:0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .row{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-top:1px solid var(--line)}
@@ -94,6 +95,11 @@ code{font-size:12px}
 .foldbtn .chev{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
 .foldbtn[aria-expanded="true"] .chev{transform:rotate(90deg)}
 .foldbtn:hover{color:var(--fg)}
+h2.tools{align-items:center}
+.headtools{display:flex;align-items:center;gap:10px}
+.headtools button.icon{width:26px;height:26px}
+.headtools button.icon[aria-expanded="true"]{color:var(--teal);border-color:var(--teal);background:var(--teal-bg)}
+.queue-settings{margin-bottom:10px}
 .more-row{display:block;width:100%;background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:10px;color:var(--muted);font-size:13px;font-weight:500}
 .choice{display:flex;gap:6px}
 .choice label{flex:1;position:relative;text-align:center;padding:8px 4px;border:1px solid var(--line);border-radius:10px;font-size:14px;cursor:pointer;color:var(--muted)}
@@ -151,8 +157,8 @@ button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px
     <button class="tile" data-goto="circle"><span class="meta">Circle</span><b id="ovCircle"></b><span class="meta" id="ovCircleSub"></span></button>
     <button class="tile" data-goto="messages"><span class="meta">Warteschlange</span><b id="ovQueue"></b><span class="meta" id="ovQueueSub"></span></button>
     <button class="tile" data-goto="messages" data-scroll="historyHead"><span class="meta">Zuletzt gesendet</span><b id="ovLast"></b><span class="meta" id="ovLastSub"></span></button>
-    <button class="tile" data-goto="messages" data-scroll="queueHead"><span class="meta">Reihenfolge</span><b id="ovMode"></b><span class="meta" id="ovModeSub"></span></button>
-    <button class="tile" data-goto="messages" data-scroll="queueHead"><span class="meta">Abstand</span><b id="ovGap"></b><span class="meta">zwischen zwei Nachrichten</span></button>
+    <button class="tile" data-goto="messages" data-scroll="queueHead" data-open="queueSettings"><span class="meta">Reihenfolge</span><b id="ovMode"></b><span class="meta" id="ovModeSub"></span></button>
+    <button class="tile" data-goto="messages" data-scroll="queueHead" data-open="queueSettings"><span class="meta">Abstand</span><b id="ovGap"></b><span class="meta">zwischen zwei Nachrichten</span></button>
     <button class="tile" data-goto="maintenance"><span class="meta">Firmware</span><b id="ovFirmware"></b><span class="meta" id="ovFirmwareSub"></span></button>
   </div>
   <div class="quick">
@@ -202,9 +208,9 @@ button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px
     <div id="broadcastMsg" class="msg hidden"></div>
   </div></div>
 
-  <h2 id="queueHead"><button class="foldbtn" data-fold="queue" aria-expanded="false"><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>Warteschlange</button><small id="queueInfo"></small></h2>
+  <h2 id="queueHead" class="tools"><button class="foldbtn" data-fold="queue" aria-expanded="false"><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>Warteschlange</button><span class="headtools"><small id="queueInfo"></small><button class="icon" id="queueGear" title="Reihenfolge und Abstand" aria-label="Reihenfolge und Abstand" aria-expanded="false"></button></span></h2>
   <div class="foldbody" data-fold-body="queue">
-  <div class="card"><div class="form">
+  <div class="card queue-settings" data-fold-body="queueSettings"><div class="form">
     <div class="meta">Reihenfolge</div>
     <div class="choice" role="radiogroup" aria-label="Reihenfolge">
       <label><input type="radio" name="queueMode" value="order">Fest</label>
@@ -375,8 +381,18 @@ function setFold(name, open) {
 function applyFolds() {
   for (const b of document.querySelectorAll('.foldbtn')) b.setAttribute('aria-expanded', String(foldOpen(b.dataset.fold)));
   for (const body of document.querySelectorAll('[data-fold-body]')) body.classList.toggle('hidden', !foldOpen(body.dataset.foldBody));
+  applyGear();
 }
 document.querySelectorAll('.foldbtn').forEach((b) => b.addEventListener('click', () => setFold(b.dataset.fold, !foldOpen(b.dataset.fold))));
+// Queue settings (order and gap) stay hidden behind the gear until needed
+function applyGear() {
+  $('queueGear').setAttribute('aria-expanded', String(foldOpen('queue') && foldOpen('queueSettings')));
+}
+$('queueGear').addEventListener('click', () => {
+  const open = foldOpen('queue') && foldOpen('queueSettings');
+  if (!foldOpen('queue')) setFold('queue', true);
+  setFold('queueSettings', !open);
+});
 applyFolds();
 
 // ---------- Developer tools: tap a version tag 7 times ----------
@@ -484,6 +500,8 @@ function renderFirmware() {
 // Small square icon buttons (24x24 grid, stroked like the logo)
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const ICONS = {
+  gear: ['M19 10L21.7 10.5L21.7 13.5L19 14L18.4 15.5L19.9 17.8L17.8 19.9L15.5 18.4L14 19L13.5 21.7L10.5 21.7L10 19L8.5 18.4L6.2 19.9L4.1 17.8L5.6 15.5L5 14L2.3 13.5L2.3 10.5L5 10L5.6 8.5L4.1 6.2L6.2 4.1L8.5 5.6L10 5L10.5 2.3L13.5 2.3L14 5L15.5 5.6L17.8 4.1L19.9 6.2L18.4 8.5z',
+    'M12 9a3 3 0 1 0 .01 0z'],
   rename: ['M4 20h4L19 9l-4-4L4 16z', 'M13.5 6.5l4 4'],
   remove: ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13', 'M10 11v6', 'M14 11v6'],
   reset: ['M4 12a8 8 0 1 0 2.4-5.7', 'M4 4v4.5h4.5'],
@@ -494,6 +512,7 @@ const ICONS = {
   release: ['M8 5l11 7-11 7z'],
   sendNow: ['M21 3L3 10.5l7 3 3 7.5z', 'M10 13.5L21 3'],
 };
+$('queueGear').append(svgIcon('gear'));
 function svgIcon(name) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
@@ -762,7 +781,10 @@ function selectTab(name, scrollTo) {
   else window.scrollTo(0, 0);
 }
 document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => selectTab(b.dataset.tab)));
-document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => selectTab(b.dataset.goto, b.dataset.scroll)));
+document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => {
+  if (b.dataset.open) setFold(b.dataset.open, true);   // tiles "Reihenfolge" and "Abstand" open the queue settings
+  selectTab(b.dataset.goto, b.dataset.scroll);
+}));
 selectTab(location.hash.slice(1));
 
 async function load() {
