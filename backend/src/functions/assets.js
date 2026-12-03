@@ -4,6 +4,7 @@
 // (JetBrains Mono, SIL Open Font License 1.1, subset to Latin-1), and the five emoji pictures
 // (copies of brand/emoji, see firmware/tools/make_emoji.py). Served from here instead of
 // Google Fonts, so visitors' IP addresses don't go to a third party.
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { app } = require('@azure/functions');
@@ -17,11 +18,17 @@ const TYPES = {
   '.woff2': 'font/woff2',
 };
 
-// Loaded once at startup; only these files can be requested
+// Loaded once at startup; only these files can be requested. The ETag is a hash of the content:
+// browsers ask again on every page load and get a short "304 Not Modified" while nothing changed,
+// so a new emoji picture or script reaches every phone with the next deploy, not a week later.
 const FILES = new Map(
   DIRS.flatMap((dir) => fs.readdirSync(dir)
     .filter((f) => TYPES[path.extname(f)])
-    .map((f) => [f, fs.readFileSync(path.join(dir, f))]))
+    .map((f) => {
+      const body = fs.readFileSync(path.join(dir, f));
+      const etag = '"' + crypto.createHash('sha256').update(body).digest('base64url').slice(0, 16) + '"';
+      return [f, { body, etag }];
+    }))
 );
 
 app.http('assets', {
@@ -30,14 +37,15 @@ app.http('assets', {
   route: 'assets/{file}',
   handler: async (request) => {
     const file = request.params.file;
-    if (!FILES.has(file)) return { status: 404 };
-    return {
-      headers: {
-        'Content-Type': TYPES[path.extname(file)],
-        'Cache-Control': 'public, max-age=604800',
-        'X-Content-Type-Options': 'nosniff',
-      },
-      body: FILES.get(file),
+    const entry = FILES.get(file);
+    if (!entry) return { status: 404 };
+    const headers = {
+      'Content-Type': TYPES[path.extname(file)],
+      'Cache-Control': 'public, no-cache',   // keep a copy, but check it is still current
+      ETag: entry.etag,
+      'X-Content-Type-Options': 'nosniff',
     };
+    if (request.headers.get('if-none-match') === entry.etag) return { status: 304, headers };
+    return { headers, body: entry.body };
   },
 });
