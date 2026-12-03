@@ -114,9 +114,14 @@ async function sentTodayCount(deviceId) {
 // Returns { text } or { error }.
 function checkText(raw) {
   const text = CircleLayout.normalize(raw);
-  const length = CircleLayout.length(text);   // umlauts, emojis and line breaks count as one character
+  const length = CircleLayout.length(text);   // umlauts, emojis and line breaks count as one character each
   if (!length) return { error: 'Die Nachricht ist leer.' };
   if (length > RULES.maxLength) return { error: `Höchstens ${RULES.maxLength} Zeichen, das sind ${length}.` };
+  const unsupported = CircleLayout.unsupported(text);
+  if (unsupported.length) {
+    const emojis = CircleLayout.EMOJIS.map((e) => e.char).join(' ');
+    return { error: `Diese Zeichen kann der Pager nicht anzeigen: ${unsupported.join(' ')}. An Emojis gehen ${emojis}.` };
+  }
   if (!CircleLayout.fits(text)) return { error: 'Die Nachricht passt so nicht aufs Display. Bitte kürzer fassen oder weniger Zeilen.' };
   return { text };
 }

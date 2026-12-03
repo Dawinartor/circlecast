@@ -33,7 +33,7 @@ Everyone in the circle has one of these pagers on their desk. Scan the QR code o
 ## Features
 
 - **Round display, round layout.** Each line gets as much width as the circle allows at its height, long words are hyphenated, and the text switches from 20 px to 14 px when needed. Line breaks are supported.
-- **Send from your phone.** Hold the button for 2 s, scan the QR code, write. No app, no account: the link is signed with the pager's own key. The send page shows a live preview of the round display, and its *Einstellungen* (settings) tab sets the display brightness and shows device info (Wi-Fi, firmware, device ID).
+- **Send from your phone.** Hold the button for 2 s, scan the QR code, write. No app, no account: the link is signed with the pager's own key. The send page shows a live preview of the round display and has five emojis of its own (⭕ 🌸 ❤️ 🎉 😂), small in the text or big when one stands alone, and its *Einstellungen* (settings) tab sets the display brightness and shows device info (Wi-Fi, firmware, device ID).
 - **Slow on purpose.** One queue for the whole circle, a minimum gap between messages, a daily limit per pager, and quiet hours at night. All rules are app settings, so changing them needs no deploy.
 - **Quiet at night.** During the quiet hours the pager dims and shows only the logo, the time or both. Each person chooses what and how bright on the send page. Messages that arrive meanwhile appear in the morning.
 - **Your own messages are marked.** Your pager shows your name in teal with a dot, so you know it was delivered. Right after sending, it confirms that the message is queued.

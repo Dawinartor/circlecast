@@ -1,5 +1,6 @@
 #include "display.h"
 #include "logo.h"
+#include "emoji.h"
 #include <vector>
 #include <Preferences.h>
 #include "fonts/JetBrainsMono20.h"
@@ -40,6 +41,52 @@ void applyBrightness(uint8_t percent) {
 // Each line gets as much width as the circle allows at its height.
 // Words that are too long are hyphenated. If the text doesn't fit in
 // 20 px, it switches to 14 px. Font: JetBrains Mono (tools/make_vlw.py).
+// The five emojis are pictures two characters wide (emoji.h); one emoji alone is drawn big.
+// backend/src/web/shared/circle-layout.js does the same for the preview and the length check.
+
+static int emojiPx = EMOJI_INLINE_20;           // picture size that goes with the loaded font
+
+// Width of text in the loaded font, an emoji counts as two characters
+static int textWidthE(const String& s) {
+  const int cell = tft.textWidth("00");
+  int w = 0;
+  String run;
+  for (size_t i = 0; i < s.length();) {
+    size_t n;
+    if (emojiAt(s.c_str(), s.length(), i, &n) >= 0) { w += cell; i += n; continue; }
+    run += s[i++];
+  }
+  return w + (run.length() ? tft.textWidth(run) : 0);
+}
+
+// Draws one line centered at x = 120, with the emojis as pictures
+static void drawLineE(const String& line, int y) {
+  bool plain = true;
+  for (size_t i = 0; i < line.length() && plain; i++) plain = emojiAt(line.c_str(), line.length(), i, nullptr) < 0;
+  if (plain) { tft.drawString(line, 120, y); return; }
+
+  const int cell = tft.textWidth("00");
+  int x = 120 - textWidthE(line) / 2;
+  tft.setTextDatum(ML_DATUM);
+  String run;
+  auto flush = [&]() {
+    if (!run.length()) return;
+    tft.drawString(run, x, y);
+    x += tft.textWidth(run);
+    run = "";
+  };
+  for (size_t i = 0; i < line.length();) {
+    size_t n;
+    int e = emojiAt(line.c_str(), line.length(), i, &n);
+    if (e < 0) { run += line[i++]; continue; }
+    flush();
+    drawEmoji(e, emojiPx, x + (cell - emojiPx) / 2, y - emojiPx / 2);
+    x += cell;
+    i += n;
+  }
+  flush();
+  tft.setTextDatum(MC_DATUM);
+}
 
 // Usable width of a text line whose center is yCenter pixels from the circle center
 static int chordWidth(int yCenter, int halfHeight) {
@@ -54,7 +101,7 @@ static int splitPoint(const String& word, int maxW) {
   int best = 0;
   for (int i = 1; i <= (int)word.length(); i++) {
     if (i < (int)word.length() && (word[i] & 0xC0) == 0x80) continue;
-    if (tft.textWidth(word.substring(0, i) + "-") > maxW) break;
+    if (textWidthE(word.substring(0, i) + "-") > maxW) break;
     best = i;
   }
   return best;
@@ -86,7 +133,7 @@ static bool layoutText(const String& text, int n, int yShift, std::vector<String
       String& cur = words[wi];
       if (cur == "\n") { wi++; break; }
       String cand = line.isEmpty() ? cur : line + " " + cur;
-      if (tft.textWidth(cand) <= cap) { line = cand; wi++; continue; }
+      if (textWidthE(cand) <= cap) { line = cand; wi++; continue; }
       if (line.isEmpty()) {              // single word too long -> hyphenate
         int sp = splitPoint(cur, cap);
         if (sp == 0) return false;
@@ -102,10 +149,19 @@ static bool layoutText(const String& text, int n, int yShift, std::vector<String
 
 // Draws text with the fewest lines that fit. false = doesn't fit in this font.
 // maxLines and yShift leave room for a header line (sender)
-static bool drawFitted(const String& text, uint16_t color, const uint8_t* font,
+static bool drawFitted(const String& rawText, uint16_t color, const uint8_t* font,
                        int maxLines = 8, int yShift = 0) {
   logoHide();                                   // text screens replace the logo
+  String text = rawText;
+  text.replace("\xEF\xB8\x8F", "");             // variation selector U+FE0F, never drawn on its own
+  const int big = emojiOnly(text.c_str(), text.length());
+  if (big >= 0) {                               // one emoji alone: big in the middle
+    tft.fillScreen(TFT_BLACK);
+    drawEmoji(big, EMOJI_BIG, 120 - EMOJI_BIG / 2, 120 + yShift - EMOJI_BIG / 2);
+    return true;
+  }
   tft.loadFont(font);
+  emojiPx = font == JetBrainsMono20 ? EMOJI_INLINE_20 : EMOJI_INLINE_14;
   std::vector<String> lines;
   for (int n = 1; n <= maxLines; n++) {
     if (!layoutText(text, n, yShift, lines)) continue;
@@ -114,7 +170,7 @@ static bool drawFitted(const String& text, uint16_t color, const uint8_t* font,
     tft.setTextDatum(MC_DATUM);
     const int lh = tft.fontHeight() + 4;
     for (int i = 0; i < n; i++) {
-      tft.drawString(lines[i], 120, 120 + yShift + (i * 2 - (n - 1)) * lh / 2);
+      drawLineE(lines[i], 120 + yShift + (i * 2 - (n - 1)) * lh / 2);
     }
     return true;
   }

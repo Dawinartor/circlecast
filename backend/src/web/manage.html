@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/api/assets/manage.webmanifest">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
-<script src="/api/assets/circle-layout.js?v=1"></script>
+<script src="/api/assets/circle-layout.js?v=2"></script>
 <style>
 @font-face{font-family:"JetBrains Mono";font-weight:600;font-display:swap;src:url(/api/assets/JetBrainsMono-SemiBold.woff2) format("woff2")}
 :root{color-scheme:light dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#9a978e;--card:#1a1a19;--line:#2c2c2a;--teal:#1d9e75;--teal-bg:#0f3b2e;--amber:#ef9f27;--err:#e24b4a;--err-bg:#3a1515}
@@ -190,7 +190,7 @@ button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px
       <div><canvas id="previewInstant" width="480" height="480"></canvas><span class="meta">Sofort</span></div>
       <div><canvas id="previewQueue" width="480" height="480"></canvas><span class="meta">Warteschlange</span></div>
     </div>
-    <div id="previewError" class="msg bad hidden">Passt so nicht aufs Display. Bitte kürzer fassen oder weniger Zeilen.</div>
+    <div id="previewError" class="msg bad hidden"></div>
     <button class="amber" id="instant">Sofort anzeigen (3 Min.)</button>
     <p class="lead">Erscheint jetzt auf allen Pagern, die online sind, und verschwindet nach 3 Minuten. Die aktuelle Nachricht bleibt danach erhalten.</p>
     <button id="broadcast">In die Warteschlange</button>
@@ -941,6 +941,9 @@ function updateBroadcastCount() {
   const preview = CircleLayout.render($('previewInstant'), { text, kind: 'announce' });
   CircleLayout.render($('previewQueue'), { from: 'CircleCast', text });
   show('previewError', !preview.fits);
+  $('previewError').textContent = preview.unsupported
+    ? 'Kann der Pager nicht zeigen: ' + preview.unsupported.join(' ') + '. Emojis gehen nur über das Smiley im Textfeld.'
+    : 'Passt so nicht aufs Display. Bitte kürzer fassen oder weniger Zeilen.';
   $('broadcastCount').textContent = n + '/' + max;
   $('broadcastCount').className = n > max ? 'over' : '';
   $('broadcast').disabled = !n || n > max || !preview.fits;
@@ -1002,6 +1005,8 @@ $('key').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('saveKey'
 $('pair').addEventListener('click', pair);
 $('pairName').addEventListener('keydown', (e) => { if (e.key === 'Enter') pair(); });
 $('broadcastText').addEventListener('input', updateBroadcastCount);
+CircleLayout.loadEmojis(updateBroadcastCount);
+CircleLayout.emojiPicker($('broadcastText'), updateBroadcastCount);
 if (document.fonts) document.fonts.ready.then(updateBroadcastCount);   // redraw previews in the real font
 $('broadcast').addEventListener('click', broadcast);
 $('broadcastPark').addEventListener('click', broadcastPark);

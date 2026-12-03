@@ -2,6 +2,8 @@
 // send/admin pages (live preview). Mirrors firmware/src/display.cpp: every line gets as
 // much width as the circle allows at its height, long words are hyphenated, and the text
 // falls back from 20 px to 14 px. Font metrics are those of the JetBrains Mono VLW fonts.
+// The five CircleCast emojis are pictures two characters wide; one emoji alone is drawn big
+// (firmware/src/emoji.cpp). Other characters the pager has no glyph for are not allowed.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.CircleLayout = factory();
@@ -14,9 +16,28 @@
   const HEADER_Y = 30;           // sender name line
   const COLORS = { text: '#ffffff', sender: '#7b7d7b', own: '#1d9e75', announce: '#ef9f27', error: '#ff0000' };
 
+  // Same order and characters as firmware/tools/make_emoji.py. Pictures: /api/assets/emoji-<name>.svg
+  const EMOJIS = [
+    { char: '\u2B55', name: 'circle', label: 'CircleCast' },
+    { char: '\u{1F338}', name: 'blossom', label: 'Kirschblüte' },
+    { char: '\u2764', name: 'heart', label: 'Herz' },
+    { char: '\u{1F389}', name: 'party', label: 'Party' },
+    { char: '\u{1F602}', name: 'laugh', label: 'Tränen lachen' },
+  ];
+  const EMOJI = new Map(EMOJIS.map((e) => [e.char, e]));
+  const EMOJI_PX = { 20: 22, 14: 16, big: 112 };
+
+  // Characters in the pager fonts (firmware/tools/make_vlw.py, CHARSET)
+  const GLYPHS = new Set([0x2013, 0x2014, 0x2018, 0x2019, 0x201A, 0x201C, 0x201D, 0x201E, 0x2022, 0x2026, 0x20AC]);
+  const hasGlyph = (ch) => {
+    const cp = ch.codePointAt(0);
+    return ch === '\n' || (cp >= 0x20 && cp < 0x7F) || (cp >= 0xA0 && cp < 0x100) || GLYPHS.has(cp) || EMOJI.has(ch);
+  };
+
   // Same cleanup as the backend: single spaces, at most one empty line, no blanks at line ends
   function normalize(text) {
     return String(text ?? '')
+      .replace(/[\uFE0E\uFE0F]/g, '')               // variation selectors (❤️ = ❤ + U+FE0F)
       .replace(/\r\n?/g, '\n')
       .split('\n').map((line) => line.replace(/\s+/g, ' ').trim()).join('\n')
       .replace(/\n{3,}/g, '\n\n')
@@ -24,7 +45,19 @@
   }
 
   const length = (text) => [...text].length;
-  const width = (text, font) => length(text) * font.advance;
+  const cells = (ch) => (EMOJI.has(ch) ? 2 : 1);
+  const width = (text, font) => [...text].reduce((w, ch) => w + cells(ch), 0) * font.advance;
+
+  // Characters the pager can't show (each once, in order)
+  function unsupported(text) {
+    return [...new Set([...normalize(text)].filter((ch) => !hasGlyph(ch)))];
+  }
+
+  // The emoji if the text is exactly one of them, else null
+  function emojiOnly(text) {
+    const t = normalize(text);
+    return EMOJI.has(t) ? t : null;
+  }
 
   function chordWidth(yCenter, halfHeight) {
     const d = Math.abs(yCenter) + halfHeight;
@@ -52,7 +85,8 @@
         if (width(cand, font) <= cap) { line = cand; wi++; continue; }
         if (!line) {                                  // single word too long -> hyphenate
           const chars = [...cur];
-          const fit = Math.floor(cap / font.advance) - 1;
+          let fit = 0;                                // longest start that fits with the hyphen
+          while (fit < chars.length && width(chars.slice(0, fit + 1).join('') + '-', font) <= cap) fit++;
           if (fit < 1) return null;
           line = chars.slice(0, fit).join('') + '-';
           words[wi] = chars.slice(fit).join('');
@@ -78,6 +112,9 @@
   function layout(text) {
     const t = normalize(text);
     if (!t) return { fits: true, empty: true, font: 20, lines: [] };
+    const bad = unsupported(t);
+    if (bad.length) return { fits: false, unsupported: bad, font: 14, lines: [] };
+    if (EMOJI.has(t)) return { fits: true, big: t, font: 20, lines: [] };
     const r = fitted(t, FONTS[20], 5, 14) || fitted(t, FONTS[14], 7, 12);
     return r ? { fits: true, ...r } : { fits: false, font: 14, lines: [] };
   }
@@ -106,12 +143,13 @@
     if (!result.fits) {
       ctx.fillStyle = COLORS.error;
       ctx.font = font(14);
-      ctx.fillText('Nachricht zu lang', 120, 110);
-      ctx.fillText('für das Display', 120, 134);
+      ctx.fillText(result.unsupported ? 'Zeichen kann der' : 'Nachricht zu lang', 120, 110);
+      ctx.fillText(result.unsupported ? 'Pager nicht zeigen' : 'für das Display', 120, 134);
     } else {
       ctx.fillStyle = COLORS.text;
       ctx.font = font(result.font);
-      for (const l of result.lines) ctx.fillText(l.text, 120, l.y);
+      if (result.big) drawEmoji(ctx, result.big, 120 - EMOJI_PX.big / 2, 120 + 14 - EMOJI_PX.big / 2, EMOJI_PX.big);
+      for (const l of result.lines) drawLine(ctx, l.text, l.y, FONTS[result.font]);
 
       // Sender line, shortened like the firmware does
       const header = kind === 'announce' ? 'Durchsage' : from;
@@ -146,5 +184,113 @@
     return result;
   }
 
-  return { normalize, length, layout, fits, render };
+  // ---------- Emoji pictures (browser only) ----------
+  const images = new Map();
+  // Loads the pictures once; onLoad redraws the preview when they are there
+  function loadEmojis(onLoad) {
+    if (typeof Image === 'undefined' || images.size) return;
+    for (const e of EMOJIS) {
+      const img = new Image();
+      img.onload = () => onLoad && onLoad();
+      img.src = '/api/assets/emoji-' + e.name + '.svg';
+      images.set(e.char, img);
+    }
+  }
+
+  function drawEmoji(ctx, ch, x, y, px) {
+    const img = images.get(ch);
+    if (img && img.complete && img.naturalWidth) ctx.drawImage(img, x, y, px, px);
+  }
+
+  // One line centered at x = 120, emojis as pictures in a cell two characters wide (like drawLineE)
+  function drawLine(ctx, text, y, font) {
+    if (![...text].some((ch) => EMOJI.has(ch))) { ctx.fillText(text, 120, y); return; }
+    let x = 120 - Math.trunc(width(text, font) / 2);
+    const px = EMOJI_PX[font.size];
+    ctx.textAlign = 'left';
+    for (const ch of text) {
+      if (EMOJI.has(ch)) drawEmoji(ctx, ch, x + (2 * font.advance - px) / 2, y - Math.trunc(px / 2), px);
+      else ctx.fillText(ch, x, y);
+      x += cells(ch) * font.advance;
+    }
+    ctx.textAlign = 'center';
+  }
+
+  // Emoji button in the corner of a textarea. A tap opens a small floating panel with the
+  // five emojis above the text; a tap on one inserts it at the cursor and closes the panel.
+  // The panel floats over the page, so nothing below it moves. onInput runs after inserting.
+  const SMILEY = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" '
+    + 'stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c.9 1.2 2.1 1.8 3.5 1.8s2.6-.6 3.5-1.8"/>'
+    + '<circle cx="9" cy="10" r=".6" fill="currentColor"/><circle cx="15" cy="10" r=".6" fill="currentColor"/></svg>';
+  const PICKER_CSS = '.emoji-wrap{position:relative}'
+    + '.emoji-wrap textarea{padding-right:48px}'
+    + '.emoji-toggle{position:absolute;right:6px;bottom:8px;width:38px;height:38px;padding:0;display:flex;align-items:center;'
+    + 'justify-content:center;border:0;border-radius:10px;background:transparent;color:var(--muted);cursor:pointer}'
+    + '.emoji-toggle[aria-expanded="true"]{color:var(--teal);background:var(--teal-bg)}'
+    + '.emoji-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:5;display:flex;gap:4px;padding:6px;'
+    + 'background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.35)}'
+    + '.emoji-pop[hidden]{display:none}'
+    + '.emoji-pop button{width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;'
+    + 'border:0;border-radius:10px;background:transparent;cursor:pointer}'
+    + '.emoji-pop button:hover,.emoji-pop button:focus-visible{background:var(--teal-bg)}';
+
+  function emojiPicker(textarea, onInput) {
+    if (!document.getElementById('emoji-picker-css')) {
+      const style = document.createElement('style');
+      style.id = 'emoji-picker-css';
+      style.textContent = PICKER_CSS;
+      document.head.append(style);
+    }
+    const wrap = document.createElement('div');
+    wrap.className = 'emoji-wrap';
+    textarea.replaceWith(wrap);
+    wrap.append(textarea);
+
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'emoji-toggle';
+    toggle.innerHTML = SMILEY;
+    toggle.setAttribute('aria-label', 'Emoji einfügen');
+    toggle.setAttribute('aria-expanded', 'false');
+    const pop = document.createElement('div');
+    pop.className = 'emoji-pop';
+    pop.setAttribute('role', 'group');
+    pop.setAttribute('aria-label', 'Emojis');
+    pop.hidden = true;
+    wrap.append(toggle, pop);
+
+    const setOpen = (open) => {
+      pop.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+    };
+    const keepFocus = (ev) => ev.preventDefault();     // the keyboard stays open while picking
+    toggle.addEventListener('pointerdown', keepFocus);
+    toggle.addEventListener('click', () => setOpen(pop.hidden));
+
+    for (const e of EMOJIS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.title = e.label;
+      b.setAttribute('aria-label', e.label);
+      const img = document.createElement('img');
+      img.src = '/api/assets/emoji-' + e.name + '.svg';
+      img.alt = '';
+      img.width = img.height = 28;
+      b.append(img);
+      b.addEventListener('pointerdown', keepFocus);
+      b.addEventListener('click', () => {
+        const start = textarea.selectionStart ?? textarea.value.length;
+        const shown = e.char === '\u2764' ? e.char + '\uFE0F' : e.char;   // with the selector the phone shows ❤️, not ❤
+        textarea.setRangeText(shown, start, textarea.selectionEnd ?? start, 'end');
+        setOpen(false);
+        if (onInput) onInput();
+      });
+      pop.append(b);
+    }
+    // Tap anywhere else or Escape closes it
+    document.addEventListener('pointerdown', (ev) => { if (!wrap.contains(ev.target)) setOpen(false); });
+    document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') setOpen(false); });
+  }
+
+  return { EMOJIS, normalize, length, unsupported, emojiOnly, layout, fits, render, loadEmojis, emojiPicker };
 });

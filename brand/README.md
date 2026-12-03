@@ -37,6 +37,7 @@ Typeface of the wordmark: JetBrains Mono SemiBold, the same as on the display. I
   - `circlecast-app-icon.svg`, `circlecast-maskable.svg` – sources of the app icons
 - `png/` – logo and wordmark as PNG
 - `web/` – favicons and app icons, ready for a web app (copy them into its public folder). The backend serves copies of them from `backend/src/web/icons/`.
+- `emoji/` – the five emojis in the CircleCast style (⭕ 🌸 ❤️ 🎉 😂), drawn on the brand colors. `firmware/tools/make_emoji.py` turns them into images for the display and copies them to `backend/src/web/emoji/` for the web pages; run it after changing one.
 - `readme/` – display animation (README) and social preview image (set it under *Settings → General → Social preview* on GitHub; it is not linked from the docs)
 
 ## Using them in a web app

@@ -13,7 +13,7 @@ const PAGE = `<!doctype html>
 <meta name="apple-mobile-web-app-title" content="CircleCast">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
-<script src="/api/assets/circle-layout.js?v=1"></script>
+<script src="/api/assets/circle-layout.js?v=2"></script>
 <style>
 @font-face{font-family:"JetBrains Mono";font-weight:600;font-display:swap;src:url(/api/assets/JetBrainsMono-SemiBold.woff2) format("woff2")}
 :root{color-scheme:light dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#9a978e;--soft:#c8c5bc;--card:#1a1a19;--line:#2c2c2a;--teal:#1d9e75;--teal-fg:#3fbf93;--teal-bg:#0f3b2e;--err:#e24b4a;--err-bg:#3a1515}
@@ -177,6 +177,8 @@ let dragging = false;       // don't move the slider under the finger when the s
 
 const chars = (s) => CircleLayout.length(CircleLayout.normalize(s));
 if (document.fonts) document.fonts.ready.then(() => render());   // redraw the preview in the real font
+CircleLayout.loadEmojis(() => render());                           // and once the emoji pictures are there
+CircleLayout.emojiPicker($('text'), () => render());
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -261,7 +263,9 @@ function render() {
   $('limit').textContent = state.remainingToday === 1 ? 'Heute noch 1 Nachricht' : 'Heute noch ' + state.remainingToday + ' Nachrichten';
   const n = chars($('text').value);
   const preview = CircleLayout.render($('preview'), { from: state.name, text: $('text').value });
-  $('previewNote').textContent = preview.fits ? 'So sehen es die anderen' : 'Passt so nicht aufs Display, bitte kürzer fassen';
+  $('previewNote').textContent = preview.fits ? 'So sehen es die anderen'
+    : preview.unsupported ? 'Kann der Pager nicht zeigen: ' + preview.unsupported.join(' ') + '. Emojis gehen nur über das Smiley im Textfeld.'
+    : 'Passt so nicht aufs Display, bitte kürzer fassen';
   $('previewNote').className = preview.fits ? '' : 'over';
   $('count').textContent = n + '/' + r.maxLength;
   $('count').className = n > r.maxLength ? 'over' : '';
