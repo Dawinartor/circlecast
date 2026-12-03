@@ -1,20 +1,25 @@
-// Timer every minute: delivers the oldest queued message to all pagers
-// if at least GAP_MINUTES have passed since the last one and it's not quiet hours.
-// Once a minute is about 43,000 runs a month, well below the free grant.
+// Timer every minute: brings parked messages back whose time has come, and delivers the next
+// queued message to all pagers once the gap since the last one has passed and it's not quiet
+// hours. Which message is next and how long the gap is depends on the queue settings
+// (lib/queue.js). Once a minute is about 43,000 runs a month, well below the free grant.
 const { app } = require('@azure/functions');
 const { table } = require('../lib/clients');
 const { sendCircleMessage } = require('../lib/delivery');
-const { RULES, isQuiet, queuedMessages, lastSentAt } = require('../lib/rules');
+const { isQuiet } = require('../lib/rules');
+const { queueSettings, queuedMessages, releaseDueParked, lastSent, nextTurns, nextSlot, drawGap, pickNext } = require('../lib/queue');
 
 app.timer('dispatch', {
   schedule: '0 * * * * *',
   handler: async (timer, context) => {
+    const released = await releaseDueParked();
+    if (released) context.log(`${released} parked message(s) back at the front of the queue`);
     if (isQuiet()) return;
 
-    const last = await lastSentAt();
-    if (last && Date.now() - last.getTime() < RULES.gapMinutes * 60_000) return;
+    const settings = await queueSettings();
+    const last = await lastSent();
+    if (Date.now() < nextSlot(last, settings)) return;
 
-    const [next] = await queuedMessages();
+    const next = pickNext(await queuedMessages(), settings, last.turns);
     if (!next) return;
 
     // All paired pagers, including the sender's (as confirmation)
@@ -27,8 +32,10 @@ app.timer('dispatch', {
       'Merge'
     );
     const state = await table('State');
-    await state.upsertEntity({ partitionKey: 'state', rowKey: 'lastSent', at: sentAt });
+    const gapMinutes = drawGap(settings);   // until the next one
+    const turns = JSON.stringify(nextTurns(last.turns, next.from));   // for taking turns ("fair")
+    await state.upsertEntity({ partitionKey: 'state', rowKey: 'lastSent', at: sentAt, from: next.from, gapMinutes, turns }, 'Replace');
 
-    context.log(`Message from ${next.fromName} sent to ${delivered}/${recipients} pagers, twin updated on ${twins}`);
+    context.log(`Message from ${next.fromName} sent to ${delivered}/${recipients} pagers, twin updated on ${twins} (${settings.mode}, next gap ${gapMinutes} min)`);
   },
 });

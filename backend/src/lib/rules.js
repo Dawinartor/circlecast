@@ -1,4 +1,4 @@
-// Circle rules and helpers for time, send tokens and the queue
+// Circle rules and helpers for time and send tokens (the queue is in queue.js)
 const crypto = require('node:crypto');
 const CircleLayout = require('../web/shared/circle-layout');
 const { table, registry, getOrNull } = require('./clients');
@@ -96,35 +96,6 @@ async function verifySender(deviceId, token) {
   return entry;
 }
 
-// ---------- Queue ----------
-async function queuedMessages() {
-  const messages = await table('Messages');
-  const list = [];
-  for await (const m of messages.listEntities({ queryOptions: { filter: "PartitionKey eq 'msg' and status eq 'queued'" } })) {
-    list.push(m);
-  }
-  return list.sort((a, b) => a.rowKey.localeCompare(b.rowKey));   // oldest first
-}
-
-async function lastSentAt() {
-  const state = await table('State');
-  const entry = await getOrNull(state, 'state', 'lastSent');
-  return entry ? new Date(entry.at) : null;
-}
-
-// Expected send times for the current queue
-async function schedule(queue) {
-  const last = await lastSentAt();
-  let slot = new Date(Math.max(Date.now(), last ? last.getTime() + RULES.gapMinutes * 60_000 : 0));
-  const result = [];
-  for (const m of queue) {
-    slot = nextAllowed(slot);
-    result.push({ rowKey: m.rowKey, eta: slot.toISOString() });
-    slot = new Date(slot.getTime() + RULES.gapMinutes * 60_000);
-  }
-  return result;
-}
-
 async function sentTodayCount(deviceId) {
   const messages = await table('Messages');
   const { day } = berlinParts();
@@ -150,4 +121,4 @@ function checkText(raw) {
   return { text };
 }
 
-module.exports = { checkText, RULES, quietTwin, berlinParts, messageTime, retentionCutoff, isQuiet, sendToken, verifySender, queuedMessages, lastSentAt, schedule, sentTodayCount };
+module.exports = { checkText, RULES, quietTwin, berlinParts, messageTime, retentionCutoff, isQuiet, nextAllowed, sendToken, verifySender, sentTodayCount };

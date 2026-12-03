@@ -88,6 +88,19 @@ button.wide{width:100%;padding:10px}
 .rules{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0;font-size:14px}
 .rules dt{color:var(--muted)}.rules dd{margin:0}
 code{font-size:12px}
+.choice{display:flex;gap:6px}
+.choice label{flex:1;position:relative;text-align:center;padding:8px 4px;border:1px solid var(--line);border-radius:10px;font-size:14px;cursor:pointer;color:var(--muted)}
+.choice input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.choice label:has(input:checked){border-color:var(--teal);color:var(--teal);font-weight:600;background:var(--teal-bg)}
+.arrows{display:flex;flex-direction:column;gap:4px;flex:none}
+.arrows button.icon{width:26px;height:26px}
+.arrows button.icon svg{width:14px;height:14px}
+button.icon.amber:hover,button.icon.amber:focus-visible{color:var(--amber);border-color:var(--amber)}
+.card+.card{margin-top:10px}
+button.icon:disabled{opacity:.3}
+dialog{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:0;width:min(92vw,380px)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog input{color-scheme:dark light}
 .tag{display:inline-block;font:600 12px/1.6 ui-monospace,monospace;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--soft);cursor:pointer;vertical-align:middle}
 .tag:active{border-color:var(--fg)}
 button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px;font-weight:400;text-decoration:underline;cursor:pointer}
@@ -175,11 +188,32 @@ button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px
     <p class="lead">Erscheint jetzt auf allen Pagern, die online sind, und verschwindet nach 3 Minuten. Die aktuelle Nachricht bleibt danach erhalten.</p>
     <button id="broadcast">In die Warteschlange</button>
     <p class="lead">Wird wie jede Nachricht eingereiht, mit Abstand und Nachtruhe, und bleibt bis zur nächsten stehen.</p>
+    <button class="ghost wide" id="broadcastPark">Für später parken …</button>
+    <p class="lead">Wartet bis zu einem Zeitpunkt, z. B. für einen Geburtstagsgruß, und kommt dann als Nächste dran.</p>
     <div id="broadcastMsg" class="msg hidden"></div>
   </div></div>
 
   <h2>Warteschlange <small id="queueInfo"></small></h2>
+  <div class="card"><div class="form">
+    <div class="meta">Reihenfolge</div>
+    <div class="choice" role="radiogroup" aria-label="Reihenfolge">
+      <label><input type="radio" name="queueMode" value="order">Fest</label>
+      <label><input type="radio" name="queueMode" value="fair">Reihum</label>
+      <label><input type="radio" name="queueMode" value="random">Zufall</label>
+    </div>
+    <div class="meta">Abstand</div>
+    <div class="choice" role="radiogroup" aria-label="Abstand">
+      <label><input type="radio" name="queueGap" value="fixed"><span id="gapFixedLabel">Fest</span></label>
+      <label><input type="radio" name="queueGap" value="random">Zufällig 15–60 Min.</label>
+    </div>
+    <p class="lead" id="queueModeHint"></p>
+  </div></div>
   <div class="card" id="queue"></div>
+
+  <div id="parkedBox" class="hidden">
+  <h2>Geparkt <small id="parkedInfo"></small></h2>
+  <div class="card" id="parked"></div>
+  </div>
 
   <h2 id="historyHead">Verlauf <small id="historyHint">zuletzt gesendet</small></h2>
   <div class="card" id="history"></div>
@@ -228,6 +262,19 @@ button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px
   </section>
 </div>
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+<dialog id="parkDialog">
+  <form method="dialog" class="form">
+    <b id="parkTitle">Nachricht parken</b>
+    <div class="meta" id="parkText"></div>
+    <label class="meta" for="parkUntil">Wieder in die Warteschlange am</label>
+    <input id="parkUntil" type="datetime-local">
+    <div class="meta">Sie kommt dann als Nächste dran. Ohne Zeitpunkt bleibt sie geparkt, bis du sie freigibst.</div>
+    <button id="parkAt" value="at">Parken bis dahin</button>
+    <button id="parkOpen" class="ghost wide" value="open">Ohne Zeitpunkt parken</button>
+    <button class="ghost wide" value="cancel">Abbrechen</button>
+  </form>
+</dialog>
 
 <script>
 const KEY_STORE = 'circlecast-admin-key';
@@ -415,6 +462,11 @@ const ICONS = {
   remove: ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13', 'M10 11v6', 'M14 11v6'],
   reset: ['M4 12a8 8 0 1 0 2.4-5.7', 'M4 4v4.5h4.5'],
   copy: ['M9 9h10v10H9z', 'M15 9V5H5v10h4'],
+  up: ['M12 19V5', 'M6 11l6-6 6 6'],
+  down: ['M12 5v14', 'M6 13l6 6 6-6'],
+  park: ['M9 6v12', 'M15 6v12'],
+  release: ['M8 5l11 7-11 7z'],
+  sendNow: ['M21 3L3 10.5l7 3 3 7.5z', 'M10 13.5L21 3'],
 };
 function svgIcon(name) {
   const svg = document.createElementNS(SVG_NS, 'svg');
@@ -480,10 +532,13 @@ function renderOverview() {
   const offline = data.devices.filter((d) => d.connected === false).map((d) => d.name);
   $('ovCircleSub').textContent = offline.length ? 'offline: ' + offline.join(', ') : data.devices.length ? 'alle erreichbar' : 'Pager hinzufügen';
 
+  const parkedN = (data.parked || []).length;
   $('ovQueue').textContent = data.queue.length ? data.queue.length + ' wartend' : 'leer';
-  $('ovQueueSub').textContent = data.queue.length
-    ? 'nächste ' + when(data.queue[0].eta) + (data.quietNow ? ' · Nachtruhe' : '')
-    : data.quietNow ? 'Nachtruhe bis ' + r.quietUntil + ' Uhr' : 'nächste ginge sofort raus';
+  const MODE_NAMES = { order: 'feste Reihenfolge', fair: 'reihum', random: 'Zufall' };
+  $('ovQueueSub').textContent = (data.queue.length
+    ? (data.queue[0].exact ? 'nächste ' : 'nächste frühestens ') + when(data.queue[0].eta) + (data.quietNow ? ' · Nachtruhe' : '')
+    : data.quietNow ? 'Nachtruhe bis ' + r.quietUntil + ' Uhr' : 'nächste ginge sofort raus')
+    + ' · ' + MODE_NAMES[data.queueSettings.mode] + (parkedN ? ' · ' + parkedN + ' geparkt' : '');
 
   const last = data.history[0];
   $('ovLast').textContent = last ? last.fromName : '–';
@@ -527,7 +582,8 @@ function renderRules() {
   const r = data.rules;
   const rows = [
     ['Nachrichten pro Pager', r.maxPerDay + ' pro Tag, ' + r.maxWaiting + ' wartend'],
-    ['Abstand', r.gapMinutes + ' Min. zwischen zwei Nachrichten'],
+    ['Abstand', data.queueSettings.gap === 'random' ? 'zufällig 15, 30, 45 oder 60 Min.' : r.gapMinutes + ' Min. zwischen zwei Nachrichten'],
+    ['Reihenfolge', { order: 'fest (Pfeile)', fair: 'reihum', random: 'Zufall mit Garantie nach ' + data.queueOptions.guaranteeHours + ' h' }[data.queueSettings.mode]],
     ['Länge', 'max. ' + r.maxLength + ' Zeichen'],
     ['Nachtruhe', r.quietFrom === r.quietUntil ? 'aus' : r.quietFrom + '–' + r.quietUntil + ' Uhr'],
     ['Aufbewahrung', r.retentionDays + ' Tage'],
@@ -535,31 +591,80 @@ function renderRules() {
   $('rules').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', null, k), el('dd', null, v)]));
 }
 
+const QUEUE_HINTS = {
+  order: 'Nachrichten gehen in der Reihenfolge der Liste raus. Mit den Pfeilen änderst du sie, neue kommen ans Ende.',
+  fair: 'Alle sind reihum dran: Wer am längsten keine Nachricht mehr hatte, ist als Nächstes dran. Die Liste zeigt die erwartete Reihenfolge.',
+  random: 'Die nächste Nachricht wird ausgelost, ältere sind wahrscheinlicher. Spätestens nach {h} Stunden ist jede dran.',
+};
+
+function renderQueueSettings() {
+  const st = data.queueSettings;
+  for (const r of document.querySelectorAll('input[name="queueMode"]')) r.checked = r.value === st.mode;
+  for (const r of document.querySelectorAll('input[name="queueGap"]')) r.checked = r.value === st.gap;
+  $('gapFixedLabel').textContent = 'Fest ' + data.rules.gapMinutes + ' Min.';
+  $('queueModeHint').textContent = QUEUE_HINTS[st.mode].replace('{h}', data.queueOptions.guaranteeHours);
+}
+
 function renderQueue() {
   const box = $('queue');
   box.replaceChildren();
+  const mode = data.queueSettings.mode;
   $('queueInfo').textContent = data.quietNow ? 'Nachtruhe bis ' + data.rules.quietUntil + ' Uhr' : '';
   if (!data.queue.length) {
-    const next = data.lastSentAt ? new Date(new Date(data.lastSentAt).getTime() + data.rules.gapMinutes * 60000) : null;
+    const next = data.nextSlot ? new Date(data.nextSlot) : null;
     const free = !next || next < new Date() ? 'Die nächste Nachricht geht sofort raus.' : 'Nächster freier Platz ' + when(next.toISOString()) + '.';
     box.append(el('div', 'empty', 'Keine wartenden Nachrichten. ' + free));
-    return;
   }
   data.queue.forEach((m, i) => {
     const row = el('div', 'row');
+    if (mode === 'order') {   // arrows only where the list order is the send order
+      const arrows = el('div', 'arrows');
+      const up = iconButton('up', 'Nach oben', '', (b) => move(m, 'up', b));
+      const down = iconButton('down', 'Nach unten', '', (b) => move(m, 'down', b));
+      up.disabled = i === 0;
+      down.disabled = i === data.queue.length - 1;
+      arrows.append(up, down);
+      row.append(arrows);
+    }
     const main = el('div', 'grow');
-    const title = el('div', 'title', (i + 1) + '. ' + m.fromName);
+    const title = el('div', 'title', (mode === 'random' ? '' : (i + 1) + '. ') + m.fromName);
     if (m.from === 'admin') title.append(el('span', 'badge neutral', 'Admin'));   // "Durchsage" is only the 3-minute kind
-    main.append(title, el('div', 'text', m.text), el('div', 'meta', 'erscheint ' + when(m.eta) + ' · eingegangen ' + when(m.createdAt)));
-    const actions = el('div', 'actions');
-    const now = el('button', 'ghost amber', 'Jetzt senden');
-    now.addEventListener('click', () => sendNow(m, now));
-    const del = el('button', 'ghost', 'Löschen');
-    del.addEventListener('click', () => cancel(m, del));
-    actions.append(now, del);
-    row.append(main, actions);
+    const time = mode === 'random'
+      ? (i === 0 && data.queue.length ? 'Zufall · nächste frühestens ' + when(m.eta) : 'Zufall')
+      : (m.exact ? 'erscheint ' : 'frühestens ') + when(m.eta);
+    main.append(title, el('div', 'text', m.text), el('div', 'meta', time + ' · eingegangen ' + when(m.createdAt)));
+    const icons = el('div', 'icons');
+    // Only the admin's own messages can be parked: what friends write is never held back
+    if (m.from === 'admin') icons.append(iconButton('park', 'Parken', '', (b) => park(m, b)));
+    icons.append(
+      iconButton('sendNow', 'Jetzt senden', 'amber', (b) => sendNow(m, b)),
+      iconButton('remove', 'Löschen', 'danger', (b) => cancel(m, b)),
+    );
+    row.append(main, icons);
     box.append(row);
   });
+
+  const parked = data.parked || [];
+  show('parkedBox', parked.length > 0);
+  $('parkedInfo').textContent = parked.length ? parked.length + ' zurückgehalten' : '';
+  const pbox = $('parked');
+  pbox.replaceChildren();
+  for (const m of parked) {
+    const row = el('div', 'row');
+    const main = el('div', 'grow');
+    const title = el('div', 'title', m.fromName);
+    if (m.from === 'admin') title.append(el('span', 'badge neutral', 'Admin'));
+    const until = m.parkedUntil ? 'kommt ' + when(m.parkedUntil) + ' zurück' : 'ohne Zeitpunkt, bis du sie freigibst';
+    main.append(title, el('div', 'text', m.text), el('div', 'meta', until));
+    const icons = el('div', 'icons');
+    icons.append(
+      iconButton('release', 'Freigeben (als Nächste)', '', (b) => unpark(m, b)),
+      iconButton('sendNow', 'Jetzt senden', 'amber', (b) => sendNow(m, b)),
+      iconButton('remove', 'Löschen', 'danger', (b) => cancel(m, b)),
+    );
+    row.append(main, icons);
+    pbox.append(row);
+  }
 }
 
 function renderHistory() {
@@ -591,6 +696,7 @@ function render() {
   renderFirmware();
   renderRules();
   renderDev();
+  renderQueueSettings();
   renderQueue();
   renderHistory();
   updateBroadcastCount();
@@ -636,6 +742,74 @@ async function cancel(m, button) {
   button.disabled = true;
   const { res, body } = await api('manage/cancel', { method: 'POST', body: JSON.stringify({ rowKey: m.rowKey }) });
   if (!res.ok) alert(body.error || 'Löschen fehlgeschlagen.');
+  load();
+}
+
+async function move(m, direction, button) {
+  button.disabled = true;
+  const { res, body } = await api('manage/move', { method: 'POST', body: JSON.stringify({ rowKey: m.rowKey, direction }) });
+  if (!res.ok) toast(body.error || 'Verschieben fehlgeschlagen');
+  load();
+}
+
+// Parking dialog: a date and time (local), or none. Calls onPark(until ISO | null).
+function openParkDialog(title, text, onPark) {
+  const dialog = $('parkDialog');
+  $('parkTitle').textContent = title;
+  $('parkText').textContent = text;
+  const tomorrow = new Date(Date.now() + 24 * 3600_000);
+  const pad = (n) => String(n).padStart(2, '0');
+  $('parkUntil').value = tomorrow.getFullYear() + '-' + pad(tomorrow.getMonth() + 1) + '-' + pad(tomorrow.getDate()) + 'T09:00';
+  dialog.onclose = () => {
+    const choice = dialog.returnValue;
+    if (choice !== 'at' && choice !== 'open') return;
+    const until = choice === 'at' && $('parkUntil').value ? new Date($('parkUntil').value).toISOString() : null;
+    if (choice === 'at' && !until) { toast('Bitte einen Zeitpunkt wählen'); return; }
+    onPark(until);
+  };
+  dialog.returnValue = '';
+  dialog.showModal();
+}
+
+function park(m, button) {
+  openParkDialog('Nachricht parken', '„' + m.text + '“', async (until) => {
+    button.disabled = true;
+    const { res, body } = await api('manage/park', { method: 'POST', body: JSON.stringify({ rowKey: m.rowKey, until }) });
+    toast(res.ok ? (until ? 'Geparkt bis ' + when(until) : 'Geparkt') : body.error || 'Parken fehlgeschlagen');
+    load();
+  });
+}
+
+// A new message from the admin, parked right away instead of queued
+function broadcastPark() {
+  const text = $('broadcastText').value;
+  openParkDialog('Für später parken', '„' + text.trim() + '“', async (until) => {
+    $('broadcastPark').disabled = true;
+    const { res, body } = await api('manage/broadcast', { method: 'POST', body: JSON.stringify({ text, park: { until } }) });
+    show('broadcastMsg', true);
+    if (res.ok) {
+      $('broadcastText').value = '';
+      message('broadcastMsg', until ? 'Geparkt bis ' + when(until) + ', kommt dann als Nächste dran.' : 'Geparkt, bis du sie freigibst.', true);
+    } else {
+      message('broadcastMsg', body.error || 'Parken fehlgeschlagen.', false);
+    }
+    updateBroadcastCount();
+    load();
+  });
+}
+
+async function unpark(m, button) {
+  button.disabled = true;
+  const { res, body } = await api('manage/unpark', { method: 'POST', body: JSON.stringify({ rowKey: m.rowKey }) });
+  toast(res.ok ? 'Freigegeben, kommt als Nächste dran' : body.error || 'Freigeben fehlgeschlagen');
+  load();
+}
+
+async function saveQueueSettings() {
+  const mode = document.querySelector('input[name="queueMode"]:checked')?.value;
+  const gap = document.querySelector('input[name="queueGap"]:checked')?.value;
+  const { res, body } = await api('manage/queue-settings', { method: 'POST', body: JSON.stringify({ mode, gap }) });
+  toast(res.ok ? 'Gespeichert' : body.error || 'Speichern fehlgeschlagen');
   load();
 }
 
@@ -745,6 +919,7 @@ function updateBroadcastCount() {
   $('broadcastCount').textContent = n + '/' + max;
   $('broadcastCount').className = n > max ? 'over' : '';
   $('broadcast').disabled = !n || n > max || !preview.fits;
+  $('broadcastPark').disabled = !n || n > max || !preview.fits;
   $('instant').disabled = !n || n > max || !preview.fits;
 }
 
@@ -804,10 +979,12 @@ $('pairName').addEventListener('keydown', (e) => { if (e.key === 'Enter') pair()
 $('broadcastText').addEventListener('input', updateBroadcastCount);
 if (document.fonts) document.fonts.ready.then(updateBroadcastCount);   // redraw previews in the real font
 $('broadcast').addEventListener('click', broadcast);
+$('broadcastPark').addEventListener('click', broadcastPark);
 $('instant').addEventListener('click', instant);
 $('logout').addEventListener('click', () => logout());
 $('rollout').addEventListener('click', rollout);
 $('cleanup').addEventListener('click', cleanup);
+document.querySelectorAll('input[name="queueMode"], input[name="queueGap"]').forEach((r) => r.addEventListener('change', saveQueueSettings));
 $('devHide').addEventListener('click', () => { setDev(false); toast('Entwickler-Werkzeuge ausgeblendet'); });
 
 key = readKey();

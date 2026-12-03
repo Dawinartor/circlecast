@@ -199,14 +199,20 @@ All optional, set them as app settings on the Function App. Changing a setting r
 | `MAX_LENGTH` | 75 | characters per message (a line break counts as one) |
 | `MAX_PER_DAY` | 2 | messages per pager per day (Europe/Berlin day) |
 | `MAX_WAITING` | 1 | queued messages per pager at a time |
-| `GAP_MINUTES` | 60 | minimum gap between two messages in the circle |
+| `GAP_MINUTES` | 60 | minimum gap between two messages in the circle (when the admin page sets the gap to *Fest*, fixed) |
 | `QUIET_FROM` / `QUIET_UNTIL` | 22 / 7 | quiet hours (hour of day, Europe/Berlin). Equal values switch them off. The pagers go into standby meanwhile: at their own brightness (20 % unless changed on the send page), showing only the logo and/or the time, new messages appear afterwards. They learn changed hours at pairing, with the daily cleanup and whenever someone saves the standby choice. |
 | `NAME_POOL` | built-in list | comma-separated names for pagers paired without a name, max. 14 characters each |
 | `RETENTION_DAYS` | 14 | days a message is kept: in the history on the admin page, in the device twins and on the pagers |
 
 Messages also have to fit on the round display. The send page blocks text that doesn't fit, and the backend checks again.
 
-**Daily cleanup:** Every day at 06:30 (Europe/Berlin) the `cleanup` timer deletes sent and cancelled messages older than `RETENTION_DAYS` (queued ones stay), removes an expired newest message from the device twins, deletes used and expired PINs and old throttle counters, and removes pagers that have been offline for more than 60 days, like **Entfernen** on the admin page (they have to be paired again). It logs only counts per table, plus ID and name of removed pagers, never message texts. The pagers learn `RETENTION_DAYS` through their device twin and drop their stored message after the same time without a new one. To run the cleanup right away, call `POST /api/manage/cleanup` with the function key in the `x-functions-key` header.
+**Queue order, gap and parking** are set on the admin page, tab *Nachrichten* (messages), and kept in the `State` table:
+
+- **Reihenfolge** (order): *Fest* (fixed) sends in the order of the list, which the arrows change; new messages go to the end. *Reihum* (taking turns): whoever had a message out longest ago is next, each sender's own messages in order. *Zufall* (chance): the next message is drawn, older ones are more likely, and none waits longer than 12 hours.
+- **Abstand** (gap): *Fest* uses `GAP_MINUTES`. *Zufällig* draws 15, 30, 45 or 60 minutes each time a message goes out.
+- **Parken** (park): only for your own messages from the admin page, never for what friends write. *Für später parken …* under *Nachricht an alle* (message to everyone), or the pause icon at one of your queued messages, holds it back until a set time or until you release it. Then it goes to the front of the queue. The cleanup leaves parked messages alone.
+
+**Daily cleanup:** Every day at 06:30 (Europe/Berlin) the `cleanup` timer deletes sent and cancelled messages older than `RETENTION_DAYS` (queued and parked ones stay), removes an expired newest message from the device twins, deletes used and expired PINs and old throttle counters, and removes pagers that have been offline for more than 60 days, like **Entfernen** on the admin page (they have to be paired again). It logs only counts per table, plus ID and name of removed pagers, never message texts. The pagers learn `RETENTION_DAYS` through their device twin and drop their stored message after the same time without a new one. To run the cleanup right away, call `POST /api/manage/cleanup` with the function key in the `x-functions-key` header.
 
 The time zone is fixed to Europe/Berlin in `backend/src/lib/rules.js` (`TZ`, and `POSIX_TZ` for the pagers' standby clock) and in the web pages. Change it there if your circle lives elsewhere.
 
@@ -277,6 +283,8 @@ The display fonts contain ASCII, Latin-1 and common punctuation. For other scrip
 | Zu tun | To do (things that need the admin) |
 | Warteschlange · Verlauf · Nachricht an alle | Queue · history · message to everyone |
 | Regeln der Runde · Aufräumen / Jetzt aufräumen · Abmelden | Rules of the circle · cleanup / clean up now · sign out |
+| Reihenfolge: Fest / Reihum / Zufall · Abstand: Fest / Zufällig | Order: fixed / taking turns / chance · gap: fixed / random |
+| Parken · Geparkt · Freigeben · Jetzt senden | Park · parked · release · send now |
 | Update verteilen / Update ausstehend / Update fehlgeschlagen / Eigene Firmware | Distribute update / update pending / update failed / custom firmware |
 | Jetzt senden / Vorgezogen | Send now / sent early |
 | Admin (badge) | message sent by the admin through the queue |

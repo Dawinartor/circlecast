@@ -8,7 +8,8 @@ const { app } = require('@azure/functions');
 const crypto = require('node:crypto');
 const { table, registry } = require('../lib/clients');
 const { deliverTo } = require('../lib/delivery');
-const { checkText, RULES, quietTwin, berlinParts, verifySender, queuedMessages, sentTodayCount } = require('../lib/rules');
+const { checkText, RULES, quietTwin, berlinParts, verifySender, sentTodayCount } = require('../lib/rules');
+const { queueSettings, queuedMessages, lastSent, predictedOrder } = require('../lib/queue');
 
 const BRIGHTNESS_MIN = 5;
 const BRIGHTNESS_DEFAULT = 60;   // same as the firmware
@@ -50,15 +51,19 @@ async function twinInfo(deviceId) {
 // Other people's messages are only counted, never shown.
 async function statusFor(deviceId, sender) {
   const queue = await queuedMessages();
+  const settings = await queueSettings();
+  // Place in line as it will go out; in random mode there is none
+  const ordered = predictedOrder(queue, settings, (await lastSent()).turns);
   const sentToday = await sentTodayCount(deviceId);
-  const mine = queue.findIndex((m) => m.from === deviceId);
+  const mine = (ordered ?? queue).find((m) => m.from === deviceId);   // this pager's next message
   const twin = await twinInfo(deviceId);
   return {
     name: sender.name,
     rules: { maxLength: RULES.maxLength, maxPerDay: RULES.maxPerDay, maxWaiting: RULES.maxWaiting },
     sentToday,
     remainingToday: Math.max(0, RULES.maxPerDay - sentToday),
-    waiting: mine >= 0 ? { position: mine + 1, text: queue[mine].text } : null,
+    // No place in line when the circle draws by chance
+    waiting: mine ? { position: ordered ? ordered.indexOf(mine) + 1 : null, text: mine.text } : null,
     waitingCount: queue.filter((m) => m.from === deviceId).length,
     queueLength: queue.length,
     settings: {

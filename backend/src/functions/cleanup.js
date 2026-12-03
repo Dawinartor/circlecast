@@ -2,7 +2,7 @@
 //   Devices   pagers offline for more than DEVICE_OFFLINE_DAYS are removed, like "Entfernen"
 //   Pairings  PINs past their 15 minutes, redeemed or not (a redeemed pager is in Devices)
 //   Throttle  failed-PIN counters whose minute is long over
-//   Messages  sent and cancelled messages older than RETENTION_DAYS; queued ones always stay
+//   Messages  sent and cancelled messages older than RETENTION_DAYS; queued and parked ones always stay
 //   Twins     "lastMessage" older than RETENTION_DAYS is removed; "retentionDays" is kept in
 //             sync, so the pagers drop their stored message after the same time, and "quiet"
 //             (QUIET_FROM / QUIET_UNTIL), so their standby follows the quiet hours
@@ -123,7 +123,7 @@ async function runCleanup(context) {
     throttle: await step('Throttle', () => deleteWhere('Throttle', `PartitionKey eq 'claim' and RowKey lt '${throttleBefore}'`), context),
     // Row keys start with the time in ms ("1764488400000-a1b2c3"), so they compare like times
     messages: await step('Messages', () => deleteWhere('Messages',
-      `PartitionKey eq 'msg' and RowKey lt '${retentionCutoff()}' and status ne 'queued'`), context),
+      `PartitionKey eq 'msg' and RowKey lt '${retentionCutoff()}' and status ne 'queued' and status ne 'parked'`), context),
     twins: await step('Twins', () => cleanTwins(context), context),
   };
   const n = (v) => (v == null ? 'failed' : v);

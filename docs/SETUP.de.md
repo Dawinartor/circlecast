@@ -197,14 +197,20 @@ Alle optional, als App-Einstellungen der Function App. Eine geänderte Einstellu
 | `MAX_LENGTH` | 75 | Zeichen pro Nachricht (ein Zeilenumbruch zählt als eins) |
 | `MAX_PER_DAY` | 2 | Nachrichten pro Pager und Tag (Tag nach Europe/Berlin) |
 | `MAX_WAITING` | 1 | gleichzeitig wartende Nachrichten pro Pager |
-| `GAP_MINUTES` | 60 | Mindestabstand zwischen zwei Nachrichten in der Runde |
+| `GAP_MINUTES` | 60 | Mindestabstand zwischen zwei Nachrichten in der Runde (wenn der Abstand in der Admin-Seite auf *Fest* steht) |
 | `QUIET_FROM` / `QUIET_UNTIL` | 22 / 7 | Nachtruhe (Stunde, Europe/Berlin). Gleiche Werte schalten sie ab. Die Pager gehen währenddessen in den Standby: mit eigener Helligkeit (20 %, sofern auf der Sende-Seite nicht anders gewählt), nur Logo und/oder Uhrzeit, neue Nachrichten erscheinen danach. Geänderte Zeiten erfahren sie beim Koppeln, mit dem täglichen Aufräumen und sobald jemand die Nachtruhe-Anzeige speichert. |
 | `NAME_POOL` | eingebaute Liste | kommagetrennte Namen für Pager, die ohne Namen gekoppelt werden, je max. 14 Zeichen |
 | `RETENTION_DAYS` | 14 | Tage, die eine Nachricht aufbewahrt wird: im Verlauf der Admin-Seite, in den Device Twins und auf den Pagern |
 
 Nachrichten müssen außerdem auf das runde Display passen. Die Sende-Seite sperrt Text, der nicht passt, und das Backend prüft noch einmal.
 
-**Tägliches Aufräumen:** Jeden Tag um 06:30 (Europe/Berlin) löscht der Timer `cleanup` gesendete und abgebrochene Nachrichten, die älter als `RETENTION_DAYS` sind (wartende bleiben), entfernt eine abgelaufene neueste Nachricht aus den Device Twins, löscht benutzte und abgelaufene PINs sowie alte Zähler der PIN-Drossel und entfernt Pager, die länger als 60 Tage offline sind, wie **Entfernen** in der Admin-Seite (sie müssen danach neu gekoppelt werden). Ins Log schreibt er nur die Anzahl je Tabelle, dazu ID und Name entfernter Pager, nie Nachrichtentexte. Die Pager erfahren `RETENTION_DAYS` über ihren Device Twin und verwerfen ihre gespeicherte Nachricht nach derselben Zeit ohne neue. Sofort ausführen: `POST /api/manage/cleanup` mit dem Function Key im Header `x-functions-key`.
+**Reihenfolge, Abstand und Parken** stellst du in der Admin-Seite im Tab *Nachrichten* ein. Gespeichert wird das in der Tabelle `State`:
+
+- **Reihenfolge:** *Fest* sendet in der Reihenfolge der Liste, die du mit den Pfeilen änderst; neue Nachrichten kommen ans Ende. *Reihum*: Wer am längsten keine Nachricht mehr hatte, ist als Nächstes dran, die eigenen Nachrichten in ihrer Reihenfolge. *Zufall*: Die nächste Nachricht wird ausgelost, ältere sind wahrscheinlicher, und keine wartet länger als 12 Stunden.
+- **Abstand:** *Fest* nimmt `GAP_MINUTES`. *Zufällig* lost bei jeder gesendeten Nachricht 15, 30, 45 oder 60 Minuten aus.
+- **Parken:** nur für deine eigenen Nachrichten aus der Admin-Seite, nie für das, was Freunde schreiben. *Für später parken …* unter *Nachricht an alle* oder das Pause-Symbol an einer deiner wartenden Nachrichten hält sie zurück, bis zu einem Zeitpunkt oder bis du sie freigibst. Dann kommt sie als Nächste dran. Das Aufräumen lässt geparkte Nachrichten in Ruhe.
+
+**Tägliches Aufräumen:** Jeden Tag um 06:30 (Europe/Berlin) löscht der Timer `cleanup` gesendete und abgebrochene Nachrichten, die älter als `RETENTION_DAYS` sind (wartende und geparkte bleiben), entfernt eine abgelaufene neueste Nachricht aus den Device Twins, löscht benutzte und abgelaufene PINs sowie alte Zähler der PIN-Drossel und entfernt Pager, die länger als 60 Tage offline sind, wie **Entfernen** in der Admin-Seite (sie müssen danach neu gekoppelt werden). Ins Log schreibt er nur die Anzahl je Tabelle, dazu ID und Name entfernter Pager, nie Nachrichtentexte. Die Pager erfahren `RETENTION_DAYS` über ihren Device Twin und verwerfen ihre gespeicherte Nachricht nach derselben Zeit ohne neue. Sofort ausführen: `POST /api/manage/cleanup` mit dem Function Key im Header `x-functions-key`.
 
 Die Zeitzone ist in `backend/src/lib/rules.js` (`TZ`, und `POSIX_TZ` für die Standby-Uhr der Pager) und in den Webseiten fest auf Europe/Berlin gesetzt. Dort ändern, falls deine Runde woanders lebt.
 

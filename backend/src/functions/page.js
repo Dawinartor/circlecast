@@ -198,10 +198,13 @@ function renderQueue() {
     const head = el('div', 'head');
     const title = el('b', 'line');
     title.append(el('span', 'dot'), 'Deine Nachricht wartet');
-    const place = el('button', 'place', placeShown ? 'Auf Platz ' + state.waiting.position : 'Platz anzeigen');
-    place.setAttribute('aria-pressed', String(placeShown));
-    place.addEventListener('click', () => { placeShown = !placeShown; renderQueue(); });
-    head.append(title, place);
+    head.append(title);
+    if (state.waiting.position) {   // none when the circle draws by chance
+      const place = el('button', 'place', placeShown ? 'Auf Platz ' + state.waiting.position : 'Platz anzeigen');
+      place.setAttribute('aria-pressed', String(placeShown));
+      place.addEventListener('click', () => { placeShown = !placeShown; renderQueue(); });
+      head.append(place);
+    }
     card.append(head, el('span', 'quote', '„' + state.waiting.text + '“'));
     q.append(card);
     return;
