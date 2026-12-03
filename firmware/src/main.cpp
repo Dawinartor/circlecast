@@ -234,7 +234,7 @@ void notify(const PagerMessage& m) {
     messageWaiting = true;
     return;
   }
-  logoNotify(m.from, m.text, m.hasFrom, m.own);
+  logoNotify(m.text, m.own);
 }
 
 // A message arrived while an overlay was shown: animate it in now. false = nothing waiting
@@ -257,8 +257,7 @@ void showStoredMessage() {
     logoReady();
     return;
   }
-  if (last.hasFrom) showMessageFrom(last.from, last.text, last.own);
-  else showMessage(last.text);
+  showCircleMessage(last.text, last.own);
 }
 
 void toggleSendQr() {
@@ -591,9 +590,7 @@ void onTwinResponse(const char* topic, const String& body) {
 
   PagerMessage m;
   m.id      = last["id"] | "";
-  m.from    = last["from"] | "";
   m.text    = last["text"].as<String>();
-  m.hasFrom = true;
   m.own     = last["own"] | false;
   Serial.printf("Twin: last message %s\n", m.id.c_str());
 
@@ -624,8 +621,9 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
     return;
   }
 
-  // Circle messages arrive as {"id":"…","from":"…","text":"…","own":true|false},
-  // anything else as plain text. "own" = the message was sent from this pager.
+  // Circle messages arrive as {"id":"…","text":"…","own":true|false} (older backends also sent
+  // a sender name in "from", which is ignored), anything else as plain text.
+  // "own" = the message was sent from this pager.
   PagerMessage m;
   JsonDocument doc;
   bool isJson = deserializeJson(doc, msg) == DeserializationError::Ok;
@@ -641,9 +639,7 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
 
   if (isJson && doc["text"].is<const char*>()) {
     m.id      = doc["id"] | "";
-    m.from    = doc["from"] | "";
     m.text    = doc["text"].as<String>();
-    m.hasFrom = true;
     m.own     = doc["own"] | false;
     m.showSeconds = doc["showSeconds"] | 0;
   } else {

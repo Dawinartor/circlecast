@@ -36,9 +36,9 @@ Jede Person im Kreis hat einen dieser Pager auf dem Schreibtisch. QR-Code am Pag
 - **Senden vom Handy.** Taste 2 s halten, QR-Code scannen, schreiben. Keine App, kein Konto: Der Link ist mit dem Schlüssel des Pagers signiert. Die Sende-Seite zeigt eine Live-Vorschau des runden Displays und hat fünf eigene Emojis (⭕ 🌸 ❤️ 🎉 😂), klein im Text oder groß, wenn eins allein steht, im Tab *Einstellungen* stellst du die Helligkeit ein und siehst die Geräteinfo (WLAN, Firmware, Geräte-ID).
 - **Absichtlich langsam.** Eine Warteschlange für die ganze Runde, Mindestabstand zwischen Nachrichten, Tageslimit pro Pager und Nachtruhe. Alle Regeln sind App-Einstellungen, ändern geht ohne Deploy.
 - **Ruhig in der Nacht.** In der Nachtruhe dimmt der Pager und zeigt nur das Logo, die Uhrzeit oder beides. Was und wie hell, wählt jeder auf der Sende-Seite. Nachrichten, die in der Zeit kommen, erscheinen am Morgen.
-- **Eigene Nachrichten sind markiert.** Dein Pager zeigt deinen Namen in Teal mit Punkt, so weißt du, dass sie angekommen ist. Direkt nach dem Senden bestätigt er „In der Warteschlange“.
+- **Eigene Nachrichten sind markiert.** Namen gibt es nicht: Dein eigener Pager markiert sie oben mit einem kleinen Punkt in Teal, so weißt du, dass sie angekommen ist. Direkt nach dem Senden bestätigt er „In der Warteschlange“.
 - **Die letzte Nachricht bleibt.** Sie wird im Flash gespeichert und nach jedem Neustart wieder angezeigt, auch nach einem Firmware-Update, bis die nächste kommt. Quittieren holt das Logo bis zum nächsten Neustart zurück. Ein Pager, der länger aus war, holt sich die neueste Nachricht beim Verbinden aus seinem Device Twin. Nach 14 Tagen ohne neue Nachricht ist sie weg: vom Pager, aus dem Twin und aus dem Verlauf.
-- **Admin-Seite.** Eine Übersicht mit dem, was zu tun ist, dahinter vier Tabs. Gekoppelte Pager mit Online-Status, Warteschlange (Nachrichten löschen oder sofort senden), Verlauf mit Zustellung, neue Pager per PIN koppeln, umbenennen, Tageslimit zurücksetzen, Pager aus dem Circle entfernen und Nachrichten an alle: über die Warteschlange oder als Durchsage sofort für 3 Minuten auf allen Pagern. Die Warteschlange läuft in fester Reihenfolge (mit Pfeilen), reihum oder per Zufall, mit 15, 30, 45 oder 60 Minuten Abstand, und eigene Nachrichten des Admins lassen sich für einen Zeitpunkt vormerken. Dazu Firmware-Updates und die Regeln des Circles.
+- **Admin-Seite.** Eine Übersicht mit dem, was zu tun ist, dahinter vier Tabs. Gekoppelte Pager mit Online-Status, Warteschlange (Nachrichten löschen oder sofort senden), Verlauf mit Zustellung, neue Pager per PIN koppeln, Tageslimit zurücksetzen, Pager aus dem Circle entfernen und Nachrichten an alle: über die Warteschlange oder als Durchsage sofort für 3 Minuten auf allen Pagern. Die Warteschlange läuft in fester Reihenfolge (mit Pfeilen), reihum oder per Zufall, mit 15, 30, 45 oder 60 Minuten Abstand, und eigene Nachrichten des Admins lassen sich für einen Zeitpunkt vormerken. Dazu Firmware-Updates und die Regeln des Circles.
 - **Keine Geheimnisse im Code.** WLAN und Kopplungs-PIN werden in einem Captive Portal am Pager eingegeben. Das Backend meldet sich per Managed Identity an, ohne Schlüssel.
 
 ## So funktioniert es
@@ -57,7 +57,7 @@ Handy ── Sende-Seite ──► Azure Function App ──► Warteschlange (T
 | 2 s halten | Sende-QR zeigen (noch einmal: zurück zum vorherigen Bildschirm) |
 | 8 s halten | Setup-Portal öffnen (WLAN, Kopplungs-PIN) |
 
-**Koppeln:** Auf der Admin-Seite einen Namen eingeben (oder einen Zufallsnamen wählen lassen), dann erscheint eine 6-stellige PIN, 15 Minuten gültig. Am Pager das Setup-Portal öffnen, mit seinem WLAN verbinden, WLAN-Daten und PIN eintragen. Der Pager tauscht die PIN gegen seine IoT-Hub-Zugangsdaten und speichert sie im Flash.
+**Koppeln:** Auf der Admin-Seite **PIN erzeugen** tippen, dann erscheint eine 6-stellige PIN, 15 Minuten gültig. Am Pager das Setup-Portal öffnen, mit seinem WLAN verbinden, WLAN-Daten und PIN eintragen. Der Pager tauscht die PIN gegen seine IoT-Hub-Zugangsdaten und speichert sie im Flash.
 
 ## Repository
 

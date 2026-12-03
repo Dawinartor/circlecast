@@ -164,14 +164,14 @@ For local runs with `func start`, create `backend/local.settings.json` (it is gi
 
 1. Open `https://<your-function-app>/api/manage`.
 2. It asks for a key: use the Function App's *App keys → default* key. The browser remembers it.
-3. Tab **Circle** → **Pager hinzufügen** (add pager), or the button of the same name on the **Übersicht** (overview): enter a name, or leave it empty for a random one, and tap **PIN**. The PIN is valid for 15 minutes.
+3. Tab **Circle** → **Pager hinzufügen** (add pager), or the button of the same name on the **Übersicht** (overview): tap **PIN erzeugen** (create PIN). The PIN is valid for 15 minutes. Pagers have no names; each gets a random device ID like `pager-3fa91c`, which the admin page shows.
 
 **Set up the pager**
 
 1. The pager shows **Einrichtung / QR scannen** (setup / scan the QR code), alternating every 8 seconds with its Wi-Fi name `Pager-Setup-XXXX` and password as text.
 2. Scan the QR code, or join that Wi-Fi by hand. The setup page opens by itself; if not, go to `http://192.168.4.1`.
 3. Fill in **WLAN-Name** (your Wi-Fi, 2.4 GHz only), **WLAN-Passwort** (Wi-Fi password) and **Kopplungs-PIN** (pairing PIN), then **Speichern und neu starten** (save and restart).
-4. The pager restarts, connects, redeems the PIN and greets you with **Willkommen** and its name.
+4. The pager restarts, connects, redeems the PIN and greets you with **Willkommen** (welcome).
 
 To change Wi-Fi or pair again later, hold BOOT for 8 seconds. Opening the setup portal changes nothing until you save, and an existing pairing stays active until a new PIN has been redeemed successfully. A short press on BOOT leaves the portal again (**BOOT = abbrechen**, BOOT = cancel), and so do 10 minutes without any activity on the setup page.
 
@@ -180,15 +180,15 @@ Before giving a pager away or throwing it out: press the bin icon (**Entfernen**
 ## 7. Send the first message
 
 1. On the pager, hold BOOT for 2 seconds. The send QR code appears (**Senden / mit Handy scannen**, send / scan with your phone).
-2. Scan it. The send page shows **Du sendest als …** (you're sending as …), the remaining messages for today and a live preview of the display.
+2. Scan it. The send page shows **Nachricht an deinen Circle** (message to your circle), the remaining messages for today and a live preview of the display.
 3. Write something and tap **Senden** (send). The pager confirms with **Gesendet / In der Warteschlange** (sent / queued) and returns to its previous screen.
-4. A timer checks the queue every minute. If the gap since the last message has passed and it isn't quiet hours, the message goes out to all pagers. Your own pager shows your name in teal with a dot.
+4. A timer checks the queue every minute. If the gap since the last message has passed and it isn't quiet hours, the message goes out to all pagers. No names are shown: on your own pager the message gets a small teal dot on top, the other pagers use the whole display for the text.
 
 While your message waits, the send page shows **Deine Nachricht wartet** (your message is waiting); tap **Platz anzeigen** to see its place in the queue. On the admin page, **Jetzt senden** (send now) sends a queued message immediately, ignoring the gap and quiet hours; the rest of the queue keeps its rhythm. The history marks it **Vorgezogen** (sent early).
 
 On the pager, a short press acknowledges a message and brings back the logo. After a restart the latest message is shown again.
 
-**Settings and device info:** The send page has a second tab, **Einstellungen** (settings). There you set the brightness (5–100 %, 8-pin module only), choose what the pager shows during the quiet hours (**Anzeige in der Nachtruhe**: under *Pager Hintergrund* switch logo, clock and date on and off one by one, nothing at all keeps the display dark; the clock format 14:05, 14:05:30 or 2:05 PM, the date format 24.12., Do, 24. Dez. or 24.12.2026, and the brightness during that time, 20 % by default; the eye button in the corner of that card shows the standby on the pager for 15 seconds, also during the day, and a short press on the pager ends it early), and see the pager's name, online state, Wi-Fi, firmware version, pairing date and device ID. Both settings go to the pager through its device twin, take effect immediately and survive a restart.
+**Settings and device info:** The send page has a second tab, **Einstellungen** (settings). There you set the brightness (5–100 %, 8-pin module only), choose what the pager shows during the quiet hours (**Anzeige in der Nachtruhe**: under *Pager Hintergrund* switch logo, clock and date on and off one by one, nothing at all keeps the display dark; the clock format 14:05, 14:05:30 or 2:05 PM, the date format 24.12., Do, 24. Dez. or 24.12.2026, and the brightness during that time, 20 % by default; the eye button in the corner of that card shows the standby on the pager for 15 seconds, also during the day, and a short press on the pager ends it early), and see the pager's online state, Wi-Fi, firmware version, pairing date and device ID. Both settings go to the pager through its device twin, take effect immediately and survive a restart.
 
 ## 8. Rules of the circle
 
@@ -201,7 +201,6 @@ All optional, set them as app settings on the Function App. Changing a setting r
 | `MAX_WAITING` | 1 | queued messages per pager at a time |
 | `GAP_MINUTES` | 60 | gap between two messages in the circle, until one is chosen on the admin page (15, 30, 45 or 60) |
 | `QUIET_FROM` / `QUIET_UNTIL` | 22 / 7 | quiet hours (hour of day, Europe/Berlin). Equal values switch them off. The pagers go into standby meanwhile: at their own brightness (20 % unless changed on the send page), showing only what was chosen of logo, time and date, new messages appear afterwards. They learn changed hours at pairing, with the daily cleanup and whenever someone saves the standby choice. |
-| `NAME_POOL` | built-in list | comma-separated names for pagers paired without a name, max. 14 characters each |
 | `RETENTION_DAYS` | 14 | days a message is kept: in the history on the admin page, in the device twins and on the pagers |
 
 Messages also have to fit on the round display. The send page blocks text that doesn't fit, and the backend checks again.
@@ -243,7 +242,6 @@ All texts that people see are German. To translate them, these are the places:
 | `backend/src/web/manage.html` | admin page |
 | `backend/src/functions/*.js`, `backend/src/lib/rules.js` | error messages the pages display |
 | `backend/src/web/shared/circle-layout.js` | text of the display preview ("message too long") |
-| `backend/src/lib/names.js` | default name pool (or just set `NAME_POOL`) |
 
 The display fonts contain ASCII, Latin-1 and common punctuation. For other scripts, regenerate them with `firmware/tools/make_vlw.py` after extending its `CHARSET`. The display layout exists twice, in the firmware and in `circle-layout.js` for the preview: if you change fonts or layout, change both.
 
@@ -289,8 +287,7 @@ The display fonts contain ASCII, Latin-1 and common punctuation. For other scrip
 | Jetzt senden / Vorgezogen | Send now / sent early |
 | Admin (badge) | message sent by the admin through the queue |
 | gesperrt | disabled (in IoT Hub) |
-| Pager hinzufügen | Add pager |
-| Umbenennen | Rename |
+| Pager hinzufügen · PIN erzeugen | Add pager · create PIN |
 | Entfernen | Remove (from the circle) |
 | Limit zurücksetzen / Tageslimit erreicht | Reset limit / daily limit reached |
 | heute x von y Nachrichten gesendet | x of y messages sent today |
@@ -298,7 +295,7 @@ The display fonts contain ASCII, Latin-1 and common punctuation. For other scrip
 | In die Warteschlange | Add to queue |
 | Löschen | Delete |
 | Nachtruhe | Quiet hours |
-| Du sendest als … / Heute noch x Nachrichten | You're sending as … / x messages left today |
+| Nachricht an deinen Circle / Heute noch x Nachrichten | Message to your circle / x messages left today |
 | Deine Nachricht wartet | Your message is waiting |
 | Platz anzeigen / Auf Platz x | Show place / in place x |
 | So sehen es die anderen | This is how the others see it |
@@ -307,4 +304,3 @@ The display fonts contain ASCII, Latin-1 and common punctuation. For other scrip
 | Anzeige in der Nachtruhe · Pager Hintergrund: Logo / Uhrzeit / Datum · Uhrzeit Format · Datum Format | Display during quiet hours · pager background: logo / time / date · time format · date format |
 | Vorschau am Pager · Dein Pager ist gerade offline. | Preview on the pager · your pager is offline right now. |
 | Geräteinfo · Im Circle seit · Geräte-ID | Device info · in the circle since · device ID |
-| Der Name wird vom Circle Admin vergeben. | The name is set by the circle admin. |

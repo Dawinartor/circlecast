@@ -162,14 +162,14 @@ Für lokale Läufe mit `func start` die Datei `backend/local.settings.json` anle
 
 1. `https://<deine-function-app>/api/manage` öffnen.
 2. Die Seite fragt nach einem Schlüssel: den Schlüssel *App-Schlüssel → default* der Function App verwenden. Der Browser merkt ihn sich.
-3. Tab **Circle** → **Pager hinzufügen**, oder der gleichnamige Knopf in der **Übersicht**: Namen eingeben oder leer lassen für einen Zufallsnamen, dann **PIN** tippen. Die PIN gilt 15 Minuten.
+3. Tab **Circle** → **Pager hinzufügen**, oder der gleichnamige Knopf in der **Übersicht**: **PIN erzeugen** tippen. Die PIN gilt 15 Minuten. Pager haben keine Namen, jeder bekommt eine zufällige Geräte-ID wie `pager-3fa91c`, die die Admin-Seite anzeigt.
 
 **Pager einrichten**
 
 1. Der Pager zeigt **Einrichtung / QR scannen**, im Wechsel alle 8 Sekunden mit seinem WLAN-Namen `Pager-Setup-XXXX` und dem Passwort als Text.
 2. QR-Code scannen oder dem WLAN von Hand beitreten. Die Einrichtungsseite öffnet sich von selbst, sonst `http://192.168.4.1` aufrufen.
 3. **WLAN-Name** (dein WLAN, nur 2,4 GHz), **WLAN-Passwort** und **Kopplungs-PIN** eintragen, dann **Speichern und neu starten**.
-4. Der Pager startet neu, verbindet sich, löst die PIN ein und begrüßt dich mit **Willkommen** und seinem Namen.
+4. Der Pager startet neu, verbindet sich, löst die PIN ein und begrüßt dich mit **Willkommen**.
 
 Um später das WLAN zu ändern oder neu zu koppeln, BOOT 8 Sekunden halten. Das Öffnen des Setup-Portals ändert nichts, solange du nicht speicherst, und eine bestehende Kopplung bleibt aktiv, bis eine neue PIN erfolgreich eingelöst wurde. Ein kurzer Druck auf BOOT verlässt das Portal wieder (**BOOT = abbrechen**), ebenso 10 Minuten ohne Aktivität auf der Einrichtungsseite.
 
@@ -178,15 +178,15 @@ Bevor du einen Pager weitergibst oder entsorgst: In der Admin-Seite beim Pager d
 ## 7. Erste Nachricht senden
 
 1. Am Pager BOOT 2 Sekunden halten. Der Sende-QR-Code erscheint (**Senden / mit Handy scannen**).
-2. Scannen. Die Sende-Seite zeigt **Du sendest als …**, die heute noch möglichen Nachrichten und eine Live-Vorschau des Displays.
+2. Scannen. Die Sende-Seite zeigt **Nachricht an deinen Circle**, die heute noch möglichen Nachrichten und eine Live-Vorschau des Displays.
 3. Etwas schreiben und **Senden** tippen. Der Pager bestätigt mit **Gesendet / In der Warteschlange** und kehrt zum vorherigen Bildschirm zurück.
-4. Ein Timer prüft die Warteschlange jede Minute. Ist der Abstand zur letzten Nachricht vorbei und keine Nachtruhe, geht die Nachricht an alle Pager. Dein eigener Pager zeigt deinen Namen in Teal mit Punkt.
+4. Ein Timer prüft die Warteschlange jede Minute. Ist der Abstand zur letzten Nachricht vorbei und keine Nachtruhe, geht die Nachricht an alle Pager. Namen gibt es nicht: Auf deinem eigenen Pager bekommt die Nachricht oben einen kleinen Punkt in Teal, die anderen Pager nutzen das ganze Display für den Text.
 
 Solange deine Nachricht wartet, zeigt die Sende-Seite **Deine Nachricht wartet**; **Platz anzeigen** verrät ihren Platz in der Warteschlange. Auf der Admin-Seite verschickt **Jetzt senden** eine wartende Nachricht sofort, ohne Abstand und Nachtruhe; der Rest der Warteschlange behält seinen Rhythmus. Im Verlauf ist sie als **Vorgezogen** markiert.
 
 Am Pager quittiert ein kurzer Druck eine Nachricht und holt das Logo zurück. Nach einem Neustart erscheint die letzte Nachricht wieder.
 
-**Einstellungen und Geräteinfo:** Die Sende-Seite hat einen zweiten Tab, **Einstellungen**. Dort stellst du die Helligkeit ein (5–100 %, nur 8-Pin-Modul), wählst, was der Pager in der Nachtruhe zeigt (**Anzeige in der Nachtruhe**: unter *Pager Hintergrund* Logo, Uhrzeit und Datum einzeln an- und abwählen, ohne Auswahl bleibt das Display dunkel; das Uhrzeit Format 14:05, 14:05:30 oder 2:05 PM, das Datum Format 24.12., Do, 24. Dez. oder 24.12.2026, und die Helligkeit in dieser Zeit, ab Werk 20 %; der Augen-Knopf in der Ecke dieser Karte zeigt den Standby 15 Sekunden lang am Pager, auch tagsüber, ein kurzer Druck am Pager beendet ihn früher), und siehst Name, Online-Status, WLAN, Firmware-Version, Kopplungsdatum und Geräte-ID des Pagers. Beides erreicht den Pager über seinen Device Twin, wirkt sofort und bleibt nach einem Neustart erhalten.
+**Einstellungen und Geräteinfo:** Die Sende-Seite hat einen zweiten Tab, **Einstellungen**. Dort stellst du die Helligkeit ein (5–100 %, nur 8-Pin-Modul), wählst, was der Pager in der Nachtruhe zeigt (**Anzeige in der Nachtruhe**: unter *Pager Hintergrund* Logo, Uhrzeit und Datum einzeln an- und abwählen, ohne Auswahl bleibt das Display dunkel; das Uhrzeit Format 14:05, 14:05:30 oder 2:05 PM, das Datum Format 24.12., Do, 24. Dez. oder 24.12.2026, und die Helligkeit in dieser Zeit, ab Werk 20 %; der Augen-Knopf in der Ecke dieser Karte zeigt den Standby 15 Sekunden lang am Pager, auch tagsüber, ein kurzer Druck am Pager beendet ihn früher), und siehst Online-Status, WLAN, Firmware-Version, Kopplungsdatum und Geräte-ID des Pagers. Beides erreicht den Pager über seinen Device Twin, wirkt sofort und bleibt nach einem Neustart erhalten.
 
 ## 8. Regeln des Circles
 
@@ -199,7 +199,6 @@ Alle optional, als App-Einstellungen der Function App. Eine geänderte Einstellu
 | `MAX_WAITING` | 1 | gleichzeitig wartende Nachrichten pro Pager |
 | `GAP_MINUTES` | 60 | Abstand zwischen zwei Nachrichten im Circle, bis in der Admin-Seite einer gewählt ist (15, 30, 45 oder 60) |
 | `QUIET_FROM` / `QUIET_UNTIL` | 22 / 7 | Nachtruhe (Stunde, Europe/Berlin). Gleiche Werte schalten sie ab. Die Pager gehen währenddessen in den Standby: mit eigener Helligkeit (20 %, sofern auf der Sende-Seite nicht anders gewählt), nur was von Logo, Uhrzeit und Datum gewählt ist, neue Nachrichten erscheinen danach. Geänderte Zeiten erfahren sie beim Koppeln, mit dem täglichen Aufräumen und sobald jemand die Nachtruhe-Anzeige speichert. |
-| `NAME_POOL` | eingebaute Liste | kommagetrennte Namen für Pager, die ohne Namen gekoppelt werden, je max. 14 Zeichen |
 | `RETENTION_DAYS` | 14 | Tage, die eine Nachricht aufbewahrt wird: im Verlauf der Admin-Seite, in den Device Twins und auf den Pagern |
 
 Nachrichten müssen außerdem auf das runde Display passen. Die Sende-Seite sperrt Text, der nicht passt, und das Backend prüft noch einmal.
@@ -241,7 +240,6 @@ Alle sichtbaren Texte sind deutsch. Für eine Übersetzung sind das die Stellen:
 | `backend/src/web/manage.html` | Admin-Seite |
 | `backend/src/functions/*.js`, `backend/src/lib/rules.js` | Fehlermeldungen, die die Seiten anzeigen |
 | `backend/src/web/shared/circle-layout.js` | Text der Display-Vorschau („Nachricht zu lang“) |
-| `backend/src/lib/names.js` | Standard-Namenspool (oder einfach `NAME_POOL` setzen) |
 
 Die Display-Schriften enthalten ASCII, Latin-1 und gängige Satzzeichen. Für andere Schriftsysteme `CHARSET` in `firmware/tools/make_vlw.py` erweitern und die Schriften neu erzeugen. Das Display-Layout gibt es zweimal, in der Firmware und in `circle-layout.js` für die Vorschau: Wer Schriften oder Layout ändert, ändert beide.
 

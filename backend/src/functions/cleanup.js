@@ -61,16 +61,16 @@ async function removeOfflineDevices(context) {
     const hub = byId.get(d.rowKey);
     if (hub?.connectionState === 'Connected') continue;
     const seen = lastSeen(d, hub);
-    if (seen < limit) stale.push({ deviceId: d.rowKey, name: d.name, seen });
+    if (seen < limit) stale.push({ deviceId: d.rowKey, seen });
   }
   let removed = 0;
   for (const d of stale) {
     try {
       const cancelled = await removeDevice(d.deviceId);
       removed++;
-      context.log(`Cleanup: removed ${d.deviceId} (${d.name}), offline since ${new Date(d.seen).toISOString()}, cancelled ${cancelled} queued message(s)`);
+      context.log(`Cleanup: removed ${d.deviceId}, offline since ${new Date(d.seen).toISOString()}, cancelled ${cancelled} queued message(s)`);
     } catch (err) {
-      context.error(`Cleanup: could not remove ${d.deviceId} (${d.name}): ${err.message}`);
+      context.error(`Cleanup: could not remove ${d.deviceId}: ${err.message}`);
     }
   }
   return removed;

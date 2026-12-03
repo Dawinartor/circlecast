@@ -35,6 +35,6 @@ app.timer('dispatch', {
     const turns = JSON.stringify(nextTurns(last.turns, next.from));   // for taking turns ("fair")
     await state.upsertEntity({ partitionKey: 'state', rowKey: 'lastSent', at: sentAt, from: next.from, turns }, 'Replace');
 
-    context.log(`Message from ${next.fromName} sent to ${delivered}/${recipients} pagers, twin updated on ${twins} (${settings.mode}, gap ${settings.gap} min)`);
+    context.log(`Message from ${next.from} sent to ${delivered}/${recipients} pagers, twin updated on ${twins} (${settings.mode}, gap ${settings.gap} min)`);
   },
 });

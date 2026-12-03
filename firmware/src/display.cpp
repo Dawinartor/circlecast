@@ -195,42 +195,24 @@ void showMessage(const String& text) {
   showError(Err::MESSAGE_TOO_LONG, String(text.length()) + " Bytes");
 }
 
-// Sender name color for own messages: the logo's teal (brand color #1D9E75)
+// Dot for own messages: the logo's teal (brand color #1D9E75)
 static const uint16_t COLOR_OWN = lgfx::color565(0x1D, 0x9E, 0x75);
 
-// Message with the sender name as a header line. Own messages get a dot
-// in front of the name and the teal accent color.
-void showMessageFrom(const String& from, const String& text, bool own) {
+// Circle message. Pagers have no names: the sender's own pager marks the message with a teal
+// dot on top (text leaves room for it), every other pager uses the whole circle for the text.
+// Same layout as layout() in backend/src/web/shared/circle-layout.js.
+void showCircleMessage(const String& text, bool own) {
+  if (!own) {
+    showMessage(text);
+    return;
+  }
   bool ok = drawFitted(text, TFT_WHITE, JetBrainsMono20, 5, 14)
          || drawFitted(text, TFT_WHITE, JetBrainsMono14, 7, 12);
   if (!ok) {
     showError(Err::MESSAGE_TOO_LONG, String(text.length()) + " Bytes");
     return;
   }
-  tft.loadFont(JetBrainsMono14);
-  tft.setTextDatum(MC_DATUM);
-
-  const int y = 30;
-  const int dot = own ? 10 : 0;                 // room for dot + gap
-  const int maxW = chordWidth(y - 120, tft.fontHeight() / 2) - dot;
-
-  // Shorten the name until it fits in the circle (with the dot); never split inside an umlaut
-  String name = from;
-  if (tft.textWidth(name) > maxW) {
-    int cut = name.length();
-    do {
-      cut--;
-      while (cut > 0 && (name[cut] & 0xC0) == 0x80) cut--;
-    } while (cut > 0 && tft.textWidth(from.substring(0, cut) + "…") > maxW);
-    name = from.substring(0, cut) + "…";
-  }
-
-  const uint16_t color = own ? COLOR_OWN : TFT_DARKGREY;
-  const int w = tft.textWidth(name);
-  const int x = 120 + dot / 2;                  // center name and dot together
-  tft.setTextColor(color, TFT_BLACK);
-  tft.drawString(name, x, y);
-  if (own) tft.fillCircle(x - w / 2 - 7, y, 3, color);
+  tft.fillCircle(120, 30, 4, COLOR_OWN);
 }
 
 void showStatus(const String& text) {

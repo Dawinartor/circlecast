@@ -32,8 +32,7 @@ int sender = HOME_DOT;
 int prevSender = HOME_DOT;
 int lastWaveR[2] = {0, 0};
 
-String pendingFrom, pendingText;
-bool pendingHasFrom = false;
+String pendingText;
 bool pendingOwn = false;
 
 uint16_t dim(uint32_t rgb, float k) {
@@ -170,10 +169,8 @@ void logoReady(bool waves) {
   startPhase(Phase::Idle);
 }
 
-void logoNotify(const String& from, const String& text, bool hasFrom, bool own) {
-  pendingFrom = from;
+void logoNotify(const String& text, bool own) {
   pendingText = text;
-  pendingHasFrom = hasFrom;
   pendingOwn = own;
 
   if (phase == Phase::Hidden) tft.fillScreen(TFT_BLACK);   // previous message still shown
@@ -237,8 +234,7 @@ void logoTick() {
       drawLogo(1 - x, 1, false);
       if (x >= 1) {
         phase = Phase::Hidden;
-        if (pendingHasFrom) showMessageFrom(pendingFrom, pendingText, pendingOwn);
-        else showMessage(pendingText);
+        showCircleMessage(pendingText, pendingOwn);
       }
       break;
     }

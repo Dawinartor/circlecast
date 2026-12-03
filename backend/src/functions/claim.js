@@ -76,8 +76,6 @@ app.http('claim', {
     await devices.upsertEntity({
       partitionKey: 'device',
       rowKey: pairing.deviceId,
-      name: pairing.name,
-      nameSource: pairing.nameSource ?? 'custom',
       createdAt: new Date().toISOString(),
     });
 
@@ -88,11 +86,10 @@ app.http('claim', {
 
     const key = device.authentication.symmetricKey.primaryKey;
     const host = process.env.IOTHUB_HOST;
-    context.log(`PIN redeemed, created device ${pairing.deviceId} (${pairing.name})`);
+    context.log(`PIN redeemed, created device ${pairing.deviceId}`);
     return {
       jsonBody: {
         deviceId: pairing.deviceId,
-        name: pairing.name,
         connectionString: `HostName=${host};DeviceId=${pairing.deviceId};SharedAccessKey=${key}`,
       },
     };

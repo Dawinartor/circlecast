@@ -70,7 +70,8 @@ async function sendCircleMessage(msg, context) {
   // after being put aside or sent right away, the order of writing is no longer the order of sending.
   // The pager also counts the retention period from it, so a message put aside for weeks doesn't expire on arrival.
   const id = `${Date.now()}-${msg.rowKey}`;
-  const messageFor = (deviceId) => ({ id, from: msg.fromName, text: msg.text, own: deviceId === msg.from });
+  // No sender name: the pager only marks its own messages (dot on top)
+  const messageFor = (deviceId) => ({ id, text: msg.text, own: deviceId === msg.from });
   const deviceIds = await pairedDeviceIds();
   const { delivered, recipients } = await deliverTo(deviceIds, (id) => JSON.stringify(messageFor(id)), context);
   // Also in the device twin, for pagers that are offline longer than IoT Hub keeps the message

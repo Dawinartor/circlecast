@@ -59,7 +59,7 @@ void showStatus(const String& text);                  // grey status line, 14 px
 void showInfo(const String& text);                    // white hint, 14 px ('\n' = new line)
 void showError(const PagerError& e, const String& detail = "");   // "Fehler Exx" in red, message, hint (see errors.h)
 void showSetupQr(const String& qrText);               // QR code for the setup access point
-void showMessageFrom(const String& from, const String& text, bool own = false);   // message with sender on top, own = sent by this pager
+void showCircleMessage(const String& text, bool own = false);   // circle message; own = sent by this pager (teal dot on top)
 void showSendQr(const String& url);
 void showQueued();                                    // confirmation after sending from the QR
 void showAnnouncement(const String& text);           // instant announcement: amber header and countdown ring

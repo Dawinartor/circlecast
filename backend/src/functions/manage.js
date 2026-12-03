@@ -10,7 +10,6 @@
 //   POST /api/manage/broadcast        { text, park }  queue a message from the admin (shown like any message);
 //                                     park = { until: ISO | null } holds it back right away
 //   POST /api/manage/instant          { text }    show an announcement on all pagers right now, for 3 minutes
-//   POST /api/manage/rename           { deviceId, name } or { deviceId, random: true }  change a display name
 //   POST /api/manage/reset-limit      { deviceId }  give a pager its full daily limit again
 //   POST /api/manage/remove           { deviceId }  remove a pager from the circle (IoT Hub + table)
 //   POST /api/manage/cleanup          run the daily cleanup right away (defined in cleanup.js, for testing with curl)
@@ -24,7 +23,6 @@ const { app } = require('@azure/functions');
 const { table, registry, getOrNull } = require('../lib/clients');
 const { deliverToAll, sendCircleMessage } = require('../lib/delivery');
 const { removeDevice } = require('../lib/devices');
-const { clean, randomName, checkName } = require('../lib/names');
 const { htmlHeaders } = require('../lib/security');
 const { loadManifest, otaFor, firmwareInfo } = require('../lib/firmware');
 const { checkText, RULES, berlinParts, isQuiet, sentTodayCount, retentionCutoff, sendToken } = require('../lib/rules');
@@ -36,7 +34,9 @@ const WAITING = ['queued', 'parked'];   // messages the admin can still cancel o
 const PAGE = fs.readFileSync(path.join(__dirname, '..', 'web', 'manage.html'), 'utf8');
 const PAGE_HEADERS = htmlHeaders(PAGE);
 const ADMIN_SENDER = 'admin';        // "from" value of admin messages, never a device ID
-const ADMIN_NAME = 'CircleCast';     // sender name shown on the pagers
+const ADMIN_LABEL = 'CircleCast';    // shown on the admin page instead of a device ID
+// Sender as the admin page shows it: the device ID, or CircleCast for the admin's own messages
+const senderOf = (m) => (m.from === ADMIN_SENDER ? ADMIN_LABEL : m.from);
 const INSTANT_SECONDS = 180;         // how long an instant announcement stays on the pagers
 
 app.http('manage-page', {
@@ -90,7 +90,7 @@ async function recentHistory() {
   return list
     .sort((a, b) => b.rowKey.localeCompare(a.rowKey))   // newest first
     .map((m) => ({
-      fromName: m.fromName,
+      sender: senderOf(m),
       text: m.text,
       sentAt: m.sentAt,
       delivered: m.delivered ?? null,
@@ -116,8 +116,6 @@ app.http('manage-overview', {
       const state = states.get(d.rowKey);
       devices.push({
         deviceId: d.rowKey,
-        name: d.name,
-        nameSource: d.nameSource ?? 'custom',
         createdAt: d.createdAt,
         connected: state?.connected ?? null,
         enabled: state?.enabled ?? null,
@@ -125,9 +123,8 @@ app.http('manage-overview', {
         firmware: firmware.get(d.rowKey) ?? null,
       });
     }
-    devices.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    devices.sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')));   // in pairing order
 
-    const names = new Map(devices.map((d) => [d.deviceId, d.name]));
     const settings = await queueSettings();
     const queue = await queuedMessages();
     const last = await lastSent();
@@ -139,7 +136,7 @@ app.http('manage-overview', {
     const shown = (m) => ({
       rowKey: m.rowKey,
       from: m.from,
-      fromName: m.fromName || names.get(m.from) || m.from,
+      sender: senderOf(m),
       text: m.text,
       createdAt: m.createdAt,
     });
@@ -185,7 +182,7 @@ app.http('manage-cancel', {
       if (err.statusCode === 412) return { status: 409, jsonBody: { error: 'Die Nachricht wurde gerade verschickt.' } };
       throw err;
     }
-    context.log(`Admin cancelled queued message ${rowKey} from ${msg.fromName}`);
+    context.log(`Admin cancelled queued message ${rowKey} from ${msg.from}`);
     return { jsonBody: { ok: true } };
   },
 });
@@ -231,7 +228,7 @@ app.http('manage-send-now', {
 
     const { delivered, recipients, twins } = result;
     await messages.updateEntity({ partitionKey: 'msg', rowKey, delivered, recipients }, 'Merge');
-    context.log(`Admin sent queued message ${rowKey} from ${msg.fromName} now to ${delivered}/${recipients} pagers, twin updated on ${twins}`);
+    context.log(`Admin sent queued message ${rowKey} from ${msg.from} now to ${delivered}/${recipients} pagers, twin updated on ${twins}`);
     return { jsonBody: { ok: true, delivered, recipients } };
   },
 });
@@ -255,7 +252,6 @@ app.http('manage-broadcast', {
       partitionKey: 'msg',
       rowKey: `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`,
       from: ADMIN_SENDER,
-      fromName: ADMIN_NAME,
       text,
       status: parked ? 'parked' : 'queued',
       ...(parked ? { parkedUntil: until.value, parkedAt: now.toISOString() } : {}),
@@ -280,7 +276,7 @@ app.http('manage-instant', {
 
     const now = new Date();
     const rowKey = `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`;
-    const payload = JSON.stringify({ id: rowKey, from: ADMIN_NAME, text, own: false, showSeconds: INSTANT_SECONDS });
+    const payload = JSON.stringify({ id: rowKey, text, own: false, showSeconds: INSTANT_SECONDS });
     const { delivered, recipients } = await deliverToAll(() => payload, context, { expiresInMs: INSTANT_SECONDS * 1000 });
 
     // Kept in the history, but does not touch lastSent: the queue keeps its own rhythm
@@ -290,7 +286,6 @@ app.http('manage-instant', {
       rowKey,
       kind: 'instant',
       from: ADMIN_SENDER,
-      fromName: ADMIN_NAME,
       text,
       status: 'sent',
       day: berlinParts(now).day,
@@ -301,40 +296,6 @@ app.http('manage-instant', {
     });
     context.log(`Admin sent an instant announcement to ${delivered}/${recipients} pagers`);
     return { jsonBody: { ok: true, delivered, recipients, seconds: INSTANT_SECONDS } };
-  },
-});
-
-// Only the display name changes, the device ID in IoT Hub stays the same.
-// Applies to new messages; queued messages keep the sender name they were written with.
-app.http('manage-rename', {
-  methods: ['POST'],
-  authLevel: 'function',
-  route: 'manage/rename',
-  handler: async (request, context) => {
-    const body = await request.json().catch(() => ({}));
-    const deviceId = String(body.deviceId ?? '');
-    const devices = await table('Devices');
-    const device = deviceId ? await getOrNull(devices, 'device', deviceId) : null;
-    if (!device) return { status: 404, jsonBody: { error: 'Diesen Pager gibt es nicht.' } };
-
-    let name;
-    let nameSource;
-    if (body.random === true) {
-      name = await randomName(deviceId);
-      nameSource = 'random';
-    } else {
-      name = clean(body.name);
-      const problem = await checkName(name, deviceId);
-      if (problem) return { status: 409, jsonBody: { error: problem } };
-      nameSource = 'custom';
-    }
-
-    await devices.updateEntity(
-      { partitionKey: 'device', rowKey: deviceId, name, nameSource, renamedAt: new Date().toISOString() },
-      'Merge'
-    );
-    context.log(`Admin renamed ${deviceId}: ${device.name} -> ${name} (${nameSource})`);
-    return { jsonBody: { ok: true, deviceId, oldName: device.name, name, nameSource } };
   },
 });
 
@@ -355,7 +316,7 @@ app.http('manage-reset-limit', {
       { partitionKey: 'device', rowKey: deviceId, limitResetAt: new Date().toISOString() },
       'Merge'
     );
-    context.log(`Admin reset the daily limit of ${deviceId} (${device.name})`);
+    context.log(`Admin reset the daily limit of ${deviceId}`);
     return { jsonBody: { ok: true } };
   },
 });
@@ -381,8 +342,8 @@ app.http('manage-remove', {
       return { status: 503, jsonBody: { error: 'Pager konnte nicht entfernt werden. Bitte gleich erneut versuchen.' } };
     }
 
-    context.log(`Admin removed ${deviceId} (${device.name}), cancelled ${cancelled} queued message(s)`);
-    return { jsonBody: { ok: true, deviceId, name: device.name, cancelled } };
+    context.log(`Admin removed ${deviceId}, cancelled ${cancelled} queued message(s)`);
+    return { jsonBody: { ok: true, deviceId, cancelled } };
   },
 });
 
@@ -458,8 +419,8 @@ app.http('manage-send-link', {
     }
     const token = sendToken(device.authentication.symmetricKey.primaryKey);
     const origin = new URL(request.url).origin;   // same host as the admin page, like the pager's BACKEND_BASE
-    context.log(`Admin copied the send link of ${deviceId} (${entry.name})`);
-    return { jsonBody: { ok: true, name: entry.name, url: `${origin}/api/compose#${deviceId}.${token}` } };
+    context.log(`Admin copied the send link of ${deviceId}`);
+    return { jsonBody: { ok: true, deviceId, url: `${origin}/api/compose#${deviceId}.${token}` } };
   },
 });
 
@@ -542,7 +503,7 @@ app.http('manage-park', {
       if (err.statusCode === 412) return { status: 409, jsonBody: { error: 'Die Nachricht wurde gerade verschickt.' } };
       throw err;
     }
-    context.log(`Admin parked ${rowKey} from ${msg.fromName}${until ? ' until ' + until : ''}`);
+    context.log(`Admin parked ${rowKey} from ${msg.from}${until ? ' until ' + until : ''}`);
     return { jsonBody: { ok: true, parkedUntil: until || null } };
   },
 });
@@ -562,7 +523,7 @@ app.http('manage-unpark', {
       { partitionKey: 'msg', rowKey, status: 'queued', order, parkedUntil: '', releasedAt: new Date().toISOString() },
       'Merge'
     );
-    context.log(`Admin released parked ${rowKey} from ${msg.fromName}`);
+    context.log(`Admin released parked ${rowKey} from ${msg.from}`);
     return { jsonBody: { ok: true } };
   },
 });

@@ -36,9 +36,9 @@ Everyone in the circle has one of these pagers on their desk. Scan the QR code o
 - **Send from your phone.** Hold the button for 2 s, scan the QR code, write. No app, no account: the link is signed with the pager's own key. The send page shows a live preview of the round display and has five emojis of its own (⭕ 🌸 ❤️ 🎉 😂), small in the text or big when one stands alone, and its *Einstellungen* (settings) tab sets the display brightness and shows device info (Wi-Fi, firmware, device ID).
 - **Slow on purpose.** One queue for the whole circle, a minimum gap between messages, a daily limit per pager, and quiet hours at night. All rules are app settings, so changing them needs no deploy.
 - **Quiet at night.** During the quiet hours the pager dims and shows only the logo, the time or both. Each person chooses what and how bright on the send page. Messages that arrive meanwhile appear in the morning.
-- **Your own messages are marked.** Your pager shows your name in teal with a dot, so you know it was delivered. Right after sending, it confirms that the message is queued.
+- **Your own messages are marked.** There are no names: your own pager marks it with a small teal dot on top, so you know it was delivered. Right after sending, it confirms that the message is queued.
 - **The latest message stays.** It is kept in flash and shown again after every restart, also after a firmware update, until the next one arrives. Acknowledging it brings back the logo until the next restart. A pager that was switched off for a while picks up the newest message from its device twin when it reconnects. After 14 days without a new message it is gone: from the pager, the twin and the history.
-- **Admin page.** An overview with what needs attention, then four tabs. Paired pagers with online status, the queue (delete a message or send it right away), history with delivery count, pairing new pagers by PIN, renaming, resetting a daily limit, removing a pager from the circle, and messages to the whole circle: through the queue, or as an announcement shown instantly on all pagers for 3 minutes. The queue can go in a fixed order (with arrows), take turns or go by chance, with a gap of 15, 30, 45 or 60 minutes, and the admin's own messages can be put aside for a set time. Plus firmware updates and the rules of the circle.
+- **Admin page.** An overview with what needs attention, then four tabs. Paired pagers with online status, the queue (delete a message or send it right away), history with delivery count, pairing new pagers by PIN, resetting a daily limit, removing a pager from the circle, and messages to the whole circle: through the queue, or as an announcement shown instantly on all pagers for 3 minutes. The queue can go in a fixed order (with arrows), take turns or go by chance, with a gap of 15, 30, 45 or 60 minutes, and the admin's own messages can be put aside for a set time. Plus firmware updates and the rules of the circle.
 - **No secrets in the code.** Wi-Fi and pairing PIN are entered in a captive portal on the pager. The backend authenticates with a managed identity, without any keys.
 
 ## How it works
@@ -57,7 +57,7 @@ Phone ── send page ──► Azure Function App ──► queue (Table Stora
 | hold 2 s | show the send QR code (again: back to the previous screen) |
 | hold 8 s | open the setup portal (Wi-Fi, pairing PIN) |
 
-**Pairing:** On the admin page you enter a name (or let it pick a random one) and get a 6-digit PIN, valid for 15 minutes. On the pager you open the setup portal, connect to its Wi-Fi, and enter your Wi-Fi details and the PIN. The pager exchanges the PIN for its IoT Hub credentials and stores them in flash.
+**Pairing:** On the admin page you tap **PIN erzeugen** (create PIN) and get a 6-digit PIN, valid for 15 minutes. On the pager you open the setup portal, connect to its Wi-Fi, and enter your Wi-Fi details and the PIN. The pager exchanges the PIN for its IoT Hub credentials and stores them in flash.
 
 ## Repository
 

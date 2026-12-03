@@ -13,8 +13,9 @@
     14: { size: 14, advance: 8, height: 20 },
   };
   const RADIUS = 116;            // display radius 120 minus margin
-  const HEADER_Y = 30;           // sender name line
-  const COLORS = { text: '#ffffff', sender: '#7b7d7b', own: '#1d9e75', announce: '#ef9f27', error: '#ff0000' };
+  const HEADER_Y = 30;           // own dot / "Durchsage" on top
+  const OWN_DOT_R = 4;           // teal dot on the sender's own pager (firmware: showOwnMessage)
+  const COLORS = { text: '#ffffff', own: '#1d9e75', announce: '#ef9f27', error: '#ff0000' };
 
   // Same order and characters as firmware/tools/make_emoji.py. Pictures: /api/assets/emoji-<name>.svg
   const EMOJIS = [
@@ -108,24 +109,33 @@
     return null;
   }
 
-  // Layout of a circle message with a sender line on top (showMessageFrom / showAnnouncement)
-  function layout(text) {
+  // Layout of a circle message. header = room on top for the own dot or "Durchsage"
+  // (showOwnMessage / showAnnouncement); without it the text uses the whole circle (showMessage).
+  function layout(text, header = true) {
     const t = normalize(text);
-    if (!t) return { fits: true, empty: true, font: 20, lines: [] };
+    const yShift = header ? 14 : 0;
+    if (!t) return { fits: true, empty: true, font: 20, lines: [], yShift };
     const bad = unsupported(t);
-    if (bad.length) return { fits: false, unsupported: bad, font: 14, lines: [] };
-    if (EMOJI.has(t)) return { fits: true, big: t, font: 20, lines: [] };
-    const r = fitted(t, FONTS[20], 5, 14) || fitted(t, FONTS[14], 7, 12);
-    return r ? { fits: true, ...r } : { fits: false, font: 14, lines: [] };
+    if (bad.length) return { fits: false, unsupported: bad, font: 14, lines: [], yShift };
+    if (EMOJI.has(t)) return { fits: true, big: t, font: 20, lines: [], yShift };
+    const r = header
+      ? fitted(t, FONTS[20], 5, 14) || fitted(t, FONTS[14], 7, 12)
+      : fitted(t, FONTS[20], 8, 0) || fitted(t, FONTS[14], 8, 0);
+    return r ? { fits: true, yShift, ...r } : { fits: false, font: 14, lines: [], yShift };
   }
 
+  // Fit check of the backend and the pages: with room on top, as the sender's own pager shows it.
+  // Whatever fits there also fits on the other pagers.
   function fits(text) {
-    return layout(text).fits;
+    return layout(text, true).fits;
   }
 
-  // Draws the pager screen on a canvas. kind: 'message' | 'own' | 'announce'
-  function render(canvas, { from = '', text = '', kind = 'message' } = {}) {
-    const result = layout(text);
+  // Draws the pager screen on a canvas. kind: 'message' (other pagers) | 'own' (sender's pager,
+  // dot on top) | 'announce'. fits is always the strict check, so the preview shows the error
+  // whenever sending would be refused.
+  function render(canvas, { text = '', kind = 'message' } = {}) {
+    const strict = layout(text, true);
+    const result = kind === 'message' && strict.fits ? layout(text, false) : strict;
     const scale = canvas.width / 240;
     const ctx = canvas.getContext('2d');
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
@@ -148,31 +158,19 @@
     } else {
       ctx.fillStyle = COLORS.text;
       ctx.font = font(result.font);
-      if (result.big) drawEmoji(ctx, result.big, 120 - EMOJI_PX.big / 2, 120 + 14 - EMOJI_PX.big / 2, EMOJI_PX.big);
+      if (result.big) drawEmoji(ctx, result.big, 120 - EMOJI_PX.big / 2, 120 + result.yShift - EMOJI_PX.big / 2, EMOJI_PX.big);
       for (const l of result.lines) drawLine(ctx, l.text, l.y, FONTS[result.font]);
 
-      // Sender line, shortened like the firmware does
-      const header = kind === 'announce' ? 'Durchsage' : from;
-      const color = kind === 'announce' ? COLORS.announce : kind === 'own' ? COLORS.own : COLORS.sender;
-      const dot = kind === 'own' ? 10 : 0;
-      const maxW = chordWidth(HEADER_Y - 120, FONTS[14].height / 2) - dot;
-      let name = header;
-      if (width(name, FONTS[14]) > maxW) {
-        const chars = [...header];
-        let cut = chars.length;
-        while (cut > 0 && (cut + 1) * FONTS[14].advance > maxW) cut--;
-        name = chars.slice(0, cut).join('') + '…';
-      }
-      ctx.fillStyle = color;
-      ctx.font = font(14);
-      const x = 120 + dot / 2;
-      ctx.fillText(name, x, HEADER_Y);
-      if (kind === 'own') {
+      if (kind === 'own') {          // only marks the sender's own pager, no name
+        ctx.fillStyle = COLORS.own;
         ctx.beginPath();
-        ctx.arc(x - width(name, FONTS[14]) / 2 - 7, HEADER_Y, 3, 0, Math.PI * 2);
+        ctx.arc(120, HEADER_Y, OWN_DOT_R, 0, Math.PI * 2);
         ctx.fill();
       }
-      if (kind === 'announce') {
+      if (kind === 'announce') {    // amber header and ring, like showAnnouncement
+        ctx.fillStyle = COLORS.announce;
+        ctx.font = font(14);
+        ctx.fillText('Durchsage', 120, HEADER_Y);
         ctx.strokeStyle = COLORS.announce;
         ctx.lineWidth = 3.5;
         ctx.beginPath();
@@ -181,7 +179,7 @@
       }
     }
     ctx.restore();
-    return result;
+    return { ...result, fits: strict.fits };
   }
 
   // ---------- Emoji pictures (browser only) ----------

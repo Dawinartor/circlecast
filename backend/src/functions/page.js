@@ -13,7 +13,7 @@ const PAGE = `<!doctype html>
 <meta name="apple-mobile-web-app-title" content="CircleCast">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
-<script src="/api/assets/circle-layout.js?v=2"></script>
+<script src="/api/assets/circle-layout.js?v=3"></script>
 <style>
 /* The five CircleCast emojis in the text, instead of the phone's own (only for these characters) */
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2764,U+2B55,U+FE0F,U+1F338,U+1F389,U+1F602}
@@ -171,14 +171,12 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
     <div class="card">
       <h2>Geräteinfo</h2>
       <dl>
-        <dt>Name</dt><dd id="infoName"></dd>
         <dt>Status</dt><dd id="infoState"></dd>
         <dt>WLAN</dt><dd id="infoWifi"></dd>
         <dt>Firmware</dt><dd id="infoFirmware"></dd>
         <dt>Im Circle seit</dt><dd id="infoPaired"></dd>
         <dt>Geräte-ID</dt><dd id="infoId" class="mono"></dd>
       </dl>
-      <p class="hint" style="margin-top:12px">Der Name wird vom Circle Admin vergeben.</p>
     </div>
   </section>
 </div>
@@ -292,7 +290,6 @@ function renderSettings() {
   }
   renderStandby();
   const d = state.device;
-  $('infoName').textContent = d.name;
   // Like the admin page: only a dot, no "since" time
   const dot = el('span', 'dot' + (d.connected ? '' : ' off'));
   $('infoState').replaceChildren(...(d.connected === null ? ['unbekannt'] : [dot, d.connected ? 'online' : 'offline']));
@@ -305,11 +302,11 @@ function renderSettings() {
 function render() {
   if (!state) return;
   const r = state.rules;
-  $('who').replaceChildren('Du sendest als ', el('b', null, state.name));
+  $('who').textContent = 'Nachricht an deinen Circle';
   $('app').classList.remove('hidden');
   $('limit').textContent = state.remainingToday === 1 ? 'Heute noch 1 Nachricht' : 'Heute noch ' + state.remainingToday + ' Nachrichten';
   const n = chars($('text').value);
-  const preview = CircleLayout.render($('preview'), { from: state.name, text: $('text').value });
+  const preview = CircleLayout.render($('preview'), { text: $('text').value });
   $('previewNote').textContent = preview.fits ? 'So sehen es die anderen'
     : preview.unsupported ? 'Kann der Pager nicht zeigen: ' + preview.unsupported.join(' ') + '. Emojis gehen nur über das Smiley im Textfeld.'
     : 'Passt so nicht aufs Display, bitte kürzer fassen';

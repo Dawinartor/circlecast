@@ -12,9 +12,7 @@ bool loadLastMessage(PagerMessage& msg, bool& acked) {
   bool found = prefs.isKey("text");
   if (found) {
     msg.id      = prefs.getString("id", "");
-    msg.from    = prefs.getString("from", "");
     msg.text    = prefs.getString("text", "");
-    msg.hasFrom = prefs.getBool("hasFrom", false);
     msg.own     = prefs.getBool("own", false);
     msg.at      = prefs.getUInt("at", 0);
     acked       = prefs.getBool("acked", false);
@@ -27,9 +25,10 @@ void saveLastMessage(const PagerMessage& msg) {
   Preferences prefs;
   prefs.begin(NS, false);
   prefs.putString("id", msg.id);
-  prefs.putString("from", msg.from);
+  for (const char* old : {"from", "hasFrom"}) {   // sender names are gone; older firmware stored them
+    if (prefs.isKey(old)) prefs.remove(old);
+  }
   prefs.putString("text", msg.text);
-  prefs.putBool("hasFrom", msg.hasFrom);
   prefs.putBool("own", msg.own);
   // Send time for the retention period: from the ID, or the receive time for plain text
   time_t now = time(nullptr);
@@ -57,7 +56,7 @@ void clearLastMessage() {
 // Same message = same backend ID; without an ID (plain text) compare the content
 bool sameMessage(const PagerMessage& a, const PagerMessage& b) {
   if (a.id.length() || b.id.length()) return a.id == b.id;
-  return a.from == b.from && a.text == b.text;
+  return a.text == b.text;
 }
 
 // Backend IDs start with the send time in ms ("1764488400000-a1b2c3"), so they sort by time

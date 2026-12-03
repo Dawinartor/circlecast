@@ -9,10 +9,8 @@
 
 struct PagerMessage {
   String id;           // message ID from the backend (empty for plain-text messages)
-  String from;
   String text;
-  bool hasFrom = false;
-  bool own = false;    // sent from this pager
+  bool own = false;    // sent from this pager (no sender names: only this is shown, as a dot)
   uint16_t showSeconds = 0;   // > 0 = instant announcement, shown this long and not stored
   uint32_t at = 0;            // send time (Unix seconds) as stored, 0 = unknown
 };

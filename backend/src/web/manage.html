@@ -3,14 +3,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b0b0b">
 <meta name="robots" content="noindex">
-<title>CircleCast – Verwaltung</title>
+<title>CircleCast – Circle Admin</title>
 <link rel="icon" type="image/png" href="/api/assets/favicon-32.png">
 <link rel="apple-touch-icon" href="/api/assets/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="CircleCast">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/api/assets/manage.webmanifest">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
-<script src="/api/assets/circle-layout.js?v=2"></script>
+<script src="/api/assets/circle-layout.js?v=3"></script>
 <style>
 /* The five CircleCast emojis in the text, instead of the system's own (only for these characters) */
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2764,U+2B55,U+FE0F,U+1F338,U+1F389,U+1F602}
@@ -32,6 +32,8 @@ h2{scroll-margin-top:56px}   /* not under the sticky tabs */
 .row:first-child{border-top:0}
 .grow{flex:1;min-width:0}
 .title{font-weight:600}
+.id{font-family:ui-monospace,monospace;font-size:14px;overflow-wrap:anywhere}
+.tile b.id{font-size:15px}
 .meta{color:var(--muted);font-size:13px}
 .text{font-family:"CircleCast Emoji",ui-monospace,monospace;font-size:14px;word-break:break-word}
 .dot{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none;background:var(--muted)}
@@ -129,7 +131,7 @@ button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px
     <circle cx="31" cy="18" r="2.6" fill="#1d9e75"/><circle cx="24.5" cy="29.3" r="2.6" fill="#1d9e75"/>
     <circle cx="11.5" cy="29.3" r="2.6" fill="#1d9e75"/><circle cx="5" cy="18" r="2.6" fill="#1d9e75"/>
   </svg>
-  <div><h1>CircleCast</h1><p class="status" id="status">Verwaltung</p></div>
+  <div><h1>CircleCast</h1><p class="status" id="status">Circle Admin</p></div>
 </header>
 
 <section id="login" class="hidden">
@@ -174,11 +176,8 @@ button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px
 
   <h2 id="pairHead">Pager hinzufügen</h2>
   <div class="card"><div class="form">
-    <div class="inline">
-      <input id="pairName" maxlength="14" placeholder="Name (leer = Zufallsname)" autocomplete="off">
-      <button id="pair">PIN</button>
-    </div>
-    <div class="meta">Ohne Namen bekommt der Pager einen Zufallsnamen. Umbenennen geht jederzeit über den Stift beim Pager.</div>
+    <div class="inline"><button id="pair">PIN erzeugen</button></div>
+    <div class="meta">Der Pager bekommt eine zufällige Geräte-ID, Namen gibt es nicht.</div>
     <div id="pairResult" class="hidden">
       <div class="pin" id="pinValue"></div>
       <div class="hint"><span id="pinFor"></span><span id="pinTimer"></span></div>
@@ -335,6 +334,8 @@ async function api(path, options = {}) {
 }
 
 // ---------- Rendering ----------
+// Device IDs in monospace, the admin's own messages (CircleCast) as normal text
+const senderClass = (m) => (m.admin || m.from === 'admin' ? 'title' : 'title id');
 const chipName = (c) => c ? c.toUpperCase().replace(/^ESP32/, 'ESP32-') : '';
 const OTA_FAILED = ['failed', 'rolledBack'];
 
@@ -444,7 +445,7 @@ function renderDev() {
   for (const d of data.devices) {
     const row = el('div', 'row');
     const main = el('div', 'grow');
-    main.append(el('div', 'title', d.name), el('div', 'meta', d.deviceId));
+    main.append(el('div', 'title id', d.deviceId));
     const icons = el('div', 'icons');
     icons.append(iconButton('copy', 'Sende-Link kopieren', '', (b) => copySendLink(d, b)));
     row.append(main, icons);
@@ -459,9 +460,9 @@ async function copySendLink(d, button) {
   if (!res.ok) { toast(body.error || 'Link nicht verfügbar'); return; }
   try {
     await navigator.clipboard.writeText(body.url);
-    toast('Sende-Link für ' + d.name + ' kopiert');
+    toast('Sende-Link für ' + d.deviceId + ' kopiert');
   } catch {
-    prompt('Sende-Link für ' + d.name + ':', body.url);   // clipboard blocked: copy by hand
+    prompt('Sende-Link für ' + d.deviceId + ':', body.url);   // clipboard blocked: copy by hand
   }
 }
 
@@ -486,7 +487,7 @@ function renderFirmware() {
     const st = firmwareState(d);
     const row = el('div', 'row');
     const main = el('div', 'grow');
-    const title = el('div', 'title', d.name);
+    const title = el('div', 'title id', d.deviceId);
     if (st.badge) title.append(el('span', 'badge ' + st.cls, st.badge));
     const version = el('div', 'meta');
     if (fw && fw.channel) version.append(versionTag(fw.version), fw.chip ? ' ' + chipName(fw.chip) : '');
@@ -502,7 +503,6 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const ICONS = {
   gear: ['M19 10L21.7 10.5L21.7 13.5L19 14L18.4 15.5L19.9 17.8L17.8 19.9L15.5 18.4L14 19L13.5 21.7L10.5 21.7L10 19L8.5 18.4L6.2 19.9L4.1 17.8L5.6 15.5L5 14L2.3 13.5L2.3 10.5L5 10L5.6 8.5L4.1 6.2L6.2 4.1L8.5 5.6L10 5L10.5 2.3L13.5 2.3L14 5L15.5 5.6L17.8 4.1L19.9 6.2L18.4 8.5z',
     'M12 9a3 3 0 1 0 .01 0z'],
-  rename: ['M4 20h4L19 9l-4-4L4 16z', 'M13.5 6.5l4 4'],
   remove: ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13', 'M10 11v6', 'M14 11v6'],
   reset: ['M4 12a8 8 0 1 0 2.4-5.7', 'M4 4v4.5h4.5'],
   copy: ['M9 9h10v10H9z', 'M15 9V5H5v10h4'],
@@ -544,8 +544,7 @@ function renderDevices() {
     const dot = el('span', 'dot ' + (d.connected === null ? '' : d.connected ? 'on' : 'off'));
     dot.title = d.connected === null ? 'Status unbekannt' : d.connected ? 'online' : 'offline';
     const main = el('div', 'grow');
-    const title = el('div', 'title', d.name);
-    title.title = 'Geräte-ID ' + d.deviceId;
+    const title = el('div', 'title id', d.deviceId);
     if (d.sentToday >= data.rules.maxPerDay) {
       // The badge itself resets the limit: no extra button that only sometimes exists
       const limit = el('button', 'badge action', 'Tageslimit erreicht');
@@ -561,7 +560,6 @@ function renderDevices() {
 
     const icons = el('div', 'icons');
     icons.append(
-      iconButton('rename', 'Umbenennen', '', (b) => rename(d, b)),
       iconButton('remove', 'Entfernen', 'danger', (b) => removeDevice(d, b)),
     );
     row.append(dot, main, icons);
@@ -574,7 +572,7 @@ function renderOverview() {
   const r = data.rules;
   const online = data.devices.filter((d) => d.connected).length;
   $('ovCircle').textContent = data.devices.length ? online + ' von ' + data.devices.length + ' online' : 'keine Pager';
-  const offline = data.devices.filter((d) => d.connected === false).map((d) => d.name);
+  const offline = data.devices.filter((d) => d.connected === false).map((d) => d.deviceId);
   $('ovCircleSub').textContent = offline.length ? 'offline: ' + offline.join(', ') : data.devices.length ? 'alle erreichbar' : 'Pager hinzufügen';
 
   const parkedN = (data.parked || []).length;
@@ -589,7 +587,8 @@ function renderOverview() {
   $('ovGap').textContent = data.queueSettings.gap + ' Min.';
 
   const last = data.history[0];
-  $('ovLast').textContent = last ? last.fromName : '–';
+  $('ovLast').textContent = last ? last.sender : '–';
+  $('ovLast').className = last && !last.admin ? 'id' : '';   // device ID in monospace
   $('ovLastSub').textContent = last ? when(last.sentAt) : 'in den letzten ' + r.retentionDays + ' Tagen nichts';
 
   const rel = data.release;
@@ -603,9 +602,9 @@ function renderOverview() {
   const items = [];
   for (const d of data.devices) {
     const st = firmwareState(d);
-    if (st.kind === 'failed') items.push([d.name + ': Update fehlgeschlagen', 'maintenance']);
-    if (d.enabled === false) items.push([d.name + ' ist im IoT Hub gesperrt', 'circle']);
-    if (d.sentToday >= r.maxPerDay) items.push([d.name + ' hat das Tageslimit erreicht', 'circle']);
+    if (st.kind === 'failed') items.push([d.deviceId + ': Update fehlgeschlagen', 'maintenance']);
+    if (d.enabled === false) items.push([d.deviceId + ' ist im IoT Hub gesperrt', 'circle']);
+    if (d.sentToday >= r.maxPerDay) items.push([d.deviceId + ' hat das Tageslimit erreicht', 'circle']);
   }
   if (rel && waiting && !items.some(([, t]) => t === 'maintenance')) items.push([waiting + ' Pager warten auf „Update verteilen“', 'maintenance']);
   const box = $('attention');
@@ -679,7 +678,7 @@ function renderQueue() {
       row.append(arrows);
     }
     const main = el('div', 'grow');
-    const title = el('div', 'title', (mode === 'random' ? '' : (i + 1) + '. ') + m.fromName);
+    const title = el('div', senderClass(m), (mode === 'random' ? '' : (i + 1) + '. ') + m.sender);
     if (m.from === 'admin') title.append(el('span', 'badge neutral', 'Admin'));   // "Durchsage" is only the 3-minute kind
     const time = mode === 'random'
       ? (i === 0 && data.queue.length ? 'Zufall · nächste frühestens ' + when(m.eta) : 'Zufall')
@@ -704,7 +703,7 @@ function renderQueue() {
   for (const m of parked) {
     const row = el('div', 'row');
     const main = el('div', 'grow');
-    const title = el('div', 'title', m.fromName);   // no Admin badge: only the admin's own messages can be put aside
+    const title = el('div', senderClass(m), m.sender);   // no Admin badge: only the admin's own messages can be put aside
     const until = m.parkedUntil ? 'erscheint ab ' + when(m.parkedUntil) : 'ohne Zeitpunkt, bis du sie freigibst';
     main.append(title, el('div', 'text', m.text), el('div', 'meta', until));
     const icons = el('div', 'icons');
@@ -732,7 +731,7 @@ function renderHistory() {
     const main = el('div', 'grow');
     let delivery = '';
     if (m.delivered != null) delivery = ' · an ' + m.delivered + (m.recipients != null ? '/' + m.recipients : '') + ' Pager';
-    const title = el('div', 'title', m.fromName);
+    const title = el('div', senderClass(m), m.sender);
     if (m.instant) title.append(el('span', 'badge amber', 'Durchsage'));   // same word as on the pager
     else if (m.admin) title.append(el('span', 'badge neutral', 'Admin'));
     if (m.priority) title.append(el('span', 'badge amber', 'Vorgezogen'));
@@ -749,7 +748,7 @@ function renderHistory() {
 
 function render() {
   const r = data.rules;
-  $('status').textContent = data.quietNow ? 'Nachtruhe bis ' + r.quietUntil + ' Uhr' : 'Verwaltung';
+  $('status').textContent = data.quietNow ? 'Nachtruhe bis ' + r.quietUntil + ' Uhr' : 'Circle Admin';
   renderOverview();
   renderDevices();
   renderFirmware();
@@ -802,7 +801,7 @@ async function load() {
 
 // ---------- Actions ----------
 async function cancel(m, button) {
-  if (!confirm('Nachricht von ' + m.fromName + ' löschen?\n\n„' + m.text + '“')) return;
+  if (!confirm('Nachricht von ' + m.sender + ' löschen?\n\n„' + m.text + '“')) return;
   button.disabled = true;
   const { res, body } = await api('manage/cancel', { method: 'POST', body: JSON.stringify({ rowKey: m.rowKey }) });
   if (!res.ok) alert(body.error || 'Löschen fehlgeschlagen.');
@@ -879,7 +878,7 @@ async function saveQueueSettings() {
 
 async function sendNow(m, button) {
   const quiet = data.quietNow ? '\n\nEs ist gerade Nachtruhe. Die Pager zeigen sie trotzdem an.' : '';
-  if (!confirm('Nachricht von ' + m.fromName + ' jetzt an alle Pager senden?\n\n„' + m.text + '“\n\nAbstand und Nachtruhe werden übersprungen, der Rest der Warteschlange bleibt im Takt.' + quiet)) return;
+  if (!confirm('Nachricht von ' + m.sender + ' jetzt an alle Pager senden?\n\n„' + m.text + '“\n\nAbstand und Nachtruhe werden übersprungen, der Rest der Warteschlange bleibt im Takt.' + quiet)) return;
   button.disabled = true;
   const { res, body } = await api('manage/send-now', { method: 'POST', body: JSON.stringify({ rowKey: m.rowKey }) });
   if (!res.ok) alert(body.error || 'Senden fehlgeschlagen.');
@@ -887,7 +886,7 @@ async function sendNow(m, button) {
 }
 
 async function resetLimit(d, button) {
-  if (!confirm(d.name + ' darf heute wieder ' + data.rules.maxPerDay + ' Nachrichten senden. Zurücksetzen?')) return;
+  if (!confirm(d.deviceId + ' darf heute wieder ' + data.rules.maxPerDay + ' Nachrichten senden. Zurücksetzen?')) return;
   button.disabled = true;
   const { res, body } = await api('manage/reset-limit', { method: 'POST', body: JSON.stringify({ deviceId: d.deviceId }) });
   if (!res.ok) alert(body.error || 'Zurücksetzen fehlgeschlagen.');
@@ -895,35 +894,22 @@ async function resetLimit(d, button) {
 }
 
 async function removeDevice(d, button) {
-  if (!confirm(d.name + ' aus dem Circle entfernen?\n\nDer Pager kann danach nichts mehr empfangen oder senden, sein Sende-Link ist ungültig und wartende Nachrichten von ihm werden gelöscht. Zum Weiterverwenden am Pager BOOT 8 s halten, im Setup „Pager zurücksetzen“ wählen und neu koppeln.')) return;
+  if (!confirm(d.deviceId + ' aus dem Circle entfernen?\n\nDer Pager kann danach nichts mehr empfangen oder senden, sein Sende-Link ist ungültig und wartende Nachrichten von ihm werden gelöscht. Zum Weiterverwenden am Pager BOOT 8 s halten, im Setup „Pager zurücksetzen“ wählen und neu koppeln.')) return;
   button.disabled = true;
   const { res, body } = await api('manage/remove', { method: 'POST', body: JSON.stringify({ deviceId: d.deviceId }) });
   if (!res.ok) alert(body.error || 'Entfernen fehlgeschlagen.');
   load();
 }
 
-async function rename(d, button) {
-  const input = prompt('Neuer Name für ' + d.name + ' (höchstens 14 Zeichen).\nLeer lassen für einen neuen Zufallsnamen.\n\nGeräte-ID: ' + d.deviceId, '');
-  if (input === null) return;
-  const name = input.trim();
-  button.disabled = true;
-  const payload = name ? { deviceId: d.deviceId, name } : { deviceId: d.deviceId, random: true };
-  const { res, body } = await api('manage/rename', { method: 'POST', body: JSON.stringify(payload) });
-  if (!res.ok) alert(body.error || 'Umbenennen fehlgeschlagen.');
-  load();
-}
-
 async function pair() {
-  const name = $('pairName').value.trim();
   show('pairError', false);
   $('pair').disabled = true;
   try {
-    const { res, body } = await api('pairing', { method: 'POST', body: JSON.stringify(name ? { name } : {}) });
+    const { res, body } = await api('pairing', { method: 'POST', body: '{}' });
     if (!res.ok) { message('pairError', body.error || 'PIN konnte nicht erzeugt werden.', false); show('pairError', true); return; }
     $('pinValue').textContent = body.pin.slice(0, 3) + ' ' + body.pin.slice(3);
-    $('pinFor').textContent = 'für ' + body.name + (body.nameSource === 'random' ? ' (Zufallsname)' : '');
+    $('pinFor').textContent = 'für ' + body.deviceId;
     show('pairResult', true);
-    $('pairName').value = '';
     clearInterval(pinTimer);
     const tick = () => {
       const s = Math.max(0, Math.round((new Date(body.expiresAt).getTime() - Date.now()) / 1000));
@@ -963,7 +949,7 @@ function updateBroadcastCount() {
   const text = $('broadcastText').value;
   const n = chars(text);
   const preview = CircleLayout.render($('previewInstant'), { text, kind: 'announce' });
-  CircleLayout.render($('previewQueue'), { from: 'CircleCast', text });
+  CircleLayout.render($('previewQueue'), { text });
   show('previewError', !preview.fits);
   $('previewError').textContent = preview.unsupported
     ? 'Kann der Pager nicht zeigen: ' + preview.unsupported.join(' ') + '. Emojis gehen nur über das Smiley im Textfeld.'
@@ -1012,7 +998,7 @@ function logout(reason) {
   data = null;
   show('app', false);
   show('login', true);
-  $('status').textContent = 'Verwaltung';
+  $('status').textContent = 'Circle Admin';
   if (reason) { message('loginError', reason, false); show('loginError', true); }
 }
 
@@ -1027,7 +1013,6 @@ $('saveKey').addEventListener('click', () => {
 });
 $('key').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('saveKey').click(); });
 $('pair').addEventListener('click', pair);
-$('pairName').addEventListener('keydown', (e) => { if (e.key === 'Enter') pair(); });
 $('broadcastText').addEventListener('input', updateBroadcastCount);
 CircleLayout.loadEmojis(updateBroadcastCount);
 CircleLayout.emojiPicker($('broadcastText'), updateBroadcastCount);

@@ -74,7 +74,6 @@ async function statusFor(deviceId, sender) {
   const mine = (ordered ?? queue).find((m) => m.from === deviceId);   // this pager's next message
   const twin = await twinInfo(deviceId);
   return {
-    name: sender.name,
     rules: { maxLength: RULES.maxLength, maxPerDay: RULES.maxPerDay, maxWaiting: RULES.maxWaiting },
     sentToday,
     remainingToday: Math.max(0, RULES.maxPerDay - sentToday),
@@ -91,7 +90,6 @@ async function statusFor(deviceId, sender) {
     },
     device: {
       deviceId,
-      name: sender.name,
       connected: sender.connected ?? null,
       pairedAt: sender.createdAt ?? null,
       wifi: twin.wifi,
@@ -157,14 +155,13 @@ app.http('send', {
       partitionKey: 'msg',
       rowKey: `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`,   // sorted by arrival
       from: body.device,
-      fromName: sender.name,
       text,
       status: 'queued',
       day: berlinParts(now).day,
       createdAt: now.toISOString(),
     });
 
-    context.log(`Queued message from ${body.device} (${sender.name})`);
+    context.log(`Queued message from ${body.device}`);
     const after = await statusFor(body.device, sender);
     await confirmToPager(body.device, context);
     return { status: 202, jsonBody: { ok: true, status: after } };
