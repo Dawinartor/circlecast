@@ -177,6 +177,18 @@ static bool drawFitted(const String& rawText, uint16_t color, const uint8_t* fon
   return false;
 }
 
+// One centered line in the 20 px font, e.g. the date in the standby. Doesn't clear the screen.
+// padding > 0 fills that width with black first, so a shorter text replaces a longer one in place.
+int drawTextLine20(const String& text, int y, uint16_t color, int padding) {
+  tft.loadFont(JetBrainsMono20);
+  tft.setTextDatum(MC_DATUM);
+  tft.setTextColor(color, TFT_BLACK);
+  tft.setTextPadding(padding);
+  tft.drawString(text, 120, y);
+  tft.setTextPadding(0);
+  return tft.textWidth(text);
+}
+
 void showMessage(const String& text) {
   if (drawFitted(text, TFT_WHITE, JetBrainsMono20)) return;
   if (drawFitted(text, TFT_WHITE, JetBrainsMono14)) return;

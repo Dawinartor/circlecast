@@ -2,7 +2,7 @@
 //   POST /api/status      { device, token }            -> name, limits, queue, settings, device info
 //   POST /api/send        { device, token, text }      -> put a message in the queue
 //   POST /api/brightness  { device, token, percent }   -> backlight of this pager (5-100 %)
-//   POST /api/standby     { device, token, show, clock, brightness } -> what this pager shows during the quiet hours
+//   POST /api/standby     { device, token, parts, clock, date, brightness } -> what this pager shows during the quiet hours
 //   POST /api/standby/preview { device, token }        -> shows that standby on this pager for 15 s
 // Delivery does not happen here but in the timer in dispatch.js.
 const { app } = require('@azure/functions');
@@ -14,18 +14,32 @@ const { queueSettings, queuedMessages, lastSent, predictedOrder } = require('../
 
 const BRIGHTNESS_MIN = 5;
 const BRIGHTNESS_DEFAULT = 60;   // same as the firmware
-// Standby during the quiet hours (firmware/src/standby.h): logo, clock or both, the clock format
-// and its own brightness
-const STANDBY_SHOW = ['logo', 'clock', 'both'];
+// Standby during the quiet hours (firmware/src/standby.h): any of logo, clock and date (none at
+// all = display dark), the clock format, the date format and its own brightness.
+// "parts" is new with the date; "show" stays in the twin for pagers with older firmware.
+const STANDBY_PARTS = ['logo', 'clock', 'date'];
+const STANDBY_SHOW = ['logo', 'clock', 'both'];        // old firmware: logo, clock or both
 const STANDBY_CLOCK = ['24h', '24h-seconds', '12h'];
-const STANDBY_DEFAULT = { show: 'both', clock: '24h', brightness: 20 };   // same as the firmware
+const STANDBY_DATE = ['short', 'weekday', 'full'];     // 24.12. / Do, 24. Dez. / 24.12.2026
+const STANDBY_DEFAULT = { parts: ['logo', 'clock'], clock: '24h', date: 'short', brightness: 20 };   // same as the firmware
 const PREVIEW_SECONDS = 15;
+
+const partsFromShow = (show) => (show === 'both' ? ['logo', 'clock'] : [show]);
+// Closest old choice for firmware that only knows "show"
+const showFromParts = (parts) =>
+  parts.includes('clock') ? (parts.includes('logo') ? 'both' : 'clock') : 'logo';
+// Valid parts in a fixed order, or null
+function cleanParts(parts) {
+  if (!Array.isArray(parts) || parts.some((p) => !STANDBY_PARTS.includes(p))) return null;
+  return STANDBY_PARTS.filter((p) => parts.includes(p));
+}
 
 function standbyFrom(desired) {
   const s = desired.standby ?? {};
   return {
-    show: STANDBY_SHOW.includes(s.show) ? s.show : STANDBY_DEFAULT.show,
+    parts: cleanParts(s.parts) ?? (STANDBY_SHOW.includes(s.show) ? partsFromShow(s.show) : STANDBY_DEFAULT.parts),
     clock: STANDBY_CLOCK.includes(s.clock) ? s.clock : STANDBY_DEFAULT.clock,
+    date: STANDBY_DATE.includes(s.date) ? s.date : STANDBY_DEFAULT.date,
     brightness: Number.isInteger(s.brightness) ? s.brightness : STANDBY_DEFAULT.brightness,
   };
 }
@@ -191,19 +205,23 @@ app.http('standby', {
     const { body, sender } = await readSender(request);
     if (!sender) return FORBIDDEN;
     const brightness = Number(body.brightness);
-    if (!STANDBY_SHOW.includes(body.show) || !STANDBY_CLOCK.includes(body.clock) ||
+    // A page loaded before this version still sends "show" and no date
+    const parts = body.parts !== undefined ? cleanParts(body.parts)
+      : STANDBY_SHOW.includes(body.show) ? partsFromShow(body.show) : null;
+    const date = body.date ?? STANDBY_DEFAULT.date;
+    if (!parts || !STANDBY_CLOCK.includes(body.clock) || !STANDBY_DATE.includes(date) ||
         !Number.isInteger(brightness) || brightness < BRIGHTNESS_MIN || brightness > 100) {
       return { status: 400, jsonBody: { error: 'Ungültige Auswahl für die Nachtruhe.' } };
     }
-    const standby = { show: body.show, clock: body.clock, brightness };
+    const standby = { parts, show: showFromParts(parts), clock: body.clock, date, brightness };
     try {
       await registry.updateTwin(body.device, { properties: { desired: { standby, quiet: quietTwin() } } }, '*');
     } catch (err) {
       context.warn(`Standby for ${body.device} not saved: ${err.message}`);
       return { status: 503, jsonBody: { error: 'Konnte nicht gespeichert werden. Bitte gleich nochmal versuchen.' } };
     }
-    context.log(`Standby of ${body.device} set to ${standby.show} / ${standby.clock} / ${standby.brightness} %`);
-    return { jsonBody: { ok: true, standby } };
+    context.log(`Standby of ${body.device} set to [${parts.join(', ')}] / ${standby.clock} / ${standby.date} / ${standby.brightness} %`);
+    return { jsonBody: { ok: true, standby: { parts, clock: standby.clock, date, brightness } } };
   },
 });
 

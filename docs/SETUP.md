@@ -188,7 +188,7 @@ While your message waits, the send page shows **Deine Nachricht wartet** (your m
 
 On the pager, a short press acknowledges a message and brings back the logo. After a restart the latest message is shown again.
 
-**Settings and device info:** The send page has a second tab, **Einstellungen** (settings). There you set the brightness (5–100 %, 8-pin module only), choose what the pager shows during the quiet hours (**Anzeige in der Nachtruhe**: logo, clock or both, the clock format 14:05, 14:05:30 or 2:05 PM, and the brightness during that time, 20 % by default; the eye button in the corner of that card shows the standby on the pager for 15 seconds, also during the day, and a short press on the pager ends it early), and see the pager's name, online state, Wi-Fi, firmware version, pairing date and device ID. Both settings go to the pager through its device twin, take effect immediately and survive a restart.
+**Settings and device info:** The send page has a second tab, **Einstellungen** (settings). There you set the brightness (5–100 %, 8-pin module only), choose what the pager shows during the quiet hours (**Anzeige in der Nachtruhe**: under *Pager Hintergrund* switch logo, clock and date on and off one by one, nothing at all keeps the display dark; the clock format 14:05, 14:05:30 or 2:05 PM, the date format 24.12., Do, 24. Dez. or 24.12.2026, and the brightness during that time, 20 % by default; the eye button in the corner of that card shows the standby on the pager for 15 seconds, also during the day, and a short press on the pager ends it early), and see the pager's name, online state, Wi-Fi, firmware version, pairing date and device ID. Both settings go to the pager through its device twin, take effect immediately and survive a restart.
 
 ## 8. Rules of the circle
 
@@ -200,7 +200,7 @@ All optional, set them as app settings on the Function App. Changing a setting r
 | `MAX_PER_DAY` | 2 | messages per pager per day (Europe/Berlin day) |
 | `MAX_WAITING` | 1 | queued messages per pager at a time |
 | `GAP_MINUTES` | 60 | gap between two messages in the circle, until one is chosen on the admin page (15, 30, 45 or 60) |
-| `QUIET_FROM` / `QUIET_UNTIL` | 22 / 7 | quiet hours (hour of day, Europe/Berlin). Equal values switch them off. The pagers go into standby meanwhile: at their own brightness (20 % unless changed on the send page), showing only the logo and/or the time, new messages appear afterwards. They learn changed hours at pairing, with the daily cleanup and whenever someone saves the standby choice. |
+| `QUIET_FROM` / `QUIET_UNTIL` | 22 / 7 | quiet hours (hour of day, Europe/Berlin). Equal values switch them off. The pagers go into standby meanwhile: at their own brightness (20 % unless changed on the send page), showing only what was chosen of logo, time and date, new messages appear afterwards. They learn changed hours at pairing, with the daily cleanup and whenever someone saves the standby choice. |
 | `NAME_POOL` | built-in list | comma-separated names for pagers paired without a name, max. 14 characters each |
 | `RETENTION_DAYS` | 14 | days a message is kept: in the history on the admin page, in the device twins and on the pagers |
 
@@ -304,7 +304,7 @@ The display fonts contain ASCII, Latin-1 and common punctuation. For other scrip
 | So sehen es die anderen | This is how the others see it |
 | Senden · Einstellungen | Send · Settings |
 | Helligkeit einstellen / Helligkeit | Set brightness / brightness |
-| Anzeige in der Nachtruhe · Der Pager zeigt Logo / Uhrzeit / Beides · Uhrzeit als | Display during quiet hours · the pager shows logo / time / both · time as |
+| Anzeige in der Nachtruhe · Pager Hintergrund: Logo / Uhrzeit / Datum · Uhrzeit Format · Datum Format | Display during quiet hours · pager background: logo / time / date · time format · date format |
 | Vorschau am Pager · Dein Pager ist gerade offline. | Preview on the pager · your pager is offline right now. |
 | Geräteinfo · Im Circle seit · Geräte-ID | Device info · in the circle since · device ID |
 | Der Name wird vom Circle Admin vergeben. | The name is set by the circle admin. |

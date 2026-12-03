@@ -76,6 +76,7 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 .choice input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
 .choice label:has(input:checked){border-color:var(--teal);color:var(--teal-fg);font-weight:600;background:var(--teal-bg)}
 .choice.mono label{font-family:ui-monospace,monospace}
+.choice.small label{font-size:13px;padding:10px 2px;white-space:nowrap}
 .label{margin:14px 0 0;color:var(--muted);font-size:13px}
 .card.corner{position:relative}
 .card.corner .fold{padding-right:44px}
@@ -133,20 +134,29 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
         <span><strong>Anzeige in der Nachtruhe</strong><small id="standbyHours"></small></span>
       </button>
       <div id="standbyBody" class="hidden">
-        <p class="label">Der Pager zeigt</p>
-        <div class="choice" role="radiogroup" aria-label="Der Pager zeigt">
-          <label><input type="radio" name="standbyShow" value="logo">Logo</label>
-          <label><input type="radio" name="standbyShow" value="clock">Uhrzeit</label>
-          <label><input type="radio" name="standbyShow" value="both">Beides</label>
+        <p class="label">Pager Hintergrund</p>
+        <div class="choice" role="group" aria-label="Pager Hintergrund">
+          <label><input type="checkbox" name="standbyPart" value="logo">Logo</label>
+          <label><input type="checkbox" name="standbyPart" value="clock">Uhrzeit</label>
+          <label><input type="checkbox" name="standbyPart" value="date">Datum</label>
         </div>
         <div id="clockChoice">
-          <p class="label">Uhrzeit als</p>
-          <div class="choice mono" role="radiogroup" aria-label="Uhrzeit als">
+          <p class="label">Uhrzeit Format</p>
+          <div class="choice mono" role="radiogroup" aria-label="Uhrzeit Format">
             <label><input type="radio" name="standbyClock" value="24h">14:05</label>
             <label><input type="radio" name="standbyClock" value="24h-seconds">14:05:30</label>
             <label><input type="radio" name="standbyClock" value="12h">2:05 PM</label>
           </div>
         </div>
+        <div id="dateChoice">
+          <p class="label">Datum Format</p>
+          <div class="choice small" role="radiogroup" aria-label="Datum Format">
+            <label><input type="radio" name="standbyDate" value="short">24.12.</label>
+            <label><input type="radio" name="standbyDate" value="weekday">Do, 24. Dez.</label>
+            <label><input type="radio" name="standbyDate" value="full">24.12.2026</label>
+          </div>
+        </div>
+        <p class="hint hidden" id="standbyDark">Nichts gewählt: Das Display bleibt in der Nachtruhe dunkel.</p>
         <p class="label">Helligkeit in der Nachtruhe</p>
         <div class="slider">
           <label for="standbyBright" class="sr">Helligkeit in der Nachtruhe</label>
@@ -231,14 +241,26 @@ function renderStandby() {
     ? 'Nachtruhe ist ausgeschaltet'
     : 'Nachtruhe ' + st.quietFrom + '–' + st.quietUntil + ' Uhr';
   if (!savingStandby) {
-    for (const r of document.querySelectorAll('input[name="standbyShow"]')) r.checked = r.value === st.standby.show;
+    for (const c of document.querySelectorAll('input[name="standbyPart"]')) c.checked = st.standby.parts.includes(c.value);
     for (const r of document.querySelectorAll('input[name="standbyClock"]')) r.checked = r.value === st.standby.clock;
+    for (const r of document.querySelectorAll('input[name="standbyDate"]')) r.checked = r.value === st.standby.date;
     $('standbyBright').min = st.brightnessMin;
     $('standbyBright').value = st.standby.brightness;
     $('standbyBrightValue').textContent = st.standby.brightness + ' %';
   }
-  $('clockChoice').classList.toggle('hidden', standbyValue('standbyShow') === 'logo');
+  showFormatRows();
   renderPeek();
+}
+
+function standbyParts() {
+  return [...document.querySelectorAll('input[name="standbyPart"]:checked')].map((c) => c.value);
+}
+// Each format row only while its part is chosen
+function showFormatRows() {
+  const parts = standbyParts();
+  $('clockChoice').classList.toggle('hidden', !parts.includes('clock'));
+  $('dateChoice').classList.toggle('hidden', !parts.includes('date'));
+  $('standbyDark').classList.toggle('hidden', parts.length > 0);
 }
 
 // ---------- Standby preview on the pager: small button in the corner of the card ----------
@@ -360,24 +382,27 @@ $('standbyBright').addEventListener('input', () => {
   savingStandby = true;
   $('standbyBrightValue').textContent = $('standbyBright').value + ' %';
 });
-for (const r of document.querySelectorAll('input[name="standbyShow"], input[name="standbyClock"], #standbyBright')) {
-  r.addEventListener('change', async () => {   // slider: on release, not on every step
-    const show = standbyValue('standbyShow');
-    const clock = standbyValue('standbyClock');
-    const brightness = Number($('standbyBright').value);
-    $('clockChoice').classList.toggle('hidden', show === 'logo');
-    try { localStorage.setItem(STANDBY_OPEN_KEY, '1'); } catch {}
-    savingStandby = true;
-    $('standbyMsg').textContent = 'Wird gespeichert …';
-    const { res, data } = await api('standby', { show, clock, brightness });
-    savingStandby = false;
-    if (res.ok) {
-      if (state) state.settings.standby = data.standby;
-      $('standbyMsg').textContent = 'Gespeichert';
-    } else {
-      $('standbyMsg').textContent = data.error || 'Speichern fehlgeschlagen.';
-    }
-  });
+async function saveStandby() {
+  const parts = standbyParts();
+  const clock = standbyValue('standbyClock');
+  const date = standbyValue('standbyDate');
+  const brightness = Number($('standbyBright').value);
+  showFormatRows();
+  try { localStorage.setItem(STANDBY_OPEN_KEY, '1'); } catch {}
+  savingStandby = true;
+  $('standbyMsg').textContent = 'Wird gespeichert …';
+  const { res, data } = await api('standby', { parts, clock, date, brightness });
+  savingStandby = false;
+  if (res.ok) {
+    if (state) state.settings.standby = data.standby;
+    $('standbyMsg').textContent = 'Gespeichert';
+  } else {
+    $('standbyMsg').textContent = data.error || 'Speichern fehlgeschlagen.';
+  }
+}
+// Logo, Uhrzeit and Datum switch on and off one by one; the formats are one choice each
+for (const r of document.querySelectorAll('input[name="standbyPart"], input[name="standbyClock"], input[name="standbyDate"], #standbyBright')) {
+  r.addEventListener('change', saveStandby);   // slider: on release, not on every step
 }
 
 $('standbyPeek').addEventListener('click', async () => {
