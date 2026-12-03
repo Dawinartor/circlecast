@@ -372,7 +372,7 @@ void startPreview(int seconds) {
   previewActive = true;
   previewStart = millis();
   previewMs = uint32_t(constrain(seconds, 1, PREVIEW_MAX_SECONDS)) * 1000;
-  Serial.printf("Standby preview for %u s\n", previewMs / 1000);
+  Serial.printf("Standby preview for %u s\n", unsigned(previewMs / 1000));
   standbyDraw();
 }
 
