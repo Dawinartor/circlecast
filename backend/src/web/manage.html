@@ -82,6 +82,13 @@ button.ghost.danger{color:var(--err);border-color:var(--err)}
 .quick button{flex:1}
 .attn{display:flex;gap:10px;align-items:flex-start;margin-top:20px;padding:10px 12px;border:1px solid var(--amber);border-radius:12px;font-size:14px}
 .attn ul{margin:0;padding-left:18px}
+/* Traffic light: one quiet line, details of problems go to "Zu tun" */
+.health{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:20px;font-size:13px;color:var(--muted)}
+.health b{color:var(--fg);font-size:14px;margin-right:2px}
+.health span{display:inline-flex;align-items:center;gap:6px}
+.health .dot{margin-top:0;width:8px;height:8px}
+.dot.warn{background:var(--amber)}
+.dot.fail{background:var(--err)}
 .icons{display:flex;gap:6px;flex:none;align-self:center}
 button.icon{width:30px;height:30px;padding:0;display:grid;place-items:center;background:transparent;border:1px solid var(--line);border-radius:8px;color:var(--muted)}
 button.icon svg,button.badge svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -155,6 +162,7 @@ button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px
   <!-- Overview: the state of the circle at a glance; every card leads to its tab -->
   <section class="panel" id="panel-overview">
   <div id="attention"></div>
+  <div class="health" id="health"></div>
   <div class="tiles">
     <button class="tile" data-goto="circle"><span class="meta">Circle</span><b id="ovCircle"></b><span class="meta" id="ovCircleSub"></span></button>
     <button class="tile" data-goto="messages"><span class="meta">Warteschlange</span><b id="ovQueue"></b><span class="meta" id="ovQueueSub"></span></button>
@@ -567,6 +575,61 @@ function renderDevices() {
   }
 }
 
+// ---------- Traffic light ----------
+// Same checks as GET /api/health (backend, delivery timer, cleanup timer) plus the pagers,
+// which only the admin may see. Returns the problems for "Zu tun".
+const LIGHT = { ok: 'on', degraded: 'warn', fail: 'fail', paused: 'off' };
+const WORSE = { ok: 0, paused: 0, degraded: 1, fail: 2 };
+function renderHealth() {
+  const box = $('health');
+  box.replaceChildren();
+  const h = data.health;
+  if (!h) return [];
+  const c = h.checks;
+  const lastRun = (t) => (t.last ? 'letzter Lauf ' + when(t.last) : 'noch kein Lauf');
+  const online = data.devices.filter((d) => d.connected).length;
+  const total = data.devices.length;
+  const parts = [
+    {
+      name: 'Backend',
+      status: c.tables.status === 'fail' || c.iothub.status === 'fail' ? 'fail' : 'ok',
+      problem: [c.tables.status === 'fail' && 'Tabellen', c.iothub.status === 'fail' && 'IoT Hub'].filter(Boolean).join(' und ') + ' nicht erreichbar',
+    },
+    {
+      name: 'Zustellung',
+      status: c.dispatch.note === 'paused' ? 'paused' : c.dispatch.status,
+      title: c.dispatch.note === 'paused' ? 'pausiert (Nachtruhe)' : lastRun(c.dispatch),
+      problem: 'Zustellung läuft nicht (' + lastRun(c.dispatch) + ')',
+    },
+    {
+      name: 'Aufräumen',
+      status: c.cleanup.status,
+      title: lastRun(c.cleanup),
+      problem: 'Aufräumen ' + (c.cleanup.last ? 'überfällig (' + lastRun(c.cleanup) + ')' : 'ist noch nie gelaufen'),
+    },
+    {
+      name: 'Pager',
+      status: !total || online === total ? 'ok' : online ? 'degraded' : 'fail',
+      title: total ? online + ' von ' + total + ' online' : 'keine Pager',
+      problem: 'Alle Pager sind offline',
+      todoOnlyIfFail: true,   // single offline pagers are already in the Circle tile
+    },
+  ];
+  // Single offline pagers only colour their own dot, not the headline
+  const counts = (p) => !(p.todoOnlyIfFail && p.status === 'degraded');
+  const worst = parts.filter(counts).reduce((w, p) => (WORSE[p.status] > WORSE[w] ? p.status : w), 'ok');
+  box.append(el('b', null, { ok: 'Alles läuft', paused: 'Alles läuft', degraded: 'Eingeschränkt', fail: 'Störung' }[worst]));
+  for (const p of parts) {
+    const item = el('span');
+    item.append(el('i', 'dot ' + LIGHT[p.status]), document.createTextNode(p.name));
+    item.title = p.title || '';
+    box.append(item);
+  }
+  return parts
+    .filter((p) => (p.todoOnlyIfFail ? p.status === 'fail' : WORSE[p.status] > 0))
+    .map((p) => [p.problem, null]);
+}
+
 // ---------- Overview ----------
 function renderOverview() {
   const r = data.rules;
@@ -598,8 +661,8 @@ function renderOverview() {
   $('ovFirmwareSub').textContent = !rel ? '' : waiting ? waiting + ' Pager warten auf Update'
     : 'alle ' + official.length + ' offiziellen aktuell';
 
-  // Things that need the admin, each with the tab to fix it
-  const items = [];
+  // Things that need the admin, each with the tab to fix it (null: nothing to click)
+  const items = renderHealth();
   for (const d of data.devices) {
     const st = firmwareState(d);
     if (st.kind === 'failed') items.push([d.deviceId + ': Update fehlgeschlagen', 'maintenance']);
@@ -614,6 +677,11 @@ function renderOverview() {
   const list = el('ul');
   for (const [text, tab] of items) {
     const li = el('li');
+    if (!tab) {
+      li.textContent = text;
+      list.append(li);
+      continue;
+    }
     const link = el('a', null, text);
     link.href = '#' + tab;
     link.addEventListener('click', (e) => { e.preventDefault(); selectTab(tab); });

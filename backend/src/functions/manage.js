@@ -27,6 +27,7 @@ const { htmlHeaders } = require('../lib/security');
 const { loadManifest, otaFor, firmwareInfo } = require('../lib/firmware');
 const { checkText, RULES, berlinParts, isQuiet, sentTodayCount, retentionCutoff, sendToken } = require('../lib/rules');
 const queueLib = require('../lib/queue');
+const { runHealthChecks } = require('../lib/health-checks');
 const { queueSettings, queuedMessages, parkedMessages, lastSent, nextSlot, predictedOrder, schedule, sortKey, frontOrder } = queueLib;
 
 const WAITING = ['queued', 'parked'];   // messages the admin can still cancel or send now
@@ -105,7 +106,7 @@ app.http('manage-overview', {
   methods: ['GET'],
   authLevel: 'function',
   route: 'manage/overview',
-  handler: async () => {
+  handler: async (request, context) => {
     const devicesTable = await table('Devices');
     const states = await connectionStates();
     const rows = [];
@@ -154,6 +155,7 @@ app.http('manage-overview', {
         queue: ordered.map((m, i) => ({ ...shown(m), eta: etas[i].eta })),
         parked: parked.map((m) => ({ ...shown(m), parkedUntil: m.parkedUntil || null })),
         history: await recentHistory(),
+        health: await runHealthChecks(context, { summary: false }),   // traffic light; same checks as GET /api/health
       },
     };
   },

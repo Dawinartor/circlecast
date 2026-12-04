@@ -39,7 +39,9 @@ Derselbe Befehl noch einmal überschreibt die Funktion (nach Patch 51 nötig, de
 | `dispatch` | letzter Lauf höchstens 3 Min. her, oder Nachtruhe (plus 15 Min. danach) | 3–10 Min. | über 10 Min. |
 | `cleanup` | letzter Lauf höchstens 26 Std. her | 26–50 Std. oder noch kein Lauf | über 50 Std. |
 
-Statuscode 200 bei ok und degraded, 503 bei fail. Die Antwort enthält keine Geräte-IDs und keine Fehlertexte; Details landen als Warnung im Log (`Health: …`). `backend/scripts/smoke-test.mjs` nutzt ihn nach jedem Deploy (siehe `docs/RELEASE.de.md`).
+Statuscode 200 bei ok und degraded, 503 bei fail. Die Antwort enthält keine Geräte-IDs und keine Fehlertexte; Details landen als Warnung im Log (`Health: …`). `backend/scripts/smoke-test.mjs` nutzt ihn nach jedem Deploy (siehe `docs/RELEASE.de.md`). Der Availability Test `avail-circlecast-health` in Application Insights ruft ihn alle 15 Minuten aus West Europe auf (Statuscode 200 = Erfolg, mit Wiederholung) und alarmiert über `ag-circlecast-alerts`.
+
+Die Admin-Seite zeigt dieselben Prüfungen als Ampel im Tab *Übersicht*: eine Zeile „Alles läuft“ / „Eingeschränkt“ / „Störung“ mit je einem Punkt für Backend, Zustellung, Aufräumen und Pager. Probleme stehen zusätzlich unter *Zu tun*. Ein einzelner Pager offline färbt nur seinen eigenen Punkt; alle Pager offline zählt als Problem.
 
 ## Alerts
 
