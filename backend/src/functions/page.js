@@ -15,8 +15,8 @@ const PAGE = `<!doctype html>
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/circle-layout.js?v=3"></script>
 <style>
-/* The five CircleCast emojis in the text, instead of the phone's own (only for these characters) */
-@font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2764,U+2B55,U+FE0F,U+1F338,U+1F389,U+1F602}
+/* The CircleCast emojis (Twemoji) in the text, instead of the phone's own (only for these characters) */
+@font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
 @font-face{font-family:"JetBrains Mono";font-weight:600;font-display:swap;src:url(/api/assets/JetBrainsMono-SemiBold.woff2) format("woff2")}
 :root{color-scheme:light dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#9a978e;--soft:#c8c5bc;--card:#1a1a19;--line:#2c2c2a;--teal:#1d9e75;--teal-fg:#3fbf93;--teal-bg:#0f3b2e;--err:#e24b4a;--err-bg:#3a1515}
 @media (prefers-color-scheme:light){:root{--bg:#f6f5f2;--fg:#1f1f1d;--muted:#6b6962;--soft:#4a4843;--card:#fff;--line:#e2e0d8;--teal-fg:#13795a;--teal-bg:#e1f5ee;--err-bg:#fcebeb}}

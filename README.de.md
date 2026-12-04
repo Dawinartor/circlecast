@@ -33,7 +33,7 @@ Jede Person im Kreis hat einen dieser Pager auf dem Schreibtisch. QR-Code am Pag
 ## Funktionen
 
 - **Rundes Display, rundes Layout.** Jede Zeile bekommt so viel Breite, wie der Kreis auf ihrer Höhe hergibt. Lange Wörter werden getrennt, bei Bedarf wechselt die Schrift von 20 auf 14 px. Zeilenumbrüche sind möglich.
-- **Senden vom Handy.** Taste 2 s halten, QR-Code scannen, schreiben. Keine App, kein Konto: Der Link ist mit dem Schlüssel des Pagers signiert. Die Sende-Seite zeigt eine Live-Vorschau des runden Displays und hat fünf eigene Emojis (⭕ 🌸 ❤️ 🎉 😂), klein im Text oder groß, wenn eins allein steht, im Tab *Einstellungen* stellst du die Helligkeit ein und siehst die Geräteinfo (WLAN, Firmware, Geräte-ID).
+- **Senden vom Handy.** Taste 2 s halten, QR-Code scannen, schreiben. Keine App, kein Konto: Der Link ist mit dem Schlüssel des Pagers signiert. Die Sende-Seite zeigt eine Live-Vorschau des runden Displays und hat zehn Emojis (🚨 🌸 ❤️ 🎉 😂 📖 🍕 ☀️ 😭 ☕, von Twemoji), klein im Text oder groß, wenn eins allein steht; die Admin-Seite hat zusätzlich die beiden CircleCast-Kreise, die nur der Admin senden kann, im Tab *Einstellungen* stellst du die Helligkeit ein und siehst die Geräteinfo (WLAN, Firmware, Geräte-ID).
 - **Absichtlich langsam.** Eine Warteschlange für die ganze Runde, Mindestabstand zwischen Nachrichten, Tageslimit pro Pager und Nachtruhe. Alle Regeln sind App-Einstellungen, ändern geht ohne Deploy.
 - **Ruhig in der Nacht.** In der Nachtruhe dimmt der Pager und zeigt nur das Logo, die Uhrzeit oder beides. Was und wie hell, wählt jeder auf der Sende-Seite. Nachrichten, die in der Zeit kommen, erscheinen am Morgen.
 - **Eigene Nachrichten sind markiert.** Namen gibt es nicht: Dein eigener Pager markiert sie oben mit einem kleinen Punkt in Teal, so weißt du, dass sie angekommen ist. Direkt nach dem Senden bestätigt er „In der Warteschlange“.
@@ -93,3 +93,4 @@ CircleCast ist ein Lernprojekt. Ich wollte die Azure-Cloud an etwas Echtem kenne
 
 - Für CircleCast selbst ist noch keine Lizenz festgelegt. Bis dahin sind alle Rechte vorbehalten.
 - Schrift JetBrains Mono: SIL Open Font License 1.1 ([`firmware/fonts/OFL.txt`](firmware/fonts/OFL.txt))
+- Emoji-Grafiken: [Twemoji](https://github.com/jdecked/twemoji), © Twitter, Inc and other contributors, lizenziert unter [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) ([`brand/emoji/twemoji/LICENSE-GRAPHICS`](brand/emoji/twemoji/LICENSE-GRAPHICS)). Die beiden Kreise (⭕ und der Admin-Kreis) sind CircleCasts eigene.

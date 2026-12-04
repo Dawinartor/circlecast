@@ -196,7 +196,7 @@ All optional, set them as app settings on the Function App. Changing a setting r
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `MAX_LENGTH` | 75 | characters per message (a line break or an emoji counts as one). Allowed are the characters of the pager font (Latin-1) and the five CircleCast emojis ⭕ 🌸 ❤️ 🎉 😂 |
+| `MAX_LENGTH` | 75 | characters per message (a line break or an emoji counts as one). Allowed are the characters of the pager font (Latin-1) and the ten emojis 🚨 🌸 ❤️ 🎉 😂 📖 🍕 ☀️ 😭 ☕; the admin may also send the two CircleCast circles (⭕ and the admin circle) |
 | `MAX_PER_DAY` | 2 | messages per pager per day (Europe/Berlin day) |
 | `MAX_WAITING` | 1 | queued messages per pager at a time |
 | `GAP_MINUTES` | 60 | gap between two messages in the circle, until one is chosen on the admin page (15, 30, 45 or 60) |

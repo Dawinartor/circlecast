@@ -194,7 +194,7 @@ Alle optional, als App-Einstellungen der Function App. Eine geänderte Einstellu
 
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
-| `MAX_LENGTH` | 75 | Zeichen pro Nachricht (ein Zeilenumbruch und ein Emoji zählen als eins). Erlaubt sind die Zeichen der Pager-Schrift (Latin-1) und die fünf CircleCast-Emojis ⭕ 🌸 ❤️ 🎉 😂 |
+| `MAX_LENGTH` | 75 | Zeichen pro Nachricht (ein Zeilenumbruch und ein Emoji zählen als eins). Erlaubt sind die Zeichen der Pager-Schrift (Latin-1) und die zehn Emojis 🚨 🌸 ❤️ 🎉 😂 📖 🍕 ☀️ 😭 ☕; der Admin darf zusätzlich die beiden CircleCast-Kreise senden (⭕ und den Admin-Kreis) |
 | `MAX_PER_DAY` | 2 | Nachrichten pro Pager und Tag (Tag nach Europe/Berlin) |
 | `MAX_WAITING` | 1 | gleichzeitig wartende Nachrichten pro Pager |
 | `GAP_MINUTES` | 60 | Abstand zwischen zwei Nachrichten im Circle, bis in der Admin-Seite einer gewählt ist (15, 30, 45 oder 60) |

@@ -1,10 +1,11 @@
-// The five CircleCast emojis (⭕ 🌸 ❤️ 🎉 😂), drawn as images from include/emoji/Emoji.h.
+// The emojis, drawn as images from include/emoji/Emoji.h: ten Twemoji (🚨 🌸 ❤️ 🎉 😂 📖 🍕 ☀️ 😭 ☕) and the
+// two CircleCast circles only the admin can send (⭕ and U+E000). The pager shows all of them alike.
 // In a message they stay normal UTF-8 characters; only the display swaps them for pictures.
 #pragma once
 
 #include <stddef.h>
 
-// Emoji at byte i of a UTF-8 text: its index (0-4) or -1. bytes = length of its sequence,
+// Emoji at byte i of a UTF-8 text: its index (0 to EMOJI_COUNT-1) or -1. bytes = length of its sequence,
 // including a following variation selector U+FE0F
 int emojiAt(const char* text, size_t len, size_t i, size_t* bytes);
 

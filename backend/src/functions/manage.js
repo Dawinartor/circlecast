@@ -241,7 +241,7 @@ app.http('manage-broadcast', {
   route: 'manage/broadcast',
   handler: async (request, context) => {
     const body = await request.json().catch(() => ({}));
-    const { text, error } = checkText(body.text);
+    const { text, error } = checkText(body.text, { admin: true });
     if (error) return { status: 400, jsonBody: { error } };
     const parked = body.park && typeof body.park === 'object';
     const until = parked ? parseUntil(body.park.until) : { value: '' };
@@ -273,7 +273,7 @@ app.http('manage-instant', {
   route: 'manage/instant',
   handler: async (request, context) => {
     const body = await request.json().catch(() => ({}));
-    const { text, error } = checkText(body.text);
+    const { text, error } = checkText(body.text, { admin: true });
     if (error) return { status: 400, jsonBody: { error } };
 
     const now = new Date();

@@ -41,7 +41,7 @@ void applyBrightness(uint8_t percent) {
 // Each line gets as much width as the circle allows at its height.
 // Words that are too long are hyphenated. If the text doesn't fit in
 // 20 px, it switches to 14 px. Font: JetBrains Mono (tools/make_vlw.py).
-// The five emojis are pictures two characters wide (emoji.h); one emoji alone is drawn big.
+// The emojis are pictures two characters wide (emoji.h); one emoji alone is drawn big.
 // backend/src/web/shared/circle-layout.js does the same for the preview and the length check.
 
 static int emojiPx = EMOJI_INLINE_20;           // picture size that goes with the loaded font

@@ -111,18 +111,20 @@ async function sentTodayCount(deviceId) {
 
 // ---------- Message text ----------
 // Cleans up the text (line breaks kept) and checks the rules and whether it fits on the display.
+// admin: the admin may also send the two CircleCast circles (⭕ and U+E000); for everyone else they
+// are characters the pager can't show, with the same message as any other.
 // Returns { text } or { error }.
-function checkText(raw) {
+function checkText(raw, { admin = false } = {}) {
   const text = CircleLayout.normalize(raw);
   const length = CircleLayout.length(text);   // umlauts, emojis and line breaks count as one character each
   if (!length) return { error: 'Die Nachricht ist leer.' };
   if (length > RULES.maxLength) return { error: `Höchstens ${RULES.maxLength} Zeichen, das sind ${length}.` };
-  const unsupported = CircleLayout.unsupported(text);
+  const unsupported = CircleLayout.unsupported(text, { admin });
   if (unsupported.length) {
-    const emojis = CircleLayout.EMOJIS.map((e) => e.char).join(' ');
+    const emojis = CircleLayout.emojisFor(admin).map((e) => e.char).join(' ');
     return { error: `Diese Zeichen kann der Pager nicht anzeigen: ${unsupported.join(' ')}. An Emojis gehen ${emojis}.` };
   }
-  if (!CircleLayout.fits(text)) return { error: 'Die Nachricht passt so nicht aufs Display. Bitte kürzer fassen oder weniger Zeilen.' };
+  if (!CircleLayout.fits(text, { admin })) return { error: 'Die Nachricht passt so nicht aufs Display. Bitte kürzer fassen oder weniger Zeilen.' };
   return { text };
 }
 

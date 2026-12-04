@@ -26,7 +26,7 @@ static size_t decodeUtf8(const char* s, size_t len, size_t i, uint32_t* cp) {
 }
 
 int emojiAt(const char* text, size_t len, size_t i, size_t* bytes) {
-  if (i >= len || (uint8_t)text[i] < 0xE0) return -1;   // all five are 3 or 4 bytes long
+  if (i >= len || (uint8_t)text[i] < 0xE0) return -1;   // all of them are 3 or 4 bytes long
   uint32_t cp;
   size_t n = decodeUtf8(text, len, i, &cp);
   if (!n) return -1;
@@ -34,7 +34,7 @@ int emojiAt(const char* text, size_t len, size_t i, size_t* bytes) {
     if (EMOJIS[e].codepoint != cp) continue;
     uint32_t next;
     size_t m = i + n < len ? decodeUtf8(text, len, i + n, &next) : 0;
-    if (m && next == 0xFE0F) n += m;                    // ❤️ and ⭕️ usually come with it
+    if (m && next == 0xFE0F) n += m;                    // ❤️ ☀️ ☕️ ⭕️ often come with it
     if (bytes) *bytes = n;
     return e;
   }
