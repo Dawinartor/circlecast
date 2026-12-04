@@ -253,7 +253,7 @@ button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px
   <h2><button class="foldbtn" data-fold="rules" aria-expanded="false"><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>Regeln des Circles</button><small id="rulesInfo"></small></h2>
   <div class="foldbody" data-fold-body="rules"><div class="card"><div class="form">
     <dl class="rules" id="rules"></dl>
-    <div class="meta">Reihenfolge und Abstand stellst du im Tab Nachrichten ein, den Rest in den App-Einstellungen der Function App (z. B. <code>QUIET_FROM</code>). Neue Nachtruhe-Zeiten erfahren die Pager beim täglichen Aufräumen um 6:30 Uhr.</div>
+    <div class="meta">Reihenfolge und Abstand änderst du im Tab Nachrichten, alles andere in den App-Einstellungen der Function App.</div>
   </div></div></div>
 
   <!-- Hidden until a version tag is tapped 7 times (like Android's developer options) -->
@@ -628,10 +628,11 @@ function renderOverview() {
 function renderRules() {
   const r = data.rules;
   const rows = [
-    ['Nachrichten pro Pager', r.maxPerDay + ' pro Tag, ' + r.maxWaiting + ' wartend'],
+    ['Tageslimit', r.maxPerDay + ' Nachrichten pro Pager'],
+    ['Warteschlange', 'max. ' + r.maxWaiting + ' wartende pro Pager'],
     ['Abstand', data.queueSettings.gap + ' Min. zwischen zwei Nachrichten'],
-    ['Reihenfolge', { order: 'fest (Pfeile)', fair: 'reihum', random: 'Zufall mit Garantie nach ' + data.queueOptions.guaranteeHours + ' h' }[data.queueSettings.mode]],
-    ['Länge', 'max. ' + r.maxLength + ' Zeichen'],
+    ['Reihenfolge', { order: 'fest', fair: 'reihum', random: 'Zufall mit Garantie nach ' + data.queueOptions.guaranteeHours + ' h' }[data.queueSettings.mode]],
+    ['Maximale Nachrichtenlänge', r.maxLength + ' Zeichen'],
     ['Nachtruhe', r.quietFrom === r.quietUntil ? 'aus' : r.quietFrom + '–' + r.quietUntil + ' Uhr'],
     ['Aufbewahrung', r.retentionDays + ' Tage'],
   ];
