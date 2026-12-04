@@ -222,7 +222,13 @@ extern const char root_ca[] asm("_binary_certs_DigiCertGlobalRootG2_crt_pem_star
 WiFiClientSecure tls;
 PubSubClient mqtt(tls);
 time_t tokenExpiry = 0;
-constexpr time_t TOKEN_LIFETIME = 60 * 60;   // 1 hour, then reconnect
+// The SAS token is renewed by reconnecting shortly before it expires. Every connect used to
+// fetch the twin (~0.8 KB = 2 of the IoT Hub free tier's 0.5 KB units) and report the device
+// info (1 unit): with a 1 hour token that was ~72 units per pager and day without a single
+// message, too much for 100 pagers within 8,000 a day. Now the token lasts a day, and a planned
+// renewal fetches nothing (see connectMqtt).
+constexpr time_t TOKEN_LIFETIME = 24 * 60 * 60;
+bool renewingToken = false;   // the current reconnect only renews the token, nothing was lost
 
 bool overlayShown() {
   return sendQrShown || instantActive || confirmActive || previewActive;
@@ -488,8 +494,13 @@ void reportDeviceInfo() {
   fillOtaReport(doc["ota"].to<JsonObject>());
   String body;
   serializeJson(doc, body);
+  // Each report is a twin update the IoT Hub counts. Reported properties stay in the twin, so
+  // the same values are only sent again after a restart (this RAM copy is gone then).
+  static String lastReport;
+  if (body == lastReport) return;
   String topic = "$iothub/twin/PATCH/properties/reported/?$rid=" + String(++twinRequestId);
-  if (!mqtt.publish(topic.c_str(), body.c_str())) Serial.println("Twin report failed");
+  if (mqtt.publish(topic.c_str(), body.c_str())) lastReport = body;
+  else Serial.println("Twin report failed");
 }
 
 // Brightness and retention period. A shorter retention period applies right away.
@@ -772,6 +783,12 @@ void connectMqtt() {
     otaHealthTick();   // after an update: fall back if IoT Hub stays out of reach
     connectWifi();
   }
+  // A planned token renewal that connected at once missed nothing worth a twin fetch: the
+  // connection was down for a moment, cloud-to-device messages wait in IoT Hub anyway, and
+  // desired changes in that gap are rare (they arrive again with the next unplanned reconnect
+  // or restart). After a real drop, an error or a restart the twin is fetched as before.
+  const bool quietRenewal = renewingToken && !errorShown && everConnected;
+  renewingToken = false;
   String topic = "devices/" + hub.deviceId + "/messages/devicebound/#";
   mqtt.subscribe(topic.c_str(), 1);
   mqtt.subscribe("$iothub/twin/res/#");
@@ -780,8 +797,9 @@ void connectMqtt() {
   online = true;
   otaConfirm();              // a pending update works: keep it
   if (!everConnected) catchUpUntil = millis() + CATCH_UP_MS;
-  requestTwin();             // newest circle message, also if the queued one has expired
-  reportDeviceInfo();        // Wi-Fi name and firmware for the send page
+  if (!quietRenewal) requestTwin();   // newest circle message and settings, also if the queued one has expired
+  reportDeviceInfo();        // Wi-Fi name and firmware for the send page, only when something changed
+  if (quietRenewal) Serial.println("Token renewed (no twin fetch)");
   everConnected = true;
   Serial.println("Ready");
   if (!keepScreen || errorShown) {
@@ -873,6 +891,7 @@ void setup() {
 void loop() {
   connectWifi();
   if (!mqtt.connected() || time(nullptr) > tokenExpiry - 300) {
+    renewingToken = mqtt.connected();   // still connected = only the token is due
     mqtt.disconnect();
     connectMqtt();
   }
