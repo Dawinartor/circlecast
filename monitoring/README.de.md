@@ -8,6 +8,7 @@ Monitoring der Function App mit Azure Monitor. Alle Abfragen laufen live gegen d
 | --- | --- |
 | `circlecast-requests.kql` | Quelltext der Workspace-Funktion `CircleCastRequests`: jeder Request mit lesbarem Bereich (`Bereich`) und Aktion (`Aktion`) |
 | `circlecast-insights.workbook.json` | Workbook „CircleCast – Insights“ mit den Tabs Überblick, Nachrichten und Betrieb |
+| `alert-circlecast-health.kql` | Abfrage der Alert-Regel `alert-circlecast-health` (Aufräumen fehlt, Exceptions, Fehler im Log, Zustellung steht tagsüber) |
 
 Das Workbook braucht die Funktion, also zuerst die Funktion anlegen.
 
@@ -27,6 +28,17 @@ az monitor log-analytics workspace saved-search create \
 ```
 
 Derselbe Befehl noch einmal überschreibt die Funktion. Kommt in `backend/src/functions` eine Funktion dazu oder wird umbenannt, in `circlecast-requests.kql` eintragen und den Befehl erneut ausführen. Unbekannte Funktionen erscheinen trotzdem, im Bereich „Sonstiges“ mit ihrem Rohnamen.
+
+## Alerts
+
+Beide Alert-Regeln schicken E-Mails über die Aktionsgruppe `ag-circlecast-alerts` (nur E-Mail, kein Webhook; `ag-circlecast-budget` würde die Function App stoppen).
+
+| Regel | Prüft | Einstellungen |
+| --- | --- | --- |
+| `alert-circlecast-daily-cap` | Tageslimit des Workspaces erreicht (empfohlene Regel, `_LogOperation`) | stündlich, ca. 0,50 USD/Monat |
+| `alert-circlecast-health` | `alert-circlecast-health.kql` | stündlich, Override query time range 2 Tage, automatisch auflösen, ca. 0,50 USD/Monat |
+
+Health-Regel ändern: Abfrage zuerst in Logs testen (sollte keine Zeilen liefern), dann in die Condition der Regel einfügen. Aus Logs heraus nicht „Continue Editing Alert“ klicken, außer man will die Abfrage der Regel ersetzen. Das Vorschau-Diagramm im Regel-Editor kann falsche Treffer zeigen, weil die Prüfungen `now()` verwenden.
 
 ## Workbook
 

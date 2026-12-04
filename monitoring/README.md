@@ -8,6 +8,7 @@ Monitoring of the Function App with Azure Monitor. All queries run live against 
 | --- | --- |
 | `circlecast-requests.kql` | Source of the workspace function `CircleCastRequests`: every request with a readable area (`Bereich`) and action (`Aktion`) |
 | `circlecast-insights.workbook.json` | Workbook "CircleCast – Insights" with the tabs Überblick, Nachrichten and Betrieb |
+| `alert-circlecast-health.kql` | Query of the alert rule `alert-circlecast-health` (cleanup missing, exceptions, errors in the log, delivery stopped during the day) |
 
 The workbook needs the function, so create the function first.
 
@@ -27,6 +28,17 @@ az monitor log-analytics workspace saved-search create \
 ```
 
 Running the same command again overwrites the function. When a function is added or renamed in `backend/src/functions`, add it to `circlecast-requests.kql` and run the command again. Unknown functions still appear, under area "Sonstiges" with their raw name.
+
+## Alerts
+
+Both alert rules send e-mails through the action group `ag-circlecast-alerts` (email only, no webhook; `ag-circlecast-budget` would stop the Function App).
+
+| Rule | Checks | Settings |
+| --- | --- | --- |
+| `alert-circlecast-daily-cap` | daily cap of the workspace reached (recommended rule, `_LogOperation`) | every hour, about 0.50 USD/month |
+| `alert-circlecast-health` | `alert-circlecast-health.kql` | every hour, override query time range 2 days, automatically resolve, about 0.50 USD/month |
+
+To change the health rule: test the query in Logs first (it should return no rows), then paste it into the rule's Condition. Don't use "Continue Editing Alert" from Logs unless you mean to replace the rule's query. The preview chart in the rule editor can show false hits because the checks use `now()`.
 
 ## Workbook
 

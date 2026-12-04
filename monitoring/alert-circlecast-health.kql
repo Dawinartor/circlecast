@@ -1,0 +1,31 @@
+// Query of the log search alert rule alert-circlecast-health (rg-pager-dev-gwc-001).
+// One rule, several checks: each check returns a row only when something is wrong.
+// Rule settings: Table rows / Count > 0, frequency 1 hour, aggregation granularity 1 hour,
+// override query time range 2 days (the cleanup check looks back 2 days),
+// automatically resolve alerts on, action group ag-circlecast-alerts (email only).
+// Problem/Details texts are German because they end up in the alert e-mail.
+let JetztBerlin = datetime_utc_to_local(now(), "Europe/Berlin");
+let Aufraeumen = AppTraces
+    | where TimeGenerated > ago(2d)
+    | where Message startswith "Cleanup done"
+    | summarize Letzter = max(TimeGenerated)
+    | where isnull(Letzter) or Letzter < ago(26h)
+    | project Problem = "Aufräumen lief nicht",
+              Details = iff(isnull(Letzter), "Kein Lauf in den letzten 2 Tagen",
+                            strcat("Letzter Lauf: ", format_datetime(datetime_utc_to_local(Letzter, "Europe/Berlin"), "dd.MM. HH:mm")));
+let Exceptions = AppExceptions
+    | where TimeGenerated > ago(1h)
+    | summarize Anzahl = count(), Beispiel = take_any(OuterMessage)
+    | where Anzahl > 0
+    | project Problem = "Exceptions im Backend", Details = strcat(Anzahl, "x, z. B.: ", Beispiel);
+let Fehler = AppTraces
+    | where TimeGenerated > ago(1h) and SeverityLevel >= 3
+    | summarize Anzahl = count(), Beispiel = take_any(Message)
+    | where Anzahl > 0
+    | project Problem = "Fehler im Log", Details = strcat(Anzahl, "x, z. B.: ", Beispiel);
+let Zustellung = CircleCastRequests
+    | where TimeGenerated > ago(30m) and Fn == "dispatch"
+    | summarize Laeufe = count()
+    | where datetime_part("hour", JetztBerlin) between (8 .. 19) and Laeufe == 0
+    | project Problem = "Zustellung steht", Details = "Kein dispatch-Lauf in 30 Min. (tagsüber). Function App gestoppt?";
+union Aufraeumen, Exceptions, Fehler, Zustellung
