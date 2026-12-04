@@ -1,6 +1,6 @@
 // Admin area of the circle
 //   GET  /api/manage                  admin page (static HTML, no data without the key)
-//   GET  /api/manage/overview         devices with online state, queue, history, rules
+//   GET  /api/manage/overview         devices with online state, queue, history, rules (?fresh=1: firmware facts read again)
 //   POST /api/manage/cancel           { rowKey }  remove a queued or parked message
 //   POST /api/manage/send-now         { rowKey }  send a queued or parked message to all pagers right now
 //   POST /api/manage/queue-settings   { mode, gap }  order of the queue and gap in minutes (15/30/45/60, lib/queue.js)
@@ -26,6 +26,7 @@ const { deliverToAll, sendCircleMessage } = require('../lib/delivery');
 const { removeDevice, unpairDevices } = require('../lib/devices');
 const { htmlHeaders } = require('../lib/security');
 const { loadManifest, otaFor, firmwareInfo } = require('../lib/firmware');
+const { queryTwins, cached } = require('../lib/twins');
 const { checkText, RULES, berlinParts, isQuiet, sentTodayCount, retentionCutoff, sendToken } = require('../lib/rules');
 const queueLib = require('../lib/queue');
 const { runHealthChecks } = require('../lib/health-checks');
@@ -65,20 +66,25 @@ async function connectionStates() {
   return states;
 }
 
-// Firmware facts from each pager's twin. A twin that can't be read leaves them unknown.
-async function firmwareStates(deviceIds) {
+// Firmware facts of all pagers in one twin query (lib/twins.js: a few hundred bytes instead
+// of one 3.7 KB getTwin per pager). Kept for 10 minutes; the admin page asks for fresh ones
+// while the Wartung tab is open, and the rollout always reads fresh.
+const FIRMWARE_SQL = 'SELECT deviceId, properties.reported.firmware AS firmware, properties.reported.chip AS chip, ' +
+  'properties.reported.channel AS channel, properties.reported.ota AS ota, properties.desired.ota.version AS offered FROM devices';
+const firmwareRows = cached(10 * 60_000, () => queryTwins(FIRMWARE_SQL));
+
+// deviceId -> { version, chip, channel, otaState, otaTarget, otaError, offered }. Unknown pagers are missing.
+async function firmwareStates({ fresh = false, context } = {}) {
   const states = new Map();
-  await Promise.all(deviceIds.map(async (deviceId) => {
-    try {
-      const { responseBody: twin } = await registry.getTwin(deviceId);
-      const info = firmwareInfo(twin.properties?.reported);
-      const offered = twin.properties?.desired?.ota;
-      info.offered = offered && typeof offered.version === 'string' ? offered.version : null;
-      states.set(deviceId, info);
-    } catch {
-      // unknown
+  try {
+    for (const row of await firmwareRows({ fresh })) {
+      const info = firmwareInfo(row);   // the aliases match the reported property names
+      info.offered = typeof row.offered === 'string' ? row.offered : null;
+      states.set(row.deviceId, info);
     }
-  }));
+  } catch (err) {
+    context?.warn?.(`Firmware query failed: ${err.message}`);   // the page shows "unknown"
+  }
   return states;
 }
 
@@ -112,7 +118,7 @@ app.http('manage-overview', {
     const states = await connectionStates();
     const rows = [];
     for await (const d of devicesTable.listEntities({ queryOptions: { filter: "PartitionKey eq 'device'" } })) rows.push(d);
-    const firmware = await firmwareStates(rows.map((d) => d.rowKey));
+    const firmware = await firmwareStates({ fresh: request.query.get('fresh') === '1', context });
     const devices = [];
     for (const d of rows) {
       const state = states.get(d.rowKey);
@@ -434,9 +440,10 @@ app.http('manage-reset', {
 // "ota" of every official pager that runs another version. Pagers with self-built firmware
 // (channel "dev") get nothing, and neither do pagers that don't report their firmware yet.
 // The pagers pick it up right away if online, otherwise on their next connect.
-// Also tidies up offers that are out of date, e.g. a release that was withdrawn or a pager
-// that fell back: current pagers get the current release as offer (a no-op for them), so the
-// admin page stops showing an old failure, and pagers with their own firmware lose the offer.
+// Also tidies up offers that are out of date: pagers that already run the release and pagers
+// with their own firmware lose the offer (it is the biggest field in the twin, and every
+// twin read is charged by size), so the admin page also stops showing an old failure.
+// The firmware facts come from one fresh twin query instead of a getTwin per pager.
 app.http('manage-rollout', {
   methods: ['POST'],
   authLevel: 'function',
@@ -447,11 +454,19 @@ app.http('manage-rollout', {
 
     const devicesTable = await table('Devices');
     const result = { version: manifest.version, started: 0, current: 0, custom: 0, unknown: 0, failed: 0, tidied: 0 };
+    let facts;
+    try {
+      facts = await firmwareRows({ fresh: true });
+    } catch (err) {
+      context.error(`Rollout: firmware query failed: ${err.message}`);
+      return { status: 503, jsonBody: { error: 'Firmware-Stand der Pager nicht lesbar. Bitte gleich nochmal versuchen.' } };
+    }
+    const byId = new Map(facts.map((row) => [row.deviceId, row]));
     for await (const d of devicesTable.listEntities({ queryOptions: { filter: "PartitionKey eq 'device'" } })) {
       try {
-        const { responseBody: twin } = await registry.getTwin(d.rowKey);
-        const info = firmwareInfo(twin.properties?.reported);
-        const offered = twin.properties?.desired?.ota?.version ?? null;
+        const row = byId.get(d.rowKey) ?? {};
+        const info = firmwareInfo(row);
+        const offered = typeof row.offered === 'string' ? row.offered : null;
         const setOffer = (ota) => registry.updateTwin(d.rowKey, { properties: { desired: { ota } } }, '*');   // null removes it
 
         if (info.channel === 'dev') {
@@ -463,7 +478,7 @@ app.http('manage-rollout', {
         if (!ota) { result.unknown++; continue; }   // old firmware or a chip without a build
         if (info.version === manifest.version) {
           result.current++;
-          if (offered !== manifest.version) { await setOffer(ota); result.tidied++; }
+          if (offered) { await setOffer(null); result.tidied++; }
           continue;
         }
         await setOffer(ota);
@@ -473,6 +488,7 @@ app.http('manage-rollout', {
         context.warn(`Rollout: ${d.rowKey} not updated: ${err.message}`);
       }
     }
+    await firmwareRows({ fresh: true }).catch(() => {});   // the page shows the new offers right away
     context.log(`Admin rolled out ${manifest.version}: ${JSON.stringify(result)}`);
     return { jsonBody: { ok: true, ...result } };
   },

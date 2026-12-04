@@ -5,11 +5,13 @@
 //   Messages  sent and cancelled messages older than RETENTION_DAYS; queued and parked ones always stay
 //   Twins     "lastMessage" older than RETENTION_DAYS is removed; "retentionDays" is kept in
 //             sync, so the pagers drop their stored message after the same time, and "quiet"
-//             (QUIET_FROM / QUIET_UNTIL), so their standby follows the quiet hours
+//             (QUIET_FROM / QUIET_UNTIL), so their standby follows the quiet hours; leftovers that
+//             only make each twin read cost more (old standby "show", installed OTA offer) go
 // Logs only counts, never message texts: Application Insights keeps logs for 90 days.
 // POST /api/manage/cleanup (function key) runs it right away, e.g. for testing.
 const { app } = require('@azure/functions');
 const { table, registry, deleteWhere } = require('../lib/clients');
+const { queryTwins } = require('../lib/twins');
 const { pairedDeviceIds } = require('../lib/delivery');
 const { beat } = require('../lib/heartbeat');
 const { removeDevice } = require('../lib/devices');
@@ -60,31 +62,41 @@ async function removeOfflineDevices(context) {
   return removed;
 }
 
-// Removes an expired "lastMessage" and keeps "retentionDays" and "quiet" up to date in every pager's twin
+// Removes an expired "lastMessage", keeps "retentionDays" and "quiet" up to date and keeps the
+// twins small (every twin read is charged by size): the old standby "show" (firmware before
+// v0.4.3) and an OTA offer the pager has already installed are removed.
+// Reads all twins with one projection query (lib/twins.js) instead of a getTwin per pager.
+const TWIN_SQL = 'SELECT deviceId, properties.desired.lastMessage.id AS lastId, properties.desired.retentionDays AS retentionDays, ' +
+  'properties.desired.quiet AS quiet, properties.desired.standby.show AS show, properties.desired.ota.version AS offered, ' +
+  'properties.reported.firmware AS firmware FROM devices';
+
 async function cleanTwins(context) {
   const cutoff = retentionCutoff();
   const quiet = quietTwin();
+  const paired = new Set(await pairedDeviceIds());
   let cleared = 0;
   let synced = 0;
-  for (const deviceId of await pairedDeviceIds()) {
+  let trimmed = 0;
+  for (const row of await queryTwins(TWIN_SQL)) {
+    if (!paired.has(row.deviceId)) continue;
     try {
-      const { responseBody: twin } = await registry.getTwin(deviceId);
-      const desired = twin.properties?.desired ?? {};
       const patch = {};
-      const last = desired.lastMessage;
-      if (last && typeof last === 'object' && messageTime(String(last.id ?? '')) < cutoff) patch.lastMessage = null;   // null removes it
-      if (desired.retentionDays !== RULES.retentionDays) patch.retentionDays = RULES.retentionDays;
-      const q = desired.quiet ?? {};
+      if (typeof row.lastId === 'string' && messageTime(row.lastId) < cutoff) patch.lastMessage = null;   // null removes it
+      if (row.retentionDays !== RULES.retentionDays) patch.retentionDays = RULES.retentionDays;
+      const q = row.quiet ?? {};
       if (q.from !== quiet.from || q.until !== quiet.until || q.tz !== quiet.tz) patch.quiet = quiet;
+      if (row.show !== undefined) patch.standby = { show: null };
+      if (typeof row.offered === 'string' && row.offered === row.firmware) patch.ota = null;
       if (!Object.keys(patch).length) continue;
-      await registry.updateTwin(deviceId, { properties: { desired: patch } }, '*');
+      await registry.updateTwin(row.deviceId, { properties: { desired: patch } }, '*');
       if ('lastMessage' in patch) cleared++;
       if ('retentionDays' in patch || 'quiet' in patch) synced++;
+      if ('standby' in patch || 'ota' in patch) trimmed++;
     } catch (err) {
-      context.warn(`Cleanup: twin of ${deviceId} not cleaned: ${err.message}`);
+      context.warn(`Cleanup: twin of ${row.deviceId} not cleaned: ${err.message}`);
     }
   }
-  return { cleared, synced };
+  return { cleared, synced, trimmed };
 }
 
 // One step failing (e.g. IoT Hub not reachable) doesn't stop the others
@@ -114,7 +126,7 @@ async function runCleanup(context) {
   context.log(
     `Cleanup done (retention ${RULES.retentionDays} days): deleted Devices ${n(result.devices)}, Pairings ${n(result.pairings)}, ` +
     `Throttle ${n(result.throttle)}, Messages ${n(result.messages)}; twins: lastMessage removed ${n(result.twins?.cleared)}, ` +
-    `retentionDays/quiet updated ${n(result.twins?.synced)}`
+    `retentionDays/quiet updated ${n(result.twins?.synced)}, trimmed ${n(result.twins?.trimmed)}`
   );
   await beat('cleanup', context);   // also after failed steps: the run itself happened
   return result;

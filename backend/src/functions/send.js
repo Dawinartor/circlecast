@@ -1,5 +1,5 @@
 // Sending to the circle
-//   POST /api/status      { device, token }            -> name, limits, queue, settings, device info
+//   POST /api/status      { device, token, details }   -> limits, queue; with details: true also settings and device info
 //   POST /api/send        { device, token, text }      -> put a message in the queue
 //   POST /api/brightness  { device, token, percent }   -> backlight of this pager (5-100 %)
 //   POST /api/standby     { device, token, parts, clock, date, brightness } -> what this pager shows during the quiet hours
@@ -8,6 +8,7 @@
 const { app } = require('@azure/functions');
 const crypto = require('node:crypto');
 const { table, registry } = require('../lib/clients');
+const { queryTwins, quoteId } = require('../lib/twins');
 const { deliverTo } = require('../lib/delivery');
 const { checkText, RULES, quietTwin, berlinParts, verifySender, sentTodayCount } = require('../lib/rules');
 const { queueSettings, queuedMessages, lastSent, predictedOrder } = require('../lib/queue');
@@ -16,7 +17,7 @@ const BRIGHTNESS_MIN = 5;
 const BRIGHTNESS_DEFAULT = 60;   // same as the firmware
 // Standby during the quiet hours (firmware/src/standby.h): any of logo, clock and date (none at
 // all = display dark), the clock format, the date format and its own brightness.
-// "parts" is new with the date; "show" stays in the twin for pagers with older firmware.
+// "parts" came with the date; the old "show" is only still read from twins that have it.
 const STANDBY_PARTS = ['logo', 'clock', 'date'];
 const STANDBY_SHOW = ['logo', 'clock', 'both'];        // old firmware: logo, clock or both
 const STANDBY_CLOCK = ['24h', '24h-seconds', '12h'];
@@ -25,9 +26,6 @@ const STANDBY_DEFAULT = { parts: ['logo', 'clock'], clock: '24h', date: 'short',
 const PREVIEW_SECONDS = 15;
 
 const partsFromShow = (show) => (show === 'both' ? ['logo', 'clock'] : [show]);
-// Closest old choice for firmware that only knows "show"
-const showFromParts = (parts) =>
-  parts.includes('clock') ? (parts.includes('logo') ? 'both' : 'clock') : 'logo';
 // Valid parts in a fixed order, or null
 function cleanParts(parts) {
   if (!Array.isArray(parts) || parts.some((p) => !STANDBY_PARTS.includes(p))) return null;
@@ -44,36 +42,55 @@ function standbyFrom(desired) {
   };
 }
 
-// Settings and device info from the device twin. A twin that can't be read only
-// leaves those parts empty, sending still works.
-async function twinInfo(deviceId) {
+// Settings and device info for the send page, only asked for when it loads (details: true),
+// never by its refresh every minute. Settings come from the Devices table, where the send page
+// stores them (always current); pagers whose settings were never saved since this table column
+// exists fall back to their twin. Wi-Fi and firmware come from the twin. Both twin parts are
+// read with one small query (lib/twins.js, ~1 block instead of 8 for a getTwin).
+// A twin that can't be read only leaves those parts empty, sending still works.
+async function deviceDetails(deviceId, entry) {
+  let row = {};
   try {
-    const { responseBody: twin } = await registry.getTwin(deviceId);
-    const desired = twin.properties?.desired ?? {};
-    const reported = twin.properties?.reported ?? {};
-    return {
-      brightness: Number.isInteger(desired.brightness) ? desired.brightness : BRIGHTNESS_DEFAULT,
-      standby: standbyFrom(desired),
-      wifi: typeof reported.wifi === 'string' ? reported.wifi : null,
-      firmware: typeof reported.firmware === 'string' ? reported.firmware : null,          // version (build date on old pagers)
-      firmwareBuilt: typeof reported.firmwareBuilt === 'string' ? reported.firmwareBuilt : null,
-    };
+    const sql = 'SELECT properties.desired.brightness AS brightness, properties.desired.standby AS standby, ' +
+      'properties.reported.wifi AS wifi, properties.reported.firmware AS firmware, ' +
+      `properties.reported.firmwareBuilt AS firmwareBuilt FROM devices WHERE deviceId = ${quoteId(deviceId)}`;
+    row = (await queryTwins(sql))[0] ?? {};
   } catch {
-    return { brightness: BRIGHTNESS_DEFAULT, standby: { ...STANDBY_DEFAULT }, wifi: null, firmware: null, firmwareBuilt: null };
+    // twin not readable: defaults below
+  }
+  let savedStandby = null;
+  try { savedStandby = entry.standby ? JSON.parse(entry.standby) : null; } catch {}
+  const brightness = Number.isInteger(entry.brightness) ? entry.brightness : row.brightness;
+  return {
+    brightness: Number.isInteger(brightness) ? brightness : BRIGHTNESS_DEFAULT,
+    standby: standbyFrom({ standby: savedStandby ?? row.standby }),
+    wifi: typeof row.wifi === 'string' ? row.wifi : null,
+    firmware: typeof row.firmware === 'string' ? row.firmware : null,          // version (build date on old pagers)
+    firmwareBuilt: typeof row.firmwareBuilt === 'string' ? row.firmwareBuilt : null,
+  };
+}
+
+// Keeps a setting in the Devices table, so the send page reads it from there (see deviceDetails)
+async function saveSetting(deviceId, values, context) {
+  try {
+    await (await table('Devices')).updateEntity({ partitionKey: 'device', rowKey: deviceId, ...values }, 'Merge');
+  } catch (err) {
+    context.warn(`Setting of ${deviceId} not kept in Devices: ${err.message}`);   // the twin has it anyway
   }
 }
 
 // No send times on purpose: when a message appears stays a surprise.
 // Other people's messages are only counted, never shown.
-async function statusFor(deviceId, sender) {
+// details: also settings and device info (deviceDetails). Without, "device" only carries the
+// online state, which costs nothing (identity registry).
+async function statusFor(deviceId, sender, { details = false } = {}) {
   const queue = await queuedMessages();
   const settings = await queueSettings();
   // Place in line as it will go out; in random mode there is none
   const ordered = predictedOrder(queue, settings, (await lastSent()).turns);
   const sentToday = await sentTodayCount(deviceId);
   const mine = (ordered ?? queue).find((m) => m.from === deviceId);   // this pager's next message
-  const twin = await twinInfo(deviceId);
-  return {
+  const status = {
     rules: { maxLength: RULES.maxLength, maxPerDay: RULES.maxPerDay, maxWaiting: RULES.maxWaiting },
     sentToday,
     remainingToday: Math.max(0, RULES.maxPerDay - sentToday),
@@ -81,22 +98,24 @@ async function statusFor(deviceId, sender) {
     waiting: mine ? { position: ordered ? ordered.indexOf(mine) + 1 : null, text: mine.text } : null,
     waitingCount: queue.filter((m) => m.from === deviceId).length,
     queueLength: queue.length,
-    settings: {
-      brightness: twin.brightness,
-      brightnessMin: BRIGHTNESS_MIN,
-      standby: twin.standby,
-      quietFrom: RULES.quietFrom,
-      quietUntil: RULES.quietUntil,
-    },
-    device: {
-      deviceId,
-      connected: sender.connected ?? null,
-      pairedAt: sender.createdAt ?? null,
-      wifi: twin.wifi,
-      firmware: twin.firmware,
-      firmwareBuilt: twin.firmwareBuilt,
-    },
+    device: { deviceId, connected: sender.connected ?? null },
   };
+  if (!details) return status;
+  const info = await deviceDetails(deviceId, sender);
+  status.settings = {
+    brightness: info.brightness,
+    brightnessMin: BRIGHTNESS_MIN,
+    standby: info.standby,
+    quietFrom: RULES.quietFrom,
+    quietUntil: RULES.quietUntil,
+  };
+  Object.assign(status.device, {
+    pairedAt: sender.createdAt ?? null,
+    wifi: info.wifi,
+    firmware: info.firmware,
+    firmwareBuilt: info.firmwareBuilt,
+  });
+  return status;
 }
 
 // Tells the sending pager that the message is queued, so it can leave the send QR.
@@ -126,7 +145,7 @@ app.http('status', {
   handler: async (request) => {
     const { body, sender } = await readSender(request);
     if (!sender) return FORBIDDEN;
-    return { jsonBody: await statusFor(body.device, sender) };
+    return { jsonBody: await statusFor(body.device, sender, { details: body.details === true }) };
   },
 });
 
@@ -187,6 +206,7 @@ app.http('brightness', {
       context.warn(`Brightness for ${body.device} not saved: ${err.message}`);
       return { status: 503, jsonBody: { error: 'Helligkeit konnte nicht gespeichert werden. Bitte gleich nochmal versuchen.' } };
     }
+    await saveSetting(body.device, { brightness: percent }, context);
     context.log(`Brightness of ${body.device} set to ${percent} %`);
     return { jsonBody: { ok: true, brightness: percent } };
   },
@@ -210,13 +230,15 @@ app.http('standby', {
         !Number.isInteger(brightness) || brightness < BRIGHTNESS_MIN || brightness > 100) {
       return { status: 400, jsonBody: { error: 'Ungültige Auswahl für die Nachtruhe.' } };
     }
-    const standby = { parts, show: showFromParts(parts), clock: body.clock, date, brightness };
+    // "show" (logo/clock/both) was only for firmware before v0.4.3: written as null, it leaves the twin
+    const standby = { parts, show: null, clock: body.clock, date, brightness };
     try {
       await registry.updateTwin(body.device, { properties: { desired: { standby, quiet: quietTwin() } } }, '*');
     } catch (err) {
       context.warn(`Standby for ${body.device} not saved: ${err.message}`);
       return { status: 503, jsonBody: { error: 'Konnte nicht gespeichert werden. Bitte gleich nochmal versuchen.' } };
     }
+    await saveSetting(body.device, { standby: JSON.stringify({ parts, clock: body.clock, date, brightness }) }, context);
     context.log(`Standby of ${body.device} set to [${parts.join(', ')}] / ${standby.clock} / ${standby.date} / ${standby.brightness} %`);
     return { jsonBody: { ok: true, standby: { parts, clock: standby.clock, date, brightness } } };
   },

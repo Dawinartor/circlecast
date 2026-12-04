@@ -881,16 +881,23 @@ function selectTab(name, scrollTo) {
   if (scrollTo) $(scrollTo).scrollIntoView({ behavior: 'smooth', block: 'start' });
   else window.scrollTo(0, 0);
 }
-document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => selectTab(b.dataset.tab)));
+document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => {
+  selectTab(b.dataset.tab);
+  if (b.dataset.tab === 'maintenance' && data) load();   // fresh firmware facts
+}));
 document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => {
   if (b.dataset.open) setFold(b.dataset.open, true);   // tiles "Reihenfolge" and "Abstand" open the queue settings
   selectTab(b.dataset.goto, b.dataset.scroll);
+  if (b.dataset.goto === 'maintenance' && data) load();   // fresh firmware facts
 }));
 selectTab(location.hash.slice(1));
 
+// Firmware facts come from a cached twin query (10 min); the Wartung tab asks for fresh ones,
+// e.g. to follow an update. Everything else on the page is always current.
+const onMaintenance = () => location.hash === '#maintenance';
 async function load() {
   try {
-    const { res, body } = await api('manage/overview');
+    const { res, body } = await api('manage/overview' + (onMaintenance() ? '?fresh=1' : ''));
     if (!res.ok) { $('status').textContent = body.error || 'Laden fehlgeschlagen (' + res.status + ')'; return; }
     data = body;
     show('login', false);

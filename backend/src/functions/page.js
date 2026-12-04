@@ -327,11 +327,19 @@ async function api(path, extra) {
   return { res, data };
 }
 
+// Settings and device info only come with the first load (details: true); they read the pager's
+// twin, which the IoT Hub counts. The refresh every minute only brings queue, limits and the
+// online state, and keeps the rest. Changes made here update the state themselves.
+function applyStatus(s) {
+  const device = { ...(state && state.device), ...s.device };
+  state = { ...(state || {}), ...s, device };
+}
 async function load() {
   if (!device || !token) { $('who').textContent = 'Kein Sende-Link. Bitte den QR-Code am Pager scannen.'; return; }
-  const { res, data } = await api('status');
-  if (!res.ok) { $('who').textContent = data.error || 'Fehler beim Laden.'; return; }
-  state = data;
+  const first = !state;
+  const { res, data } = await api('status', first ? { details: true } : undefined);
+  if (!res.ok) { if (first) $('who').textContent = data.error || 'Fehler beim Laden.'; return; }
+  applyStatus(data);
   render();
 }
 
@@ -426,14 +434,15 @@ $('text').addEventListener('input', render);
 $('send').addEventListener('click', async () => {
   $('send').disabled = true;
   const { res, data } = await api('send', { text: $('text').value });
-  if (data.status) state = data.status;
+  if (data.status) applyStatus(data.status);
   if (res.ok) { $('text').value = ''; feedback('Gesendet. Deine Nachricht steht in der Warteschlange.', true); }
   else feedback(data.error || 'Senden fehlgeschlagen.', false);
   render();
 });
 
 load();
-setInterval(load, 60000);
+setInterval(() => { if (!document.hidden) load(); }, 60000);   // paused in a background tab
+document.addEventListener('visibilitychange', () => { if (!document.hidden && state) load(); });
 </script></body></html>`;
 
 const PAGE_HEADERS = htmlHeaders(PAGE);

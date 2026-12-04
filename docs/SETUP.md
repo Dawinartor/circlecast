@@ -39,6 +39,8 @@ The user interface is in German. Wherever you see German text on the pager or a 
 
 **Cost:** For a small circle this is close to free. IoT Hub runs on the free tier (8,000 messages per day), the Function App stays within the monthly free grant of the Flex Consumption plan, and Table Storage costs a few cents per month. Set a daily cap on Application Insights so logs can't surprise you.
 
+The free tier counts in 0.5 KB blocks, also twin reads and updates. A full twin read from the backend is about 3.7 KB (8 blocks, mostly metadata Azure adds to every field), so the backend never reads whole twins in a loop: the admin page, the rollout and the daily cleanup use one twin query that only returns the fields they need (`backend/src/lib/twins.js`), the admin page keeps the firmware facts for 10 minutes (fresh while the *Wartung* tab is open), and the send page reads its pager's settings and device info once when it loads; settings saved there are also kept in the `Devices` table. Check the usage under IoT Hub → *Overview* (IoT Hub Usage) or *Metrics*.
+
 ## 2. Wire the pager
 
 Eight wires (seven for the 7-pin module), display directly to the ESP32-C3. The full table, the pin order of both modules and notes on strapping pins are in [PINOUT.md](../firmware/docs/PINOUT.md).
@@ -66,7 +68,7 @@ Create everything in one resource group and one region. The names below are exam
 
 | Resource | Settings |
 |---|---|
-| **IoT Hub** `iot-circlecast` | Tier **F1 (free)**, one per subscription. B1/S1 work as well. |
+| **IoT Hub** `iot-circlecast` | Tier **F1 (free)**, one per subscription. S1 works as well; B1 doesn't (no cloud-to-device messages, no twins). |
 | **Storage account** `stcirclecast` | StorageV2, LRS. Holds the tables (devices, messages, PINs). The tables are created automatically on first use. |
 | **User-assigned managed identity** `id-circlecast` | The backend signs in with it, no keys anywhere. |
 | **Function App** `func-circlecast` | Hosting plan **Flex Consumption**, runtime **Node.js 22**, instance memory 512 MB. Under *Identity*, add the user-assigned identity. Application Insights is created along with it. |

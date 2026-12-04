@@ -37,6 +37,8 @@ Diese Anleitung führt von losen Teilen bis zur ersten Nachricht in deiner eigen
 
 **Kosten:** Für eine kleine Runde fast nichts. IoT Hub läuft im Free-Tarif (8.000 Nachrichten pro Tag), die Function App bleibt im monatlichen Freikontingent des Flex-Consumption-Plans, Table Storage kostet ein paar Cent im Monat. Setz bei Application Insights eine Tagesobergrenze, damit die Logs keine Überraschung werden.
 
+Der Free-Tarif zählt in Blöcken von 0,5 KB, auch beim Lesen und Ändern von Twins. Ein ganzer Twin ist vom Backend aus gelesen etwa 3,7 KB groß (8 Blöcke, vor allem Metadaten, die Azure zu jedem Feld anhängt). Deshalb liest das Backend nie ganze Twins in einer Schleife: Admin-Seite, Update-Verteilung und tägliches Aufräumen nutzen eine Twin-Abfrage, die nur die nötigen Felder liefert (`backend/src/lib/twins.js`), die Admin-Seite hält die Firmware-Infos 10 Minuten vor (frisch, solange der Tab *Wartung* offen ist), und die Sende-Seite liest Einstellungen und Geräteinfo ihres Pagers nur einmal beim Laden; dort gespeicherte Einstellungen liegen zusätzlich in der Tabelle `Devices`. Den Verbrauch zeigt der IoT Hub unter *Overview* (IoT Hub Usage) oder *Metrics*.
+
 ## 2. Pager verkabeln
 
 Acht Kabel (sieben beim 7-Pin-Modul), Display direkt an den ESP32-C3. Die vollständige Tabelle, die Pin-Reihenfolge beider Module und Hinweise zu den Strapping-Pins stehen in [PINOUT.de.md](../firmware/docs/PINOUT.de.md).
@@ -64,7 +66,7 @@ Alles in einer Ressourcengruppe und einer Region anlegen. Die Namen unten sind B
 
 | Ressource | Einstellungen |
 |---|---|
-| **IoT Hub** `iot-circlecast` | Tarif **F1 (free)**, einer pro Abonnement. B1/S1 gehen auch. |
+| **IoT Hub** `iot-circlecast` | Tarif **F1 (free)**, einer pro Abonnement. S1 geht auch; B1 nicht (keine Cloud-to-Device-Nachrichten, keine Twins). |
 | **Speicherkonto** `stcirclecast` | StorageV2, LRS. Enthält die Tabellen (Geräte, Nachrichten, PINs). Die Tabellen entstehen beim ersten Zugriff von selbst. |
 | **Benutzerseitig zugewiesene verwaltete Identität** `id-circlecast` | Damit meldet sich das Backend an, nirgends Schlüssel. |
 | **Function App** `func-circlecast` | Hosting-Plan **Flex Consumption**, Runtime **Node.js 22**, Instanzspeicher 512 MB. Unter *Identität* die benutzerseitig zugewiesene Identität hinzufügen. Application Insights wird mit angelegt. |
