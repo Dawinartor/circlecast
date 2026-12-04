@@ -7,7 +7,7 @@ Monitoring of the Function App with Azure Monitor. All queries run live against 
 | File | What it is |
 | --- | --- |
 | `circlecast-requests.kql` | Source of the workspace function `CircleCastRequests`: every request with a readable area (`Bereich`) and action (`Aktion`) |
-| `circlecast-insights.workbook.json` | Workbook "CircleCast – Insights" with the tabs Überblick, Nachrichten and Betrieb |
+| `circlecast-insights.workbook.json` | Workbook "CircleCast – Insights" with the tabs Überblick, Nachrichten and Betrieb (with the IoT Hub usage) |
 | `alert-circlecast-health.kql` | Query of the alert rule `alert-circlecast-health` (cleanup missing, exceptions, errors in the log, delivery stopped during the day) |
 
 The workbook needs the function, so create the function first.
@@ -45,14 +45,30 @@ The admin page shows the same checks: the tab *Übersicht* has a tile *Systemsta
 
 ## Alerts
 
-Both alert rules send e-mails through the action group `ag-circlecast-alerts` (email only, no webhook; `ag-circlecast-budget` would stop the Function App).
+All alert rules send e-mails through the action group `ag-circlecast-alerts` (email only, no webhook; `ag-circlecast-budget` would stop the Function App).
 
 | Rule | Checks | Settings |
 | --- | --- | --- |
 | `alert-circlecast-daily-cap` | daily cap of the workspace reached (recommended rule, `_LogOperation`) | every hour, about 0.50 USD/month |
 | `alert-circlecast-health` | `alert-circlecast-health.kql` | every hour, override query time range 2 days, automatically resolve, about 0.50 USD/month |
+| `alert-circlecast-iothub-quota` | IoT Hub used more than 6,000 of its 8,000 daily messages (metric alert, see below) | every hour, lookback 1 hour |
 
 To change the health rule: test the query in Logs first (it should return no rows), then paste it into the rule's Condition. Don't use "Continue Editing Alert" from Logs unless you mean to replace the rule's query. The preview chart in the rule editor can show false hits because the checks use `now()`.
+
+### IoT Hub quota
+
+`alert-circlecast-iothub-quota` is a metric alert on the IoT Hub itself: it fires when **Total number of messages used** (`dailyMessageQuotaUsed`, Maximum) goes above 6,000 of the free tier's 8,000 a day, before the hub throttles. Metric alerts don't need the Log Analytics workspace and are much cheaper than log alerts. Create it once with the Azure CLI (the action group may sit in another resource group, so use its ID):
+
+```bash
+HUB_ID=$(az iot hub show --name <iot-hub> --query id -o tsv)
+AG_ID=$(az monitor action-group list --query "[?name=='ag-circlecast-alerts'].id" -o tsv)
+az monitor metrics alert create --name alert-circlecast-iothub-quota --resource-group rg-pager-dev-gwc-001 \
+  --scopes "$HUB_ID" --condition "max dailyMessageQuotaUsed > 6000" \
+  --window-size 1h --evaluation-frequency 1h --severity 2 --action "$AG_ID" \
+  --description "IoT Hub: more than 6,000 of 8,000 messages used today"
+```
+
+Or in the portal: IoT Hub → Monitoring → **Alerts** → **Create** → **Alert rule** → signal **Total number of messages used**, aggregation **Maximum**, operator **Greater than**, threshold **6000**, check every **1 hour**, lookback **1 hour** → action group `ag-circlecast-alerts`.
 
 ## Workbook
 
@@ -71,3 +87,4 @@ Notes:
 - Query cells are type 3 with `"visualization"`. The newer "Add data source + visualization" cells (type 15) could not be switched to a chart; copy an existing type-3 cell instead.
 - The workbook saves the current parameter values as defaults. Before saving, select the tab "Überblick" and "Last 7 days".
 - Some queries read log lines (`Queued message from …`, `Cleanup done …`). Changing these texts in the backend means updating the queries.
+- The tab "Betrieb" starts with the section **IoT Hub**: daily usage against the 8,000 (highest value per day and per hour), who uses it (twin reads from back end and devices, twin queries, twin updates, C2D messages, direct methods, per hour) and the average size per operation (512 bytes = 1 unit). These charts read the hub's platform metrics directly, no diagnostic setting or Log Analytics needed. The parameter **IoT Hub** picks the first IoT hub you can see (Resource Graph), so no hub name is stored in the file. The charts count operations, not 0.5 KB blocks.

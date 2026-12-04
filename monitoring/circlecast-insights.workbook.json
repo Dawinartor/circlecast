@@ -249,6 +249,237 @@
         "groupType": "editable",
         "items": [
           {
+            "type": 1,
+            "name": "text-iothub",
+            "content": {
+              "json": "## IoT Hub\nDer Free Tier erlaubt **8.000 Einheiten pro Tag à 0,5 KB** – auch Twin-Lesen, -Schreiben, -Abfragen und Direct Methods zählen, Registry-Operationen (Online-Status, Anlegen, Löschen) nicht. Der Zähler beginnt um 00:00 UTC (01:00 Berliner Zeit) neu. Die Diagramme unten zählen Vorgänge, nicht 0,5-KB-Blöcke: ein ganzer Twin vom Backend gelesen sind etwa 8 Blöcke, eine Twin-Abfrage pro Pager ein Bruchteil davon."
+            }
+          },
+          {
+            "type": 9,
+            "name": "param-iothub",
+            "content": {
+              "version": "KqlParameterItem/1.0",
+              "parameters": [
+                {
+                  "id": "b21552ee-2b54-51f6-9774-dac68a2673c0",
+                  "version": "KqlParameterItem/1.0",
+                  "name": "iothub",
+                  "label": "IoT Hub",
+                  "type": 5,
+                  "isRequired": true,
+                  "multiSelect": false,
+                  "query": "Resources\n| where type =~ \"microsoft.devices/iothubs\"\n| project id",
+                  "crossComponentResources": [
+                    "value::all"
+                  ],
+                  "typeSettings": {
+                    "additionalResourceOptions": [
+                      "value::1"
+                    ],
+                    "showDefault": false
+                  },
+                  "value": "value::1",
+                  "queryType": 1,
+                  "resourceType": "microsoft.resourcegraph/resources"
+                }
+              ],
+              "style": "pills",
+              "queryType": 1,
+              "resourceType": "microsoft.resourcegraph/resources"
+            }
+          },
+          {
+            "type": 10,
+            "name": "metric-iothub-quota",
+            "content": {
+              "chartId": "workbookc3749c2e-daae-5a84-8ae5-383a82108913",
+              "version": "MetricsItem/2.0",
+              "size": 0,
+              "chartType": 2,
+              "resourceType": "microsoft.devices/iothubs",
+              "metricScope": 0,
+              "resourceParameter": "iothub",
+              "resourceIds": [
+                "{iothub}"
+              ],
+              "timeContextFromParameter": "TimeRange",
+              "timeContext": {
+                "durationMs": 604800000
+              },
+              "timeGrain": "P1D",
+              "metrics": [
+                {
+                  "namespace": "microsoft.devices/iothubs",
+                  "metric": "microsoft.devices/iothubs--dailyMessageQuotaUsed",
+                  "aggregation": 3,
+                  "columnName": "Verbraucht (Max)"
+                }
+              ],
+              "title": "IoT Hub: Verbrauch pro Tag (Höchststand, Kontingent 8.000)",
+              "showPin": true,
+              "gridSettings": {
+                "rowLimit": 10000
+              }
+            }
+          },
+          {
+            "type": 10,
+            "name": "metric-iothub-quota-hourly",
+            "content": {
+              "chartId": "workbook1ef84160-eb18-567a-99e7-4dcc9e803403",
+              "version": "MetricsItem/2.0",
+              "size": 0,
+              "chartType": 2,
+              "resourceType": "microsoft.devices/iothubs",
+              "metricScope": 0,
+              "resourceParameter": "iothub",
+              "resourceIds": [
+                "{iothub}"
+              ],
+              "timeContextFromParameter": "TimeRange",
+              "timeContext": {
+                "durationMs": 604800000
+              },
+              "timeGrain": "PT1H",
+              "metrics": [
+                {
+                  "namespace": "microsoft.devices/iothubs",
+                  "metric": "microsoft.devices/iothubs--dailyMessageQuotaUsed",
+                  "aggregation": 3,
+                  "columnName": "Verbraucht (Max)"
+                }
+              ],
+              "title": "IoT Hub: Verbrauch im Tagesverlauf (stündlich, steigt bis zum Reset um 01:00)",
+              "showPin": true,
+              "gridSettings": {
+                "rowLimit": 10000
+              }
+            }
+          },
+          {
+            "type": 10,
+            "name": "metric-iothub-ops",
+            "content": {
+              "chartId": "workbooke0ae6abb-4eef-589b-a6df-4d569c2e17b6",
+              "version": "MetricsItem/2.0",
+              "size": 0,
+              "chartType": 2,
+              "resourceType": "microsoft.devices/iothubs",
+              "metricScope": 0,
+              "resourceParameter": "iothub",
+              "resourceIds": [
+                "{iothub}"
+              ],
+              "timeContextFromParameter": "TimeRange",
+              "timeContext": {
+                "durationMs": 604800000
+              },
+              "timeGrain": "PT1H",
+              "metrics": [
+                {
+                  "namespace": "microsoft.devices/iothubs",
+                  "metric": "microsoft.devices/iothubs--c2d.twin.read.success",
+                  "aggregation": 1,
+                  "columnName": "Twin lesen (Backend)"
+                },
+                {
+                  "namespace": "microsoft.devices/iothubs",
+                  "metric": "microsoft.devices/iothubs--d2c.twin.read.success",
+                  "aggregation": 1,
+                  "columnName": "Twin lesen (Pager)"
+                },
+                {
+                  "namespace": "microsoft.devices/iothubs",
+                  "metric": "microsoft.devices/iothubs--twinQueries.success",
+                  "aggregation": 1,
+                  "columnName": "Twin-Abfragen"
+                },
+                {
+                  "namespace": "microsoft.devices/iothubs",
+                  "metric": "microsoft.devices/iothubs--c2d.twin.update.success",
+                  "aggregation": 1,
+                  "columnName": "Twin schreiben (Backend)"
+                },
+                {
+                  "namespace": "microsoft.devices/iothubs",
+                  "metric": "microsoft.devices/iothubs--d2c.twin.update.success",
+                  "aggregation": 1,
+                  "columnName": "Twin schreiben (Pager)"
+                },
+                {
+                  "namespace": "microsoft.devices/iothubs",
+                  "metric": "microsoft.devices/iothubs--c2d.commands.egress.complete.success",
+                  "aggregation": 1,
+                  "columnName": "Nachrichten an Pager (C2D)"
+                },
+                {
+                  "namespace": "microsoft.devices/iothubs",
+                  "metric": "microsoft.devices/iothubs--c2d.methods.success",
+                  "aggregation": 1,
+                  "columnName": "Direct Methods (Fernreset)"
+                }
+              ],
+              "title": "IoT Hub: Wer verbraucht? Vorgänge pro Stunde",
+              "showPin": true,
+              "gridSettings": {
+                "rowLimit": 10000
+              }
+            }
+          },
+          {
+            "type": 10,
+            "name": "metric-iothub-sizes",
+            "content": {
+              "chartId": "workbook6d966b6a-9546-5040-a745-cebaa53ebdec",
+              "version": "MetricsItem/2.0",
+              "size": 0,
+              "chartType": 2,
+              "resourceType": "microsoft.devices/iothubs",
+              "metricScope": 0,
+              "resourceParameter": "iothub",
+              "resourceIds": [
+                "{iothub}"
+              ],
+              "timeContextFromParameter": "TimeRange",
+              "timeContext": {
+                "durationMs": 604800000
+              },
+              "timeGrain": "PT1H",
+              "metrics": [
+                {
+                  "namespace": "microsoft.devices/iothubs",
+                  "metric": "microsoft.devices/iothubs--c2d.twin.read.size",
+                  "aggregation": 4,
+                  "columnName": "Twin lesen (Backend)"
+                },
+                {
+                  "namespace": "microsoft.devices/iothubs",
+                  "metric": "microsoft.devices/iothubs--d2c.twin.read.size",
+                  "aggregation": 4,
+                  "columnName": "Twin lesen (Pager)"
+                },
+                {
+                  "namespace": "microsoft.devices/iothubs",
+                  "metric": "microsoft.devices/iothubs--twinQueries.resultSize",
+                  "aggregation": 4,
+                  "columnName": "Twin-Abfrage (Ergebnis)"
+                },
+                {
+                  "namespace": "microsoft.devices/iothubs",
+                  "metric": "microsoft.devices/iothubs--c2d.twin.update.size",
+                  "aggregation": 4,
+                  "columnName": "Twin schreiben (Backend)"
+                }
+              ],
+              "title": "IoT Hub: Größe pro Vorgang in Bytes (Durchschnitt; 512 Bytes = 1 Einheit)",
+              "showPin": true,
+              "gridSettings": {
+                "rowLimit": 10000
+              }
+            }
+          },
+          {
             "type": 3,
             "name": "query-nachtruhe",
             "content": {

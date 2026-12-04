@@ -7,7 +7,7 @@ Monitoring der Function App mit Azure Monitor. Alle Abfragen laufen live gegen d
 | Datei | Was es ist |
 | --- | --- |
 | `circlecast-requests.kql` | Quelltext der Workspace-Funktion `CircleCastRequests`: jeder Request mit lesbarem Bereich (`Bereich`) und Aktion (`Aktion`) |
-| `circlecast-insights.workbook.json` | Workbook „CircleCast – Insights“ mit den Tabs Überblick, Nachrichten und Betrieb |
+| `circlecast-insights.workbook.json` | Workbook „CircleCast – Insights“ mit den Tabs Überblick, Nachrichten und Betrieb (mit dem IoT-Hub-Verbrauch) |
 | `alert-circlecast-health.kql` | Abfrage der Alert-Regel `alert-circlecast-health` (Aufräumen fehlt, Exceptions, Fehler im Log, Zustellung steht tagsüber) |
 
 Das Workbook braucht die Funktion, also zuerst die Funktion anlegen.
@@ -45,14 +45,30 @@ Die Admin-Seite zeigt dieselben Prüfungen: Im Tab *Übersicht* eine Kachel *Sys
 
 ## Alerts
 
-Beide Alert-Regeln schicken E-Mails über die Aktionsgruppe `ag-circlecast-alerts` (nur E-Mail, kein Webhook; `ag-circlecast-budget` würde die Function App stoppen).
+Alle Alert-Regeln schicken E-Mails über die Aktionsgruppe `ag-circlecast-alerts` (nur E-Mail, kein Webhook; `ag-circlecast-budget` würde die Function App stoppen).
 
 | Regel | Prüft | Einstellungen |
 | --- | --- | --- |
 | `alert-circlecast-daily-cap` | Tageslimit des Workspaces erreicht (empfohlene Regel, `_LogOperation`) | stündlich, ca. 0,50 USD/Monat |
 | `alert-circlecast-health` | `alert-circlecast-health.kql` | stündlich, Override query time range 2 Tage, automatisch auflösen, ca. 0,50 USD/Monat |
+| `alert-circlecast-iothub-quota` | IoT Hub hat mehr als 6.000 seiner 8.000 Messages pro Tag verbraucht (Metrik-Alert, siehe unten) | stündlich, Lookback 1 Stunde |
 
 Health-Regel ändern: Abfrage zuerst in Logs testen (sollte keine Zeilen liefern), dann in die Condition der Regel einfügen. Aus Logs heraus nicht „Continue Editing Alert“ klicken, außer man will die Abfrage der Regel ersetzen. Das Vorschau-Diagramm im Regel-Editor kann falsche Treffer zeigen, weil die Prüfungen `now()` verwenden.
+
+### IoT-Hub-Kontingent
+
+`alert-circlecast-iothub-quota` ist ein Metrik-Alert direkt auf dem IoT Hub: Er meldet sich, wenn **Total number of messages used** (`dailyMessageQuotaUsed`, Maximum) über 6.000 der 8.000 Einheiten pro Tag im Free Tier steigt, bevor der Hub drosselt. Metrik-Alerts brauchen den Log-Analytics-Workspace nicht und sind deutlich günstiger als Log-Alerts. Einmal mit der Azure CLI anlegen (die Aktionsgruppe kann in einer anderen Ressourcengruppe liegen, deshalb über ihre ID):
+
+```bash
+HUB_ID=$(az iot hub show --name <iot-hub> --query id -o tsv)
+AG_ID=$(az monitor action-group list --query "[?name=='ag-circlecast-alerts'].id" -o tsv)
+az monitor metrics alert create --name alert-circlecast-iothub-quota --resource-group rg-pager-dev-gwc-001 \
+  --scopes "$HUB_ID" --condition "max dailyMessageQuotaUsed > 6000" \
+  --window-size 1h --evaluation-frequency 1h --severity 2 --action "$AG_ID" \
+  --description "IoT Hub: mehr als 6.000 von 8.000 Messages heute verbraucht"
+```
+
+Oder im Portal: IoT Hub → Monitoring → **Alerts** → **Create** → **Alert rule** → Signal **Total number of messages used**, Aggregation **Maximum**, Operator **Greater than**, Schwelle **6000**, Prüfung alle **1 hour**, Lookback **1 hour** → Aktionsgruppe `ag-circlecast-alerts`.
 
 ## Workbook
 
@@ -71,3 +87,4 @@ Hinweise:
 - Abfragezellen sind Typ 3 mit `"visualization"`. Die neueren Zellen „Add data source + visualization“ (Typ 15) ließen sich nicht auf ein Diagramm umstellen; stattdessen eine vorhandene Typ-3-Zelle kopieren.
 - Das Workbook speichert die aktuellen Parameterwerte als Standard. Vor dem Speichern Tab „Überblick“ und „Last 7 days“ wählen.
 - Einige Abfragen lesen Log-Zeilen (`Queued message from …`, `Cleanup done …`). Wer diese Texte im Backend ändert, muss die Abfragen nachziehen.
+- Der Tab „Betrieb“ beginnt mit dem Abschnitt **IoT Hub**: Tagesverbrauch gegen die 8.000 (Höchststand pro Tag und pro Stunde), wer verbraucht (Twin lesen von Backend und Pagern, Twin-Abfragen, Twin schreiben, C2D-Nachrichten, Direct Methods, pro Stunde) und die durchschnittliche Größe pro Vorgang (512 Bytes = 1 Einheit). Diese Diagramme lesen die Plattform-Metriken des Hubs direkt, ohne Diagnostic setting und ohne Log Analytics. Der Parameter **IoT Hub** nimmt den ersten IoT Hub, den du sehen darfst (Resource Graph), so steht kein Hub-Name in der Datei. Die Diagramme zählen Vorgänge, nicht 0,5-KB-Blöcke.
