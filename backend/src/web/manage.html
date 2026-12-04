@@ -53,7 +53,20 @@ button:disabled{opacity:.45;cursor:default}
 .inline input{flex:1}
 .hint{font-size:13px;color:var(--muted);display:flex;justify-content:space-between}
 .over{color:var(--err);font-weight:600}
-.pin{font:600 36px/1.2 ui-monospace,monospace;letter-spacing:4px;text-align:center;padding:8px 0 2px}
+#pairResult:not(.hidden){display:flex;flex-direction:column;gap:10px}
+.pair-row{display:flex;gap:12px;align-items:center}
+.pair-icon{width:38px;height:38px;border-radius:50%;border:2px solid var(--teal);color:var(--teal);display:flex;align-items:center;justify-content:center;flex:none}
+.pair-icon.done{background:var(--teal-bg)}
+.pin-digits{display:flex;justify-content:center;gap:6px;margin:8px 0 2px}
+.pin-digits span{width:42px;height:54px;border-radius:10px;background:var(--bg);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font:600 28px ui-monospace,monospace;transition:opacity .3s}
+.pin-digits span.gap{width:8px;border:0;background:none}
+.pin-digits.expired span{opacity:.3}
+.pin-bar{height:3px;border-radius:2px;background:var(--line);overflow:hidden}
+.pin-bar i{display:block;height:100%;background:var(--teal);transition:width 1s linear}
+.pin-left{text-align:center;margin-top:-4px}
+.pin-steps{list-style:none;margin:2px 0 0;padding:12px 0 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.pin-steps li{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--muted)}
+.pin-steps b{width:20px;height:20px;border-radius:50%;background:var(--teal-bg);color:var(--teal);font-size:11px;display:flex;align-items:center;justify-content:center;flex:none}
 .msg{padding:10px 12px;border-radius:10px;font-size:14px;margin-top:10px}
 .ok{background:var(--teal-bg);color:var(--teal)}.bad{background:var(--err-bg);color:var(--err)}
 .hidden{display:none}
@@ -190,12 +203,29 @@ button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px
 
   <h2 id="pairHead">Pager hinzufügen</h2>
   <div class="card"><div class="form">
-    <div class="inline"><button id="pair">PIN erzeugen</button></div>
-    <div class="meta">Der Pager bekommt eine zufällige Geräte-ID.</div>
+    <div class="pair-row" id="pairIdle">
+      <div class="pair-icon"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></div>
+      <div class="grow"><div class="title">Neuen Pager koppeln</div><div class="meta">PIN gilt 15 Minuten.</div></div>
+      <button id="pair">PIN erzeugen</button>
+    </div>
     <div id="pairResult" class="hidden">
-      <div class="pin" id="pinValue"></div>
-      <div class="hint"><span id="pinFor"></span><span id="pinTimer"></span></div>
-      <div class="meta">Am neuen Pager BOOT 8 s halten, mit dem Setup-WLAN verbinden und die PIN eintragen.</div>
+      <div class="pair-row">
+        <div class="grow"><div class="title">PIN für den neuen Pager</div><div class="meta id" id="pinFor"></div></div>
+        <button class="ghost" id="pairAgain">Neue PIN</button>
+      </div>
+      <div class="pin-digits" id="pinValue" aria-live="polite"></div>
+      <div class="pin-bar"><i id="pinBar"></i></div>
+      <div class="meta pin-left" id="pinTimer"></div>
+      <ol class="pin-steps">
+        <li><b>1</b>Am Pager BOOT 8 Sekunden halten</li>
+        <li><b>2</b>QR-Code auf dem Display scannen</li>
+        <li><b>3</b>PIN eintragen – fertig</li>
+      </ol>
+    </div>
+    <div id="pairDone" class="pair-row hidden">
+      <div class="pair-icon done"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div class="grow"><div class="title">Pager gekoppelt</div><div class="meta"><span class="id" id="pairedId"></span> ist jetzt im Circle.</div></div>
+      <button class="ghost" id="pairNext">Noch einen</button>
     </div>
     <div id="pairError" class="msg bad hidden"></div>
   </div></div>
@@ -1038,26 +1068,52 @@ async function resetCircle(scope, button) {
   load();
 }
 
+// Pairing: idle → PIN open (countdown, asks every 3 s whether it was redeemed) → paired.
+// The status check reads only the Pairings table, so polling costs no IoT Hub messages.
+let pinPoll = null;
+function pairState(state) {
+  show('pairIdle', state === 'idle');
+  show('pairResult', state === 'open');
+  show('pairDone', state === 'done');
+  if (state !== 'open') { clearInterval(pinTimer); clearInterval(pinPoll); }
+}
+
 async function pair() {
   show('pairError', false);
-  $('pair').disabled = true;
+  $('pair').disabled = $('pairAgain').disabled = true;
   try {
     const { res, body } = await api('pairing', { method: 'POST', body: '{}' });
     if (!res.ok) { message('pairError', body.error || 'PIN konnte nicht erzeugt werden.', false); show('pairError', true); return; }
-    $('pinValue').textContent = body.pin.slice(0, 3) + ' ' + body.pin.slice(3);
-    $('pinFor').textContent = 'für ' + body.deviceId;
-    show('pairResult', true);
-    clearInterval(pinTimer);
+    const digits = $('pinValue');
+    digits.replaceChildren(...[...body.pin].flatMap((c, i) => i === 3 ? [el('span', 'gap'), el('span', null, c)] : [el('span', null, c)]));
+    digits.classList.remove('expired');
+    digits.setAttribute('aria-label', 'PIN ' + body.pin);
+    $('pinFor').textContent = body.deviceId;
+    $('pairedId').textContent = body.deviceId;
+    pairState('open');
+
+    const end = new Date(body.expiresAt).getTime();
+    const total = Math.max(1, (end - Date.now()) / 1000);
     const tick = () => {
-      const s = Math.max(0, Math.round((new Date(body.expiresAt).getTime() - Date.now()) / 1000));
-      $('pinTimer').textContent = s ? 'noch ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : 'abgelaufen';
-      $('pinValue').style.opacity = s ? 1 : 0.35;
-      if (!s) clearInterval(pinTimer);
+      const s = Math.max(0, Math.round((end - Date.now()) / 1000));
+      $('pinBar').style.width = (s / total * 100) + '%';
+      $('pinTimer').textContent = s ? 'noch ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : 'Abgelaufen';
+      if (!s) { digits.classList.add('expired'); clearInterval(pinTimer); clearInterval(pinPoll); }
     };
     tick();
     pinTimer = setInterval(tick, 1000);
+
+    const poll = async () => {
+      if (document.hidden) return;
+      try {
+        const { res: r, body: b } = await api('pairing/' + body.pin);
+        if (r.ok && b.used) { pairState('done'); load(); }
+        else if (r.ok && b.expired) clearInterval(pinPoll);
+      } catch {}
+    };
+    pinPoll = setInterval(poll, 3000);
   } finally {
-    $('pair').disabled = false;
+    $('pair').disabled = $('pairAgain').disabled = false;
   }
 }
 
@@ -1130,6 +1186,7 @@ async function instant() {
 }
 
 function logout(reason) {
+  pairState('idle');
   key = null;
   writeKey(null);
   data = null;
@@ -1150,6 +1207,8 @@ $('saveKey').addEventListener('click', () => {
 });
 $('key').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('saveKey').click(); });
 $('pair').addEventListener('click', pair);
+$('pairAgain').addEventListener('click', pair);
+$('pairNext').addEventListener('click', () => pairState('idle'));
 $('resetPagers').addEventListener('click', (e) => resetCircle('pagers', e.currentTarget));
 $('resetCircle').addEventListener('click', (e) => resetCircle('circle', e.currentTarget));
 $('broadcastText').addEventListener('input', updateBroadcastCount);

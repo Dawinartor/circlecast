@@ -115,7 +115,7 @@ npm install
 func azure functionapp publish func-circlecast --javascript
 ```
 
-Am Ende listet `func` die gefundenen Funktionen: `assets`, `brightness`, `claim`, `dispatch`, `firmware`, `manage-*`, `page`, `pairing`, `send` und `status`. Ist die Liste leer, fehlt meist `node_modules`. `npm install` ausführen und erneut veröffentlichen.
+Am Ende listet `func` die gefundenen Funktionen: `assets`, `brightness`, `claim`, `dispatch`, `firmware`, `manage-*`, `page`, `pairing`, `pairing-status`, `send` und `status`. Ist die Liste leer, fehlt meist `node_modules`. `npm install` ausführen und erneut veröffentlichen.
 
 Für lokale Läufe mit `func start` die Datei `backend/local.settings.json` anlegen (sie ist in `.gitignore`). Lokal meldet sich das Backend mit deinem `az login`-Konto an, dieses Konto braucht also dieselben zwei Rollen wie die verwaltete Identität.
 
@@ -164,7 +164,7 @@ Für lokale Läufe mit `func start` die Datei `backend/local.settings.json` anle
 
 1. `https://<deine-function-app>/api/manage` öffnen.
 2. Die Seite fragt nach einem Schlüssel: den Schlüssel *App-Schlüssel → default* der Function App verwenden. Der Browser merkt ihn sich.
-3. Tab **Circle** → **Pager hinzufügen**, oder der gleichnamige Knopf in der **Übersicht**: **PIN erzeugen** tippen. Die PIN gilt 15 Minuten. Pager haben keine Namen, jeder bekommt eine zufällige Geräte-ID wie `pager-3fa91c`, die die Admin-Seite anzeigt.
+3. Tab **Circle** → **Pager hinzufügen**, oder der gleichnamige Knopf in der **Übersicht**: **PIN erzeugen** tippen. Die PIN gilt 15 Minuten, ein Balken zeigt die Restzeit. Pager haben keine Namen, jeder bekommt eine zufällige Geräte-ID wie `pager-3fa91c`, die über der PIN steht. Sobald der Pager die PIN eingelöst hat, zeigt die Karte **Pager gekoppelt**. Die Seite fragt dafür alle 3 Sekunden nur die Pairings-Tabelle ab, das kostet keine IoT-Hub-Nachrichten.
 
 **Pager einrichten**
 
@@ -190,7 +190,7 @@ Solange deine Nachricht wartet, zeigt die Sende-Seite **Deine Nachricht wartet**
 
 Am Pager quittiert ein kurzer Druck eine Nachricht und holt das Logo zurück. Nach einem Neustart erscheint die letzte Nachricht wieder.
 
-**Einstellungen und Geräteinfo:** Die Sende-Seite hat einen zweiten Tab, **Einstellungen**. Dort stellst du die Helligkeit ein (5–100 %, nur 8-Pin-Modul), wählst, was der Pager in der Nachtruhe zeigt (**Anzeige in der Nachtruhe**: unter *Pager Hintergrund* Logo, Uhrzeit und Datum einzeln an- und abwählen, ohne Auswahl bleibt das Display dunkel; das Uhrzeit Format 14:05, 14:05:30 oder 2:05 PM, das Datum Format 24.12., Do, 24. Dez. oder 24.12.2026, und die Helligkeit in dieser Zeit, ab Werk 20 %; der Augen-Knopf in der Ecke dieser Karte zeigt den Standby 15 Sekunden lang am Pager, auch tagsüber, ein kurzer Druck am Pager beendet ihn früher), und siehst Online-Status, WLAN, Firmware-Version, Kopplungsdatum und Geräte-ID des Pagers. Beides erreicht den Pager über seinen Device Twin, wirkt sofort und bleibt nach einem Neustart erhalten.
+**Einstellungen und Geräteinfo:** Die Sende-Seite hat einen zweiten Tab, **Einstellungen**. Dort stellst du die Helligkeit ein (5–100 %, nur 8-Pin-Modul), wählst, was der Pager in der Nachtruhe zeigt (**Anzeige in der Nachtruhe**: unter *Pager Hintergrund* Logo, Uhrzeit und Datum einzeln an- und abwählen, ohne Auswahl bleibt das Display dunkel; das Uhrzeit Format 14:05, 14:05:30 oder 2:05 PM, das Datum Format 24.12., Do, 24. Dez. oder 24.12.2026, und die Helligkeit in dieser Zeit, ab Werk 20 %; der Augen-Knopf in der Ecke dieser Karte zeigt den Standby 15 Sekunden lang am Pager, auch tagsüber, ein kurzer Druck am Pager beendet ihn früher), und siehst Geräte-ID, Online-Status, WLAN, Firmware-Version und Kopplungsdatum des Pagers. Beides erreicht den Pager über seinen Device Twin, wirkt sofort und bleibt nach einem Neustart erhalten.
 
 ## 8. Regeln des Circles
 

@@ -1,6 +1,8 @@
 // POST /api/pairing  (admin only, protected by the function key)
 // Body: {}
-// Creates a 6-digit PIN, valid for 15 minutes. Pagers have no names, only a random device ID. The IoT Hub device is only created
+// Creates a 6-digit PIN, valid for 15 minutes.
+// GET /api/pairing/{pin}  (admin only): {used, expired}. The admin page asks every few seconds while a PIN is open,
+// to show "Pager gekoppelt". Reads only the Pairings table, so it costs no IoT Hub messages. Pagers have no names, only a random device ID. The IoT Hub device is only created
 // when the PIN is redeemed (see claim.js). Expired PINs leave nothing behind.
 const { app } = require('@azure/functions');
 const crypto = require('node:crypto');
@@ -37,5 +39,17 @@ app.http('pairing', {
 
     context.log(`PIN created for ${deviceId}, valid until ${expiresAt}`);
     return { jsonBody: { pin, deviceId, expiresAt } };
+  },
+});
+app.http('pairing-status', {
+  methods: ['GET'],
+  authLevel: 'function',
+  route: 'pairing/{pin}',
+  handler: async (request) => {
+    const pin = String(request.params.pin ?? '');
+    if (!/^\d{6}$/.test(pin)) return { status: 400, jsonBody: { error: 'Ungültige PIN.' } };
+    const pairing = await getOrNull(await table('Pairings'), 'pin', pin);
+    if (!pairing) return { status: 404, jsonBody: { error: 'PIN nicht gefunden.' } };
+    return { jsonBody: { used: !!pairing.used, expired: new Date(pairing.expiresAt) < new Date() } };
   },
 });

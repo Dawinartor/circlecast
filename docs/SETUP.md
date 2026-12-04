@@ -117,7 +117,7 @@ npm install
 func azure functionapp publish func-circlecast --javascript
 ```
 
-At the end, `func` lists the functions it found: `assets`, `brightness`, `claim`, `dispatch`, `firmware`, `manage-*`, `page`, `pairing`, `send` and `status`. If that list is empty, `node_modules` is probably missing. Run `npm install` and publish again.
+At the end, `func` lists the functions it found: `assets`, `brightness`, `claim`, `dispatch`, `firmware`, `manage-*`, `page`, `pairing`, `pairing-status`, `send` and `status`. If that list is empty, `node_modules` is probably missing. Run `npm install` and publish again.
 
 For local runs with `func start`, create `backend/local.settings.json` (it is git-ignored). Locally, the backend signs in with your `az login` account, so that account needs the same two roles as the managed identity.
 
@@ -166,7 +166,7 @@ For local runs with `func start`, create `backend/local.settings.json` (it is gi
 
 1. Open `https://<your-function-app>/api/manage`.
 2. It asks for a key: use the Function App's *App keys → default* key. The browser remembers it.
-3. Tab **Circle** → **Pager hinzufügen** (add pager), or the button of the same name on the **Übersicht** (overview): tap **PIN erzeugen** (create PIN). The PIN is valid for 15 minutes. Pagers have no names; each gets a random device ID like `pager-3fa91c`, which the admin page shows.
+3. Tab **Circle** → **Pager hinzufügen** (add pager), or the button of the same name on the **Übersicht** (overview): tap **PIN erzeugen** (create PIN). The PIN is valid for 15 minutes; a bar shows the time left. Pagers have no names; each gets a random device ID like `pager-3fa91c`, shown above the PIN. As soon as the pager has redeemed the PIN, the card shows **Pager gekoppelt** (pager paired). For this the page asks the Pairings table every 3 seconds, which costs no IoT Hub messages.
 
 **Set up the pager**
 
@@ -192,7 +192,7 @@ While your message waits, the send page shows **Deine Nachricht wartet** (your m
 
 On the pager, a short press acknowledges a message and brings back the logo. After a restart the latest message is shown again.
 
-**Settings and device info:** The send page has a second tab, **Einstellungen** (settings). There you set the brightness (5–100 %, 8-pin module only), choose what the pager shows during the quiet hours (**Anzeige in der Nachtruhe**: under *Pager Hintergrund* switch logo, clock and date on and off one by one, nothing at all keeps the display dark; the clock format 14:05, 14:05:30 or 2:05 PM, the date format 24.12., Do, 24. Dez. or 24.12.2026, and the brightness during that time, 20 % by default; the eye button in the corner of that card shows the standby on the pager for 15 seconds, also during the day, and a short press on the pager ends it early), and see the pager's online state, Wi-Fi, firmware version, pairing date and device ID. Both settings go to the pager through its device twin, take effect immediately and survive a restart.
+**Settings and device info:** The send page has a second tab, **Einstellungen** (settings). There you set the brightness (5–100 %, 8-pin module only), choose what the pager shows during the quiet hours (**Anzeige in der Nachtruhe**: under *Pager Hintergrund* switch logo, clock and date on and off one by one, nothing at all keeps the display dark; the clock format 14:05, 14:05:30 or 2:05 PM, the date format 24.12., Do, 24. Dez. or 24.12.2026, and the brightness during that time, 20 % by default; the eye button in the corner of that card shows the standby on the pager for 15 seconds, also during the day, and a short press on the pager ends it early), and see the pager's device ID, online state, Wi-Fi, firmware version and pairing date. Both settings go to the pager through its device twin, take effect immediately and survive a restart.
 
 ## 8. Rules of the circle
 
@@ -291,7 +291,8 @@ The display fonts contain ASCII, Latin-1 and common punctuation. For other scrip
 | Jetzt senden / Vorgezogen | Send now / sent early |
 | Admin (badge) | message sent by the admin through the queue |
 | gesperrt | disabled (in IoT Hub) |
-| Pager hinzufügen · PIN erzeugen | Add pager · create PIN |
+| Pager hinzufügen · Neuen Pager koppeln · PIN erzeugen | Add pager · pair a new pager · create PIN |
+| Neue PIN · Pager gekoppelt · Noch einen | New PIN · pager paired · another one |
 | Entfernen | Remove (from the circle) |
 | Gefahrenzone · Alle Pager entfernen · Circle zurücksetzen | Danger zone · remove all pagers · reset circle |
 | Aus dem Circle entfernt (display) | Removed from the circle |

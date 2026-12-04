@@ -171,11 +171,11 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
     <div class="card">
       <h2>Geräteinfo</h2>
       <dl>
+        <dt>Geräte-ID</dt><dd id="infoId" class="mono"></dd>
         <dt>Status</dt><dd id="infoState"></dd>
         <dt>WLAN</dt><dd id="infoWifi"></dd>
         <dt>Firmware</dt><dd id="infoFirmware"></dd>
         <dt>Im Circle seit</dt><dd id="infoPaired"></dd>
-        <dt>Geräte-ID</dt><dd id="infoId" class="mono"></dd>
       </dl>
     </div>
   </section>
