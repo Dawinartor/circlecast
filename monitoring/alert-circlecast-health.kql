@@ -4,6 +4,9 @@
 // override query time range 2 days (the cleanup check looks back 2 days),
 // automatically resolve alerts on, action group ag-circlecast-alerts (email only).
 // Problem/Details texts are German because they end up in the alert e-mail.
+// Exceptions and errors count only with an OperationName (inside one of our functions). The host
+// logs errors without one when a deploy restarts the worker ("The request stream was aborted",
+// "Exception encountered while listening to EventStream"); those fired the rule on 04.12.2026.
 let JetztBerlin = datetime_utc_to_local(now(), "Europe/Berlin");
 let Aufraeumen = AppTraces
     | where TimeGenerated > ago(2d)
@@ -14,12 +17,12 @@ let Aufraeumen = AppTraces
               Details = iff(isnull(Letzter), "Kein Lauf in den letzten 2 Tagen",
                             strcat("Letzter Lauf: ", format_datetime(datetime_utc_to_local(Letzter, "Europe/Berlin"), "dd.MM. HH:mm")));
 let Exceptions = AppExceptions
-    | where TimeGenerated > ago(1h)
+    | where TimeGenerated > ago(1h) and isnotempty(OperationName)   // only from our functions, not from the host
     | summarize Anzahl = count(), Beispiel = take_any(OuterMessage)
     | where Anzahl > 0
     | project Problem = "Exceptions im Backend", Details = strcat(Anzahl, "x, z. B.: ", Beispiel);
 let Fehler = AppTraces
-    | where TimeGenerated > ago(1h) and SeverityLevel >= 3
+    | where TimeGenerated > ago(1h) and SeverityLevel >= 3 and isnotempty(OperationName)
     | summarize Anzahl = count(), Beispiel = take_any(Message)
     | where Anzahl > 0
     | project Problem = "Fehler im Log", Details = strcat(Anzahl, "x, z. B.: ", Beispiel);
