@@ -30,6 +30,14 @@ cd backend && func azure functionapp publish <deine-function-app> --javascript &
 
 Scheitert das Deployment mit „deployment ID couldn't be found“, ist die Function App gestoppt. Erst starten.
 
+Danach prüfen, ob alles läuft:
+
+```bash
+node backend/scripts/smoke-test.mjs https://<deine-function-app>.azurewebsites.net
+```
+
+Das Skript ruft `/api/health` (Table Storage, IoT Hub, Heartbeats der Timer), die Sende-Seite, die Admin-Seite und eine Datei auf und endet mit 1, wenn etwas fehlschlägt. Mit gesetztem `CIRCLECAST_FUNCTION_KEY` prüft es auch die Admin-API. Direkt nach dem ersten Deploy mit Patch 51 zeigt `cleanup` „degraded (no run yet)“, bis es um 6:30 das erste Mal gelaufen ist.
+
 ## 4. Verteilen
 
 Admin-Seite → Tab **Wartung** → **„Update verteilen“**. Die Zahl am Tab zeigt, wie viele Pager darauf warten, die *Übersicht* nennt sie unter *Zu tun*.

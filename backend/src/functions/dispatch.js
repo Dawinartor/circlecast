@@ -4,6 +4,7 @@
 // (lib/queue.js). Once a minute is about 43,000 runs a month, well below the free grant.
 const { app } = require('@azure/functions');
 const { table } = require('../lib/clients');
+const { beat } = require('../lib/heartbeat');
 const { sendCircleMessage } = require('../lib/delivery');
 const { isQuiet } = require('../lib/rules');
 const { queueSettings, queuedMessages, releaseDueParked, lastSent, nextTurns, nextSlot, pickNext } = require('../lib/queue');
@@ -13,6 +14,7 @@ app.timer('dispatch', {
   handler: async (timer, context) => {
     const released = await releaseDueParked();
     if (released) context.log(`${released} parked message(s) back at the front of the queue`);
+    await beat('dispatch', context);   // the timer runs; GET /api/health checks this
     if (isQuiet()) return;
 
     const settings = await queueSettings();

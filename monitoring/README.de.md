@@ -27,7 +27,19 @@ az monitor log-analytics workspace saved-search create \
   --saved-query "$(cat monitoring/circlecast-requests.kql)"
 ```
 
-Derselbe Befehl noch einmal überschreibt die Funktion. Kommt in `backend/src/functions` eine Funktion dazu oder wird umbenannt, in `circlecast-requests.kql` eintragen und den Befehl erneut ausführen. Unbekannte Funktionen erscheinen trotzdem, im Bereich „Sonstiges“ mit ihrem Rohnamen.
+Derselbe Befehl noch einmal überschreibt die Funktion (nach Patch 51 nötig, der `health` ergänzt). Kommt in `backend/src/functions` eine Funktion dazu oder wird umbenannt, in `circlecast-requests.kql` eintragen und den Befehl erneut ausführen. Unbekannte Funktionen erscheinen trotzdem, im Bereich „Sonstiges“ mit ihrem Rohnamen.
+
+## Health-Check
+
+`GET /api/health` (anonym) beantwortet, ob CircleCast läuft: Table Storage und IoT Hub erreichbar, und wann die Timer `dispatch` und `cleanup` zuletzt liefen (Heartbeats in der Tabelle `State`, Zeilen `heartbeat-dispatch` und `heartbeat-cleanup`).
+
+| Prüfung | ok | degraded | fail |
+| --- | --- | --- | --- |
+| `tables`, `iothub` | erreichbar | – | nicht erreichbar |
+| `dispatch` | letzter Lauf höchstens 3 Min. her, oder Nachtruhe (plus 15 Min. danach) | 3–10 Min. | über 10 Min. |
+| `cleanup` | letzter Lauf höchstens 26 Std. her | 26–50 Std. oder noch kein Lauf | über 50 Std. |
+
+Statuscode 200 bei ok und degraded, 503 bei fail. Die Antwort enthält keine Geräte-IDs und keine Fehlertexte; Details landen als Warnung im Log (`Health: …`). `backend/scripts/smoke-test.mjs` nutzt ihn nach jedem Deploy (siehe `docs/RELEASE.de.md`).
 
 ## Alerts
 

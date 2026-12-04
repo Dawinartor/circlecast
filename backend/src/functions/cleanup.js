@@ -11,6 +11,7 @@
 const { app } = require('@azure/functions');
 const { table, registry } = require('../lib/clients');
 const { pairedDeviceIds } = require('../lib/delivery');
+const { beat } = require('../lib/heartbeat');
 const { removeDevice } = require('../lib/devices');
 const { RULES, quietTwin, berlinParts, retentionCutoff, messageTime } = require('../lib/rules');
 
@@ -132,6 +133,7 @@ async function runCleanup(context) {
     `Throttle ${n(result.throttle)}, Messages ${n(result.messages)}; twins: lastMessage removed ${n(result.twins?.cleared)}, ` +
     `retentionDays/quiet updated ${n(result.twins?.synced)}`
   );
+  await beat('cleanup', context);   // also after failed steps: the run itself happened
   return result;
 }
 

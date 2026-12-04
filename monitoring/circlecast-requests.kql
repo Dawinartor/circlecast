@@ -28,6 +28,7 @@ let Names = datatable(Fn:string, Bereich:string, Aktion:string) [
   "manage-park",           "Admin",       "Nachricht vorgemerkt",
   "manage-unpark",         "Admin",       "Vormerkung aufgehoben",
   "manage-cleanup",        "Admin",       "Aufräumen von Hand",
+  "health",                "Betrieb",     "Health-Check",
   "dispatch",              "Timer",       "Zustellung (jede Minute)",
   "cleanup",               "Timer",       "Aufräumen (täglich 06:30)"
 ];
