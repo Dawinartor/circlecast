@@ -469,6 +469,7 @@ void offerCatchUp(const PagerMessage& m) {
 // "channel" (official / dev) and "ota" (state of the last update) for the admin page.
 const char* TWIN_RES_PREFIX = "$iothub/twin/res/";
 const char* TWIN_DESIRED_PREFIX = "$iothub/twin/PATCH/properties/desired/";
+const char* METHOD_PREFIX = "$iothub/methods/POST/";   // direct methods: .../POST/<name>/?$rid=<id>
 const char* FIRMWARE_BUILD = __DATE__;   // e.g. "Nov 30 2026"
 uint32_t twinRequestId = 0;
 
@@ -606,6 +607,39 @@ void onTwinResponse(const char* topic, const String& body) {
   handleMessage(m);
 }
 
+// ---------- Removed from the circle (direct method "unpair") ----------
+// The admin page calls it before it deletes this pager in IoT Hub ("Entfernen", "Alle Pager
+// entfernen", "Circle zurücksetzen"). The pager answers first, so the backend knows it reset
+// itself, then forgets its circle: IoT Hub credentials, PIN and the stored message go, Wi-Fi
+// stays. Without credentials the next start opens the setup portal with its QR code, ready
+// for a new PIN (the Wi-Fi password is kept there too). Only IoT Hub can call a direct method.
+[[noreturn]] void unpairAndRestart() {
+  Serial.println("Removed from the circle: credentials dropped, Wi-Fi kept, setup portal next");
+  showInfo("Aus dem Circle\nentfernt");
+  delay(500);                    // let the method response go out before the connection closes
+  mqtt.disconnect();
+  cfg.connectionString = "";
+  cfg.pin = "";
+  cfg.name = "";
+  saveConfig(cfg);
+  clearLastMessage();
+  delay(2500);
+  ESP.restart();
+  for (;;) {}
+}
+
+void onDirectMethod(const char* topic) {
+  const char* name = topic + strlen(METHOD_PREFIX);
+  const char* rid = strstr(name, "$rid=");
+  const char* end = strchr(name, '/');
+  String method = end ? String(name).substring(0, end - name) : String(name);
+  String response = String("$iothub/methods/res/") + (method == "unpair" ? "200" : "404") +
+                    "/?$rid=" + (rid ? String(rid + 5) : String(""));
+  mqtt.publish(response.c_str(), "{}");
+  Serial.printf("Direct method %s\n", method.c_str());
+  if (method == "unpair") unpairAndRestart();
+}
+
 void onMessage(char* topic, byte* payload, unsigned int length) {
   String msg;
   msg.reserve(length);
@@ -618,6 +652,10 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
   }
   if (strncmp(topic, TWIN_DESIRED_PREFIX, strlen(TWIN_DESIRED_PREFIX)) == 0) {
     onDesiredPatch(msg);
+    return;
+  }
+  if (strncmp(topic, METHOD_PREFIX, strlen(METHOD_PREFIX)) == 0) {
+    onDirectMethod(topic);
     return;
   }
 
@@ -738,6 +776,7 @@ void connectMqtt() {
   mqtt.subscribe(topic.c_str(), 1);
   mqtt.subscribe("$iothub/twin/res/#");
   mqtt.subscribe("$iothub/twin/PATCH/properties/desired/#");
+  mqtt.subscribe("$iothub/methods/POST/#");   // direct method "unpair" (removed from the circle)
   online = true;
   otaConfirm();              // a pending update works: keep it
   if (!everConnected) catchUpUntil = millis() + CATCH_UP_MS;

@@ -175,7 +175,9 @@ For local runs with `func start`, create `backend/local.settings.json` (it is gi
 
 To change Wi-Fi or pair again later, hold BOOT for 8 seconds. Opening the setup portal changes nothing until you save, and an existing pairing stays active until a new PIN has been redeemed successfully. A short press on BOOT leaves the portal again (**BOOT = abbrechen**, BOOT = cancel), and so do 10 minutes without any activity on the setup page.
 
-Before giving a pager away or throwing it out: press the bin icon (**Entfernen**, remove) next to the pager on the admin page, which deletes the device in IoT Hub so its key, send link and queued messages stop working. Then hold BOOT for 8 s and choose **Pager zurücksetzen** (reset pager) at the bottom of the setup page. This erases the whole NVS on the pager (Wi-Fi password, device key, last message, brightness); it restarts into the setup like a new one.
+Before giving a pager away or throwing it out: press the bin icon (**Entfernen**, remove) next to the pager on the admin page, which deletes the device in IoT Hub so its key, send link and queued messages stop working. If the pager is online (firmware v0.4.5 or newer), it resets itself first: it forgets the circle (device key, PIN, last message), keeps its Wi-Fi and restarts into the setup page with the QR code, ready for a new PIN. An offline pager shows error E30 afterwards. To wipe it completely, hold BOOT for 8 s and choose **Pager zurücksetzen** (reset pager) at the bottom of the setup page. This erases the whole NVS on the pager (Wi-Fi password, device key, last message, brightness); it restarts into the setup like a new one.
+
+**Gefahrenzone** (danger zone, tab Wartung, folded): **Alle Pager entfernen** (remove all pagers) does the above for every pager at once, including devices only left in IoT Hub, and deletes open PINs; the history stays. **Circle zurücksetzen** (reset circle) also deletes every message (queue, put aside, history) and sets order and gap back to the defaults. Both ask you to type a word (ENTFERNEN / ZURÜCKSETZEN) and show what was removed. The rules in the app settings, the firmware release and the timer heartbeats are never touched. The remote reset is an IoT Hub direct method (`unpair`); the Function App's managed identity needs a role that may invoke it (*IoT Hub Data Contributor* covers it).
 
 ## 7. Send the first message
 
@@ -289,6 +291,8 @@ The display fonts contain ASCII, Latin-1 and common punctuation. For other scrip
 | gesperrt | disabled (in IoT Hub) |
 | Pager hinzufügen · PIN erzeugen | Add pager · create PIN |
 | Entfernen | Remove (from the circle) |
+| Gefahrenzone · Alle Pager entfernen · Circle zurücksetzen | Danger zone · remove all pagers · reset circle |
+| Aus dem Circle entfernt (display) | Removed from the circle |
 | Limit zurücksetzen / Tageslimit erreicht | Reset limit / daily limit reached |
 | heute x von y Nachrichten gesendet | x of y messages sent today |
 | Sofort anzeigen (3 Min.) | Show now (3 min) |

@@ -29,4 +29,23 @@ async function getOrNull(tableClient, partitionKey, rowKey) {
   }
 }
 
-module.exports = { table, registry, getOrNull };
+// Deletes every row the filter matches. Lists the keys first and deletes afterwards, so deleting
+// doesn't disturb the paging.
+// Returns how many there were. Used by the daily cleanup and the reset on the admin page.
+async function deleteWhere(tableName, filter) {
+  const client = await table(tableName);
+  const keys = [];
+  for await (const e of client.listEntities({ queryOptions: { filter, select: ['PartitionKey', 'RowKey'] } })) {
+    keys.push([e.partitionKey, e.rowKey]);
+  }
+  for (const [pk, rk] of keys) {
+    try {
+      await client.deleteEntity(pk, rk);
+    } catch (err) {
+      if (err.statusCode !== 404) throw err;
+    }
+  }
+  return keys.length;
+}
+
+module.exports = { table, registry, getOrNull, deleteWhere };

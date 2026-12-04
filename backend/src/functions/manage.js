@@ -11,7 +11,8 @@
 //                                     park = { until: ISO | null } holds it back right away
 //   POST /api/manage/instant          { text }    show an announcement on all pagers right now, for 3 minutes
 //   POST /api/manage/reset-limit      { deviceId }  give a pager its full daily limit again
-//   POST /api/manage/remove           { deviceId }  remove a pager from the circle (IoT Hub + table)
+//   POST /api/manage/remove           { deviceId }  remove a pager from the circle (remote reset, IoT Hub + table)
+//   POST /api/manage/reset            { scope: "pagers" | "circle", confirm }  remove all pagers, or reset the whole circle
 //   POST /api/manage/cleanup          run the daily cleanup right away (defined in cleanup.js, for testing with curl)
 //   POST /api/manage/rollout          offer the current firmware release to all official pagers, tidy old offers
 //   POST /api/manage/send-link        { deviceId }  the pager's send page link (developer tools on the admin page)
@@ -20,9 +21,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { app } = require('@azure/functions');
-const { table, registry, getOrNull } = require('../lib/clients');
+const { table, registry, getOrNull, deleteWhere } = require('../lib/clients');
 const { deliverToAll, sendCircleMessage } = require('../lib/delivery');
-const { removeDevice } = require('../lib/devices');
+const { removeDevice, unpairDevices } = require('../lib/devices');
 const { htmlHeaders } = require('../lib/security');
 const { loadManifest, otaFor, firmwareInfo } = require('../lib/firmware');
 const { checkText, RULES, berlinParts, isQuiet, sentTodayCount, retentionCutoff, sendToken } = require('../lib/rules');
@@ -336,6 +337,15 @@ app.http('manage-remove', {
     const device = deviceId ? await getOrNull(devices, 'device', deviceId) : null;
     if (!device) return { status: 404, jsonBody: { error: 'Diesen Pager gibt es nicht.' } };
 
+    // Remote reset first, while the device still exists in IoT Hub (only if it is online)
+    let online = false;
+    try {
+      online = (await registry.get(deviceId)).responseBody.connectionState === 'Connected';
+    } catch {
+      // not readable: remove it without the remote reset
+    }
+    const reset = online && (await unpairDevices([deviceId], context)).has(deviceId);
+
     let cancelled;
     try {
       cancelled = await removeDevice(deviceId);
@@ -344,8 +354,78 @@ app.http('manage-remove', {
       return { status: 503, jsonBody: { error: 'Pager konnte nicht entfernt werden. Bitte gleich erneut versuchen.' } };
     }
 
-    context.log(`Admin removed ${deviceId}, cancelled ${cancelled} queued message(s)`);
-    return { jsonBody: { ok: true, deviceId, cancelled } };
+    context.log(`Admin removed ${deviceId}${reset ? ' (remote reset)' : ''}, cancelled ${cancelled} queued message(s)`);
+    return { jsonBody: { ok: true, deviceId, reset, cancelled } };
+  },
+});
+
+// POST /api/manage/reset  { scope, confirm }
+// The "Gefahrenzone" in Wartung. The confirm word is checked here as well, so a stray request
+// can't wipe the circle.
+//   scope "pagers" (confirm "ENTFERNEN"): every pager leaves the circle. Online pagers reset
+//     themselves first (unpairDevices: keep Wi-Fi, open the setup portal with the QR code).
+//     Then each is removed like with "Entfernen" (IoT Hub, Devices, its waiting messages are
+//     cancelled), also devices that are only left in IoT Hub. Open PINs, PIN throttle counters
+//     and the turn order of "Reihum" are deleted. The history stays.
+//   scope "circle" (confirm "ZURÜCKSETZEN"): the same, plus every message (queue, put aside,
+//     history) and the queue settings (back to the defaults). The rules (app settings), the
+//     firmware release and the timer heartbeats stay.
+const RESET_WORDS = { pagers: 'ENTFERNEN', circle: 'ZURÜCKSETZEN' };
+
+app.http('manage-reset', {
+  methods: ['POST'],
+  authLevel: 'function',
+  route: 'manage/reset',
+  handler: async (request, context) => {
+    const body = await request.json().catch(() => ({}));
+    const scope = body.scope;
+    if (!RESET_WORDS[scope]) return { status: 400, jsonBody: { error: 'Unbekannte Aktion.' } };
+    if (String(body.confirm ?? '').trim().toUpperCase() !== RESET_WORDS[scope]) {
+      return { status: 400, jsonBody: { error: `Zum Bestätigen bitte „${RESET_WORDS[scope]}“ eintippen.` } };
+    }
+
+    // Every pager: the table plus whatever IoT Hub still knows (e.g. old test devices)
+    const ids = new Set();
+    const online = new Set();
+    for await (const d of (await table('Devices')).listEntities({ queryOptions: { filter: "PartitionKey eq 'device'" } })) ids.add(d.rowKey);
+    try {
+      const { responseBody } = await registry.list();
+      for (const d of responseBody) {
+        ids.add(d.deviceId);
+        if (d.connectionState === 'Connected') online.add(d.deviceId);
+      }
+    } catch (err) {
+      context.warn(`Reset: IoT Hub device list not readable: ${err.message}`);
+    }
+
+    const reset = await unpairDevices([...online], context);
+    const failed = [];
+    for (const deviceId of ids) {
+      try {
+        await removeDevice(deviceId);
+      } catch (err) {
+        failed.push(deviceId);
+        context.error(`Reset: could not remove ${deviceId}: ${err.message}`);
+      }
+    }
+
+    const result = { scope, pagers: ids.size - failed.length, reset: reset.size, failed: failed.length };
+    try {
+      result.pins = await deleteWhere('Pairings', "PartitionKey eq 'pin'");
+      await deleteWhere('Throttle', "PartitionKey eq 'claim'");
+      await deleteWhere('State', "PartitionKey eq 'state' and RowKey eq 'lastSent'");
+      if (scope === 'circle') {
+        result.messages = await deleteWhere('Messages', "PartitionKey eq 'msg'");
+        await deleteWhere('State', "PartitionKey eq 'state' and RowKey eq 'queueSettings'");
+      }
+    } catch (err) {
+      context.error(`Reset (${scope}) stopped after the pagers: ${err.message}`);
+      return { status: 503, jsonBody: { error: 'Die Pager sind entfernt, das Aufräumen der übrigen Daten ist fehlgeschlagen. Bitte nochmal ausführen.', result } };
+    }
+
+    context.log(`Admin reset (${scope}): removed ${result.pagers} pager(s), ${result.reset} reset remotely, ${result.failed} failed, ` +
+      `deleted ${result.pins} PIN(s)${scope === 'circle' ? `, ${result.messages} message(s), queue settings` : ''}`);
+    return { status: failed.length ? 207 : 200, jsonBody: { ok: !failed.length, ...result } };
   },
 });
 

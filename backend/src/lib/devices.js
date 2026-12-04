@@ -1,6 +1,35 @@
-// Removing a pager from the circle. Used by the admin page ("Entfernen") and by the
-// daily cleanup for pagers that have been offline for too long.
+// Removing a pager from the circle. Used by the admin page ("Entfernen", the reset in
+// Wartung) and by the daily cleanup for pagers that have been offline for too long.
+const { Client } = require('azure-iothub');
+const { DefaultAzureCredential } = require('@azure/identity');
 const { table, registry } = require('./clients');
+
+// Remote reset: asks online pagers to forget the circle (direct method "unpair", firmware
+// main.cpp). A pager answers, drops its IoT Hub credentials and stored message, keeps its
+// Wi-Fi and restarts into the setup portal with the QR code, ready for a new PIN.
+// Call it before removeDevice: once the device is gone in IoT Hub, nothing reaches it.
+// Pagers that are offline or run firmware before v0.4.5 don't answer; they show an IoT Hub
+// error after the removal and need BOOT 8 s -> "Pager zurücksetzen" by hand.
+// Returns the IDs that confirmed. Never throws.
+async function unpairDevices(deviceIds, context) {
+  const confirmed = new Set();
+  if (!deviceIds.length) return confirmed;
+  const client = Client.fromTokenCredential(process.env.IOTHUB_HOST, new DefaultAzureCredential());
+  await Promise.all(deviceIds.map((deviceId) => new Promise((resolve) => {
+    const method = { methodName: 'unpair', payload: {}, responseTimeoutInSeconds: 10, connectTimeoutInSeconds: 5 };
+    try {
+      client.invokeDeviceMethod(deviceId, method, (err, result) => {
+        if (!err && result?.status === 200) confirmed.add(deviceId);
+        else context?.warn?.(`Remote reset of ${deviceId} not confirmed: ${err ? err.message : 'status ' + result?.status}`);
+        resolve();
+      });
+    } catch (err) {
+      context?.warn?.(`Remote reset of ${deviceId} failed: ${err.message}`);
+      resolve();
+    }
+  })));
+  return confirmed;
+}
 
 // - deletes the device in IoT Hub, so its key (and anything derived from it) stops working:
 //   MQTT is refused and the send link fails, because verifySender looks the device up there
@@ -40,4 +69,4 @@ async function removeDevice(deviceId) {
   return cancelled;
 }
 
-module.exports = { removeDevice };
+module.exports = { removeDevice, unpairDevices };

@@ -9,7 +9,7 @@
 // Logs only counts, never message texts: Application Insights keeps logs for 90 days.
 // POST /api/manage/cleanup (function key) runs it right away, e.g. for testing.
 const { app } = require('@azure/functions');
-const { table, registry } = require('../lib/clients');
+const { table, registry, deleteWhere } = require('../lib/clients');
 const { pairedDeviceIds } = require('../lib/delivery');
 const { beat } = require('../lib/heartbeat');
 const { removeDevice } = require('../lib/devices');
@@ -19,23 +19,6 @@ const DAY_MS = 24 * 60 * 60_000;
 const DEVICE_OFFLINE_DAYS = 60;
 const THROTTLE_KEEP_MS = 60 * 60_000;
 const CLEANUP_HOUR = 6;   // Europe/Berlin, the timer fires at :30
-
-// Lists the keys first and deletes afterwards, so deleting doesn't disturb the paging
-async function deleteWhere(tableName, filter) {
-  const client = await table(tableName);
-  const keys = [];
-  for await (const e of client.listEntities({ queryOptions: { filter, select: ['PartitionKey', 'RowKey'] } })) {
-    keys.push([e.partitionKey, e.rowKey]);
-  }
-  for (const [pk, rk] of keys) {
-    try {
-      await client.deleteEntity(pk, rk);
-    } catch (err) {
-      if (err.statusCode !== 404) throw err;
-    }
-  }
-  return keys.length;
-}
 
 // Newest sign of life of a pager: last activity or state change in IoT Hub, or the pairing.
 // IoT Hub reports "0001-01-01T00:00:00Z" for "never", which simply loses here.

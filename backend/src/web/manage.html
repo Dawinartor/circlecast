@@ -73,6 +73,13 @@ button.amber{background:var(--amber);color:#2c1a00}
 button.ghost.teal{color:var(--teal);border-color:var(--teal)}
 button.ghost.amber{background:transparent;color:var(--amber);border-color:var(--amber)}
 button.ghost.danger{color:var(--err);border-color:var(--err)}
+.danger-head .foldbtn{color:var(--err)}
+.card.danger{border-color:var(--err)}
+.danger-row{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;justify-content:space-between}
+.danger-row .grow{flex:1 1 220px}
+.danger-row+.danger-row{border-top:1px solid var(--line);padding-top:12px}
+.danger-row button{flex:none;width:190px;font-size:14px;padding:9px 12px}
+button.danger{background:var(--err);color:#fff}
 .previews{display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:center}
 .previews canvas{width:100%;max-width:200px;aspect-ratio:1;display:block;margin:0 auto 4px}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}
@@ -274,6 +281,22 @@ button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px
     <div id="devDevices"></div>
   </div>
   </div>
+
+  <!-- Gefahrenzone: removes pagers / resets the circle (POST /api/manage/reset), folded like the rest -->
+  <h2 class="danger-head"><button class="foldbtn" data-fold="danger" aria-expanded="false"><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>Gefahrenzone</button></h2>
+  <div class="foldbody" data-fold-body="danger"><div class="card danger"><div class="form">
+    <div class="danger-row">
+      <div class="grow"><div class="title">Alle Pager entfernen</div>
+        <div class="meta">Online-Pager setzen sich selbst zurück: Sie behalten ihr WLAN und zeigen den Setup-QR-Code für eine neue PIN. Pager, die gerade offline sind, danach am Pager zurücksetzen (BOOT 8 s). Offene PINs werden gelöscht, der Verlauf bleibt.</div></div>
+      <button class="ghost amber" id="resetPagers">Alle Pager entfernen</button>
+    </div>
+    <div class="danger-row">
+      <div class="grow"><div class="title">Circle zurücksetzen</div>
+        <div class="meta">Wie oben, dazu werden alle Nachrichten gelöscht (Warteschlange, Vorgemerktes, Verlauf) und Reihenfolge und Abstand auf Standard gesetzt. Die Regeln in den App-Einstellungen bleiben.</div></div>
+      <button class="danger" id="resetCircle">Circle zurücksetzen</button>
+    </div>
+    <div id="resetResult" class="msg hidden"></div>
+  </div></div></div>
 
   <h2>Sitzung</h2>
   <div class="card"><div class="form">
@@ -973,10 +996,38 @@ async function resetLimit(d, button) {
 }
 
 async function removeDevice(d, button) {
-  if (!confirm(d.deviceId + ' aus dem Circle entfernen?\n\nDer Pager kann danach nichts mehr empfangen oder senden, sein Sende-Link ist ungültig und wartende Nachrichten von ihm werden gelöscht. Zum Weiterverwenden am Pager BOOT 8 s halten, im Setup „Pager zurücksetzen“ wählen und neu koppeln.')) return;
+  if (!confirm(d.deviceId + ' aus dem Circle entfernen?\n\nIst der Pager online, setzt er sich selbst zurück: Er behält sein WLAN und zeigt den Setup-QR-Code für eine neue PIN. Sein Sende-Link wird ungültig, wartende Nachrichten von ihm werden gelöscht. Ist er offline, danach am Pager BOOT 8 s halten und „Pager zurücksetzen“ wählen.')) return;
   button.disabled = true;
   const { res, body } = await api('manage/remove', { method: 'POST', body: JSON.stringify({ deviceId: d.deviceId }) });
   if (!res.ok) alert(body.error || 'Entfernen fehlgeschlagen.');
+  else toast(body.reset ? d.deviceId + ' entfernt, zeigt jetzt den Setup-QR-Code' : d.deviceId + ' entfernt, am Pager zurücksetzen');
+  load();
+}
+
+// Gefahrenzone: typed confirmation, then the backend checks the word again
+async function resetCircle(scope, button) {
+  const word = scope === 'circle' ? 'ZURÜCKSETZEN' : 'ENTFERNEN';
+  const what = scope === 'circle'
+    ? 'Den ganzen Circle zurücksetzen?\n\nAlle Pager werden entfernt, alle Nachrichten samt Verlauf gelöscht, Reihenfolge und Abstand auf Standard gesetzt.'
+    : 'Alle Pager aus dem Circle entfernen?\n\nOnline-Pager setzen sich selbst zurück und zeigen danach den Setup-QR-Code. Wartende Nachrichten werden abgebrochen, der Verlauf bleibt.';
+  const typed = prompt(what + '\n\nZum Bestätigen „' + word + '“ eintippen:', '');
+  if (typed === null) return;
+  if (typed.trim().toUpperCase() !== word) { message('resetResult', 'Abgebrochen: Bestätigung stimmt nicht.', false); show('resetResult', true); return; }
+  button.disabled = true;
+  message('resetResult', scope === 'circle' ? 'Circle wird zurückgesetzt …' : 'Pager werden entfernt …', true);
+  show('resetResult', true);
+  const { res, body } = await api('manage/reset', { method: 'POST', body: JSON.stringify({ scope, confirm: typed }) });
+  button.disabled = false;
+  const r = body.result || body;
+  if (!res.ok && !r.pagers) { message('resetResult', body.error || 'Zurücksetzen fehlgeschlagen.', false); load(); return; }
+  const offline = (r.pagers || 0) - (r.reset || 0);
+  const parts = [(r.pagers || 0) + ' Pager entfernt'];
+  if (r.pagers) parts.push(r.reset + ' davon im Setup-Modus' + (offline ? ', ' + offline + ' am Pager zurücksetzen' : ''));
+  if (r.pins) parts.push(r.pins + (r.pins === 1 ? ' PIN' : ' PINs') + ' gelöscht');
+  if (scope === 'circle') parts.push((r.messages || 0) + ' Nachrichten gelöscht, Einstellungen auf Standard');
+  if (r.failed) parts.push(r.failed + ' Pager ließen sich nicht entfernen, bitte nochmal ausführen');
+  if (body.error) parts.push(body.error);
+  message('resetResult', parts.join(' · '), res.ok);
   load();
 }
 
@@ -1092,6 +1143,8 @@ $('saveKey').addEventListener('click', () => {
 });
 $('key').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('saveKey').click(); });
 $('pair').addEventListener('click', pair);
+$('resetPagers').addEventListener('click', (e) => resetCircle('pagers', e.currentTarget));
+$('resetCircle').addEventListener('click', (e) => resetCircle('circle', e.currentTarget));
 $('broadcastText').addEventListener('input', updateBroadcastCount);
 CircleLayout.loadEmojis(updateBroadcastCount);
 CircleLayout.emojiPicker($('broadcastText'), updateBroadcastCount, { admin: true });   // with the two circles
