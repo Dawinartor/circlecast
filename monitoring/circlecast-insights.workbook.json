@@ -1,0 +1,363 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 1,
+      "name": "text-titel",
+      "content": {
+        "json": "# CircleCast – Insights"
+      }
+    },
+    {
+      "type": 9,
+      "name": "param-zeitraum",
+      "content": {
+        "version": "KqlParameterItem/1.0",
+        "parameters": [
+          {
+            "id": "2d8688df-52ab-4a75-aade-39d2b06076e3",
+            "version": "KqlParameterItem/1.0",
+            "name": "TimeRange",
+            "label": "Zeitraum",
+            "type": 4,
+            "isRequired": true,
+            "multiSelect": false,
+            "isHiddenWhenLocked": false,
+            "typeSettings": {
+              "selectableValues": [
+                {
+                  "durationMs": 3600000
+                },
+                {
+                  "durationMs": 86400000
+                },
+                {
+                  "durationMs": 604800000
+                },
+                {
+                  "durationMs": 1209600000
+                },
+                {
+                  "durationMs": 2592000000
+                },
+                {
+                  "durationMs": 7776000000
+                }
+              ],
+              "allowCustom": true
+            },
+            "timeContextFromParameter": null,
+            "key": "2d8688df-52ab-4a75-aade-39d2b06076e3",
+            "value": {
+              "durationMs": 604800000
+            }
+          },
+          {
+            "id": "d26e21b0-50e6-451e-a97b-519fc6849d93",
+            "version": "KqlParameterItem/1.0",
+            "name": "tab",
+            "type": 1,
+            "description": "Welcher Tab gerade offen ist",
+            "isRequired": false,
+            "multiSelect": false,
+            "isHiddenWhenLocked": true,
+            "timeContextFromParameter": null,
+            "key": "d26e21b0-50e6-451e-a97b-519fc6849d93",
+            "value": "overview"
+          }
+        ],
+        "style": "pills",
+        "title": ""
+      }
+    },
+    {
+      "type": 11,
+      "name": "tabs",
+      "content": {
+        "version": "LinkItem/1.0",
+        "links": [
+          {
+            "id": "a01a6004-183b-45b4-8b70-bfbf79080887",
+            "key": "a01a6004-183b-45b4-8b70-bfbf79080887",
+            "cellValue": "tab",
+            "linkTarget": "parameter",
+            "linkLabel": "Überblick",
+            "subTarget": "overview",
+            "postText": "",
+            "style": "link",
+            "linkIsContextBlade": false
+          },
+          {
+            "id": "71a97a88-4446-4c60-a326-22a242dfe2c9",
+            "key": "71a97a88-4446-4c60-a326-22a242dfe2c9",
+            "cellValue": "tab",
+            "linkTarget": "parameter",
+            "linkLabel": "Nachrichten",
+            "subTarget": "messages",
+            "preText": "",
+            "postText": "",
+            "style": "link",
+            "linkIsContextBlade": false
+          },
+          {
+            "id": "834917c0-f425-4538-bf6a-efe2b11b9876",
+            "key": "834917c0-f425-4538-bf6a-efe2b11b9876",
+            "cellValue": "tab",
+            "linkTarget": "parameter",
+            "linkLabel": "Betrieb",
+            "subTarget": "ops",
+            "preText": "",
+            "postText": "",
+            "style": "link",
+            "linkIsContextBlade": false
+          }
+        ],
+        "style": "tabs"
+      }
+    },
+    {
+      "type": 12,
+      "name": "group-overview",
+      "content": {
+        "version": "NotebookGroup/1.0",
+        "groupType": "editable",
+        "items": [
+          {
+            "type": 3,
+            "name": "query-seitenaufrufe",
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "CircleCastRequests\n| where Bereich == \"Seite\" and Success == true\n| make-series Aufrufe = sum(ItemCount) default = 0\n    on TimeGenerated from {TimeRange:start} to {TimeRange:end} step {TimeRange:grain}\n    by Aktion",
+              "size": 0,
+              "title": "Seitenaufrufe",
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "/subscriptions/<SUBSCRIPTION_ID>/resourceGroups/DefaultResourceGroup-DEWC/providers/Microsoft.OperationalInsights/workspaces/DefaultWorkspace-<SUBSCRIPTION_ID>-DEWC"
+              ],
+              "visualization": "timechart",
+              "showPin": true
+            }
+          }
+        ]
+      },
+      "conditionalVisibilities": [
+        {
+          "parameterName": "tab",
+          "comparison": "isEqualTo",
+          "value": "overview"
+        }
+      ]
+    },
+    {
+      "type": 12,
+      "name": "group-messages",
+      "content": {
+        "version": "NotebookGroup/1.0",
+        "groupType": "editable",
+        "items": [
+          {
+            "type": 3,
+            "name": "query-gesendet",
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "CircleCastRequests\n| where Fn == \"send\"\n| summarize Gesendet = sumif(ItemCount, Success == true),\n            Abgelehnt = sumif(ItemCount, Success == false)\n          by bin(TimeGenerated, {TimeRange:grain})",
+              "size": 0,
+              "title": "Gesendet und abgelehnt",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "/subscriptions/<SUBSCRIPTION_ID>/resourceGroups/DefaultResourceGroup-DEWC/providers/Microsoft.OperationalInsights/workspaces/DefaultWorkspace-<SUBSCRIPTION_ID>-DEWC"
+              ],
+              "visualization": "barchart",
+              "timeContextFromParameter": "TimeRange",
+              "showPin": true
+            }
+          },
+          {
+            "type": 3,
+            "name": "query-uhrzeit",
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "range Stunde from 0 to 23 step 1\n| join kind=leftouter (\n    CircleCastRequests\n    | where Fn == \"send\" and Success == true\n    | extend Stunde = tolong(datetime_part(\"hour\", datetime_utc_to_local(TimeGenerated, \"Europe/Berlin\")))\n    | summarize N = sum(ItemCount) by Stunde\n  ) on Stunde\n| project Stunde = strcat(iff(Stunde < 10, \"0\", \"\"), tostring(Stunde), \" Uhr\"), Nachrichten = coalesce(N, 0)\n| order by Stunde asc",
+              "size": 0,
+              "title": "Wann wird gesendet (Berliner Zeit)",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "/subscriptions/<SUBSCRIPTION_ID>/resourceGroups/DefaultResourceGroup-DEWC/providers/Microsoft.OperationalInsights/workspaces/DefaultWorkspace-<SUBSCRIPTION_ID>-DEWC"
+              ],
+              "visualization": "barchart",
+              "timeContextFromParameter": "TimeRange",
+              "showPin": true
+            },
+            "customWidth": "50"
+          },
+          {
+            "type": 3,
+            "name": "query-absender",
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "AppTraces\n| where Message startswith \"Queued message from \"\n| extend Absender = extract(@\"^Queued message from (\\S+)\", 1, Message)\n| summarize Nachrichten = count(), Zuletzt = max(TimeGenerated) by Absender\n| order by Nachrichten desc",
+              "size": 0,
+              "title": "Nachrichten je Absender",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "/subscriptions/<SUBSCRIPTION_ID>/resourceGroups/DefaultResourceGroup-DEWC/providers/Microsoft.OperationalInsights/workspaces/DefaultWorkspace-<SUBSCRIPTION_ID>-DEWC"
+              ],
+              "visualization": "table",
+              "timeContextFromParameter": "TimeRange",
+              "showPin": true
+            },
+            "customWidth": "50"
+          },
+          {
+            "type": 3,
+            "name": "query-abgelehnt",
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "CircleCastRequests\n| where Fn == \"send\" and Success == false\n| summarize Anzahl = sum(ItemCount), Zuletzt = max(TimeGenerated) by Code = ResultCode\n| order by Anzahl desc",
+              "size": 0,
+              "title": "Abgelehnte Sendeversuche nach HTTP-Code",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "/subscriptions/<SUBSCRIPTION_ID>/resourceGroups/DefaultResourceGroup-DEWC/providers/Microsoft.OperationalInsights/workspaces/DefaultWorkspace-<SUBSCRIPTION_ID>-DEWC"
+              ],
+              "visualization": "table",
+              "timeContextFromParameter": "TimeRange",
+              "showPin": true
+            }
+          }
+        ]
+      },
+      "conditionalVisibilities": [
+        {
+          "parameterName": "tab",
+          "comparison": "isEqualTo",
+          "value": "messages"
+        }
+      ]
+    },
+    {
+      "type": 12,
+      "name": "group-ops",
+      "content": {
+        "version": "NotebookGroup/1.0",
+        "groupType": "editable",
+        "items": [
+          {
+            "type": 3,
+            "name": "query-nachtruhe",
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "CircleCastRequests\n| where Fn == \"dispatch\"\n| summarize Laeufe = sum(ItemCount) by Stunde = bin(datetime_utc_to_local(TimeGenerated, \"Europe/Berlin\"), 1h)\n| order by Stunde asc",
+              "size": 0,
+              "title": "Nachtruhe-Check: Zustell-Timer pro Stunde (letzte 48 h)",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "/subscriptions/<SUBSCRIPTION_ID>/resourceGroups/DefaultResourceGroup-DEWC/providers/Microsoft.OperationalInsights/workspaces/DefaultWorkspace-<SUBSCRIPTION_ID>-DEWC"
+              ],
+              "visualization": "barchart",
+              "timeContext": {
+                "durationMs": 172800000
+              },
+              "showPin": true
+            }
+          },
+          {
+            "type": 3,
+            "name": "query-fehler",
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "CircleCastRequests\n| where Success == false\n| summarize Fehler = sum(ItemCount) by Aktion, bin(TimeGenerated, {TimeRange:grain})",
+              "size": 0,
+              "title": "Fehlgeschlagene Aufrufe",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "/subscriptions/<SUBSCRIPTION_ID>/resourceGroups/DefaultResourceGroup-DEWC/providers/Microsoft.OperationalInsights/workspaces/DefaultWorkspace-<SUBSCRIPTION_ID>-DEWC"
+              ],
+              "visualization": "barchart",
+              "timeContextFromParameter": "TimeRange",
+              "showPin": true
+            }
+          },
+          {
+            "type": 3,
+            "name": "query-langsam",
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "CircleCastRequests\n| where Bereich != \"Timer\"\n| summarize P95ms = round(percentile(DurationMs, 95), 0), Aufrufe = sum(ItemCount) by Aktion\n| top 5 by P95ms desc",
+              "size": 0,
+              "title": "Langsamste Funktionen (P95)",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "/subscriptions/<SUBSCRIPTION_ID>/resourceGroups/DefaultResourceGroup-DEWC/providers/Microsoft.OperationalInsights/workspaces/DefaultWorkspace-<SUBSCRIPTION_ID>-DEWC"
+              ],
+              "visualization": "table",
+              "timeContextFromParameter": "TimeRange",
+              "showPin": true
+            },
+            "customWidth": "30"
+          },
+          {
+            "type": 3,
+            "name": "query-cleanup",
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "AppTraces\n| where Message startswith \"Cleanup done\"\n| project Zeit = TimeGenerated, Ergebnis = Message\n| order by Zeit desc\n| take 7",
+              "size": 0,
+              "title": "Letzte Aufräum-Läufe",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "/subscriptions/<SUBSCRIPTION_ID>/resourceGroups/DefaultResourceGroup-DEWC/providers/Microsoft.OperationalInsights/workspaces/DefaultWorkspace-<SUBSCRIPTION_ID>-DEWC"
+              ],
+              "visualization": "table",
+              "timeContextFromParameter": "TimeRange",
+              "showPin": true
+            },
+            "customWidth": "70"
+          },
+          {
+            "type": 3,
+            "name": "query-datenvolumen",
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "Usage\n| where IsBillable == true\n| summarize MB = sum(Quantity) by DataType, bin(TimeGenerated, 1d)",
+              "size": 0,
+              "title": "Datenvolumen pro Tag (MB)",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": [
+                "/subscriptions/<SUBSCRIPTION_ID>/resourceGroups/DefaultResourceGroup-DEWC/providers/Microsoft.OperationalInsights/workspaces/DefaultWorkspace-<SUBSCRIPTION_ID>-DEWC"
+              ],
+              "visualization": "barchart",
+              "timeContextFromParameter": "TimeRange",
+              "showPin": true
+            }
+          }
+        ]
+      },
+      "conditionalVisibilities": [
+        {
+          "parameterName": "tab",
+          "comparison": "isEqualTo",
+          "value": "ops"
+        }
+      ]
+    }
+  ],
+  "layout": {
+    "type": "flow"
+  },
+  "fallbackResourceIds": [
+    "/subscriptions/<SUBSCRIPTION_ID>/resourceGroups/DefaultResourceGroup-DEWC/providers/Microsoft.OperationalInsights/workspaces/DefaultWorkspace-<SUBSCRIPTION_ID>-DEWC"
+  ],
+  "$schema": "https://github.com/Microsoft/Application-Insights-Workbooks/blob/master/schema/workbook.json"
+}

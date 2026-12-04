@@ -1,0 +1,38 @@
+// CircleCastRequests: AppRequests with readable German labels per function.
+// Saved as a function in the Log Analytics workspace (see README.md).
+// Add a line here whenever a function is added or renamed in backend/src/functions.
+let Names = datatable(Fn:string, Bereich:string, Aktion:string) [
+  "page",                  "Seite",       "Sende-Seite geöffnet",
+  "manage-page",           "Seite",       "Admin-Seite geöffnet",
+  "status",                "Sende-Seite", "Pager-Status geladen",
+  "send",                  "Sende-Seite", "Nachricht gesendet",
+  "brightness",            "Sende-Seite", "Helligkeit geändert",
+  "standby",               "Sende-Seite", "Standby gespeichert",
+  "standbyPreview",        "Sende-Seite", "Standby-Vorschau",
+  "claim",                 "Pager",       "PIN eingelöst (Kopplung)",
+  "firmware",              "Pager",       "Firmware geladen (OTA)",
+  "assets",                "Dateien",     "Icon/Schrift geladen",
+  "pairing",               "Admin",       "PIN erzeugt",
+  "manage-overview",       "Admin",       "Übersicht geladen",
+  "manage-cancel",         "Admin",       "Nachricht gelöscht",
+  "manage-send-now",       "Admin",       "Sofort gesendet",
+  "manage-broadcast",      "Admin",       "Nachricht an alle",
+  "manage-instant",        "Admin",       "Durchsage",
+  "manage-rename",         "Admin",       "Pager umbenannt",
+  "manage-reset-limit",    "Admin",       "Tageslimit zurückgesetzt",
+  "manage-remove",         "Admin",       "Pager entfernt",
+  "manage-rollout",        "Admin",       "Update verteilt",
+  "manage-send-link",      "Admin",       "Sende-Link kopiert",
+  "manage-queue-settings", "Admin",       "Warteschlange eingestellt",
+  "manage-move",           "Admin",       "Nachricht verschoben",
+  "manage-park",           "Admin",       "Nachricht vorgemerkt",
+  "manage-unpark",         "Admin",       "Vormerkung aufgehoben",
+  "manage-cleanup",        "Admin",       "Aufräumen von Hand",
+  "dispatch",              "Timer",       "Zustellung (jede Minute)",
+  "cleanup",               "Timer",       "Aufräumen (täglich 06:30)"
+];
+AppRequests
+| extend Fn = replace_string(Name, "Functions.", "")
+| lookup kind=leftouter Names on Fn
+| extend Bereich = coalesce(Bereich, "Sonstiges"),
+         Aktion  = coalesce(Aktion, Fn)
