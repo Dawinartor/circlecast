@@ -18,7 +18,7 @@
   const OWN_DOT_R = 4;           // teal dot on the sender's own pager (firmware: showOwnMessage)
   const COLORS = { text: '#ffffff', own: '#1d9e75', announce: '#ef9f27', error: '#ff0000' };
 
-  // Same order and characters as firmware/tools/make_emoji.py. Pictures: /api/assets/emoji-<name>.svg
+  // Same order and characters as firmware/tools/make_emoji.py. Pictures: /api/assets/emoji-<name>.svg (see setAssetBase)
   // Twemoji graphics (c) Twitter, Inc and other contributors, CC-BY 4.0 (brand/emoji/twemoji).
   // admin: only the admin page offers it and the backend refuses it from the send page; every pager shows it.
   const EMOJIS = [
@@ -200,6 +200,10 @@
   }
 
   // ---------- Emoji pictures (browser only) ----------
+  // Where the pictures are: the pages of the Function App use /api/assets/, the Home Assistant
+  // card (repo circlecast-ha) serves its own copy and calls setAssetBase before loadEmojis
+  let assetBase = '/api/assets/';
+  function setAssetBase(base) { assetBase = String(base).replace(/\/?$/, '/'); }
   const images = new Map();
   // Loads the pictures once; onLoad redraws the preview when they are there
   function loadEmojis(onLoad) {
@@ -207,7 +211,7 @@
     for (const e of EMOJIS) {
       const img = new Image();
       img.onload = () => onLoad && onLoad();
-      img.src = '/api/assets/emoji-' + e.name + '.svg';
+      img.src = assetBase + 'emoji-' + e.name + '.svg';
       images.set(e.char, img);
     }
   }
@@ -300,7 +304,7 @@
       b.title = e.label;
       b.setAttribute('aria-label', e.label);
       const img = document.createElement('img');
-      img.src = '/api/assets/emoji-' + e.name + '.svg';
+      img.src = assetBase + 'emoji-' + e.name + '.svg';
       img.alt = '';
       img.width = img.height = 28;
       b.append(img);
@@ -319,5 +323,5 @@
     document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') setOpen(false); });
   }
 
-  return { EMOJIS, emojisFor, normalize, length, unsupported, emojiOnly, layout, fits, render, loadEmojis, emojiPicker };
+  return { EMOJIS, emojisFor, normalize, length, unsupported, emojiOnly, layout, fits, render, setAssetBase, loadEmojis, emojiPicker };
 });
