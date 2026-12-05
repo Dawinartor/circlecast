@@ -70,6 +70,25 @@ az monitor metrics alert create --name alert-circlecast-iothub-quota --resource-
 
 Oder im Portal: IoT Hub → Monitoring → **Alerts** → **Create** → **Alert rule** → Signal **Total number of messages used**, Aggregation **Maximum**, Operator **Greater than**, Schwelle **6000**, Prüfung alle **1 hour**, Lookback **1 hour** → Aktionsgruppe `ag-circlecast-alerts`.
 
+### Kosten einer Circle-Nachricht
+
+Jede Circle-Nachricht geht heute zweimal an jeden Pager: als Cloud-to-Device-Nachricht (erscheint sofort) und als desired property `lastMessage` im Twin (für Pager, die länger aus waren, als IoT Hub die Nachricht aufhebt). `backend/scripts/iot-cost-test.mjs` misst, was jeder Weg kostet, mit denselben Funktionen wie `dispatch` und mit Testnachrichten an **einen** Testpager:
+
+```bash
+cd backend
+export IOTHUB_HOST=<iot-hub>.azure-devices.net    # vorher az login; braucht „IoT Hub Data Contributor“ auf dem Hub
+node scripts/iot-cost-test.mjs <deviceId> c2d     # 1. Pager an
+node scripts/iot-cost-test.mjs <deviceId> twin    # 2. Pager aus (nur das Update selbst)
+node scripts/iot-cost-test.mjs <deviceId> twin    # 3. Pager an (Update + Benachrichtigung an den Pager)
+node scripts/iot-cost-test.mjs <deviceId> restore # danach: wieder die echte letzte Nachricht
+```
+
+- Den zweiten Testpager ausschalten, damit er keine Reconnects beisteuert. Zwischen den Läufen etwa 10 Minuten Pause, die volle Stunde meiden (Token-Erneuerung).
+- Der erste Lauf sichert die echte letzte Nachricht des Pagers (ein Twin-Lesen) und wartet 60 s, damit dieses Lesen außerhalb des Messfensters liegt.
+- Jeder Lauf gibt sein Zeitfenster und einen `az monitor metrics list`-Befehl aus. Pro Fenster vergleichen: **Total number of messages used** (`dailyMessageQuotaUsed`, Differenz des Maximums), **C2D messages delivered** (`c2d.commands.egress.complete.success`), **Successful twin updates from back end** (`c2d.twin.update.success`) und **Successful twin reads from devices** (`d2c.twin.read.success`, sollte 0 bleiben). Der Tab „Betrieb“ im Workbook zeigt dieselben Metriken.
+- Lauf 1 + Lauf 3 = was eine Nachricht heute pro Pager kostet. Lauf 3 allein = die Kosten bei Zustellung nur über den Twin (App-Einstellung `TWIN_ONLY`, ab Firmware v0.6.0), das spart also etwa Lauf 1. Lauf 3 minus Lauf 2 zeigt, ob die Benachrichtigung an einen verbundenen Pager extra zählt; liegt sie bei etwa 0, kostet eine Nachricht eine Einheit pro Pager statt zwei.
+- `restore` schickt die gesicherte Nachricht mit neuer ID noch einmal (der Pager zeigt sie als neueste, ihre 14 Tage beginnen neu).
+
 ## Workbook
 
 Die Datei enthält `<SUBSCRIPTION_ID>` statt der echten Abonnement-ID. Zuerst ersetzen:

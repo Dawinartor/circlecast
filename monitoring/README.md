@@ -70,6 +70,25 @@ az monitor metrics alert create --name alert-circlecast-iothub-quota --resource-
 
 Or in the portal: IoT Hub → Monitoring → **Alerts** → **Create** → **Alert rule** → signal **Total number of messages used**, aggregation **Maximum**, operator **Greater than**, threshold **6000**, check every **1 hour**, lookback **1 hour** → action group `ag-circlecast-alerts`.
 
+### Cost of a circle message
+
+Every circle message goes to each pager twice today: as cloud-to-device message (shown at once) and as desired property `lastMessage` in the twin (for pagers that were off longer than IoT Hub keeps the message). `backend/scripts/iot-cost-test.mjs` measures what each path costs, with the same functions `dispatch` uses, sending test messages to **one** test pager:
+
+```bash
+cd backend
+export IOTHUB_HOST=<iot-hub>.azure-devices.net    # az login first; needs "IoT Hub Data Contributor" on the hub
+node scripts/iot-cost-test.mjs <deviceId> c2d     # 1. pager on
+node scripts/iot-cost-test.mjs <deviceId> twin    # 2. pager off (only the update itself)
+node scripts/iot-cost-test.mjs <deviceId> twin    # 3. pager on (update + notification to the pager)
+node scripts/iot-cost-test.mjs <deviceId> restore # afterwards: the real last message again
+```
+
+- Turn the second test pager off, so it doesn't add reconnects. Leave about 10 minutes between the runs and avoid the full hour (token renewal).
+- The first run saves the pager's real last message (one twin read) and waits 60 s, so that read is outside the measured window.
+- Each run prints its time window and an `az monitor metrics list` command. Compare per window: **Total number of messages used** (`dailyMessageQuotaUsed`, difference of the maximum), **C2D messages delivered** (`c2d.commands.egress.complete.success`), **Successful twin updates from back end** (`c2d.twin.update.success`) and **Successful twin reads from devices** (`d2c.twin.read.success`, should stay 0). The tab "Betrieb" of the workbook shows the same metrics.
+- Run 1 + run 3 = what a message costs per pager today. Run 3 alone = the cost with delivery only through the twin (app setting `TWIN_ONLY`, from firmware v0.6.0), so that saves about run 1. Run 3 minus run 2 shows whether the notification to a connected pager is counted extra; if it is about 0, a message costs one unit per pager instead of two.
+- `restore` sends the saved message again with a new ID (the pager shows it as newest, its 14 days start again).
+
 ## Workbook
 
 The file contains `<SUBSCRIPTION_ID>` instead of the real subscription ID. Replace it first:
