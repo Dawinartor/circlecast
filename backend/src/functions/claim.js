@@ -8,10 +8,9 @@
 const { app } = require('@azure/functions');
 const { table, registry, getOrNull } = require('../lib/clients');
 const { RULES, quietTwin } = require('../lib/rules');
-const { DEFAULT_CIRCLE, getCircle } = require('../lib/circles');
+const { DEFAULT_CIRCLE, getCircle, appsAllowed } = require('../lib/circles');
 const { TOKEN_TYPES, newToken, hashToken } = require('../lib/auth');
-
-const MAX_FAILS_PER_MINUTE = 10;   // prevents brute-forcing all PINs
+const throttle = require('../lib/throttle');   // wrong PINs: 10 a minute per address, 100 overall
 
 // Create the device. If it already exists (e.g. on a retry), just read it.
 async function createOrGetDevice(deviceId) {
@@ -25,20 +24,12 @@ async function createOrGetDevice(deviceId) {
   }
 }
 
-// Apps and Home Assistant may join: the circle's own switch (operator/moderator page), or for the
-// default circle until then the app setting APPS_ALLOWED=true
-const appsAllowed = (circle) => circle.appsAllowed || (circle.id === DEFAULT_CIRCLE && process.env.APPS_ALLOWED === 'true');
-
 app.http('claim', {
   methods: ['POST'],
   authLevel: 'anonymous',
   route: 'claim',
   handler: async (request, context) => {
-    const throttle = await table('Throttle');
-    const minute = new Date().toISOString().slice(0, 16);   // e.g. 2026-11-28T16:05
-    const counter = await getOrNull(throttle, 'claim', minute);
-    const fails = counter?.fails ?? 0;
-    if (fails >= MAX_FAILS_PER_MINUTE) {
+    if (await throttle.blocked('claim', request)) {
       return { status: 429, jsonBody: { error: 'Zu viele Versuche. Bitte in einer Minute erneut probieren.' } };
     }
 
@@ -51,8 +42,8 @@ app.http('claim', {
     const valid = pairing && !pairing.used && new Date(pairing.expiresAt) > new Date();
 
     if (!valid) {
-      await throttle.upsertEntity({ partitionKey: 'claim', rowKey: minute, fails: fails + 1 }, 'Merge');
-      context.warn(`Invalid PIN attempt (${fails + 1} this minute)`);
+      const fails = await throttle.fail('claim', request);
+      context.warn(`Invalid PIN attempt (${fails} from this address this minute)`);
       return { status: 403, jsonBody: { error: 'PIN ungültig oder abgelaufen.' } };
     }
 

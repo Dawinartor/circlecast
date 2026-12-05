@@ -34,6 +34,11 @@ let Names = datatable(Fn:string, Bereich:string, Aktion:string) [
   "manage-park",           "Admin",       "Nachricht vorgemerkt",
   "manage-unpark",         "Admin",       "Vormerkung aufgehoben",
   "manage-cleanup",        "Admin",       "Aufräumen von Hand",
+  "manage-pairing",        "Admin",       "PIN erzeugt (Circle)",
+  "manage-pairing-status", "Admin",       "PIN-Status abgefragt (Circle)",
+  "manage-circle-save",    "Admin",       "Circle-Regeln gespeichert",
+  "manage-mod-link",       "Admin",       "Moderator-Link erneuert",
+  "mod",                   "Moderator",   "Moderator-Aktion",
   "health",                "Betrieb",     "Health-Check",
   "dispatch",              "Timer",       "Zustellung (jede Minute)",
   "cleanup",               "Timer",       "Aufräumen (täglich 06:30)"
@@ -43,3 +48,5 @@ AppRequests
 | lookup kind=leftouter Names on Fn
 | extend Bereich = coalesce(Bereich, "Sonstiges"),
          Aktion  = coalesce(Aktion, Fn)
+// One function for all moderator actions: the action is the last part of the address
+| extend Aktion = iff(Fn == "mod", strcat("Moderator: ", extract(@"/api/mod/([a-z-]+)", 1, Url)), Aktion)

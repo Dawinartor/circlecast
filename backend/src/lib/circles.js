@@ -136,18 +136,33 @@ async function saveCircle(id, patch) {
   return { circle: await getCircle(id, { fresh: true }) };
 }
 
-// Deletes the circle's row: everything follows the defaults again (used by "Circle zurücksetzen")
+// What makes the circle itself and survives "Circle zurücksetzen": name, tag and colour (set by
+// the operator), paused or not, and the moderator link (mod-token.js)
+const IDENTITY = ['name', 'tag', 'color', 'status', 'createdAt', 'modTokenHash', 'modTokenAt'];
+
+// Rules, queue settings and the app switch back to the defaults (used by "Circle zurücksetzen").
+// The identity stays; a row with nothing else left is deleted.
 async function resetCircle(id) {
   const circles = await table('Circles');
-  try {
-    await circles.deleteEntity('circle', id);
-  } catch (err) {
-    if (err.statusCode !== 404) throw err;
+  const row = await getOrNull(circles, 'circle', id);
+  const keep = Object.fromEntries(IDENTITY.filter((k) => row?.[k] !== undefined).map((k) => [k, row[k]]));
+  if (Object.keys(keep).length) {
+    await circles.upsertEntity({ partitionKey: 'circle', rowKey: id, ...keep }, 'Replace');
+  } else if (row) {
+    try {
+      await circles.deleteEntity('circle', id);
+    } catch (err) {
+      if (err.statusCode !== 404) throw err;
+    }
   }
   cache.delete(id);
 }
 
+// App and Home Assistant may join the circle with a PIN: the circle's own switch (moderator or
+// operator page), for the default circle also the app setting APPS_ALLOWED=true (until Patch 70)
+const appsAllowed = (circle) => circle.appsAllowed || (circle.id === DEFAULT_CIRCLE && process.env.APPS_ALLOWED === 'true');
+
 module.exports = {
   DEFAULT_CIRCLE, QUEUE_MODES, GAP_CHOICES, LIMITS,
-  circleOf, getCircle, listCircles, saveCircle, resetCircle, validate,
+  circleOf, getCircle, listCircles, saveCircle, resetCircle, validate, appsAllowed,
 };

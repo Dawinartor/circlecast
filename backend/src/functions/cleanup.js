@@ -1,7 +1,7 @@
 // Daily cleanup at 06:30 Europe/Berlin, before quiet hours end:
 //   Devices   pagers offline (apps / Home Assistant not seen) for more than DEVICE_OFFLINE_DAYS are removed, like "Entfernen"
 //   Pairings  PINs past their 15 minutes, redeemed or not (a redeemed pager is in Devices)
-//   Throttle  failed-PIN counters whose minute is long over, IoT usage counters older than a week
+//   Throttle  failed-PIN and moderator-link counters whose minute is long over, IoT usage counters older than a week
 //   Messages  sent and cancelled messages older than RETENTION_DAYS; queued and parked ones always stay
 //   Twins     "lastMessage" older than RETENTION_DAYS is removed; "retentionDays" is kept in
 //             sync, so the pagers drop their stored message after the same time, and "quiet"
@@ -115,12 +115,13 @@ async function step(name, fn, context) {
 async function runCleanup(context) {
   const now = Date.now();
   const nowIso = new Date(now).toISOString();
-  const throttleBefore = new Date(now - THROTTLE_KEEP_MS).toISOString().slice(0, 16);   // same format as in claim.js
+  const throttleBefore = new Date(now - THROTTLE_KEEP_MS).toISOString().slice(0, 16);   // row keys start with the minute (lib/throttle.js)
   const result = {
     devices: await step('Devices', () => removeOfflineDevices(context), context),
     pairings: await step('Pairings', () => deleteWhere('Pairings', `PartitionKey eq 'pin' and expiresAt lt '${nowIso}'`), context),
     throttle: await step('Throttle', async () =>
       await deleteWhere('Throttle', `PartitionKey eq 'claim' and RowKey lt '${throttleBefore}'`) +
+      await deleteWhere('Throttle', `PartitionKey eq 'mod' and RowKey lt '${throttleBefore}'`) +
       await deleteWhere('Throttle', `PartitionKey eq '${iotUsage.PARTITION}' and RowKey lt '${iotUsage.utcDay(new Date(now - IOT_USAGE_KEEP_DAYS * 86_400_000))}'`), context),
     // Row keys start with the time in ms ("1764488400000-a1b2c3"), so they compare like times
     messages: await step('Messages', () => deleteWhere('Messages',

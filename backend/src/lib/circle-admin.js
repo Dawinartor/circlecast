@@ -1,0 +1,571 @@
+// Managing one circle: the logic behind the admin page (operator, /api/manage) and the
+// moderator link (/api/mod). Both call the same actions; only the circle and the role differ.
+//
+// Every action gets { circle, body, query, request, context, role } and answers like an HTTP
+// handler ({ status?, jsonBody }). role:
+//   "operator"   David with the function key: any circle (body.circleId), firmware facts and
+//                full health checks in the overview, the two CircleCast circles as emojis
+//   "moderator"  the holder of a circle's moderator link: only this circle, everything else
+//                answers "not found", other circles' pagers that receive all circles appear
+//                only as { listener: true } without ID
+// Actions only for the operator (firmware rollout, cleanup, send link, moderator link) stay in
+// functions/manage.js.
+const crypto = require('node:crypto');
+const { table, registry, getOrNull } = require('./clients');
+const { deliverToAll, sendCircleMessage } = require('./delivery');
+const { removeDevice, unpairDevices, onlineFromSeen } = require('./devices');
+const { loadManifest, firmwareInfo } = require('./firmware');
+const { queryTwins, cached } = require('./twins');
+const { checkText, RULES, berlinParts, isQuiet, sentTodayCount, retentionCutoff } = require('./rules');
+const queueLib = require('./queue');
+const { runHealthChecks } = require('./health-checks');
+const { DEFAULT_CIRCLE, circleOf, resetCircle, saveCircle, appsAllowed } = require('./circles');
+const { createPin, pinStatus } = require('./pins');
+
+const { queueSettings, queuedMessages, parkedMessages, lastSent, lastSentKey, nextSlot, predictedOrder, schedule, sortKey, frontOrder } = queueLib;
+
+const WAITING = ['queued', 'parked'];   // messages that can still be cancelled or sent now
+const ADMIN_SENDER = 'admin';           // "from" of messages written on the admin or moderator page, never a device ID
+const ADMIN_LABEL = 'CircleCast';       // shown instead of a device ID
+const ALL_CIRCLES = '*';                // circleId of an operator message to every circle (Patch 70)
+const INSTANT_SECONDS = 180;            // how long an instant announcement stays on the pagers
+const senderOf = (m) => (m.from === ADMIN_SENDER ? ADMIN_LABEL : m.from);
+
+const isOperator = (c) => c.role === 'operator';
+// Who did it, for the log: "Admin" stays as before for the operator (log queries look for it)
+const who = (c) => (isOperator(c) ? 'Admin' : `Moderator of ${c.circle.id}`);
+const mine = (c, entity) => circleOf(entity) === c.circle.id;
+
+const NO_MESSAGE = { status: 404, jsonBody: { error: 'Diese Nachricht wartet nicht mehr.' } };
+const NO_DEVICE = { status: 404, jsonBody: { error: 'Diesen Pager gibt es nicht.' } };
+const JUST_SENT = { status: 409, jsonBody: { error: 'Die Nachricht wurde gerade verschickt.' } };
+
+// ---------- Overview ----------
+
+// Online state for all pagers in one call to the IoT Hub registry
+async function connectionStates() {
+  const states = new Map();
+  try {
+    const { responseBody } = await registry.list();
+    for (const d of responseBody) {
+      states.set(d.deviceId, { connected: d.connectionState === 'Connected', enabled: d.status === 'enabled' });
+    }
+  } catch {
+    // Registry not reachable: the page still works, just without online state
+  }
+  return states;
+}
+
+// Firmware facts of all pagers in one twin query (lib/twins.js: a few hundred bytes instead of
+// one 3.7 KB getTwin per pager). Kept for 10 minutes; the admin page asks for fresh ones while
+// the Wartung tab is open, and the rollout always reads fresh. Only the operator sees them.
+const FIRMWARE_SQL = 'SELECT deviceId, properties.reported.firmware AS firmware, properties.reported.chip AS chip, ' +
+  'properties.reported.channel AS channel, properties.reported.ota AS ota, properties.desired.ota.version AS offered FROM devices';
+const firmwareRows = cached(10 * 60_000, () => queryTwins(FIRMWARE_SQL));
+
+// deviceId -> { version, chip, channel, otaState, otaTarget, otaError, offered }. Unknown pagers are missing.
+async function firmwareStates({ fresh = false, context } = {}) {
+  const states = new Map();
+  try {
+    for (const row of await firmwareRows({ fresh })) {
+      const info = firmwareInfo(row);   // the aliases match the reported property names
+      info.offered = typeof row.offered === 'string' ? row.offered : null;
+      states.set(row.deviceId, info);
+    }
+  } catch (err) {
+    context?.warn?.(`Firmware query failed: ${err.message}`);   // the page shows "unknown"
+  }
+  return states;
+}
+
+// Sent messages of the circle within the retention period (plus operator messages to all
+// circles); the row key range keeps the query small until the daily cleanup deletes older ones
+async function recentHistory(circleId) {
+  const messages = await table('Messages');
+  const list = [];
+  const filter = `PartitionKey eq 'msg' and RowKey ge '${retentionCutoff()}' and status eq 'sent'`;
+  for await (const m of messages.listEntities({ queryOptions: { filter } })) {
+    if (circleOf(m) === circleId || m.circleId === ALL_CIRCLES) list.push(m);
+  }
+  return list
+    .sort((a, b) => b.rowKey.localeCompare(a.rowKey))   // newest first
+    .map((m) => ({
+      sender: senderOf(m),
+      text: m.text,
+      sentAt: m.sentAt,
+      delivered: m.delivered ?? null,
+      recipients: m.recipients ?? null,
+      instant: m.kind === 'instant',
+      admin: m.from === ADMIN_SENDER,
+      priority: m.kind === 'priority',
+    }));
+}
+
+async function overview(c) {
+  const { circle, context } = c;
+  const operator = isOperator(c);
+  const rows = [];
+  for await (const d of (await table('Devices')).listEntities({ queryOptions: { filter: "PartitionKey eq 'device'" } })) rows.push(d);
+  const states = await connectionStates();
+  const firmware = operator ? await firmwareStates({ fresh: c.query?.get?.('fresh') === '1', context }) : null;
+
+  const devices = [];
+  for (const d of rows) {
+    const type = d.type || 'pager';
+    const own = mine(c, d);
+    // Pagers of other circles that receive every circle (operator pagers): they read along
+    const listener = !own && type === 'pager' && d.allCircles === true;
+    if (!own && !listener) continue;
+    const state = states.get(d.rowKey);
+    // Pagers: IoT Hub. App and Home Assistant: when they last called (lib/devices.js)
+    const connected = type === 'pager' ? state?.connected ?? null : onlineFromSeen(d);
+    if (listener && !operator) {
+      devices.push({ listener: true, type, connected });   // no ID: not the moderator's to manage
+      continue;
+    }
+    devices.push({
+      deviceId: d.rowKey,
+      type,
+      createdAt: d.createdAt,
+      connected,
+      enabled: type === 'pager' ? state?.enabled ?? null : true,
+      sentToday: await sentTodayCount(d.rowKey),
+      ...(operator ? { firmware: firmware.get(d.rowKey) ?? null } : {}),
+      ...(listener ? { listener: true, circleId: circleOf(d) } : {}),
+    });
+  }
+  // In pairing order, the ones reading along at the end
+  devices.sort((a, b) => (!!a.listener - !!b.listener) || String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')));
+
+  const settings = await queueSettings(circle.id);
+  const queue = await queuedMessages(circle.id);
+  const last = await lastSent(circle.id);
+  // Shown in the order they will go out; in random mode that's unknown, so in queue order
+  const ordered = predictedOrder(queue, settings, last.turns) ?? queue;
+  const etas = schedule(ordered, settings, last);
+  const parked = await parkedMessages(circle.id);
+  const shown = (m) => ({ rowKey: m.rowKey, from: m.from, sender: senderOf(m), text: m.text, createdAt: m.createdAt });
+  const manifest = operator ? loadManifest() : null;
+  const health = await runHealthChecks(context, { summary: false });
+
+  return {
+    jsonBody: {
+      circle: { id: circle.id, name: circle.name, status: circle.status, tag: circle.tag, color: circle.color },
+      role: c.role,
+      // The circle's own values over the global ones (quiet hours and retention stay global)
+      rules: { ...RULES, maxLength: circle.maxLength, maxPerDay: circle.maxPerDay, maxWaiting: circle.maxWaiting, gapMinutes: circle.gap },
+      quietNow: isQuiet(),
+      lastSentAt: last.at ? last.at.toISOString() : null,
+      nextSlot: last.at ? new Date(nextSlot(last, settings)).toISOString() : null,
+      queueSettings: settings,
+      appsAllowed: appsAllowed(circle),   // app / Home Assistant may join with a PIN
+      queueOptions: { gapChoices: queueLib.GAP_CHOICES, guaranteeHours: queueLib.GUARANTEE_HOURS },
+      devices,
+      release: manifest ? { version: manifest.version, createdAt: manifest.createdAt ?? null, chips: Object.keys(manifest.builds) } : null,
+      queue: ordered.map((m, i) => ({ ...shown(m), eta: etas[i].eta })),
+      parked: parked.map((m) => ({ ...shown(m), parkedUntil: m.parkedUntil || null })),
+      history: await recentHistory(circle.id),
+      // Operator: the traffic light with every check. Moderator: only whether CircleCast runs.
+      health: operator ? health : { status: health.status },
+    },
+  };
+}
+
+// ---------- Messages ----------
+
+// A waiting message of this circle, or null
+async function waitingMessage(c, rowKey, statuses = WAITING) {
+  if (!rowKey) return null;
+  const msg = await getOrNull(await table('Messages'), 'msg', rowKey);
+  return msg && statuses.includes(msg.status) && mine(c, msg) ? msg : null;
+}
+
+async function cancel(c) {
+  const rowKey = String(c.body.rowKey ?? '');
+  const msg = await waitingMessage(c, rowKey);
+  if (!msg) return NO_MESSAGE;
+  try {
+    // ETag: don't cancel a message that the timer is delivering right now
+    await (await table('Messages')).updateEntity(
+      { partitionKey: 'msg', rowKey, status: 'cancelled', cancelledAt: new Date().toISOString() },
+      'Merge',
+      { etag: msg.etag }
+    );
+  } catch (err) {
+    if (err.statusCode === 412) return JUST_SENT;
+    throw err;
+  }
+  c.context.log(`${who(c)} cancelled queued message ${rowKey} from ${msg.from}`);
+  return { jsonBody: { ok: true } };
+}
+
+// Sends a queued message now, like the timer would, but skips gap and quiet hours.
+// The pagers store and show it as a normal circle message. Does not touch lastSent: the rest
+// of the queue keeps its own rhythm.
+async function sendNow(c) {
+  const rowKey = String(c.body.rowKey ?? '');
+  const msg = await waitingMessage(c, rowKey);
+  if (!msg) return NO_MESSAGE;
+  const messages = await table('Messages');
+
+  // Claim it first (ETag), so it can't be cancelled or sent twice meanwhile
+  try {
+    await messages.updateEntity(
+      { partitionKey: 'msg', rowKey, status: 'sent', kind: 'priority', sentAt: new Date().toISOString() },
+      'Merge',
+      { etag: msg.etag }
+    );
+  } catch (err) {
+    if (err.statusCode === 412) return JUST_SENT;
+    throw err;
+  }
+
+  let result;
+  try {
+    result = await sendCircleMessage(msg, c.context);
+  } catch (err) {
+    // Nothing went out: put it back into the queue
+    await messages.updateEntity({ partitionKey: 'msg', rowKey, status: msg.status, kind: '', sentAt: '' }, 'Merge');
+    c.context.error(`Send now failed for ${rowKey}: ${err.message}`);
+    return { status: 502, jsonBody: { error: 'Senden fehlgeschlagen, die Nachricht wartet weiter.' } };
+  }
+
+  const { delivered, recipients, twins } = result;
+  await messages.updateEntity({ partitionKey: 'msg', rowKey, delivered, recipients }, 'Merge');
+  c.context.log(`${who(c)} sent queued message ${rowKey} from ${msg.from} now to ${delivered}/${recipients} pagers, twin updated on ${twins}`);
+  return { jsonBody: { ok: true, delivered, recipients } };
+}
+
+// Release time for parking: { value: ISO or '' (no time) } or { error }
+function parseUntil(raw) {
+  if (raw == null || raw === '') return { value: '' };
+  const t = Date.parse(raw);
+  if (!Number.isFinite(t)) return { error: 'Ungültiger Zeitpunkt.' };
+  if (t <= Date.now()) return { error: 'Der Zeitpunkt liegt in der Vergangenheit.' };
+  return { value: new Date(t).toISOString() };
+}
+
+// Text check of the page: the operator may also send the two CircleCast circles
+const pageText = (c, raw) => checkText(raw, { admin: isOperator(c), maxLength: c.circle.maxLength });
+const newRowKey = (now) => `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`;
+
+// A message from the page into the circle's queue (shown like any message); body.park holds it back
+async function broadcast(c) {
+  const { text, error } = pageText(c, c.body.text);
+  if (error) return { status: 400, jsonBody: { error } };
+  const parked = c.body.park && typeof c.body.park === 'object';
+  const until = parked ? parseUntil(c.body.park.until) : { value: '' };
+  if (until.error) return { status: 400, jsonBody: { error: until.error } };
+
+  // Through the same queue, so gap and quiet hours apply here too
+  const now = new Date();
+  await (await table('Messages')).createEntity({
+    partitionKey: 'msg',
+    rowKey: newRowKey(now),
+    from: ADMIN_SENDER,
+    circleId: c.circle.id,
+    text,
+    status: parked ? 'parked' : 'queued',
+    ...(parked ? { parkedUntil: until.value, parkedAt: now.toISOString() } : {}),
+    day: berlinParts(now).day,
+    createdAt: now.toISOString(),
+  });
+  c.context.log(parked ? `${who(c)} parked a message${until.value ? ' until ' + until.value : ''}` : `${who(c)} queued a message`);
+  return { status: 202, jsonBody: { ok: true, parked, parkedUntil: until.value || null } };
+}
+
+// Shown on every device of the circle right now, for 3 minutes. Bypasses queue, gap and quiet
+// hours. Pagers that are offline for longer never get it: IoT Hub drops the message when it expires.
+async function instant(c) {
+  const { text, error } = pageText(c, c.body.text);
+  if (error) return { status: 400, jsonBody: { error } };
+  const circleId = c.circle.id;
+  const now = new Date();
+  const rowKey = newRowKey(now);
+  const payload = JSON.stringify({ id: rowKey, text, own: false, showSeconds: INSTANT_SECONDS });
+  const until = new Date(now.getTime() + INSTANT_SECONDS * 1000).toISOString();
+  const { delivered, recipients } = await deliverToAll(() => payload, c.context, {
+    circleId, expiresInMs: INSTANT_SECONDS * 1000, appPayload: { type: 'announce', id: rowKey, text, until },
+  });
+
+  // For app and Home Assistant, which fetch it (GET /api/device/latest) while it is shown
+  await (await table('State')).upsertEntity(
+    { partitionKey: 'state', rowKey: `announce-${circleId}`, id: rowKey, text, until },
+    'Replace'
+  ).catch((err) => c.context.warn(`Announcement not kept for devices without IoT Hub: ${err.message}`));
+
+  // Kept in the history, but does not touch lastSent: the queue keeps its own rhythm
+  await (await table('Messages')).createEntity({
+    partitionKey: 'msg',
+    rowKey,
+    kind: 'instant',
+    from: ADMIN_SENDER,
+    circleId,
+    text,
+    status: 'sent',
+    day: berlinParts(now).day,
+    createdAt: now.toISOString(),
+    sentAt: new Date().toISOString(),
+    delivered,
+    recipients,
+  });
+  c.context.log(`${who(c)} sent an instant announcement to ${delivered}/${recipients} pagers`);
+  return { jsonBody: { ok: true, delivered, recipients, seconds: INSTANT_SECONDS } };
+}
+
+// ---------- Queue order, gap and parking ----------
+
+async function queueSettingsAction(c) {
+  const gap = Number(c.body.gap);
+  if (!queueLib.QUEUE_MODES.includes(c.body.mode) || !queueLib.GAP_CHOICES.includes(gap)) {
+    return { status: 400, jsonBody: { error: 'Ungültige Einstellung.' } };
+  }
+  const settings = { mode: c.body.mode, gap };
+  const saved = await queueLib.saveQueueSettings(c.circle.id, settings);
+  if (saved.error) return { status: 400, jsonBody: { error: saved.error } };
+  c.context.log(`${who(c)} set the queue to ${settings.mode}, gap ${settings.gap} min`);
+  return { jsonBody: { ok: true, settings } };
+}
+
+// Swaps a message with its neighbour in the queue order (only the two rows change)
+async function move(c) {
+  const rowKey = String(c.body.rowKey ?? '');
+  const queue = await queuedMessages(c.circle.id);
+  const i = queue.findIndex((m) => m.rowKey === rowKey);
+  if (i < 0) return NO_MESSAGE;
+  const j = c.body.direction === 'up' ? i - 1 : c.body.direction === 'down' ? i + 1 : -1;
+  if (j < 0 || j >= queue.length) return { status: 400, jsonBody: { error: 'Weiter geht es nicht.' } };
+
+  const a = queue[i];
+  const b = queue[j];
+  let orderA = sortKey(b);
+  const orderB = sortKey(a);
+  if (orderA === orderB) orderA += j < i ? -0.5 : 0.5;   // same position (e.g. same millisecond): nudge
+  const messages = await table('Messages');
+  await messages.updateEntity({ partitionKey: 'msg', rowKey: a.rowKey, order: orderA }, 'Merge');
+  await messages.updateEntity({ partitionKey: 'msg', rowKey: b.rowKey, order: orderB }, 'Merge');
+  c.context.log(`${who(c)} moved ${a.rowKey} ${c.body.direction}`);
+  return { jsonBody: { ok: true } };
+}
+
+// Holds one of the page's own queued messages back, until a time or for now
+async function park(c) {
+  const rowKey = String(c.body.rowKey ?? '');
+  const parsed = parseUntil(c.body.until);
+  if (parsed.error) return { status: 400, jsonBody: { error: parsed.error } };
+  const until = parsed.value;
+  const msg = await waitingMessage(c, rowKey, ['queued']);
+  if (!msg) return NO_MESSAGE;
+  // Only messages from the page: what friends write is never held back
+  if (msg.from !== ADMIN_SENDER) return { status: 403, jsonBody: { error: 'Nur eigene Nachrichten lassen sich vormerken.' } };
+  try {
+    // ETag: not while the timer is delivering it
+    await (await table('Messages')).updateEntity(
+      { partitionKey: 'msg', rowKey, status: 'parked', parkedUntil: until, parkedAt: new Date().toISOString() },
+      'Merge',
+      { etag: msg.etag }
+    );
+  } catch (err) {
+    if (err.statusCode === 412) return JUST_SENT;
+    throw err;
+  }
+  c.context.log(`${who(c)} parked ${rowKey} from ${msg.from}${until ? ' until ' + until : ''}`);
+  return { jsonBody: { ok: true, parkedUntil: until || null } };
+}
+
+// Puts a parked message back, at the front of the queue
+async function unpark(c) {
+  const rowKey = String(c.body.rowKey ?? '');
+  const msg = await waitingMessage(c, rowKey, ['parked']);
+  if (!msg) return { status: 404, jsonBody: { error: 'Diese Nachricht ist nicht vorgemerkt.' } };
+  const order = frontOrder(await queuedMessages(c.circle.id));
+  await (await table('Messages')).updateEntity(
+    { partitionKey: 'msg', rowKey, status: 'queued', order, parkedUntil: '', releasedAt: new Date().toISOString() },
+    'Merge'
+  );
+  c.context.log(`${who(c)} released parked ${rowKey} from ${msg.from}`);
+  return { jsonBody: { ok: true } };
+}
+
+// ---------- Devices ----------
+
+// A device of this circle, or null (other circles' devices, listeners included, are "not found")
+async function ownDevice(c) {
+  const deviceId = String(c.body.deviceId ?? '');
+  const device = deviceId ? await getOrNull(await table('Devices'), 'device', deviceId) : null;
+  return device && mine(c, device) ? device : null;
+}
+
+// Gives a device its full daily limit again. Today's messages stay in the history, they just
+// stop counting (see sentTodayCount). The next day starts fresh anyway.
+async function resetLimit(c) {
+  const device = await ownDevice(c);
+  if (!device) return NO_DEVICE;
+  await (await table('Devices')).updateEntity(
+    { partitionKey: 'device', rowKey: device.rowKey, limitResetAt: new Date().toISOString() },
+    'Merge'
+  );
+  c.context.log(`${who(c)} reset the daily limit of ${device.rowKey}`);
+  return { jsonBody: { ok: true } };
+}
+
+// Removes a device from the circle, e.g. before a pager is given away (see lib/devices.js)
+async function remove(c) {
+  const device = await ownDevice(c);
+  if (!device) return NO_DEVICE;
+  const deviceId = device.rowKey;
+
+  // Remote reset first, while the device still exists in IoT Hub (only pagers, only if online)
+  let online = false;
+  if ((device.type || 'pager') === 'pager') {
+    try {
+      online = (await registry.get(deviceId)).responseBody.connectionState === 'Connected';
+    } catch {
+      // not readable: remove it without the remote reset
+    }
+  }
+  const reset = online && (await unpairDevices([deviceId], c.context)).has(deviceId);
+
+  let cancelled;
+  try {
+    cancelled = await removeDevice(deviceId);
+  } catch (err) {
+    c.context.error(`Could not remove ${deviceId}: ${err.message}`);
+    return { status: 503, jsonBody: { error: 'Pager konnte nicht entfernt werden. Bitte gleich erneut versuchen.' } };
+  }
+  c.context.log(`${who(c)} removed ${deviceId}${reset ? ' (remote reset)' : ''}, cancelled ${cancelled} queued message(s)`);
+  return { jsonBody: { ok: true, deviceId, reset, cancelled } };
+}
+
+// "Pager hinzufügen": a PIN for this circle
+async function pairing(c) {
+  const result = await createPin(c.circle.id);
+  c.context.log(`${who(c)} created a PIN for ${result.deviceId}, valid until ${result.expiresAt}`);
+  return { jsonBody: result };
+}
+
+// Whether the PIN was used: the page asks every few seconds while it is shown
+async function pairingStatus(c) {
+  const status = await pinStatus(c.body.pin, c.circle.id);
+  return status ? { jsonBody: status } : { status: 404, jsonBody: { error: 'PIN nicht gefunden.' } };
+}
+
+// ---------- The circle ----------
+
+// Rules of the circle and the switch for app and Home Assistant. Name, tag, colour and pausing
+// are the operator's (operator page, Patch 70). Only the given values change.
+const RULE_KEYS = ['maxLength', 'maxPerDay', 'maxWaiting', 'appsAllowed'];
+async function circleSave(c) {
+  const patch = Object.fromEntries(RULE_KEYS.filter((k) => c.body[k] !== undefined).map((k) => [k, c.body[k]]));
+  if (patch.appsAllowed !== undefined && typeof patch.appsAllowed !== 'boolean') return { status: 400, jsonBody: { error: 'Ungültiger Wert für appsAllowed.' } };
+  if (!Object.keys(patch).length) return { status: 400, jsonBody: { error: 'Nichts zu speichern.' } };
+  const { circle, error } = await saveCircle(c.circle.id, patch);
+  if (error) return { status: 400, jsonBody: { error } };
+  c.context.log(`${who(c)} saved circle rules ${JSON.stringify(patch)}`);
+  return { jsonBody: { ok: true, circle } };
+}
+
+// "Gefahrenzone": the confirm word is checked here as well, so a stray request can't wipe the circle.
+//   scope "pagers" (confirm "ENTFERNEN"): every device of the circle leaves it. Online pagers reset
+//     themselves first (unpairDevices: keep Wi-Fi, open the setup portal with the QR code), then
+//     each is removed like with "Entfernen" (its waiting messages are cancelled). The circle's
+//     open PINs and its "Reihum" turn order are deleted. The history stays. For the default
+//     circle the operator also removes devices that are only left in IoT Hub (old test devices).
+//   scope "circle" (confirm "ZURÜCKSETZEN"): the same, plus every message of the circle (queue,
+//     put aside, history) and its rules and queue settings (back to the defaults). Name, tag,
+//     colour and the moderator link stay; so do the app settings, the firmware release and the
+//     timer heartbeats.
+const RESET_WORDS = { pagers: 'ENTFERNEN', circle: 'ZURÜCKSETZEN' };
+
+// Deletes the rows of a table that belong to this circle (circleId missing = default circle)
+async function deleteOwn(c, tableName, filter) {
+  const client = await table(tableName);
+  const keys = [];
+  for await (const e of client.listEntities({ queryOptions: { filter } })) if (mine(c, e)) keys.push([e.partitionKey, e.rowKey]);
+  for (const [pk, rk] of keys) {
+    try {
+      await client.deleteEntity(pk, rk);
+    } catch (err) {
+      if (err.statusCode !== 404) throw err;
+    }
+  }
+  return keys.length;
+}
+
+async function reset(c) {
+  const { circle, context } = c;
+  const scope = c.body.scope;
+  if (!RESET_WORDS[scope]) return { status: 400, jsonBody: { error: 'Unbekannte Aktion.' } };
+  if (String(c.body.confirm ?? '').trim().toUpperCase() !== RESET_WORDS[scope]) {
+    return { status: 400, jsonBody: { error: `Zum Bestätigen bitte „${RESET_WORDS[scope]}“ eintippen.` } };
+  }
+
+  const ids = new Set();
+  for await (const d of (await table('Devices')).listEntities({ queryOptions: { filter: "PartitionKey eq 'device'" } })) {
+    if (mine(c, d)) ids.add(d.rowKey);
+  }
+  const online = new Set();
+  const leftovers = isOperator(c) && circle.id === DEFAULT_CIRCLE;
+  try {
+    const { responseBody } = await registry.list();
+    for (const d of responseBody) {
+      if (leftovers) ids.add(d.deviceId);   // only in IoT Hub: belongs to no circle but the default one
+      if (ids.has(d.deviceId) && d.connectionState === 'Connected') online.add(d.deviceId);
+    }
+  } catch (err) {
+    context.warn(`Reset: IoT Hub device list not readable: ${err.message}`);
+  }
+
+  const unpaired = await unpairDevices([...online], context);
+  const failed = [];
+  for (const deviceId of ids) {
+    try {
+      await removeDevice(deviceId);
+    } catch (err) {
+      failed.push(deviceId);
+      context.error(`Reset: could not remove ${deviceId}: ${err.message}`);
+    }
+  }
+
+  const result = { scope, pagers: ids.size - failed.length, reset: unpaired.size, failed: failed.length };
+  try {
+    result.pins = await deleteOwn(c, 'Pairings', "PartitionKey eq 'pin'");
+    const state = await table('State');
+    const drop = async (rowKey) => state.deleteEntity('state', rowKey).catch((err) => { if (err.statusCode !== 404) throw err; });
+    await drop(lastSentKey(circle.id));
+    if (circle.id === DEFAULT_CIRCLE) await drop('lastSent');   // from before circles
+    if (scope === 'circle') {
+      result.messages = await deleteOwn(c, 'Messages', "PartitionKey eq 'msg'");
+      if (circle.id === DEFAULT_CIRCLE) await drop('queueSettings');   // from before circles
+      await resetCircle(circle.id);
+    }
+  } catch (err) {
+    context.error(`Reset (${scope}) stopped after the pagers: ${err.message}`);
+    return { status: 503, jsonBody: { error: 'Die Pager sind entfernt, das Aufräumen der übrigen Daten ist fehlgeschlagen. Bitte nochmal ausführen.', result } };
+  }
+
+  context.log(`${who(c)} reset (${scope}): removed ${result.pagers} pager(s), ${result.reset} reset remotely, ${result.failed} failed, ` +
+    `deleted ${result.pins} PIN(s)${scope === 'circle' ? `, ${result.messages} message(s), queue settings` : ''}`);
+  return { status: failed.length ? 207 : 200, jsonBody: { ok: !failed.length, ...result } };
+}
+
+// Name of the action in the URL -> handler. GET only for the overview, everything else POST.
+const ACTIONS = {
+  overview,
+  cancel,
+  'send-now': sendNow,
+  broadcast,
+  instant,
+  'queue-settings': queueSettingsAction,
+  move,
+  park,
+  unpark,
+  'reset-limit': resetLimit,
+  remove,
+  reset,
+  pairing,
+  'pairing-status': pairingStatus,
+  'circle-save': circleSave,
+};
+
+module.exports = { ACTIONS, ADMIN_SENDER, firmwareRows, INSTANT_SECONDS };
