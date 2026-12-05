@@ -1,0 +1,17 @@
+{
+  "name": "CircleCast",
+  "short_name": "CircleCast",
+  "description": "Dein Circle ohne Pager: die neueste Nachricht und senden wie am Pager",
+  "id": "/api/app/start",
+  "start_url": "/api/app/start",
+  "scope": "/api/app/",
+  "display": "standalone",
+  "background_color": "#0b0b0b",
+  "theme_color": "#0b0b0b",
+  "lang": "de",
+  "icons": [
+    { "src": "/api/assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/api/assets/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/api/assets/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -208,6 +208,7 @@ All optional, set them as app settings on the Function App. Changing a setting r
 | `RETENTION_DAYS` | 14 | days a message is kept: in the history on the admin page, in the device twins and on the pagers |
 | `TWIN_ONLY` | false | `true`: pagers from firmware v0.6.0 on get circle messages only through their device twin (`lastMessage`) instead of a cloud-to-device message plus the twin. Halves the IoT Hub units per message and pager (measured, see `monitoring/README.md`). Older pagers keep getting both. |
 | `APPS_ALLOWED` | false | `true`: the app and Home Assistant may join the circle with a PIN (until circles get their own switch on the operator page) |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | – | notifications for the app (Web Push), see [APP.md](APP.md) |
 
 Messages also have to fit on the round display. The send page blocks text that doesn't fit, and the backend checks again.
 

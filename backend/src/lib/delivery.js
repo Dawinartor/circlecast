@@ -4,7 +4,7 @@
 //          in the twin (for pagers that were off longer than IoT Hub keeps the message).
 //          With TWIN_ONLY=true pagers from firmware v0.6.0 on get it only through the twin
 //          (they handle the twin change live): half the IoT Hub units (measured with Patch 62).
-//   app    Web Push (comes with the PWA), not through IoT Hub
+//   app    Web Push (lib/push.js), not through IoT Hub; the app also fetches it when opened
 //   ha     nothing: Home Assistant fetches the newest message itself
 // Pagers with "allCircles" (the operator's own) also get the messages of every other circle,
 // as listeners: marked with that circle's tag and color, not counted in "delivered x/y".
@@ -15,6 +15,7 @@ const { table, registry } = require('./clients');
 const { queryTwins, cached } = require('./twins');
 const { DEFAULT_CIRCLE, circleOf, getCircle } = require('./circles');
 const iotUsage = require('./iot-usage');
+const push = require('./push');
 
 const TWIN_ONLY_FROM = '0.6.0';   // first firmware that shows "lastMessage" from a live twin change
 const ALL_CIRCLES = '*';
@@ -128,9 +129,24 @@ async function twinOnlyPagers(pagerIds, context) {
   }
 }
 
-// App devices get Web Push (comes with the PWA). Returns the IDs that got it.
-async function deliverApps() {
-  return new Set();
+// App devices get a Web Push notification. payloadFor(deviceId) gives what the app shows.
+// A subscription the push service no longer knows is deleted. Returns the IDs that got it.
+async function deliverApps(apps, payloadFor, context, { ttlSeconds } = {}) {
+  const reached = new Set();
+  if (!apps.length || !push.configured()) return reached;
+  const devices = await table('Devices');
+  for (const d of apps) {
+    let subscription = null;
+    try { subscription = d.push ? JSON.parse(d.push) : null; } catch {}
+    if (!subscription) continue;
+    const result = await push.send(subscription, payloadFor(d.rowKey), { ttlSeconds }, context);
+    if (result === 'ok') reached.add(d.rowKey);
+    if (result === 'gone') {
+      await devices.updateEntity({ partitionKey: 'device', rowKey: d.rowKey, push: '' }, 'Merge')
+        .catch((err) => context.warn(`Old push subscription of ${d.rowKey} not removed: ${err.message}`));
+    }
+  }
+  return reached;
 }
 
 // Sends a circle message from the queue to the devices of its circle (and to the listeners).
@@ -164,8 +180,8 @@ async function sendCircleMessage(msg, context) {
   const storedIds = new Set();
   const twins = await storeLastMessage(pagers, messageFor, context, { bucket: circleId, storedIds });
 
-  const apps = members.filter((d) => typeOf(d) === 'app').map((d) => d.rowKey);
-  const appsReached = await deliverApps(apps, messageFor, context);
+  const apps = members.filter((d) => typeOf(d) === 'app');
+  const appsReached = await deliverApps(apps, (deviceId) => ({ type: 'message', ...messageFor(deviceId) }), context);
 
   const reached = (p) => (twinOnly.has(p) ? storedIds.has(p) : deliveredIds.has(p));
   const delivered = memberPagers.filter(reached).length + appsReached.size;
@@ -173,14 +189,18 @@ async function sendCircleMessage(msg, context) {
 }
 
 // Sends a payload to the pagers of a circle (circleId "*" = all circles) and to its listeners,
-// e.g. an instant announcement. delivered/recipients count only the circle's own pagers.
-async function deliverToAll(payloadFor, context, { circleId = DEFAULT_CIRCLE, expiresInMs } = {}) {
+// e.g. an instant announcement. appPayload: also a push to the circle's apps (what they show).
+// delivered/recipients count only the circle's own pagers and apps.
+async function deliverToAll(payloadFor, context, { circleId = DEFAULT_CIRCLE, expiresInMs, appPayload } = {}) {
   const { members, listeners } = await recipientsFor(circleId);
   const own = members.filter(isPager).map((d) => d.rowKey);
   const ids = [...own, ...listeners.map((d) => d.rowKey)];
   const bucket = circleId === ALL_CIRCLES ? iotUsage.SYSTEM : circleId;
   const { deliveredIds } = await deliverTo(ids, payloadFor, context, { expiresInMs, bucket });
-  return { delivered: own.filter((p) => deliveredIds.has(p)).length, recipients: own.length };
+  const apps = appPayload ? members.filter((d) => typeOf(d) === 'app') : [];
+  const ttlSeconds = expiresInMs ? Math.ceil(expiresInMs / 1000) : undefined;
+  const appsReached = await deliverApps(apps, () => appPayload, context, { ttlSeconds });
+  return { delivered: own.filter((p) => deliveredIds.has(p)).length + appsReached.size, recipients: own.length + apps.length };
 }
 
 module.exports = {

@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0b">
+<title>CircleCast</title>
+<link rel="manifest" href="/api/app/app.webmanifest">
+<link rel="icon" type="image/png" href="/api/assets/favicon-32.png">
+<link rel="apple-touch-icon" href="/api/assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="CircleCast">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+<script src="/api/assets/circle-layout.js?v=3"></script>
+<script src="/api/app/app.js" defer></script>
+<style>
+@font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
+@font-face{font-family:"JetBrains Mono";font-weight:600;font-display:swap;src:url(/api/assets/JetBrainsMono-SemiBold.woff2) format("woff2")}
+:root{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#9a978e;--soft:#c8c5bc;--card:#1a1a19;--line:#2c2c2a;--teal:#1d9e75;--teal-fg:#3fbf93;--teal-bg:#0f3b2e;--amber:#ef9f27;--err:#e24b4a;--err-bg:#3a1515}
+*{box-sizing:border-box}
+html,body{background:var(--bg)}
+body{margin:0;font-family:system-ui,sans-serif;color:var(--fg);line-height:1.45;-webkit-tap-highlight-color:transparent}
+main{max-width:440px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+header svg{flex:none}
+h1{font-size:20px;margin:0}
+h2{font-size:17px;margin:0 0 8px}
+.sub{color:var(--muted);margin:0;font-size:14px}
+.grow{flex:1}
+.icon{width:44px;height:44px;display:flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:12px;background:transparent;color:var(--muted);cursor:pointer}
+.icon svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.hidden{display:none!important}
+.pager{display:block;margin:8px auto 4px;width:min(78vw,300px);height:min(78vw,300px);border-radius:50%;box-shadow:0 0 0 10px #161615,0 0 0 11px var(--line);cursor:pointer}
+.hint{color:var(--muted);font-size:13px;text-align:center;margin:12px 0 0;min-height:19px}
+.stats{display:flex;justify-content:center;gap:8px;margin:18px 0 20px;color:var(--muted);font-size:14px}
+.badge{font-size:12px;padding:2px 9px;border-radius:99px;background:var(--teal-bg);color:var(--teal-fg);font-weight:600}
+.primary{width:100%;padding:14px;border:0;border-radius:12px;background:var(--teal);color:#fff;font-size:17px;font-weight:600;cursor:pointer}
+.primary:disabled{opacity:.45;cursor:default}
+.ghost{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--soft);font-size:15px;cursor:pointer;margin-top:10px}
+.danger{color:var(--err);border-color:var(--err-bg)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:14px;font-size:15px}
+.card.mine{background:var(--teal-bg);border-color:var(--teal)}
+.quote{color:var(--soft);font-family:"CircleCast Emoji",system-ui,sans-serif}
+textarea{width:100%;height:110px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:16px/1.4 "CircleCast Emoji",ui-monospace,monospace;resize:none}
+.row{display:flex;justify-content:space-between;align-items:center;margin:8px 0 14px;color:var(--muted);font-size:14px}
+.over{color:var(--err);font-weight:600}
+.preview{text-align:center;margin:0 0 16px}
+.preview canvas{width:200px;height:200px}
+.preview span{display:block;color:var(--muted);font-size:13px}
+.pin{width:100%;padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:600 28px ui-monospace,monospace;letter-spacing:.3em;text-align:center}
+.msg{padding:10px 12px;border-radius:10px;margin-top:14px;font-size:14px}
+.ok{background:var(--teal-bg);color:var(--teal-fg)}.bad{background:var(--err-bg);color:var(--err)}
+.steps{margin:14px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px;font-size:15px}
+.steps li{display:flex;gap:10px;align-items:center}
+.steps b{flex:none;width:26px;height:26px;border-radius:50%;background:var(--teal-bg);color:var(--teal-fg);display:flex;align-items:center;justify-content:center;font-size:13px}
+.choice{display:flex;gap:6px;margin-top:8px}
+.choice label{flex:1;position:relative;text-align:center;padding:10px 4px;border:1px solid var(--line);border-radius:10px;font-size:14px;cursor:pointer;color:var(--soft)}
+.choice input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.choice label:has(input:checked){border-color:var(--teal);color:var(--teal-fg);font-weight:600;background:var(--teal-bg)}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:14px}
+dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
+.mono{font-family:ui-monospace,monospace;font-size:13px;color:var(--soft)}
+.label{margin:12px 0 0;color:var(--muted);font-size:13px}
+.sr{position:absolute;left:-9999px}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 16px;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+</style></head><body><main>
+<header>
+  <svg width="36" height="36" viewBox="-4 -4 248 248" aria-hidden="true"><circle cx="120" cy="120" r="96" fill="none" stroke="#1D9E75" stroke-width="7"/><circle cx="72" cy="36.86" r="22" fill="#EF9F27"/><circle cx="168" cy="36.86" r="16" fill="#1D9E75"/><circle cx="216" cy="120" r="16" fill="#1D9E75"/><circle cx="168" cy="203.14" r="16" fill="#1D9E75"/><circle cx="72" cy="203.14" r="16" fill="#1D9E75"/><circle cx="24" cy="120" r="16" fill="#1D9E75"/></svg>
+  <div class="grow"><h1>CircleCast</h1><p class="sub" id="who"></p></div>
+  <button class="icon hidden" id="toSettings" aria-label="Einstellungen"><svg viewBox="0 0 24 24"><path d="M19 10L21.7 10.5L21.7 13.5L19 14L18.4 15.5L19.9 17.8L17.8 19.9L15.5 18.4L14 19L13.5 21.7L10.5 21.7L10 19L8.5 18.4L6.2 19.9L4.1 17.8L5.6 15.5L5 14L2.3 13.5L2.3 10.5L5 10L5.6 8.5L4.1 6.2L6.2 4.1L8.5 5.6L10 5L10.5 2.3L13.5 2.3L14 5L15.5 5.6L17.8 4.1L19.9 6.2L18.4 8.5z"/><path d="M12 9a3 3 0 1 0 .01 0z"/></svg></button>
+  <button class="icon hidden" id="back" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+</header>
+
+<!-- iPhone in Safari: notifications and the stored access only work in the app on the home screen -->
+<section data-view="install" class="hidden">
+  <h2>Erst auf den Home-Bildschirm</h2>
+  <p class="sub">Auf dem iPhone kommen Mitteilungen nur in der App vom Home-Bildschirm an. Dort trittst du dann dem Circle bei.</p>
+  <ol class="steps">
+    <li><b>1</b>Unten auf <span id="shareIcon">Teilen</span> tippen</li>
+    <li><b>2</b>„Zum Home-Bildschirm“ wählen</li>
+    <li><b>3</b>CircleCast vom Home-Bildschirm öffnen</li>
+  </ol>
+</section>
+
+<section data-view="join" class="hidden">
+  <h2>Dem Circle beitreten</h2>
+  <p class="sub">Die PIN bekommst du vom Admin deines Circles. Sie gilt 15 Minuten.</p>
+  <label for="pin" class="sr">PIN</label>
+  <input id="pin" class="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000" style="margin-top:16px">
+  <button class="primary" id="join" style="margin-top:14px" disabled>Beitreten</button>
+  <div id="joinMsg" class="msg bad hidden"></div>
+</section>
+
+<section data-view="notify" class="hidden">
+  <h2>Mitteilungen erlauben</h2>
+  <p class="sub">Dann meldet sich CircleCast, wenn eine neue Nachricht im Circle ist. Wie beim Pager: nur die neueste, nachts ist Ruhe.</p>
+  <button class="primary" id="allow" style="margin-top:16px">Mitteilungen erlauben</button>
+  <button class="ghost" id="later">Später</button>
+  <div id="notifyMsg" class="msg bad hidden"></div>
+</section>
+
+<section data-view="home" class="hidden">
+  <canvas class="pager" id="pager" width="480" height="480" aria-label="Neueste Nachricht" role="img"></canvas>
+  <p class="hint" id="pagerHint"></p>
+  <div class="stats"><span class="badge" id="today"></span></div>
+  <button class="primary" id="toSend">Nachricht senden</button>
+  <div id="waiting"></div>
+</section>
+
+<section data-view="send" class="hidden">
+  <label for="text" class="sr">Nachricht</label>
+  <textarea id="text" placeholder="Nachricht an die Runde" autocomplete="off"></textarea>
+  <div class="row"><span class="badge" id="limit"></span><span id="count"></span></div>
+  <div class="preview"><canvas id="preview" width="400" height="400"></canvas><span id="previewNote">So sehen es die anderen</span></div>
+  <button class="primary" id="send">Senden</button>
+  <div id="sendMsg" class="msg hidden"></div>
+</section>
+
+<section data-view="settings" class="hidden">
+  <div class="card">
+    <h2>Mitteilungen</h2>
+    <p class="sub" id="pushState"></p>
+    <button class="ghost hidden" id="pushOn">Mitteilungen erlauben</button>
+  </div>
+  <div class="card">
+    <h2>Anzeige in der Nachtruhe</h2>
+    <p class="sub" id="quietHours"></p>
+    <div class="choice" role="group" aria-label="Anzeige in der Nachtruhe">
+      <label><input type="checkbox" name="standbyPart" value="logo">Logo</label>
+      <label><input type="checkbox" name="standbyPart" value="clock">Uhrzeit</label>
+      <label><input type="checkbox" name="standbyPart" value="date">Datum</label>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Geräteinfo</h2>
+    <dl>
+      <dt>Circle</dt><dd id="infoCircle"></dd>
+      <dt>Geräte-ID</dt><dd id="infoId" class="mono"></dd>
+      <dt>Im Circle seit</dt><dd id="infoPaired"></dd>
+    </dl>
+  </div>
+  <button class="ghost danger" id="leave">Circle verlassen</button>
+</section>
+
+<section data-view="gone" class="hidden">
+  <h2>Nicht mehr im Circle</h2>
+  <p class="sub">Dieses Gerät wurde aus dem Circle entfernt. Mit einer neuen PIN kannst du wieder beitreten.</p>
+  <button class="primary" id="rejoin" style="margin-top:16px">Neu beitreten</button>
+</section>
+</main>
+<div class="toast hidden" id="toast" role="status"></div>
+</body></html>

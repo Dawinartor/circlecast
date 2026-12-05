@@ -34,6 +34,7 @@ Everyone in the circle has one of these pagers on their desk. Scan the QR code o
 
 - **Round display, round layout.** Each line gets as much width as the circle allows at its height, long words are hyphenated, and the text switches from 20 px to 14 px when needed. Line breaks are supported.
 - **Send from your phone.** Hold the button for 2 s, scan the QR code, write. No app, no account: the link is signed with the pager's own key. The send page shows a live preview of the round display and has ten emojis (🚨 🌸 ❤️ 🎉 😂 📖 🍕 ☀️ 😭 ☕, from Twemoji), small in the text or big when one stands alone; the admin page also has the two CircleCast circles, which only the admin can send, and its *Einstellungen* (settings) tab sets the display brightness and shows device info (Wi-Fi, firmware, device ID).
+- **Also without a pager.** Friends without hardware join with the same PIN in the CircleCast app (a web app for the home screen): the newest message, sending through the same queue, a notification on new messages. See [docs/APP.md](docs/APP.md).
 - **Slow on purpose.** One queue for the whole circle, a minimum gap between messages, a daily limit per pager, and quiet hours at night. All rules are app settings, so changing them needs no deploy.
 - **Quiet at night.** During the quiet hours the pager dims and shows only the logo, the time or both. Each person chooses what and how bright on the send page. Messages that arrive meanwhile appear in the morning.
 - **Your own messages are marked.** There are no names: your own pager marks it with a small teal dot on top, so you know it was delivered. Right after sending, it confirms that the message is queued.
@@ -79,6 +80,7 @@ You need an ESP32-C3 SuperMini, a round 1.28″ GC9A01 display (ideally the 8-pi
 ## Documentation
 
 - [Build and setup guide](docs/SETUP.md)
+- [CircleCast app (without a pager)](docs/APP.md)
 - [Pinout and wiring](firmware/docs/PINOUT.md)
 - [Firmware updates over the air](docs/OTA.md)
 - [Release checklist](docs/RELEASE.md)

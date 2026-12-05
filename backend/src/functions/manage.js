@@ -165,6 +165,7 @@ app.http('manage-overview', {
         lastSentAt: last.at ? last.at.toISOString() : null,
         nextSlot: last.at ? new Date(nextSlot(last, settings)).toISOString() : null,
         queueSettings: settings,
+        appsAllowed: circle.appsAllowed || process.env.APPS_ALLOWED === 'true',   // app / Home Assistant may join with a PIN
         queueOptions: { gapChoices: queueLib.GAP_CHOICES, guaranteeHours: queueLib.GUARANTEE_HOURS },
         devices,
         release: manifest ? { version: manifest.version, createdAt: manifest.createdAt ?? null, chips: Object.keys(manifest.builds) } : null,
@@ -296,11 +297,14 @@ app.http('manage-instant', {
     const now = new Date();
     const rowKey = `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`;
     const payload = JSON.stringify({ id: rowKey, text, own: false, showSeconds: INSTANT_SECONDS });
-    const { delivered, recipients } = await deliverToAll(() => payload, context, { circleId: CIRCLE, expiresInMs: INSTANT_SECONDS * 1000 });
+    const until = new Date(now.getTime() + INSTANT_SECONDS * 1000).toISOString();
+    const { delivered, recipients } = await deliverToAll(() => payload, context, {
+      circleId: CIRCLE, expiresInMs: INSTANT_SECONDS * 1000, appPayload: { type: 'announce', id: rowKey, text, until },
+    });
 
     // For app and Home Assistant, which fetch it (GET /api/device/latest) while it is shown
     await (await table('State')).upsertEntity(
-      { partitionKey: 'state', rowKey: `announce-${CIRCLE}`, id: rowKey, text, until: new Date(now.getTime() + INSTANT_SECONDS * 1000).toISOString() },
+      { partitionKey: 'state', rowKey: `announce-${CIRCLE}`, id: rowKey, text, until },
       'Replace'
     ).catch((err) => context.warn(`Announcement not kept for devices without IoT Hub: ${err.message}`));
 

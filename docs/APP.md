@@ -1,0 +1,40 @@
+# CircleCast app (without a pager)
+
+**English** · [Deutsch](APP.de.md)
+
+The app is a virtual pager for people in the circle who have no hardware. It behaves like the pager, not like a messenger: it shows only the newest message, sends through the same queue with the same daily limit, and notifies on new messages. No history, no replies, no read receipts.
+
+It is a web app (PWA) served by the Function App itself at `/api/app/start`: same address as the API, so no CORS and nothing else to host. Installed on the home screen it opens like an app.
+
+## Set up once
+
+1. **Allow apps** in the Function App's app settings: `APPS_ALLOWED` = `true` (see [SETUP](SETUP.md), section 8). Without it nobody can join with the app.
+2. **Notifications (optional, recommended):** create a key pair once, on any computer with Node:
+   ```bash
+   npx web-push generate-vapid-keys
+   ```
+   and add three app settings: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (the two keys) and `VAPID_SUBJECT` (`mailto:` plus your e-mail address; push services use it to reach you if something goes wrong). Keep the private key secret. A new key pair means everyone has to allow notifications again.
+
+Without the VAPID settings the app still works: it shows the newest message whenever it is opened.
+
+## Join
+
+1. On the admin page, tab *Circle*: **PIN erzeugen**. When apps are allowed, the PIN card links to the app.
+2. Open the link on the phone:
+   - **iPhone:** in Safari tap *Share* → *Add to Home Screen*, then open CircleCast from the home screen. Notifications on the iPhone only work in the app on the home screen (iOS 16.4 or newer), and the access is stored there.
+   - **Android:** Chrome offers to install it; joining works in the browser too.
+3. Enter the PIN, then **Mitteilungen erlauben** (allow notifications).
+
+The admin page lists the app with a phone icon and its device ID (`app-…`). It counts as online when it was opened in the last 7 days. **Entfernen** ends its access at once; the app then shows *Nicht mehr im Circle*. The daily cleanup removes an app after 60 days without being opened.
+
+## Using it
+
+- **Start:** the round display with the newest message, an announcement (amber ring) or the logo. Tap to acknowledge, like the pager's button. During the quiet hours it shows the standby (logo, time, date; chosen in the app's settings, kept on the phone).
+- **Nachricht senden:** like the send page: emojis, counter, live preview with the teal dot. The message goes into the circle's queue.
+- **Settings:** notifications, standby choice, device info, **Circle verlassen** (leave).
+
+Notifications replace each other (only the newest, like the pager). During the quiet hours the queue doesn't deliver, so there are no notifications either; announcements from the admin still come.
+
+## Under the hood
+
+Joining redeems the PIN with `POST /api/claim` (`type: "app"`); the app keeps device ID and token on the phone and sends them as `Authorization: Bearer <deviceId>:<token>`. It uses `/api/status`, `/api/send`, `/api/device/latest` and `/api/device/push` (see [SETUP](SETUP.md), "Without a pager"). Delivery is Web Push from the backend (`backend/src/lib/push.js`), not IoT Hub, so apps cost none of its 8,000 messages a day. Files: `backend/src/web/app/` (page, script, service worker, manifest), served by `backend/src/functions/app.js`.

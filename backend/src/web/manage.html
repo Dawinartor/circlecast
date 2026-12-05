@@ -68,6 +68,7 @@ button:disabled{opacity:.45;cursor:default}
 .pin-steps{list-style:none;margin:2px 0 0;padding:12px 0 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
 .pin-steps li{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--muted)}
 .pin-steps b{width:20px;height:20px;border-radius:50%;background:var(--teal-bg);color:var(--teal);font-size:11px;display:flex;align-items:center;justify-content:center;flex:none}
+#appHint{margin-top:10px}#appHint a{color:var(--teal)}
 .msg{padding:10px 12px;border-radius:10px;font-size:14px;margin-top:10px}
 .ok{background:var(--teal-bg);color:var(--teal)}.bad{background:var(--err-bg);color:var(--err)}
 .hidden{display:none}
@@ -222,6 +223,7 @@ button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px
         <li><b>2</b>QR-Code auf dem Display scannen</li>
         <li><b>3</b>PIN eintragen – fertig</li>
       </ol>
+      <div class="meta hidden" id="appHint">Ohne Pager: <a id="appLink" target="_blank" rel="noopener">CircleCast-App</a> öffnen und dort dieselbe PIN eingeben.</div>
     </div>
     <div id="pairDone" class="pair-row hidden">
       <div class="pair-icon done"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
@@ -1105,6 +1107,8 @@ async function pair() {
     digits.setAttribute('aria-label', 'PIN ' + body.pin);
     $('pinFor').textContent = body.deviceId;
     $('pairedId').textContent = body.deviceId;
+    $('appLink').href = location.origin + '/api/app/start';
+    show('appHint', !!(data && data.appsAllowed));
     pairState('open');
 
     const end = new Date(body.expiresAt).getTime();

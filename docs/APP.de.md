@@ -1,0 +1,40 @@
+# CircleCast-App (ohne Pager)
+
+[English](APP.md) · **Deutsch**
+
+Die App ist ein virtueller Pager für Leute im Circle ohne Hardware. Sie verhält sich wie der Pager, nicht wie ein Messenger: nur die neueste Nachricht, Senden über dieselbe Warteschlange mit demselben Tageslimit, und eine Mitteilung bei neuen Nachrichten. Kein Verlauf, keine Antworten, keine Lesebestätigungen.
+
+Sie ist eine Web-App (PWA), die die Function App selbst unter `/api/app/start` ausliefert: gleiche Adresse wie die API, also kein CORS und nichts weiter zu hosten. Auf dem Home-Bildschirm installiert, öffnet sie sich wie eine App.
+
+## Einmal einrichten
+
+1. **Apps erlauben** in den App-Einstellungen der Function App: `APPS_ALLOWED` = `true` (siehe [SETUP](SETUP.de.md), Abschnitt 8). Ohne diese Einstellung kann niemand mit der App beitreten.
+2. **Mitteilungen (optional, empfohlen):** einmal ein Schlüsselpaar erzeugen, auf einem beliebigen Rechner mit Node:
+   ```bash
+   npx web-push generate-vapid-keys
+   ```
+   und drei App-Einstellungen anlegen: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (die beiden Schlüssel) und `VAPID_SUBJECT` (`mailto:` plus deine E-Mail-Adresse; darüber erreichen dich die Push-Dienste, falls etwas schiefgeht). Den privaten Schlüssel geheim halten. Ein neues Schlüsselpaar heißt: Alle müssen Mitteilungen neu erlauben.
+
+Ohne die VAPID-Einstellungen funktioniert die App trotzdem: Sie zeigt die neueste Nachricht, sobald man sie öffnet.
+
+## Beitreten
+
+1. In der Admin-Seite, Tab *Circle*: **PIN erzeugen**. Sind Apps erlaubt, verlinkt die PIN-Karte auf die App.
+2. Den Link auf dem Handy öffnen:
+   - **iPhone:** in Safari auf *Teilen* → *Zum Home-Bildschirm*, dann CircleCast vom Home-Bildschirm öffnen. Mitteilungen gibt es auf dem iPhone nur in der App vom Home-Bildschirm (ab iOS 16.4), und dort wird auch der Zugang gespeichert.
+   - **Android:** Chrome bietet die Installation an; Beitreten geht auch im Browser.
+3. PIN eingeben, dann **Mitteilungen erlauben**.
+
+Die Admin-Seite zeigt die App mit Handy-Symbol und ihrer Geräte-ID (`app-…`). Sie gilt als online, wenn sie in den letzten 7 Tagen geöffnet wurde. **Entfernen** beendet den Zugang sofort; die App zeigt dann *Nicht mehr im Circle*. Das tägliche Aufräumen entfernt eine App nach 60 Tagen, in denen sie nicht geöffnet wurde.
+
+## Benutzen
+
+- **Start:** das runde Display mit der neuesten Nachricht, einer Durchsage (amber Ring) oder dem Logo. Tippen quittiert, wie die Taste am Pager. In der Nachtruhe zeigt es den Standby (Logo, Uhrzeit, Datum; in den Einstellungen der App gewählt und auf dem Handy gespeichert).
+- **Nachricht senden:** wie die Sende-Seite: Emojis, Zähler, Live-Vorschau mit dem Teal-Punkt. Die Nachricht kommt in die Warteschlange des Circles.
+- **Einstellungen:** Mitteilungen, Standby-Anzeige, Geräteinfo, **Circle verlassen**.
+
+Mitteilungen ersetzen einander (nur die neueste, wie am Pager). In der Nachtruhe stellt die Warteschlange nichts zu, also gibt es auch keine Mitteilungen; Durchsagen vom Admin kommen trotzdem.
+
+## Unter der Haube
+
+Beitreten löst die PIN mit `POST /api/claim` (`type: "app"`) ein; die App behält Geräte-ID und Token auf dem Handy und schickt sie als `Authorization: Bearer <deviceId>:<token>`. Sie nutzt `/api/status`, `/api/send`, `/api/device/latest` und `/api/device/push` (siehe [SETUP](SETUP.de.md), „Ohne Pager“). Zugestellt wird per Web Push aus dem Backend (`backend/src/lib/push.js`), nicht über IoT Hub; Apps kosten also keine der 8.000 Nachrichten am Tag. Dateien: `backend/src/web/app/` (Seite, Skript, Service Worker, Manifest), ausgeliefert von `backend/src/functions/app.js`.

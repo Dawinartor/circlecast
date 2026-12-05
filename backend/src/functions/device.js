@@ -4,6 +4,9 @@
 //                             ETag/If-None-Match: 304 without body while nothing changed, so
 //                             Home Assistant can ask every minute for almost nothing.
 //   POST /api/device/leave    the device leaves the circle (row and token gone)
+//   GET  /api/device/push     { publicKey } for PushManager.subscribe (null: push not set up)
+//   POST /api/device/push     { subscription }  the app's Web Push subscription (only type "app")
+//   DELETE /api/device/push   no more notifications
 // Sending and the daily limit go through POST /api/send and /api/status like a pager's send page.
 // No IoT Hub involved: none of this counts against its 8,000 messages a day.
 const { app } = require('@azure/functions');
@@ -11,6 +14,7 @@ const { table, getOrNull } = require('../lib/clients');
 const { authenticateDevice } = require('../lib/auth');
 const { circleOf } = require('../lib/circles');
 const { removeDevice } = require('../lib/devices');
+const push = require('../lib/push');
 
 const NOT_IN_CIRCLE = { status: 401, jsonBody: { error: 'Dieses Gerät ist nicht mehr im Circle.' } };
 
@@ -66,6 +70,29 @@ app.http('device-leave', {
     if (!auth || auth.sender.type === 'pager') return NOT_IN_CIRCLE;
     const cancelled = await removeDevice(auth.deviceId);
     context.log(`${auth.deviceId} left the circle, cancelled ${cancelled} queued message(s)`);
+    return { jsonBody: { ok: true } };
+  },
+});
+
+app.http('device-push', {
+  methods: ['GET', 'POST', 'DELETE'],
+  authLevel: 'anonymous',
+  route: 'device/push',
+  handler: async (request, context) => {
+    const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
+    const auth = await authenticateDevice(request, {}, context);
+    if (!auth || auth.sender.type !== 'app') return NOT_IN_CIRCLE;
+    if (request.method === 'GET') return { jsonBody: { publicKey: push.publicKey() } };
+
+    const devices = await table('Devices');
+    if (request.method === 'DELETE') {
+      await devices.updateEntity({ partitionKey: 'device', rowKey: auth.deviceId, push: '' }, 'Merge');
+      return { jsonBody: { ok: true } };
+    }
+    const subscription = push.cleanSubscription(body.subscription);
+    if (!subscription) return { status: 400, jsonBody: { error: 'Ungültige Anmeldung für Mitteilungen.' } };
+    await devices.updateEntity({ partitionKey: 'device', rowKey: auth.deviceId, push: JSON.stringify(subscription) }, 'Merge');
+    context.log(`Push subscription saved for ${auth.deviceId}`);
     return { jsonBody: { ok: true } };
   },
 });

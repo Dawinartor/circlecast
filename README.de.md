@@ -34,6 +34,7 @@ Jede Person im Kreis hat einen dieser Pager auf dem Schreibtisch. QR-Code am Pag
 
 - **Rundes Display, rundes Layout.** Jede Zeile bekommt so viel Breite, wie der Kreis auf ihrer Höhe hergibt. Lange Wörter werden getrennt, bei Bedarf wechselt die Schrift von 20 auf 14 px. Zeilenumbrüche sind möglich.
 - **Senden vom Handy.** Taste 2 s halten, QR-Code scannen, schreiben. Keine App, kein Konto: Der Link ist mit dem Schlüssel des Pagers signiert. Die Sende-Seite zeigt eine Live-Vorschau des runden Displays und hat zehn Emojis (🚨 🌸 ❤️ 🎉 😂 📖 🍕 ☀️ 😭 ☕, von Twemoji), klein im Text oder groß, wenn eins allein steht; die Admin-Seite hat zusätzlich die beiden CircleCast-Kreise, die nur der Admin senden kann, im Tab *Einstellungen* stellst du die Helligkeit ein und siehst die Geräteinfo (WLAN, Firmware, Geräte-ID).
+- **Auch ohne Pager.** Freunde ohne Hardware treten mit derselben PIN in der CircleCast-App bei (eine Web-App für den Home-Bildschirm): die neueste Nachricht, Senden über dieselbe Warteschlange, eine Mitteilung bei neuen Nachrichten. Siehe [docs/APP.de.md](docs/APP.de.md).
 - **Absichtlich langsam.** Eine Warteschlange für die ganze Runde, Mindestabstand zwischen Nachrichten, Tageslimit pro Pager und Nachtruhe. Alle Regeln sind App-Einstellungen, ändern geht ohne Deploy.
 - **Ruhig in der Nacht.** In der Nachtruhe dimmt der Pager und zeigt nur das Logo, die Uhrzeit oder beides. Was und wie hell, wählt jeder auf der Sende-Seite. Nachrichten, die in der Zeit kommen, erscheinen am Morgen.
 - **Eigene Nachrichten sind markiert.** Namen gibt es nicht: Dein eigener Pager markiert sie oben mit einem kleinen Punkt in Teal, so weißt du, dass sie angekommen ist. Direkt nach dem Senden bestätigt er „In der Warteschlange“.
@@ -79,6 +80,7 @@ Du brauchst einen ESP32-C3 SuperMini, ein rundes 1,28″-GC9A01-Display (am best
 ## Dokumentation
 
 - [Nachbau und Einrichtung](docs/SETUP.de.md)
+- [CircleCast-App (ohne Pager)](docs/APP.de.md)
 - [Pinout und Verkabelung](firmware/docs/PINOUT.de.md)
 - [Firmware-Updates über WLAN](docs/OTA.de.md)
 - [Release-Checkliste](docs/RELEASE.de.md)

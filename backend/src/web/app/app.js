@@ -1,0 +1,350 @@
+// CircleCast app (PWA): a virtual pager. Shows only the newest message of the circle, sends like
+// the pager's send page (same daily limit and queue) and gets a notification for new messages.
+// No history, no replies, no read receipts: it behaves like the pager, not like a messenger.
+// The access (device ID + token from POST /api/claim) stays on this phone (localStorage of the
+// installed app); on the iPhone that is why joining only happens in the app on the home screen.
+'use strict';
+const STORE = 'circlecast-app';          // { deviceId, token, circle }
+const ACK = 'circlecast-app-ack';        // ID of the message tapped away
+const STANDBY = 'circlecast-app-standby';
+const TZ = 'Europe/Berlin';
+const $ = (id) => document.getElementById(id);
+
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
+const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
+
+let me = read(STORE, null);
+let status = null;      // POST /api/status
+let latest = null;      // GET /api/device/latest
+let etag = null;
+let view = null;
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/api/app/sw.js', { scope: '/api/app/' }).catch(() => {});
+
+// ---------- Views ----------
+function show(name) {
+  view = name;
+  for (const s of document.querySelectorAll('section[data-view]')) s.classList.toggle('hidden', s.dataset.view !== name);
+  $('toSettings').classList.toggle('hidden', name !== 'home');
+  $('back').classList.toggle('hidden', !['send', 'settings'].includes(name));
+  $('who').textContent = me && me.circle ? me.circle : '';
+  if (name === 'home') drawPager();
+  if (name === 'send') { renderSend(); $('text').focus(); }
+  if (name === 'settings') renderSettings();
+}
+$('back').addEventListener('click', () => show('home'));
+$('toSettings').addEventListener('click', () => show('settings'));
+$('toSend').addEventListener('click', () => show('send'));
+
+let toastTimer = null;
+function toast(text) {
+  $('toast').textContent = text;
+  $('toast').classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').classList.add('hidden'), 3500);
+}
+function message(id, text, ok) {
+  $(id).textContent = text;
+  $(id).className = 'msg ' + (ok ? 'ok' : 'bad');
+}
+
+// ---------- API ----------
+async function call(path, { method = 'POST', body, headers = {} } = {}) {
+  const res = await fetch('/api/' + path, {
+    method,
+    cache: 'no-store',
+    headers: {
+      Authorization: 'Bearer ' + me.deviceId + ':' + me.token,
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...headers,
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 401) { gone(); throw new Error('gone'); }
+  const data = res.status === 304 ? null : await res.json().catch(() => ({}));
+  return { res, data };
+}
+
+function gone() {
+  me = null;
+  status = latest = etag = null;
+  try { localStorage.removeItem(STORE); } catch {}
+  show('gone');
+}
+
+async function refresh({ details = false } = {}) {
+  if (!me) return;
+  try {
+    const [s, l] = await Promise.all([
+      call('status', { body: details || !status ? { details: true } : {} }),
+      call('device/latest', { method: 'GET', headers: etag ? { 'If-None-Match': etag } : {} }),
+    ]);
+    if (s.res.ok) status = { ...(status || {}), ...s.data, settings: s.data.settings || (status && status.settings) };
+    if (l.res.status === 200) { latest = l.data; etag = l.res.headers.get('ETag'); }
+  } catch (err) {
+    if (err.message === 'gone') return;
+  }
+  if (view === 'home') drawPager();
+  if (view === 'send') renderSend();
+}
+
+// ---------- The round display ----------
+const berlin = (date = new Date()) => {
+  const parts = new Intl.DateTimeFormat('de-DE', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(date);
+  const get = (t) => Number(parts.find((p) => p.type === t).value);
+  return { hour: get('hour'), minute: get('minute') };
+};
+function isQuiet() {
+  const st = status && status.settings;
+  if (!st || st.quietFrom === st.quietUntil) return false;
+  const { hour } = berlin();
+  return st.quietFrom > st.quietUntil ? hour >= st.quietFrom || hour < st.quietUntil : hour >= st.quietFrom && hour < st.quietUntil;
+}
+
+// The CircleCast logo (ring of dots, the sender in amber), like on the pager
+function drawLogo(ctx, cx, cy, size, color = '#1D9E75') {
+  const k = size / 240;
+  const at = (x, y) => [cx + (x - 120) * k, cy + (y - 120) * k];
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 7 * k;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 96 * k, 0, Math.PI * 2);
+  ctx.stroke();
+  const dots = [[72, 36.86, 22, '#EF9F27'], [168, 36.86, 16], [216, 120, 16], [168, 203.14, 16], [72, 203.14, 16], [24, 120, 16]];
+  for (const [x, y, r, c] of dots) {
+    ctx.fillStyle = c || color;
+    ctx.beginPath();
+    ctx.arc(...at(x, y), r * k, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function blank(canvas) {
+  const ctx = canvas.getContext('2d');
+  const s = canvas.width / 240;
+  ctx.setTransform(s, 0, 0, s, 0, 0);
+  ctx.clearRect(0, 0, 240, 240);
+  ctx.fillStyle = '#000';
+  ctx.beginPath();
+  ctx.arc(120, 120, 120, 0, Math.PI * 2);
+  ctx.fill();
+  return ctx;
+}
+
+function drawStandby(canvas) {
+  const ctx = blank(canvas);
+  const parts = read(STANDBY, ['logo', 'clock']);
+  const now = new Date();
+  const lines = [];
+  if (parts.includes('clock')) lines.push({ text: now.toLocaleTimeString('de-DE', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }), size: 40 });
+  if (parts.includes('date')) lines.push({ text: now.toLocaleDateString('de-DE', { timeZone: TZ, day: '2-digit', month: '2-digit' }) + '.', size: 18 });
+  const logo = parts.includes('logo') ? (lines.length ? 70 : 150) : 0;
+  const total = logo + lines.reduce((h, l) => h + l.size + 12, 0);
+  let y = 120 - total / 2;
+  if (logo) { drawLogo(ctx, 120, y + logo / 2, logo); y += logo + 12; }
+  ctx.fillStyle = '#9a978e';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const l of lines) {
+    ctx.font = '600 ' + l.size + 'px "JetBrains Mono", ui-monospace, monospace';
+    ctx.fillText(l.text, 120, y + l.size / 2);
+    y += l.size + 12;
+  }
+}
+
+// What the pager would show now: announcement, the newest message (until tapped away), or the logo
+function drawPager() {
+  const canvas = $('pager');
+  const announce = latest && latest.announce && Date.parse(latest.announce.until) > Date.now() ? latest.announce : null;
+  const msg = latest && latest.message;
+  const acked = read(ACK, null);
+  let hint = '';
+  if (announce) {
+    CircleLayout.render(canvas, { text: announce.text, kind: 'announce' });
+  } else if (isQuiet()) {
+    drawStandby(canvas);
+    hint = 'Nachtruhe – neue Nachrichten kommen danach';
+  } else if (msg && msg.id !== acked) {
+    CircleLayout.render(canvas, { text: msg.text, kind: msg.own ? 'own' : 'message' });
+    hint = 'Tippen zum Quittieren';
+  } else {
+    drawLogo(blank(canvas), 120, 120, 200);
+  }
+  $('pagerHint').textContent = hint;
+  if (status) {
+    $('today').textContent = 'Heute ' + status.sentToday + ' von ' + status.rules.maxPerDay + ' gesendet';
+    const w = $('waiting');
+    w.replaceChildren();
+    if (status.waiting) {
+      const card = document.createElement('div');
+      card.className = 'card mine';
+      const quote = document.createElement('span');
+      quote.className = 'quote';
+      quote.textContent = '„' + status.waiting.text + '“';
+      card.append('Deine Nachricht wartet: ', quote);
+      w.append(card);
+    }
+  }
+}
+$('pager').addEventListener('click', () => {
+  const msg = latest && latest.message;
+  if (msg && !isQuiet()) { write(ACK, msg.id); drawPager(); }
+});
+
+// ---------- Joining ----------
+function start() {
+  if (me) { show('home'); refresh({ details: true }); return; }
+  show(isIOS && !standalone ? 'install' : 'join');
+}
+
+const pinDigits = () => $('pin').value.replace(/\D/g, '');
+$('pin').addEventListener('input', () => { $('join').disabled = pinDigits().length !== 6; });
+$('join').addEventListener('click', async () => {
+  $('join').disabled = true;
+  $('joinMsg').classList.add('hidden');
+  try {
+    const res = await fetch('/api/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: pinDigits(), type: 'app' }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { message('joinMsg', data.error || 'Beitreten fehlgeschlagen.', false); return; }
+    me = { deviceId: data.deviceId, token: data.token, circle: data.circle && data.circle.name };
+    write(STORE, me);
+    $('pin').value = '';
+    if (canPush && Notification.permission !== 'granted') show('notify');
+    else { await subscribe(); start(); }
+  } catch {
+    message('joinMsg', 'Keine Verbindung. Bitte gleich nochmal versuchen.', false);
+  } finally {
+    $('join').disabled = pinDigits().length !== 6;
+  }
+});
+$('rejoin').addEventListener('click', () => show('join'));
+
+// ---------- Notifications ----------
+function urlKey(base64) {
+  const pad = '='.repeat((4 - (base64.length % 4)) % 4);
+  const raw = atob((base64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+// Registers this phone for notifications. Returns true if it worked.
+async function subscribe() {
+  if (!canPush || Notification.permission !== 'granted') return false;
+  try {
+    const { data } = await call('device/push', { method: 'GET' });
+    if (!data || !data.publicKey) return false;   // push not set up on the server
+    const reg = await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription())
+      || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlKey(data.publicKey) });
+    const { res } = await call('device/push', { body: { subscription: sub.toJSON() } });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+async function allow(msgId) {
+  const permission = await Notification.requestPermission();   // must come from the tap (iPhone)
+  if (permission !== 'granted') { message(msgId, 'Mitteilungen sind blockiert. Du kannst sie später in den Einstellungen des Handys erlauben.', false); return false; }
+  if (!(await subscribe())) { message(msgId, 'Mitteilungen konnten nicht eingerichtet werden. Die App zeigt neue Nachrichten trotzdem beim Öffnen.', false); return false; }
+  return true;
+}
+$('allow').addEventListener('click', async () => { if (await allow('notifyMsg')) start(); });
+$('later').addEventListener('click', start);
+$('pushOn').addEventListener('click', async () => { await allow('pushState'); renderSettings(); });
+
+// ---------- Sending ----------
+const chars = (s) => CircleLayout.length(CircleLayout.normalize(s));
+CircleLayout.emojiPicker($('text'), () => renderSend());
+CircleLayout.loadEmojis(() => { if (view === 'home') drawPager(); if (view === 'send') renderSend(); });
+if (document.fonts) document.fonts.ready.then(() => { if (view === 'home') drawPager(); if (view === 'send') renderSend(); });
+
+function renderSend() {
+  if (!status) return;
+  const r = status.rules;
+  const n = chars($('text').value);
+  $('limit').textContent = status.remainingToday === 1 ? 'Heute noch 1 Nachricht' : 'Heute noch ' + status.remainingToday + ' Nachrichten';
+  $('count').textContent = n + '/' + r.maxLength;
+  $('count').className = n > r.maxLength ? 'over' : '';
+  const preview = CircleLayout.render($('preview'), { text: $('text').value, kind: 'own' });
+  $('previewNote').textContent = preview.fits ? 'So sehen es die anderen'
+    : preview.unsupported ? 'Kann der Pager nicht zeigen: ' + preview.unsupported.join(' ') + '. Emojis gehen nur über das Smiley im Textfeld.'
+    : 'Passt so nicht aufs Display, bitte kürzer fassen';
+  $('previewNote').className = preview.fits ? '' : 'over';
+  const waitingFull = status.waitingCount >= r.maxWaiting;
+  $('send').disabled = !n || n > r.maxLength || !preview.fits || waitingFull || status.remainingToday <= 0;
+  $('send').textContent = waitingFull ? 'Deine Nachricht wartet noch' : 'Senden';
+}
+$('text').addEventListener('input', renderSend);
+$('send').addEventListener('click', async () => {
+  $('send').disabled = true;
+  try {
+    const { res, data } = await call('send', { body: { text: $('text').value } });
+    if (data && data.status) status = { ...status, ...data.status };
+    if (res.ok) {
+      $('text').value = '';
+      $('sendMsg').classList.add('hidden');
+      toast('Kommt in die Warteschlange');
+      show('home');
+    } else {
+      message('sendMsg', (data && data.error) || 'Senden fehlgeschlagen.', false);
+      renderSend();
+    }
+  } catch (err) {
+    if (err.message !== 'gone') { message('sendMsg', 'Keine Verbindung. Bitte gleich nochmal versuchen.', false); renderSend(); }
+  }
+});
+
+// ---------- Settings ----------
+async function renderSettings() {
+  const st = status && status.settings;
+  $('quietHours').textContent = !st ? '' : st.quietFrom === st.quietUntil ? 'Nachtruhe ist ausgeschaltet' : 'Nachtruhe ' + st.quietFrom + '–' + st.quietUntil + ' Uhr';
+  const parts = read(STANDBY, ['logo', 'clock']);
+  for (const c of document.querySelectorAll('input[name="standbyPart"]')) c.checked = parts.includes(c.value);
+  $('infoCircle').textContent = (me && me.circle) || '';
+  $('infoId').textContent = me ? me.deviceId : '';
+  const paired = status && status.device && status.device.pairedAt;
+  $('infoPaired').textContent = paired ? new Date(paired).toLocaleDateString('de-DE', { timeZone: TZ }) : 'unbekannt';
+
+  let state = 'Dieses Handy kann keine Mitteilungen bekommen. Neue Nachrichten siehst du beim Öffnen.';
+  let offer = false;
+  if (canPush) {
+    const sub = Notification.permission === 'granted' ? await navigator.serviceWorker.ready.then((r) => r.pushManager.getSubscription()).catch(() => null) : null;
+    if (sub) state = 'An: Du bekommst eine Mitteilung bei neuen Nachrichten.';
+    else if (Notification.permission === 'denied') state = 'Blockiert. In den Einstellungen des Handys für CircleCast erlauben.';
+    else { state = 'Aus.'; offer = true; }
+  } else if (isIOS && !standalone) {
+    state = 'Nur in der App vom Home-Bildschirm.';
+  }
+  $('pushState').textContent = state;
+  $('pushState').className = 'sub';
+  $('pushOn').classList.toggle('hidden', !offer);
+}
+for (const c of document.querySelectorAll('input[name="standbyPart"]')) {
+  c.addEventListener('change', () => {
+    write(STANDBY, [...document.querySelectorAll('input[name="standbyPart"]:checked')].map((x) => x.value));
+  });
+}
+$('leave').addEventListener('click', async () => {
+  if (!confirm('Circle verlassen? Für einen neuen Beitritt brauchst du wieder eine PIN.')) return;
+  try {
+    await call('device/leave');
+    const reg = canPush ? await navigator.serviceWorker.ready : null;
+    const sub = reg && await reg.pushManager.getSubscription();
+    if (sub) await sub.unsubscribe();
+  } catch {}
+  me = null;
+  status = latest = etag = null;
+  try { localStorage.removeItem(STORE); } catch {}
+  show('join');
+});
+
+// ---------- Keeping it current ----------
+setInterval(() => { if (!document.hidden && me) refresh(); }, 60_000);
+setInterval(() => { if (!document.hidden && view === 'home' && isQuiet()) drawPager(); }, 30_000);   // the clock
+document.addEventListener('visibilitychange', () => { if (!document.hidden && me) refresh(); });
+// The service worker says a notification arrived
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (ev) => { if (ev.data === 'refresh' && me) refresh(); });
+
+start();

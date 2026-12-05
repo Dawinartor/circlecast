@@ -206,6 +206,7 @@ Alle optional, als App-Einstellungen der Function App. Eine geänderte Einstellu
 | `RETENTION_DAYS` | 14 | Tage, die eine Nachricht aufbewahrt wird: im Verlauf der Admin-Seite, in den Device Twins und auf den Pagern |
 | `TWIN_ONLY` | false | `true`: Pager ab Firmware v0.6.0 bekommen Circle-Nachrichten nur noch über ihren Device Twin (`lastMessage`) statt als Cloud-to-Device-Nachricht plus Twin. Halbiert die IoT-Hub-Einheiten pro Nachricht und Pager (gemessen, siehe `monitoring/README.de.md`). Ältere Pager bekommen weiter beides. |
 | `APPS_ALLOWED` | false | `true`: App und Home Assistant dürfen mit einer PIN in den Circle (bis Circles in der Betreiber-Seite einen eigenen Schalter bekommen) |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | – | Mitteilungen für die App (Web Push), siehe [APP.de.md](APP.de.md) |
 
 Nachrichten müssen außerdem auf das runde Display passen. Die Sende-Seite sperrt Text, der nicht passt, und das Backend prüft noch einmal.
 
