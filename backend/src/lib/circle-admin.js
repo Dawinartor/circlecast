@@ -159,6 +159,8 @@ async function overview(c) {
       nextSlot: last.at ? new Date(nextSlot(last, settings)).toISOString() : null,
       queueSettings: settings,
       appsAllowed: appsAllowed(circle),   // app / Home Assistant may join with a PIN
+      // On for good by the app setting APPS_ALLOWED (default circle only): the switch can't turn it off
+      appsBySetting: circle.id === DEFAULT_CIRCLE && process.env.APPS_ALLOWED === 'true',
       queueOptions: { gapChoices: queueLib.GAP_CHOICES, guaranteeHours: queueLib.GUARANTEE_HOURS },
       devices,
       release: manifest ? { version: manifest.version, createdAt: manifest.createdAt ?? null, chips: Object.keys(manifest.builds) } : null,

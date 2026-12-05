@@ -83,6 +83,7 @@ Du brauchst einen ESP32-C3 SuperMini, ein rundes 1,28″-GC9A01-Display (am best
 - [Nachbau und Einrichtung](docs/SETUP.de.md)
 - [CircleCast-App (ohne Pager)](docs/APP.de.md)
 - [Home-Assistant-Integration (eigenes Repo)](https://github.com/Dawinartor/circlecast-ha/blob/main/README.de.md)
+- [Einen Circle moderieren](docs/MODERATOR.de.md)
 - [Pinout und Verkabelung](firmware/docs/PINOUT.de.md)
 - [Firmware-Updates über WLAN](docs/OTA.de.md)
 - [Release-Checkliste](docs/RELEASE.de.md)

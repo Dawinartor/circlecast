@@ -14,10 +14,10 @@ Das Workbook braucht die Funktion, also zuerst die Funktion anlegen.
 
 ## Funktion `CircleCastRequests`
 
-Speichern im Portal (Logs → Save → Save as function) scheiterte mit „Error code: Unknown“. Deshalb wird die Funktion mit der Azure CLI angelegt, z. B. in der Cloud Shell (Bash):
+Speichern im Portal (Logs → Save → Save as function) scheiterte mit „Error code: Unknown“. Deshalb wird die Funktion mit der Azure CLI angelegt, im Repo-Ordner: am eigenen Rechner (vorher `az login`) oder in der Cloud Shell (Bash), nachdem das Repo dort geklont ist. Die Cloud Shell ohne Speicher vergisst den Klon beim Schließen. `test -s` bricht ab, wenn die Datei fehlt; ohne das speichert `az` eine leere Funktion, und jede Abfrage darauf scheitert mit „Body of the callable expression cannot be empty“.
 
 ```bash
-az monitor log-analytics workspace saved-search create \
+test -s monitoring/circlecast-requests.kql && az monitor log-analytics workspace saved-search create \
   --resource-group <WORKSPACE_RESOURCE_GROUP> \
   --workspace-name <WORKSPACE_NAME> \
   --name circlecast-requests \

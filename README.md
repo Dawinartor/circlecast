@@ -83,6 +83,7 @@ You need an ESP32-C3 SuperMini, a round 1.28″ GC9A01 display (ideally the 8-pi
 - [Build and setup guide](docs/SETUP.md)
 - [CircleCast app (without a pager)](docs/APP.md)
 - [Home Assistant integration (separate repo)](https://github.com/Dawinartor/circlecast-ha)
+- [Moderating a circle](docs/MODERATOR.md)
 - [Pinout and wiring](firmware/docs/PINOUT.md)
 - [Firmware updates over the air](docs/OTA.md)
 - [Release checklist](docs/RELEASE.md)

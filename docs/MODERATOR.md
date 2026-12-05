@@ -1,0 +1,36 @@
+# Moderating CircleCast
+
+[Deutsch](MODERATOR.de.md)
+
+With a **moderator link** you look after one circle without access to Azure: add and remove pagers, messages to everyone, the queue and the circle's rules. The operator gives you the link.
+
+## Opening it
+
+1. Tap the link. It looks like `https://…/api/mod#…`
+2. The page keeps the link in this browser and takes it out of the address bar. From then on `https://…/api/mod` is enough.
+
+**On the home screen:** Android (Chrome): ⋮ → *Add to Home screen*; the icon then opens the page directly. iPhone (Safari): Share → *Add to Home Screen*. The first time it is opened from the home screen, the page asks for the link once, because the iPhone gives home screen apps their own storage: paste the link and tap *Öffnen*.
+
+The link works like a password for the circle: don't pass it on, don't show it in screenshots. When the operator creates a new link, the old one stops working at once, and the page asks for the new one.
+
+## What you can do
+
+| Tab | Content |
+|---|---|
+| **Übersicht** (overview) | Whether CircleCast runs, how many devices are online, what is waiting, what came last, order, gap, rules. "Zu tun" lists what needs attention. |
+| **Pager** | Every device of the circle (pager, app with a phone icon, Home Assistant with a house icon): reset the daily limit, remove. **Pager hinzufügen** creates a PIN (valid for 15 minutes). "Betreiber liest mit" (operator reads along) is a pager of another circle that receives every circle; you can't remove it. |
+| **Nachrichten** (messages) | A message to everyone (queued, put aside for later, or shown right away for 3 minutes), the queue with order and gap (gear), messages put aside, and the history. |
+| **Circle** | Change the daily limit, waiting messages per pager and the maximum length. The switch **Beitreten ohne Pager erlauben** (allow joining without a pager) makes the PIN work for the CircleCast app and Home Assistant too. In the **Gefahrenzone** (danger zone): remove every device or reset the circle (only this circle; its name and moderator link stay). |
+
+What stays with the operator: firmware updates, quiet hours and retention (for every circle), the circle's name, tag and colour, other circles. If the operator pauses the circle, the page says "Dieser Circle ist pausiert" until it runs again.
+
+## For the operator
+
+Creating a link (with `curl` until the operator page exists, function key in the header):
+
+```bash
+curl -s -X POST -H "x-functions-key: <KEY>" -H "Content-Type: application/json" \
+  -d '{"circleId":"inner"}' https://<function-app>/api/manage/mod-link
+```
+
+The answer carries the link exactly once; only a hash is stored. The same call again makes the old link stop working. Technical details: [SETUP.md](SETUP.md), "Moderator link".

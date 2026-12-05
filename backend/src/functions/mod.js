@@ -1,4 +1,5 @@
 // Moderator access: the same circle actions as the admin page, for one circle only.
+//   GET  /api/mod            the moderator page (web/circle.html); it reads the link from "#"
 //   POST /api/mod/{action}   header "x-circle-token: <circleId>.<secret>" (from the moderator link
 //                            https://<host>/api/mod#<circleId>.<secret>, see lib/mod-token.js)
 // Actions (lib/circle-admin.js): overview, cancel, send-now, broadcast, instant, queue-settings,
@@ -7,12 +8,25 @@
 //   401  link wrong or renewed       (counts against the throttle per IP, lib/throttle.js)
 //   423  the operator paused the circle
 //   429  too many wrong links from this address in this minute
-// The moderator page itself (GET /api/mod) follows in Patch 69.
+const fs = require('node:fs');
+const path = require('node:path');
 const { app } = require('@azure/functions');
 const { ACTIONS } = require('../lib/circle-admin');
 const { getCircle } = require('../lib/circles');
 const { verifyModToken } = require('../lib/mod-token');
 const throttle = require('../lib/throttle');
+const { htmlHeaders } = require('../lib/security');
+
+const PAGE = fs.readFileSync(path.join(__dirname, '..', 'web', 'circle.html'), 'utf8');
+const PAGE_HEADERS = htmlHeaders(PAGE);
+
+// Static page without data: everything comes from POST /api/mod/overview with the token
+app.http('mod-page', {
+  methods: ['GET'],
+  authLevel: 'anonymous',
+  route: 'mod',
+  handler: async () => ({ headers: PAGE_HEADERS, body: PAGE }),
+});
 
 const NOT_VALID = { status: 401, jsonBody: { error: 'Dieser Moderator-Link gilt nicht (mehr). Bitte beim Betreiber einen neuen holen.' } };
 const TOO_MANY = { status: 429, jsonBody: { error: 'Zu viele Versuche. Bitte in einer Minute erneut probieren.' } };

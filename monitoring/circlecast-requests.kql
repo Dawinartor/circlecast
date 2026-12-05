@@ -4,6 +4,7 @@
 let Names = datatable(Fn:string, Bereich:string, Aktion:string) [
   "page",                  "Seite",       "Sende-Seite geöffnet",
   "manage-page",           "Seite",       "Admin-Seite geöffnet",
+  "mod-page",              "Seite",       "Moderator-Seite geöffnet",
   "status",                "Sende-Seite", "Pager-Status geladen",
   "send",                  "Sende-Seite", "Nachricht gesendet",
   "brightness",            "Sende-Seite", "Helligkeit geändert",

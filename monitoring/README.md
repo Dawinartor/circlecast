@@ -14,10 +14,10 @@ The workbook needs the function, so create the function first.
 
 ## Function `CircleCastRequests`
 
-Saving a function in the portal (Logs → Save → Save as function) failed with "Error code: Unknown", so it is created with the Azure CLI, e.g. in Cloud Shell (Bash):
+Saving a function in the portal (Logs → Save → Save as function) failed with "Error code: Unknown", so it is created with the Azure CLI, from the repo folder: on your own computer (`az login` first) or in Cloud Shell (Bash) after cloning the repo there. Cloud Shell without storage forgets the clone when it closes. `test -s` stops the command if the file is not there; without it, `az` saves an empty function, and every query on it fails with "Body of the callable expression cannot be empty".
 
 ```bash
-az monitor log-analytics workspace saved-search create \
+test -s monitoring/circlecast-requests.kql && az monitor log-analytics workspace saved-search create \
   --resource-group <WORKSPACE_RESOURCE_GROUP> \
   --workspace-name <WORKSPACE_NAME> \
   --name circlecast-requests \
