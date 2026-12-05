@@ -28,13 +28,15 @@ app.http('pairing', {
   handler: async (request, context) => {
     // Fix the device ID now; the device itself is created on redeem.
     // Pagers paired before names were dropped keep their old IDs (with the name in them).
-    const deviceId = `pager-${crypto.randomBytes(3).toString('hex')}`;
+    // The suffix is fixed now; the prefix comes with the type on redeem (pager-, app-, ha-).
+    const suffix = crypto.randomBytes(3).toString('hex');
+    const deviceId = `pager-${suffix}`;   // shown on the admin page for a new pager
 
     const pairings = await table('Pairings');
     const pin = await freePin(pairings);
     const expiresAt = new Date(Date.now() + PIN_TTL_MINUTES * 60_000).toISOString();
     await pairings.upsertEntity(
-        { partitionKey: 'pin', rowKey: pin, deviceId, circleId: DEFAULT_CIRCLE, expiresAt, used: false },   // circle the device joins
+        { partitionKey: 'pin', rowKey: pin, deviceId, suffix, circleId: DEFAULT_CIRCLE, expiresAt, used: false },   // circle the device joins
         'Replace'
     );
 
@@ -51,6 +53,7 @@ app.http('pairing-status', {
     if (!/^\d{6}$/.test(pin)) return { status: 400, jsonBody: { error: 'Ungültige PIN.' } };
     const pairing = await getOrNull(await table('Pairings'), 'pin', pin);
     if (!pairing) return { status: 404, jsonBody: { error: 'PIN nicht gefunden.' } };
-    return { jsonBody: { used: !!pairing.used, expired: new Date(pairing.expiresAt) < new Date() } };
+    // deviceId/type: what redeemed it (a pager, the app or Home Assistant)
+    return { jsonBody: { used: !!pairing.used, expired: new Date(pairing.expiresAt) < new Date(), deviceId: pairing.redeemedId ?? null, type: pairing.redeemedType ?? null } };
   },
 });

@@ -5,12 +5,16 @@
 //   POST /api/standby     { device, token, parts, clock, date, brightness } -> what this pager shows during the quiet hours
 //   POST /api/standby/preview { device, token }        -> shows that standby on this pager for 15 s
 // Delivery does not happen here but in the timer in dispatch.js.
+// status and send also take an app or Home Assistant device: header "Authorization: Bearer
+// <deviceId>:<token>" instead of device/token in the body (lib/auth.js). Brightness and standby
+// are pager settings.
 const { app } = require('@azure/functions');
 const crypto = require('node:crypto');
 const { table, registry } = require('../lib/clients');
 const { queryTwins, quoteId } = require('../lib/twins');
 const { deliverTo } = require('../lib/delivery');
-const { checkText, RULES, quietTwin, berlinParts, verifySender, sentTodayCount } = require('../lib/rules');
+const { checkText, RULES, quietTwin, berlinParts, sentTodayCount } = require('../lib/rules');
+const { authenticateDevice } = require('../lib/auth');
 const { queueSettings, queuedMessages, lastSent, predictedOrder } = require('../lib/queue');
 const { circleOf, getCircle } = require('../lib/circles');
 
@@ -104,6 +108,12 @@ async function statusFor(deviceId, sender, { details = false } = {}) {
     device: { deviceId, connected: sender.connected ?? null },
   };
   if (!details) return status;
+  if (sender.type !== 'pager') {
+    // App and Home Assistant: no twin, no brightness; the standby choice stays on the phone
+    status.settings = { quietFrom: RULES.quietFrom, quietUntil: RULES.quietUntil };
+    Object.assign(status.device, { type: sender.type, pairedAt: sender.createdAt ?? null });
+    return status;
+  }
   const info = await deviceDetails(deviceId, sender);
   status.settings = {
     brightness: info.brightness,
@@ -133,21 +143,27 @@ async function confirmToPager(deviceId, circleId, context) {
   }
 }
 
-async function readSender(request) {
+// body.device is set to the caller's device ID for every type, so the handlers below don't care
+async function readSender(request, context) {
   const body = await request.json().catch(() => ({}));
-  const sender = await verifySender(body.device, body.token);
-  return { body, sender };
+  const auth = await authenticateDevice(request, body, context);
+  if (!auth) return { body, sender: null, forbidden: request.headers?.get?.('authorization') ? NOT_IN_CIRCLE : FORBIDDEN };
+  body.device = auth.deviceId;
+  return { body, sender: auth.sender };
 }
 
 const FORBIDDEN = { status: 403, jsonBody: { error: 'Dieser Sende-Link ist ungültig. Bitte den QR-Code am Pager neu scannen.' } };
+// App / Home Assistant with a token that no longer works: removed from the circle
+const NOT_IN_CIRCLE = { status: 401, jsonBody: { error: 'Dieses Gerät ist nicht mehr im Circle.' } };
+const PAGER_ONLY = { status: 400, jsonBody: { error: 'Diese Einstellung gibt es nur für Pager.' } };
 
 app.http('status', {
   methods: ['POST'],
   authLevel: 'anonymous',
   route: 'status',
-  handler: async (request) => {
-    const { body, sender } = await readSender(request);
-    if (!sender) return FORBIDDEN;
+  handler: async (request, context) => {
+    const { body, sender, forbidden } = await readSender(request, context);
+    if (!sender) return forbidden;
     return { jsonBody: await statusFor(body.device, sender, { details: body.details === true }) };
   },
 });
@@ -157,8 +173,8 @@ app.http('send', {
   authLevel: 'anonymous',
   route: 'send',
   handler: async (request, context) => {
-    const { body, sender } = await readSender(request);
-    if (!sender) return FORBIDDEN;
+    const { body, sender, forbidden } = await readSender(request, context);
+    if (!sender) return forbidden;
 
     const circle = await getCircle(circleOf(sender));
     const { text, error } = checkText(body.text, { maxLength: circle.maxLength });
@@ -187,7 +203,7 @@ app.http('send', {
 
     context.log(`Queued message from ${body.device}`);
     const after = await statusFor(body.device, sender);
-    await confirmToPager(body.device, circle.id, context);
+    if (sender.type === 'pager') await confirmToPager(body.device, circle.id, context);
     return { status: 202, jsonBody: { ok: true, status: after } };
   },
 });
@@ -199,8 +215,9 @@ app.http('brightness', {
   authLevel: 'anonymous',
   route: 'brightness',
   handler: async (request, context) => {
-    const { body, sender } = await readSender(request);
-    if (!sender) return FORBIDDEN;
+    const { body, sender, forbidden } = await readSender(request, context);
+    if (!sender) return forbidden;
+    if (sender.type !== 'pager') return PAGER_ONLY;
     const percent = Number(body.percent);
     if (!Number.isInteger(percent) || percent < BRIGHTNESS_MIN || percent > 100) {
       return { status: 400, jsonBody: { error: `Helligkeit zwischen ${BRIGHTNESS_MIN} und 100 %.` } };
@@ -224,8 +241,9 @@ app.http('standby', {
   authLevel: 'anonymous',
   route: 'standby',
   handler: async (request, context) => {
-    const { body, sender } = await readSender(request);
-    if (!sender) return FORBIDDEN;
+    const { body, sender, forbidden } = await readSender(request, context);
+    if (!sender) return forbidden;
+    if (sender.type !== 'pager') return PAGER_ONLY;
     const brightness = Number(body.brightness);
     // A page loaded before this version still sends "show" and no date
     const parts = body.parts !== undefined ? cleanParts(body.parts)
@@ -258,8 +276,9 @@ app.http('standbyPreview', {
   authLevel: 'anonymous',
   route: 'standby/preview',
   handler: async (request, context) => {
-    const { body, sender } = await readSender(request);
-    if (!sender) return FORBIDDEN;
+    const { body, sender, forbidden } = await readSender(request, context);
+    if (!sender) return forbidden;
+    if (sender.type !== 'pager') return PAGER_ONLY;
     if (!sender.connected) {
       return { status: 409, jsonBody: { error: 'Dein Pager ist gerade offline.' } };
     }

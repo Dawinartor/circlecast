@@ -32,6 +32,7 @@ h2{scroll-margin-top:56px}   /* not under the sticky tabs */
 .row:first-child{border-top:0}
 .grow{flex:1;min-width:0}
 .title{font-weight:600}
+.kind{display:inline-flex;vertical-align:-3px;margin-right:6px;color:var(--muted)}.kind svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .id{font-family:ui-monospace,monospace;font-size:14px;overflow-wrap:anywhere}
 .tile b.id{font-size:15px}
 .meta{color:var(--muted);font-size:13px}
@@ -574,7 +575,10 @@ const ICONS = {
   park: ['M12 3a9 9 0 1 0 0.01 0z', 'M12 7v5l3 2'],   // clock: "for later"
   release: ['M8 5l11 7-11 7z'],
   sendNow: ['M21 3L3 10.5l7 3 3 7.5z', 'M10 13.5L21 3'],
+  app: ['M7 3h10v18H7z', 'M11 18h2'],                          // phone: the CircleCast app
+  ha: ['M4 11l8-7 8 7', 'M6 9.5V20h12V9.5', 'M10 20v-5h4v5'],   // house: Home Assistant
 };
+const KIND_LABELS = { app: 'App', ha: 'Home Assistant' };
 $('queueGear').append(svgIcon('gear'));
 function svgIcon(name) {
   const svg = document.createElementNS(SVG_NS, 'svg');
@@ -607,7 +611,15 @@ function renderDevices() {
     const dot = el('span', 'dot ' + (d.connected === null ? '' : d.connected ? 'on' : 'off'));
     dot.title = d.connected === null ? 'Status unbekannt' : d.connected ? 'online' : 'offline';
     const main = el('div', 'grow');
-    const title = el('div', 'title id', d.deviceId);
+    const title = el('div', 'title id');
+    if (KIND_LABELS[d.type]) {
+      // Pagers have no icon; the app and Home Assistant are marked
+      const kind = el('span', 'kind');
+      kind.title = KIND_LABELS[d.type];
+      kind.append(svgIcon(d.type));
+      title.append(kind);
+    }
+    title.append(d.deviceId);
     if (d.sentToday >= data.rules.maxPerDay) {
       // The badge itself resets the limit: no extra button that only sometimes exists
       const limit = el('button', 'badge action', 'Tageslimit erreicht');
@@ -1033,11 +1045,14 @@ async function resetLimit(d, button) {
 }
 
 async function removeDevice(d, button) {
-  if (!confirm(d.deviceId + ' aus dem Circle entfernen?\n\nIst der Pager online, setzt er sich selbst zurück: Er behält sein WLAN und zeigt den Setup-QR-Code für eine neue PIN. Sein Sende-Link wird ungültig, wartende Nachrichten von ihm werden gelöscht. Ist er offline, danach am Pager BOOT 8 s halten und „Pager zurücksetzen“ wählen.')) return;
+  const pager = !KIND_LABELS[d.type];
+  if (!confirm(d.deviceId + ' aus dem Circle entfernen?\n\n' + (pager
+    ? 'Ist der Pager online, setzt er sich selbst zurück: Er behält sein WLAN und zeigt den Setup-QR-Code für eine neue PIN. Sein Sende-Link wird ungültig, wartende Nachrichten von ihm werden gelöscht. Ist er offline, danach am Pager BOOT 8 s halten und „Pager zurücksetzen“ wählen.'
+    : KIND_LABELS[d.type] + ' verliert den Zugang sofort, wartende Nachrichten davon werden gelöscht. Zum Wiederkommen braucht es eine neue PIN.'))) return;
   button.disabled = true;
   const { res, body } = await api('manage/remove', { method: 'POST', body: JSON.stringify({ deviceId: d.deviceId }) });
   if (!res.ok) alert(body.error || 'Entfernen fehlgeschlagen.');
-  else toast(body.reset ? d.deviceId + ' entfernt, zeigt jetzt den Setup-QR-Code' : d.deviceId + ' entfernt, am Pager zurücksetzen');
+  else toast(!pager ? d.deviceId + ' entfernt' : body.reset ? d.deviceId + ' entfernt, zeigt jetzt den Setup-QR-Code' : d.deviceId + ' entfernt, am Pager zurücksetzen');
   load();
 }
 
@@ -1107,7 +1122,11 @@ async function pair() {
       if (document.hidden) return;
       try {
         const { res: r, body: b } = await api('pairing/' + body.pin);
-        if (r.ok && b.used) { pairState('done'); load(); }
+        if (r.ok && b.used) {
+          if (b.deviceId) $('pairedId').textContent = b.deviceId;   // the app or Home Assistant get their own prefix
+          pairState('done');
+          load();
+        }
         else if (r.ok && b.expired) clearInterval(pinPoll);
       } catch {}
     };

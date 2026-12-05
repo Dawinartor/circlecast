@@ -1,5 +1,5 @@
 // Daily cleanup at 06:30 Europe/Berlin, before quiet hours end:
-//   Devices   pagers offline for more than DEVICE_OFFLINE_DAYS are removed, like "Entfernen"
+//   Devices   pagers offline (apps / Home Assistant not seen) for more than DEVICE_OFFLINE_DAYS are removed, like "Entfernen"
 //   Pairings  PINs past their 15 minutes, redeemed or not (a redeemed pager is in Devices)
 //   Throttle  failed-PIN counters whose minute is long over, IoT usage counters older than a week
 //   Messages  sent and cancelled messages older than RETENTION_DAYS; queued and parked ones always stay
@@ -24,10 +24,11 @@ const THROTTLE_KEEP_MS = 60 * 60_000;
 const IOT_USAGE_KEEP_DAYS = 7;   // per-circle IoT counters (lib/iot-usage.js)
 const CLEANUP_HOUR = 6;   // Europe/Berlin, the timer fires at :30
 
-// Newest sign of life of a pager: last activity or state change in IoT Hub, or the pairing.
+// Newest sign of life of a device: last activity or state change in IoT Hub (pagers), its last
+// call (app, Home Assistant: lastSeen), or the pairing.
 // IoT Hub reports "0001-01-01T00:00:00Z" for "never", which simply loses here.
 function lastSeen(entry, hubDevice) {
-  const times = [Date.parse(entry.createdAt)];
+  const times = [Date.parse(entry.createdAt), Date.parse(entry.lastSeen)];
   if (hubDevice) times.push(Date.parse(hubDevice.lastActivityTime), Date.parse(hubDevice.connectionStateUpdatedTime));
   return Math.max(0, ...times.filter(Number.isFinite));
 }

@@ -10,6 +10,8 @@ let Names = datatable(Fn:string, Bereich:string, Aktion:string) [
   "standby",               "Sende-Seite", "Standby gespeichert",
   "standbyPreview",        "Sende-Seite", "Standby-Vorschau",
   "claim",                 "Pager",       "PIN eingelöst (Kopplung)",
+  "device-latest",         "Gerät",       "Neueste Nachricht abgefragt (App/HA)",
+  "device-leave",          "Gerät",       "Gerät ausgetreten (App/HA)",
   "firmware",              "Pager",       "Firmware geladen (OTA)",
   "assets",                "Dateien",     "Icon/Schrift geladen",
   "pairing",               "Admin",       "PIN erzeugt",

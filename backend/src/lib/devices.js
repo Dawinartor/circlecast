@@ -31,6 +31,8 @@ async function unpairDevices(deviceIds, context) {
   return confirmed;
 }
 
+// Works for every device type: app and Home Assistant devices only have the table row (their
+// token is gone with it); the IoT Hub delete then finds nothing, which is fine.
 // - deletes the device in IoT Hub, so its key (and anything derived from it) stops working:
 //   MQTT is refused and the send link fails, because verifySender looks the device up there
 // - deletes the row in Devices, so dispatch and the delivery count skip it
@@ -69,4 +71,15 @@ async function removeDevice(deviceId) {
   return cancelled;
 }
 
-module.exports = { removeDevice, unpairDevices };
+// Online state of devices without IoT Hub, from when they last called (lib/auth.js touch):
+// the app counts as there while it was opened in the last 7 days, Home Assistant (polls every
+// minute, lastSeen written every 10) while it called in the last 15 minutes.
+const SEEN_ONLINE_MS = { app: 7 * 24 * 60 * 60_000, ha: 15 * 60_000 };
+function onlineFromSeen(entry, now = Date.now()) {
+  const limit = SEEN_ONLINE_MS[entry.type];
+  const seen = Date.parse(entry.lastSeen);
+  if (!limit || !Number.isFinite(seen)) return null;
+  return now - seen < limit;
+}
+
+module.exports = { removeDevice, unpairDevices, onlineFromSeen };

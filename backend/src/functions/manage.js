@@ -25,7 +25,7 @@ const crypto = require('node:crypto');
 const { app } = require('@azure/functions');
 const { table, registry, getOrNull, deleteWhere } = require('../lib/clients');
 const { deliverToAll, sendCircleMessage } = require('../lib/delivery');
-const { removeDevice, unpairDevices } = require('../lib/devices');
+const { removeDevice, unpairDevices, onlineFromSeen } = require('../lib/devices');
 const { htmlHeaders } = require('../lib/security');
 const { loadManifest, otaFor, firmwareInfo } = require('../lib/firmware');
 const { queryTwins, cached } = require('../lib/twins');
@@ -125,12 +125,15 @@ app.http('manage-overview', {
     const firmware = await firmwareStates({ fresh: request.query.get('fresh') === '1', context });
     const devices = [];
     for (const d of rows) {
+      const type = d.type || 'pager';
       const state = states.get(d.rowKey);
       devices.push({
         deviceId: d.rowKey,
+        type,
         createdAt: d.createdAt,
-        connected: state?.connected ?? null,
-        enabled: state?.enabled ?? null,
+        // Pagers: IoT Hub. App and Home Assistant: when they last called (lib/devices.js)
+        connected: type === 'pager' ? state?.connected ?? null : onlineFromSeen(d),
+        enabled: type === 'pager' ? state?.enabled ?? null : true,
         sentToday: await sentTodayCount(d.rowKey),
         firmware: firmware.get(d.rowKey) ?? null,
       });
@@ -295,6 +298,12 @@ app.http('manage-instant', {
     const payload = JSON.stringify({ id: rowKey, text, own: false, showSeconds: INSTANT_SECONDS });
     const { delivered, recipients } = await deliverToAll(() => payload, context, { circleId: CIRCLE, expiresInMs: INSTANT_SECONDS * 1000 });
 
+    // For app and Home Assistant, which fetch it (GET /api/device/latest) while it is shown
+    await (await table('State')).upsertEntity(
+      { partitionKey: 'state', rowKey: `announce-${CIRCLE}`, id: rowKey, text, until: new Date(now.getTime() + INSTANT_SECONDS * 1000).toISOString() },
+      'Replace'
+    ).catch((err) => context.warn(`Announcement not kept for devices without IoT Hub: ${err.message}`));
+
     // Kept in the history, but does not touch lastSent: the queue keeps its own rhythm
     const messages = await table('Messages');
     await messages.createEntity({
@@ -351,12 +360,14 @@ app.http('manage-remove', {
     const device = deviceId ? await getOrNull(devices, 'device', deviceId) : null;
     if (!device) return { status: 404, jsonBody: { error: 'Diesen Pager gibt es nicht.' } };
 
-    // Remote reset first, while the device still exists in IoT Hub (only if it is online)
+    // Remote reset first, while the device still exists in IoT Hub (only pagers, only if online)
     let online = false;
-    try {
-      online = (await registry.get(deviceId)).responseBody.connectionState === 'Connected';
-    } catch {
-      // not readable: remove it without the remote reset
+    if ((device.type || 'pager') === 'pager') {
+      try {
+        online = (await registry.get(deviceId)).responseBody.connectionState === 'Connected';
+      } catch {
+        // not readable: remove it without the remote reset
+      }
     }
     const reset = online && (await unpairDevices([deviceId], context)).has(deviceId);
 
