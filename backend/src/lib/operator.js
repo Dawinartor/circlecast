@@ -190,7 +190,7 @@ async function deviceUpdate({ body, context }) {
 
 // Every device of every circle, right now, for 3 minutes (with the two CircleCast circles allowed)
 async function announceAll({ body, context }) {
-  const { text, error } = checkText(body.text, { admin: true, maxLength: RULES.maxLength });
+  const { text, error } = checkText(body.text, { admin: true, maxLength: RULES.maxLength, announce: true });
   if (error) return { status: 400, jsonBody: { error } };
   const now = new Date();
   const rowKey = `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`;

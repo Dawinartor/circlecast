@@ -117,7 +117,7 @@ async function sentTodayCount(deviceId) {
 // are characters the pager can't show, with the same message as any other.
 // maxLength: the circle's limit (circles.js), RULES.maxLength if not given.
 // Returns { text } or { error }.
-function checkText(raw, { admin = false, maxLength = RULES.maxLength } = {}) {
+function checkText(raw, { admin = false, maxLength = RULES.maxLength, announce = false } = {}) {
   const text = CircleLayout.normalize(raw);
   const length = CircleLayout.length(text);   // umlauts, emojis and line breaks count as one character each
   if (!length) return { error: 'Die Nachricht ist leer.' };
@@ -127,7 +127,7 @@ function checkText(raw, { admin = false, maxLength = RULES.maxLength } = {}) {
     const emojis = CircleLayout.emojisFor(admin).map((e) => e.char).join(' ');
     return { error: `Diese Zeichen kann der Pager nicht anzeigen: ${unsupported.join(' ')}. An Emojis gehen ${emojis}.` };
   }
-  if (!CircleLayout.fits(text, { admin })) return { error: 'Die Nachricht passt so nicht aufs Display. Bitte kürzer fassen oder weniger Zeilen.' };
+  if (!CircleLayout.fits(text, { admin, announce })) return { error: 'Die Nachricht passt so nicht aufs Display. Bitte kürzer fassen oder weniger Zeilen.' };
   return { text };
 }
 

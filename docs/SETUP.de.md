@@ -132,13 +132,15 @@ Für lokale Läufe mit `func start` die Datei `backend/local.settings.json` anle
 
 ## 5. Firmware flashen
 
-1. `firmware/src/claim.h` öffnen und `BACKEND_BASE` auf die Adresse deiner Function App setzen (*Übersicht → Standarddomäne*, mit `https://`, ohne Schrägstrich am Ende):
+1. `firmware/src/claim.h` öffnen und deine Adressen eintragen (*Übersicht → Standarddomäne* der Function App, mit `https://`, ohne Schrägstrich am Ende; der *Hostname* des IoT Hub):
 
    ```cpp
-   #define BACKEND_BASE "https://func-circlecast-xxxx.westeurope-01.azurewebsites.net"
+   #define DEVICE_BASE "https://func-circlecast-xxxx.westeurope-01.azurewebsites.net"
+   #define SEND_BASE   DEVICE_BASE
+   constexpr const char* IOT_HUB_HOST = "iot-circlecast.azure-devices.net";
    ```
 
-   Die Adresse ist kein Geheimnis. Dort löst der Pager seine PIN ein, und dorthin zeigt der Sende-QR-Code.
+   Nichts davon ist geheim. Unter `DEVICE_BASE` löst der Pager seine PIN ein und lädt Updates, auf `SEND_BASE` zeigt der Sende-QR-Code (kurzer Pfad `/api/s`, dieselbe Sende-Seite wie `/api/compose`); bekommt die Sende-Seite später eine eigene Domain, ändert sich nur `SEND_BASE`. Der Pager nimmt IoT-Hub-Zugangsdaten nur für `IOT_HUB_HOST` an: Eine PIN von einem anderen Backend lehnt er ab (E20 *Fremder IoT Hub*). TLS vertraut zwei Wurzeln, DigiCert Global Root G2 und Microsoft RSA Root CA 2017 (`firmware/certs/roots.pem`), damit ein Zertifikatswechsel bei Azure die Pager nicht aussperrt.
 
 2. Den Schlüssel erzeugen, der Firmware-Updates signiert (einmalig, siehe [OTA](OTA.de.md)). Ohne seinen öffentlichen Schlüssel baut die Firmware nicht:
 
@@ -204,7 +206,7 @@ Alle optional, als App-Einstellungen der Function App. Eine geänderte Einstellu
 | `GAP_MINUTES` | 60 | Abstand zwischen zwei Nachrichten im Circle, bis auf der Moderator-Seite einer gewählt ist (15, 30, 45 oder 60) |
 | `QUIET_FROM` / `QUIET_UNTIL` | 22 / 7 | Nachtruhe (Stunde, Europe/Berlin). Gleiche Werte schalten sie ab. Die Pager gehen währenddessen in den Standby: mit eigener Helligkeit (20 %, sofern auf der Sende-Seite nicht anders gewählt), nur was von Logo, Uhrzeit und Datum gewählt ist, neue Nachrichten erscheinen danach. Geänderte Zeiten erfahren sie beim Koppeln, mit dem täglichen Aufräumen und sobald jemand die Nachtruhe-Anzeige speichert. |
 | `RETENTION_DAYS` | 14 | Tage, die eine Nachricht aufbewahrt wird: im Verlauf der Moderator-Seite, in den Device Twins und auf den Pagern |
-| `TWIN_ONLY` | false | `true`: Pager ab Firmware v0.6.0 bekommen Circle-Nachrichten nur noch über ihren Device Twin (`lastMessage`) statt als Cloud-to-Device-Nachricht plus Twin. Halbiert die IoT-Hub-Einheiten pro Nachricht und Pager (gemessen, siehe `monitoring/README.de.md`). Ältere Pager bekommen weiter beides. |
+| `TWIN_ONLY` | false | `true`: Pager ab Firmware v0.6.0 bekommen Circle-Nachrichten nur noch über ihren Device Twin (`lastMessage`) statt als Cloud-to-Device-Nachricht plus Twin. Halbiert die IoT-Hub-Einheiten pro Nachricht und Pager (gemessen, siehe `monitoring/README.de.md`). Ältere Pager bekommen weiter beides. Erst nach dem Rollout von v0.6.0 einschalten, siehe [RELEASE.de.md](RELEASE.de.md#firmware-v060-zustellung-über-den-twin). |
 | `APPS_ALLOWED` | false | alt: `true` erlaubt App und Home Assistant im Heimat-Circle fest. Jeder Circle hat jetzt einen eigenen Schalter (Betreiber-Seite → *Circles* → *Bearbeiten* oder Moderator-Seite); beim Heimat-Circle einschalten, dann diese Einstellung löschen |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | – | Mitteilungen für die App (Web Push), siehe [APP.de.md](APP.de.md) |
 

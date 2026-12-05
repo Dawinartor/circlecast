@@ -198,10 +198,39 @@ void showMessage(const String& text) {
 // Dot for own messages: the logo's teal (brand color #1D9E75)
 static const uint16_t COLOR_OWN = lgfx::color565(0x1D, 0x9E, 0x75);
 
+// ---------- Messages of other circles ----------
+// On a pager that receives all circles: the circle's tag at the bottom in its colour (same
+// spot as "Durchsage" on top, mirrored) and a thin ring in that colour along the edge. The
+// text moves up by the same amount an own message moves down, so the backend's length check
+// (web/shared/circle-layout.js) holds for both.
+static uint16_t circleColor(const CircleMark& c) {
+  if (!c.color) return TFT_LIGHTGREY;
+  return lgfx::color565((c.color >> 16) & 0xFF, (c.color >> 8) & 0xFF, c.color & 0xFF);
+}
+
+static void drawCircleTag(const CircleMark& c) {
+  if (!c.tag.length()) return;
+  tft.loadFont(JetBrainsMono14);
+  tft.setTextDatum(MC_DATUM);
+  tft.setTextColor(circleColor(c), TFT_BLACK);
+  tft.drawString(c.tag, 120, 210);
+}
+
 // Circle message. Pagers have no names: the sender's own pager marks the message with a teal
 // dot on top (text leaves room for it), every other pager uses the whole circle for the text.
 // Same layout as layout() in backend/src/web/shared/circle-layout.js.
-void showCircleMessage(const String& text, bool own) {
+void showCircleMessage(const String& text, bool own, const CircleMark& circle) {
+  if (circle.foreign) {
+    bool ok = drawFitted(text, TFT_WHITE, JetBrainsMono20, 5, -14)
+           || drawFitted(text, TFT_WHITE, JetBrainsMono14, 7, -12);
+    if (!ok) {
+      showError(Err::MESSAGE_TOO_LONG, String(text.length()) + " Bytes");
+      return;
+    }
+    drawCircleTag(circle);
+    tft.fillArc(120, 120, 117, 119, 0, 360, circleColor(circle));
+    return;
+  }
   if (!own) {
     showMessage(text);
     return;
@@ -282,12 +311,16 @@ static const uint16_t COLOR_ANNOUNCE = lgfx::color565(0xEF, 0x9F, 0x27);
 constexpr int RING_IN = 116, RING_OUT = 119;   // countdown ring along the display edge
 static int ringErasedTo = 0;                   // degrees of the ring already removed
 
-void showAnnouncement(const String& text) {
-  if (!drawFitted(text, TFT_WHITE, JetBrainsMono20, 5, 14) &&
-      !drawFitted(text, TFT_WHITE, JetBrainsMono14, 7, 12)) {
+void showAnnouncement(const String& text, const CircleMark& circle) {
+  // Another circle's announcement: header on top and tag at the bottom, text in the middle
+  bool ok = circle.foreign
+      ? drawFitted(text, TFT_WHITE, JetBrainsMono20, 5, 0) || drawFitted(text, TFT_WHITE, JetBrainsMono14, 6, 0)
+      : drawFitted(text, TFT_WHITE, JetBrainsMono20, 5, 14) || drawFitted(text, TFT_WHITE, JetBrainsMono14, 7, 12);
+  if (!ok) {
     showError(Err::MESSAGE_TOO_LONG, String(text.length()) + " Bytes");
     return;
   }
+  if (circle.foreign) drawCircleTag(circle);
   tft.loadFont(JetBrainsMono14);
   tft.setTextDatum(MC_DATUM);
   tft.setTextColor(COLOR_ANNOUNCE, TFT_BLACK);

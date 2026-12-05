@@ -194,9 +194,17 @@ async function sendCircleMessage(msg, context) {
 async function deliverToAll(payloadFor, context, { circleId = DEFAULT_CIRCLE, expiresInMs, appPayload } = {}) {
   const { members, listeners } = await recipientsFor(circleId);
   const own = members.filter(isPager).map((d) => d.rowKey);
-  const ids = [...own, ...listeners.map((d) => d.rowKey)];
+  const listenerIds = new Set(listeners.map((d) => d.rowKey));
+  const ids = [...own, ...listenerIds];
   const bucket = circleId === ALL_CIRCLES ? iotUsage.SYSTEM : circleId;
-  const { deliveredIds } = await deliverTo(ids, payloadFor, context, { expiresInMs, bucket });
+  // Listeners (operator pagers) also learn the circle, like with queued messages: tag and colour
+  const circle = listenerIds.size ? (await getCircle(circleId)) ?? { tag: '', color: '' } : null;
+  const payload = (deviceId) => {
+    const p = payloadFor(deviceId);
+    if (!listenerIds.has(deviceId)) return p;
+    try { return JSON.stringify({ ...JSON.parse(p), circle: { tag: circle.tag, color: circle.color } }); } catch { return p; }
+  };
+  const { deliveredIds } = await deliverTo(ids, payload, context, { expiresInMs, bucket });
   const apps = appPayload ? members.filter((d) => typeOf(d) === 'app') : [];
   const ttlSeconds = expiresInMs ? Math.ceil(expiresInMs / 1000) : undefined;
   const appsReached = await deliverApps(apps, () => appPayload, context, { ttlSeconds });

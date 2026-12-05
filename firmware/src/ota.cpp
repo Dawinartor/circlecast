@@ -1,5 +1,5 @@
 #include "ota.h"
-#include "claim.h"   // BACKEND_BASE
+#include "claim.h"   // DEVICE_BASE, root_ca
 
 #include <Preferences.h>
 #include <Update.h>
@@ -20,7 +20,6 @@
 #define CC_FW_CHANNEL "dev"
 #endif
 
-extern const char root_ca[] asm("_binary_certs_DigiCertGlobalRootG2_crt_pem_start");
 extern const char ota_pubkey[] asm("_binary_certs_ota_signing_pub_pem_start");
 
 static const char* NS = "ota";
@@ -247,7 +246,7 @@ String otaInstall(JsonVariantConst ota, void (*progress)(int percent)) {
   tls.setCACert(root_ca);
   HTTPClient http;
   http.setTimeout(STALL_MS);
-  if (!http.begin(tls, String(BACKEND_BASE) + path)) return fail("Verbindung fehlgeschlagen", false);
+  if (!http.begin(tls, String(DEVICE_BASE) + path)) return fail("Verbindung fehlgeschlagen", false);
   int code = http.GET();
   if (code != 200) {
     http.end();

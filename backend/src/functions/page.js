@@ -1,5 +1,6 @@
-// GET /api/compose  Send page for the phone. The send QR on the pager points to
-// /api/compose#<deviceId>.<token>. The token sits behind the '#', so it never reaches the server logs.
+// GET /api/compose and /api/s  Send page for the phone. The send QR on the pager points to
+// /api/s#<deviceId>.<token> (firmware v0.6.0 on, before /api/compose#…). The token sits behind
+// the '#', so it never reaches the server logs.
 const { app } = require('@azure/functions');
 const { htmlHeaders } = require('../lib/security');
 
@@ -13,7 +14,7 @@ const PAGE = `<!doctype html>
 <meta name="apple-mobile-web-app-title" content="CircleCast">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
-<script src="/api/assets/circle-layout.js?v=3"></script>
+<script src="/api/assets/circle-layout.js?v=5"></script>
 <style>
 /* The CircleCast emojis (Twemoji) in the text, instead of the phone's own (only for these characters) */
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
@@ -451,5 +452,14 @@ app.http('page', {
   methods: ['GET'],
   authLevel: 'anonymous',
   route: 'compose',
+  handler: async () => ({ headers: PAGE_HEADERS, body: PAGE }),
+});
+
+// Short alias for the send QR of firmware v0.6.0 (/api/s#<deviceId>.<token>): fewer characters
+// make a coarser QR code that is easier to scan from the small display
+app.http('page-short', {
+  methods: ['GET'],
+  authLevel: 'anonymous',
+  route: 's',
   handler: async () => ({ headers: PAGE_HEADERS, body: PAGE }),
 });

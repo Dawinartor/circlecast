@@ -6,6 +6,7 @@
 #pragma once
 
 #include <Arduino.h>
+#include "circle_mark.h"
 
 struct PagerMessage {
   String id;           // message ID from the backend (empty for plain-text messages)
@@ -13,6 +14,7 @@ struct PagerMessage {
   bool own = false;    // sent from this pager (no sender names: only this is shown, as a dot)
   uint16_t showSeconds = 0;   // > 0 = instant announcement, shown this long and not stored
   uint32_t at = 0;            // send time (Unix seconds) as stored, 0 = unknown
+  CircleMark circle;          // set on listener pagers for messages of other circles
 };
 
 constexpr uint16_t DEFAULT_RETENTION_DAYS = 14;   // until the backend sends its own value

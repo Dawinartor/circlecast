@@ -3,9 +3,7 @@
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
-
-// Same root certificate as for IoT Hub (DigiCert Global Root G2)
-extern const char root_ca[] asm("_binary_certs_DigiCertGlobalRootG2_crt_pem_start");
+#include "config.h"
 
 ClaimResult claimPin(const String& pin) {
     WiFiClientSecure tls;
@@ -20,6 +18,7 @@ ClaimResult claimPin(const String& pin) {
 
     JsonDocument req;
     req["pin"] = pin;
+    req["type"] = "pager";
     String body;
     serializeJson(req, body);
 
@@ -37,7 +36,13 @@ ClaimResult claimPin(const String& pin) {
     String error = parsed ? doc["error"] | "" : "";
 
     if (code == 200 && parsed && doc["connectionString"].is<const char*>()) {
-        return {ClaimStatus::Ok, doc["connectionString"].as<String>(), doc["name"] | "", ""};
+        String cs = doc["connectionString"].as<String>();
+        IotHubCredentials hub;
+        if (!parseConnectionString(cs, hub) || !hub.host.equalsIgnoreCase(IOT_HUB_HOST)) {
+            Serial.printf("Claim: credentials for %s, expected %s\n", hub.host.c_str(), IOT_HUB_HOST);
+            return {ClaimStatus::Rejected, "", "", "Fremder IoT Hub"};
+        }
+        return {ClaimStatus::Ok, cs, doc["name"] | "", ""};
     }
     if (code == 403 || code == 400) {
         return {ClaimStatus::Rejected, "", "", error.length() ? error : "PIN ungültig"};

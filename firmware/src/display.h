@@ -6,6 +6,7 @@
 #include <LovyanGFX.hpp>
 #include "pins.h"
 #include "errors.h"
+#include "circle_mark.h"
 
 class LGFX : public lgfx::LGFX_Device {
   lgfx::Panel_GC9A01 _panel;
@@ -59,9 +60,9 @@ void showStatus(const String& text);                  // grey status line, 14 px
 void showInfo(const String& text);                    // white hint, 14 px ('\n' = new line)
 void showError(const PagerError& e, const String& detail = "");   // "Fehler Exx" in red, message, hint (see errors.h)
 void showSetupQr(const String& qrText);               // QR code for the setup access point
-void showCircleMessage(const String& text, bool own = false);   // circle message; own = sent by this pager (teal dot on top)
+void showCircleMessage(const String& text, bool own = false, const CircleMark& circle = CircleMark());   // circle message; own = sent by this pager (teal dot on top); another circle: its tag at the bottom and a thin ring in its colour
 void showSendQr(const String& url);
 void showQueued();                                    // confirmation after sending from the QR
-void showAnnouncement(const String& text);           // instant announcement: amber header and countdown ring
+void showAnnouncement(const String& text, const CircleMark& circle = CircleMark());   // instant announcement: amber header and countdown ring; another circle: its tag at the bottom
 int drawTextLine20(const String& text, int y, uint16_t color, int padding = 0);   // one centered line, 20 px; padding overdraws that width; returns the text width
 void drawAnnouncementProgress(float remaining);       // 1.0 = full ring, 0.0 = empty                   // QR code to the send page

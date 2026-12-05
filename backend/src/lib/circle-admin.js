@@ -279,7 +279,7 @@ async function broadcast(c) {
 // Shown on every device of the circle right now, for 3 minutes. Bypasses queue, gap and quiet
 // hours. Pagers that are offline for longer never get it: IoT Hub drops the message when it expires.
 async function instant(c) {
-  const { text, error } = pageText(c, c.body.text);
+  const { text, error } = checkText(c.body.text, { admin: isOperator(c), maxLength: c.circle.maxLength, announce: true });
   if (error) return { status: 400, jsonBody: { error } };
   const circleId = c.circle.id;
   const now = new Date();

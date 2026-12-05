@@ -53,6 +53,7 @@ await check('health', async () => {
 
 for (const [name, path, type] of [
   ['send page', '/api/compose', 'text/html'],
+  ['send page (QR path)', '/api/s', 'text/html'],
   ['operator page', '/api/manage', 'text/html'],
   ['app', '/api/app/start', 'text/html'],
   ['moderator page', '/api/mod', 'text/html'],

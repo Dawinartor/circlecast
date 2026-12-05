@@ -15,6 +15,9 @@ bool loadLastMessage(PagerMessage& msg, bool& acked) {
     msg.text    = prefs.getString("text", "");
     msg.own     = prefs.getBool("own", false);
     msg.at      = prefs.getUInt("at", 0);
+    msg.circle.foreign = prefs.getBool("cfor", false);
+    msg.circle.tag     = prefs.getString("ctag", "");
+    msg.circle.color   = prefs.getUInt("ccol", 0);
     acked       = prefs.getBool("acked", false);
   }
   prefs.end();
@@ -30,6 +33,9 @@ void saveLastMessage(const PagerMessage& msg) {
   }
   prefs.putString("text", msg.text);
   prefs.putBool("own", msg.own);
+  prefs.putBool("cfor", msg.circle.foreign);
+  prefs.putString("ctag", msg.circle.tag);
+  prefs.putUInt("ccol", msg.circle.color);
   // Send time for the retention period: from the ID, or the receive time for plain text
   time_t now = time(nullptr);
   uint32_t at = messageTime(msg);
@@ -49,7 +55,7 @@ void markLastMessageAcked() {
 void clearLastMessage() {
   Preferences prefs;
   prefs.begin(NS, false);
-  for (const char* key : {"id", "from", "text", "hasFrom", "own", "at", "acked"}) prefs.remove(key);
+  for (const char* key : {"id", "from", "text", "hasFrom", "own", "at", "acked", "cfor", "ctag", "ccol"}) prefs.remove(key);
   prefs.end();
 }
 

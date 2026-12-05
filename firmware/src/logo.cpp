@@ -14,6 +14,10 @@ const float DOT_ANGLE[DOTS] = {-120, -60, 0, 60, 120, 180};   // degrees, 0 = ri
 
 constexpr uint32_t TEAL = 0x1D9E75;
 constexpr uint32_t AMBER = 0xEF9F27;
+constexpr uint32_t LIGHT_GREY = 0xC0C0C0;   // circle without a colour
+// Ring and dots: teal, or during the message animation of another circle that circle's colour
+// (on pagers that receive all circles). The sender dot and the waves stay amber.
+uint32_t ringRgb = TEAL;
 
 constexpr uint32_t FRAME_MS = 30;
 constexpr uint32_t SWAP_MS = 300;
@@ -34,6 +38,7 @@ int lastWaveR[2] = {0, 0};
 
 String pendingText;
 bool pendingOwn = false;
+CircleMark pendingCircle;
 
 uint16_t dim(uint32_t rgb, float k) {
   k = constrain(k, 0.0f, 1.0f);
@@ -70,7 +75,7 @@ void drawLogo(float k, float g, bool waves) {
     dotPos(i, x, y);
     tft.fillCircle(x, y, SENDER_R + 2, TFT_BLACK);
   }
-  tft.fillSmoothCircle(CX, CY, RING_OUT, dim(TEAL, k));
+  tft.fillSmoothCircle(CX, CY, RING_OUT, dim(ringRgb, k));
   tft.fillSmoothCircle(CX, CY, RING_IN, TFT_BLACK);
   if (waves) {
     drawWave(sender, 34, dim(AMBER, k));
@@ -80,13 +85,13 @@ void drawLogo(float k, float g, bool waves) {
     int x, y;
     dotPos(i, x, y);
     float r = DOT_R;
-    uint32_t c = TEAL;
+    uint32_t c = ringRgb;
     if (i == sender) {
       r = DOT_R + (SENDER_R - DOT_R) * g;
       c = AMBER;
     } else if (i == prevSender) {
       r = SENDER_R - (SENDER_R - DOT_R) * g;
-      c = g < 0.5f ? AMBER : TEAL;
+      c = g < 0.5f ? AMBER : ringRgb;
     }
     tft.fillSmoothCircle(x, y, int(lroundf(r)), dim(c, k));
   }
@@ -116,7 +121,7 @@ void rippleFrame(uint32_t elapsed) {
   }
   float pulse = (phase == Phase::Ripple) ? 2.0f * sinf(elapsed * 0.008f) : 0.0f;
   tft.fillCircle(x, y, SENDER_R + 3, TFT_BLACK);
-  tft.fillArc(CX, CY, RING_IN, RING_OUT, DOT_ANGLE[sender] - 20, DOT_ANGLE[sender] + 20, dim(TEAL, 1));
+  tft.fillArc(CX, CY, RING_IN, RING_OUT, DOT_ANGLE[sender] - 20, DOT_ANGLE[sender] + 20, dim(ringRgb, 1));
   tft.fillSmoothCircle(x, y, SENDER_R + int(lroundf(pulse)), dim(AMBER, 1));
   tft.endWrite();
 }
@@ -127,6 +132,7 @@ float easeOut(float x) { return 1 - (1 - x) * (1 - x); }
 
 void logoIntro() {
   sender = prevSender = HOME_DOT;
+  ringRgb = TEAL;
   tft.fillScreen(TFT_BLACK);
 
   // Ring draws clockwise, starting at the sender dot
@@ -158,20 +164,24 @@ void logoConnecting() {
     sender = prevSender = HOME_DOT;
     tft.fillScreen(TFT_BLACK);
   }
+  ringRgb = TEAL;
   drawLogo(1, 1, false);
   startPhase(Phase::Connecting);
 }
 
 void logoReady(bool waves) {
   sender = prevSender = HOME_DOT;
+  ringRgb = TEAL;
   if (phase == Phase::Hidden) tft.fillScreen(TFT_BLACK);
   drawLogo(1, 1, waves);
   startPhase(Phase::Idle);
 }
 
-void logoNotify(const String& text, bool own) {
+void logoNotify(const String& text, bool own, const CircleMark& circle) {
   pendingText = text;
   pendingOwn = own;
+  pendingCircle = circle;
+  ringRgb = !circle.foreign ? TEAL : circle.color ? circle.color : LIGHT_GREY;
 
   if (phase == Phase::Hidden) tft.fillScreen(TFT_BLACK);   // previous message still shown
   else if (phase == Phase::Ripple || phase == Phase::Connecting) eraseRipples();
@@ -185,6 +195,7 @@ void logoNotify(const String& text, bool own) {
 
 void logoAck() {
   sender = prevSender = HOME_DOT;
+  ringRgb = TEAL;
   tft.fillScreen(TFT_BLACK);
   startPhase(Phase::FadeIn);
 }
@@ -234,7 +245,7 @@ void logoTick() {
       drawLogo(1 - x, 1, false);
       if (x >= 1) {
         phase = Phase::Hidden;
-        showCircleMessage(pendingText, pendingOwn);
+        showCircleMessage(pendingText, pendingOwn, pendingCircle);
       }
       break;
     }

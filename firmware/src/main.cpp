@@ -217,8 +217,6 @@ String sendPageUrl() {
 }
 
 // ---------- MQTT ----------
-extern const char root_ca[] asm("_binary_certs_DigiCertGlobalRootG2_crt_pem_start");
-
 WiFiClientSecure tls;
 PubSubClient mqtt(tls);
 time_t tokenExpiry = 0;
@@ -240,7 +238,7 @@ void notify(const PagerMessage& m) {
     messageWaiting = true;
     return;
   }
-  logoNotify(m.text, m.own);
+  logoNotify(m.text, m.own, m.circle);
 }
 
 // A message arrived while an overlay was shown: animate it in now. false = nothing waiting
@@ -263,7 +261,7 @@ void showStoredMessage() {
     logoReady();
     return;
   }
-  showCircleMessage(last.text, last.own);
+  showCircleMessage(last.text, last.own, last.circle);
 }
 
 void toggleSendQr() {
@@ -327,7 +325,7 @@ void startInstant(const PagerMessage& m) {
   instantStart = millis();
   uint16_t seconds = m.showSeconds > INSTANT_MAX_SECONDS ? INSTANT_MAX_SECONDS : m.showSeconds;
   instantMs = uint32_t(seconds) * 1000;
-  showAnnouncement(m.text);
+  showAnnouncement(m.text, m.circle);
 }
 
 void endInstant() {
@@ -464,6 +462,40 @@ void offerCatchUp(const PagerMessage& m) {
   catchUpHasMessage = true;
 }
 
+// Reads a circle message object (cloud-to-device message or twin "lastMessage"):
+//   {"id":"…","text":"…","own":true|false,"showSeconds":n,"circle":{"tag":"TIC","color":"#RRGGBB"}}
+// "circle" only comes on pagers that receive all circles, for messages of other circles.
+// false = no text, not a message.
+bool readMessage(JsonVariantConst v, PagerMessage& m) {
+  if (!v["text"].is<const char*>()) return false;
+  m.id          = v["id"] | "";
+  m.text        = v["text"].as<String>();
+  m.own         = v["own"] | false;
+  m.showSeconds = v["showSeconds"] | 0;
+  JsonVariantConst c = v["circle"];
+  m.circle = CircleMark();
+  if (c.is<JsonObjectConst>()) {
+    m.circle.foreign = true;
+    m.circle.tag     = c["tag"] | "";
+    m.circle.color   = parseCircleColor(c["color"] | "");
+  }
+  return true;
+}
+
+// Newest circle message from the twin (after connect or as a live change)
+void onTwinMessage(const PagerMessage& m) {
+  if (catchUpUntil) {
+    offerCatchUp(m);
+    return;
+  }
+  // Reconnect or live change: shown only if it is newer than the stored one.
+  // A stored plain-text test message has no ID to compare, so leave it on screen.
+  PagerMessage stored;
+  bool acked;
+  if (loadLastMessage(stored, acked) && !stored.id.length()) return;
+  handleMessage(m);
+}
+
 // ---------- Device twin ----------
 // Desired properties, set by the backend:
 //   "lastMessage"  newest circle message (read after every connect)
@@ -575,14 +607,21 @@ void tickOta() {
   logoReady();         // loop() reconnects, reports the error and brings the message back
 }
 
-// Live change of desired properties: only the settings are handled here. The newest
-// message also arrives as a cloud-to-device message, and the cleanup removes an expired
-// one with "lastMessage": null, so "lastMessage" is ignored.
+// Live change of desired properties: settings, update offer and the newest message. With
+// TWIN_ONLY on the backend the twin is the only way a message reaches this pager (saves half the
+// IoT Hub units); otherwise the same message also arrives as a cloud-to-device message and
+// handleMessage() drops the second one by its ID. The cleanup removes an expired message with
+// "lastMessage": null, which is ignored (the pager drops it itself after the retention period).
 void onDesiredPatch(const String& body) {
   JsonDocument doc;
   if (deserializeJson(doc, body) != DeserializationError::Ok) return;
   applyDesiredSettings(doc.as<JsonVariantConst>());
   offerOta(doc["ota"]);
+  PagerMessage m;
+  if (!readMessage(doc["lastMessage"], m)) return;
+  m.showSeconds = 0;   // announcements never come through the twin
+  Serial.printf("Twin change: last message %s\n", m.id.c_str());
+  onTwinMessage(m);
 }
 
 // Response topic: $iothub/twin/res/{status}/?$rid={id}, payload {"desired":{…},"reported":{…}}
@@ -597,25 +636,11 @@ void onTwinResponse(const char* topic, const String& body) {
   if (deserializeJson(doc, body) != DeserializationError::Ok) return;
   applyDesiredSettings(doc["desired"]);
   offerOta(doc["desired"]["ota"]);
-  JsonObject last = doc["desired"]["lastMessage"];
-  if (last.isNull() || !last["text"].is<const char*>()) return;
-
   PagerMessage m;
-  m.id      = last["id"] | "";
-  m.text    = last["text"].as<String>();
-  m.own     = last["own"] | false;
+  if (!readMessage(doc["desired"]["lastMessage"], m)) return;
+  m.showSeconds = 0;
   Serial.printf("Twin: last message %s\n", m.id.c_str());
-
-  if (catchUpUntil) {
-    offerCatchUp(m);
-    return;
-  }
-  // Reconnect (e.g. hourly token renewal): shown only if it is newer than the stored one.
-  // A stored plain-text test message has no ID to compare, so leave it on screen.
-  PagerMessage stored;
-  bool acked;
-  if (loadLastMessage(stored, acked) && !stored.id.length()) return;
-  handleMessage(m);
+  onTwinMessage(m);
 }
 
 // ---------- Removed from the circle (direct method "unpair") ----------
@@ -670,9 +695,8 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
     return;
   }
 
-  // Circle messages arrive as {"id":"…","text":"…","own":true|false} (older backends also sent
-  // a sender name in "from", which is ignored), anything else as plain text.
-  // "own" = the message was sent from this pager.
+  // Circle messages arrive as JSON (see readMessage; older backends also sent a sender name in
+  // "from", which is ignored), anything else as plain text.
   PagerMessage m;
   JsonDocument doc;
   bool isJson = deserializeJson(doc, msg) == DeserializationError::Ok;
@@ -686,14 +710,7 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
     return;
   }
 
-  if (isJson && doc["text"].is<const char*>()) {
-    m.id      = doc["id"] | "";
-    m.text    = doc["text"].as<String>();
-    m.own     = doc["own"] | false;
-    m.showSeconds = doc["showSeconds"] | 0;
-  } else {
-    m.text = msg;
-  }
+  if (!isJson || !readMessage(doc.as<JsonVariantConst>(), m)) m.text = msg;
 
   if (m.showSeconds > 0) {     // instant announcement: show right away, never stored
     startInstant(m);

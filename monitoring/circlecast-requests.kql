@@ -3,6 +3,7 @@
 // Add a line here whenever a function is added or renamed in backend/src/functions.
 let Names = datatable(Fn:string, Bereich:string, Aktion:string) [
   "page",                  "Seite",       "Sende-Seite geöffnet",
+  "page-short",            "Seite",       "Sende-Seite geöffnet (QR)",
   "manage-page",           "Seite",       "Betreiber-Seite geöffnet",
   "mod-page",              "Seite",       "Moderator-Seite geöffnet",
   "status",                "Sende-Seite", "Pager-Status geladen",

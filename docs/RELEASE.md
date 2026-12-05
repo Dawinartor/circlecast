@@ -50,6 +50,18 @@ Online pagers start right away, the others when they next connect. To watch one:
 git push origin main --tags
 ```
 
+## Firmware v0.6.0: delivery through the twin
+
+From v0.6.0 a pager shows a circle message as soon as its device twin changes, so the backend can leave out the cloud-to-device message (half the IoT Hub units per message and pager). Switch it on only when the pagers run v0.6.0:
+
+1. Release v0.6.0 as above and try it on one test pager first: send a message, it must show up as before.
+2. When the *Firmware* tab shows v0.6.0 everywhere: Function App → *Environment variables* → `TWIN_ONLY` = `true`, save (the app restarts).
+3. Send a message and compare the IoT Hub units in the workbook with a day before (see [monitoring](../monitoring/README.md)). Pagers that are still older keep getting both, so nothing gets lost in between.
+
+Back: delete `TWIN_ONLY` or set it to `false`.
+
+v0.6.0 also changes the send QR code to the shorter `/api/s`, trusts a second TLS root (Microsoft RSA Root CA 2017) and shows messages of other circles on operator pagers with the circle's tag and colour. The backend must be deployed first: it serves `/api/s` and sends the circle along.
+
 ## New pagers
 
 A pager gets updates over the air only if it runs an official build. Flash every new pager once over USB:

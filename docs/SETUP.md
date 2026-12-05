@@ -134,13 +134,15 @@ For local runs with `func start`, create `backend/local.settings.json` (it is gi
 
 ## 5. Flash the firmware
 
-1. Open `firmware/src/claim.h` and set `BACKEND_BASE` to your Function App's address (*Overview → Default domain*, with `https://`, no trailing slash):
+1. Open `firmware/src/claim.h` and set your addresses (*Overview → Default domain* of the Function App, with `https://`, no trailing slash; the IoT Hub's *Hostname*):
 
    ```cpp
-   #define BACKEND_BASE "https://func-circlecast-xxxx.westeurope-01.azurewebsites.net"
+   #define DEVICE_BASE "https://func-circlecast-xxxx.westeurope-01.azurewebsites.net"
+   #define SEND_BASE   DEVICE_BASE
+   constexpr const char* IOT_HUB_HOST = "iot-circlecast.azure-devices.net";
    ```
 
-   This address is not a secret. It is where the pager redeems its PIN and where the send QR code points.
+   None of this is secret. `DEVICE_BASE` is where the pager redeems its PIN and loads updates, `SEND_BASE` is where the send QR code points (short path `/api/s`, the same send page as `/api/compose`); with a custom domain for the send page later, only `SEND_BASE` changes. The pager accepts IoT Hub credentials only for `IOT_HUB_HOST`: a PIN from another backend is refused (E20 *Fremder IoT Hub*). TLS trusts two roots, DigiCert Global Root G2 and Microsoft RSA Root CA 2017 (`firmware/certs/roots.pem`), so a certificate change on Azure's side doesn't lock the pagers out.
 
 2. Create the key that signs firmware updates (once, see [OTA](OTA.md)). The firmware doesn't build without its public key:
 
@@ -206,7 +208,7 @@ All optional, set them as app settings on the Function App. Changing a setting r
 | `GAP_MINUTES` | 60 | gap between two messages in the circle, until one is chosen on the moderator page (15, 30, 45 or 60) |
 | `QUIET_FROM` / `QUIET_UNTIL` | 22 / 7 | quiet hours (hour of day, Europe/Berlin). Equal values switch them off. The pagers go into standby meanwhile: at their own brightness (20 % unless changed on the send page), showing only what was chosen of logo, time and date, new messages appear afterwards. They learn changed hours at pairing, with the daily cleanup and whenever someone saves the standby choice. |
 | `RETENTION_DAYS` | 14 | days a message is kept: in the history on the moderator page, in the device twins and on the pagers |
-| `TWIN_ONLY` | false | `true`: pagers from firmware v0.6.0 on get circle messages only through their device twin (`lastMessage`) instead of a cloud-to-device message plus the twin. Halves the IoT Hub units per message and pager (measured, see `monitoring/README.md`). Older pagers keep getting both. |
+| `TWIN_ONLY` | false | `true`: pagers from firmware v0.6.0 on get circle messages only through their device twin (`lastMessage`) instead of a cloud-to-device message plus the twin. Halves the IoT Hub units per message and pager (measured, see `monitoring/README.md`). Older pagers keep getting both. Switch it on only after the rollout of v0.6.0, see [RELEASE.md](RELEASE.md#firmware-v060-delivery-through-the-twin). |
 | `APPS_ALLOWED` | false | old: `true` keeps app and Home Assistant allowed in the home circle. Each circle has its own switch now (operator page → *Circles* → *Bearbeiten*, or the moderator page); switch it on for the home circle, then delete this setting |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | – | notifications for the app (Web Push), see [APP.md](APP.md) |
 
