@@ -177,6 +177,8 @@ app.http('send', {
     if (!sender) return forbidden;
 
     const circle = await getCircle(circleOf(sender));
+    // Paused by the operator: nothing goes out, so nothing new comes in either
+    if (circle.status === 'paused') return { status: 403, jsonBody: { error: 'Dieser Circle ist pausiert.' } };
     const { text, error } = checkText(body.text, { maxLength: circle.maxLength });
     if (error) return { status: 400, jsonBody: { error } };
 

@@ -1,5 +1,12 @@
-// Admin area: the operator (David) with the function key, header x-functions-key.
-//   GET  /api/manage                  admin page (static HTML, no data without the key)
+// Operator area: David with the function key, header x-functions-key.
+//   GET  /api/manage                  operator page (web/operator.html, static, no data without the key)
+//   GET  /api/manage/operator         everything across circles for that page (lib/operator.js; ?fresh=1: firmware facts read again)
+//   POST /api/manage/circle-create    { name, tag?, color? }  a new circle
+//   POST /api/manage/circle-update    { circleId, name?, tag?, color?, status?, appsAllowed?, maxPerDay?, maxLength?, maxWaiting? }
+//   POST /api/manage/circle-delete    { circleId }  only an empty circle, never "inner"
+//   POST /api/manage/device-update    { deviceId, circleId?, allCircles? }  move a device, "receive every circle"
+//   POST /api/manage/announce-all     { text }  announcement on every device of every circle, 3 minutes
+// One circle, as on the moderator page (lib/circle-admin.js; "Moderieren" opens it with the key):
 //   GET  /api/manage/overview         devices with online state, queue, history, rules (?fresh=1: firmware facts read again)
 //   POST /api/manage/cancel           { rowKey }  remove a queued or parked message
 //   POST /api/manage/send-now         { rowKey }  send a queued or parked message to all pagers right now
@@ -21,9 +28,8 @@
 //   POST /api/manage/rollout          offer the current firmware release to all official pagers, tidy old offers
 //   POST /api/manage/send-link        { deviceId }  the pager's send page link (developer tools on the admin page)
 // Every circle action takes the circle as "circleId" in the body (overview: ?circle=), default
-// "inner", so the admin page works unchanged until the operator page (Patch 70). The actions
-// themselves are in lib/circle-admin.js; a moderator uses the same ones for their circle only
-// (functions/mod.js).
+// "inner". The actions themselves are in lib/circle-admin.js; a moderator uses the same ones for
+// their circle only (functions/mod.js).
 const fs = require('node:fs');
 const path = require('node:path');
 const { app } = require('@azure/functions');
@@ -34,8 +40,9 @@ const { sendToken } = require('../lib/rules');
 const { DEFAULT_CIRCLE, getCircle } = require('../lib/circles');
 const { ACTIONS, firmwareRows } = require('../lib/circle-admin');
 const { renewModToken } = require('../lib/mod-token');
+const operator = require('../lib/operator');
 
-const PAGE = fs.readFileSync(path.join(__dirname, '..', 'web', 'manage.html'), 'utf8');
+const PAGE = fs.readFileSync(path.join(__dirname, '..', 'web', 'operator.html'), 'utf8');
 const PAGE_HEADERS = htmlHeaders(PAGE);
 
 app.http('manage-page', {
@@ -65,6 +72,22 @@ for (const [action, handler] of Object.entries(ACTIONS)) {
       if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
       return handler({ circle, body, query: request.query, request, context, role: 'operator' });
     },
+  });
+}
+
+// Across circles (lib/operator.js)
+app.http('manage-operator', {
+  methods: ['GET'],
+  authLevel: 'function',
+  route: 'manage/operator',
+  handler: async (request, context) => operator.view({ query: request.query, context }),
+});
+for (const [action, handler] of Object.entries(operator.OPERATOR_ACTIONS)) {
+  app.http(`manage-${action}`, {
+    methods: ['POST'],
+    authLevel: 'function',
+    route: `manage/${action}`,
+    handler: async (request, context) => handler({ body: await request.json().catch(() => ({})), context }),
   });
 }
 

@@ -41,7 +41,7 @@ Derselbe Befehl noch einmal überschreibt die Funktion (nach Patch 51 nötig, de
 
 Statuscode 200 bei ok und degraded, 503 bei fail. Die Antwort enthält keine Geräte-IDs und keine Fehlertexte; Details landen als Warnung im Log (`Health: …`). `backend/scripts/smoke-test.mjs` nutzt ihn nach jedem Deploy (siehe `docs/RELEASE.de.md`). Der Availability Test `avail-circlecast-health` in Application Insights ruft ihn alle 15 Minuten aus West Europe auf (Statuscode 200 = Erfolg, mit Wiederholung) und alarmiert über `ag-circlecast-alerts`.
 
-Die Admin-Seite zeigt dieselben Prüfungen: Im Tab *Übersicht* eine Kachel *Systemstatus* („Alle Dienste erreichbar“ / „Eingeschränkt“ / „Störung“, bei Problemen mit amber oder rotem Rahmen), im Tab *Wartung* jeden Dienst untereinander mit Punkt und Details: Datenbank (Table Storage), IoT Hub, Zustellung (`dispatch`, leerer Punkt in der Nachtruhe), Aufräumen (`cleanup`) und Pager. Probleme stehen zusätzlich unter *Zu tun*. Ein einzelner Pager offline färbt nur seinen eigenen Punkt; alle Pager offline zählt als Problem.
+Die Betreiber-Seite zeigt dieselben Prüfungen: Im Tab *Übersicht* eine Kachel *Systemstatus* („Alle Dienste erreichbar“ / „Eingeschränkt“ / „Störung“, bei Problemen mit amber oder rotem Rahmen), im Tab *System* jeden Dienst untereinander mit Punkt und Details: Datenbank (Table Storage), IoT Hub, Zustellung (`dispatch`, leerer Punkt in der Nachtruhe), Aufräumen (`cleanup`) und Pager. Probleme stehen zusätzlich unter *Zu tun*. Ein einzelner Pager offline färbt nur seinen eigenen Punkt; alle Pager offline zählt als Problem.
 
 ## Alerts
 

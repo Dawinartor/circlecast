@@ -8,11 +8,11 @@ Pagers with official firmware update themselves over Wi-Fi. Nobody has to plug a
 
 1. `firmware/tools/release.py` builds the firmware as an **official** build, signs it with your private key and puts it into `backend/firmware/` together with a `manifest.json`.
 2. You deploy the backend. It serves the images at `/api/firmware/…`.
-3. On the admin page, the **Wartung** (*maintenance*) tab → **„Update verteilen“** (*distribute update*) writes the update into the device twin of every official pager that runs another version.
+3. On the operator page, the **Firmware** tab → **„Update verteilen“** (*distribute update*) writes the update into the device twin of every official pager that runs another version.
 4. The pager downloads the image into its second app slot and checks size, SHA-256 and the **signature** against the public key built into its firmware (`firmware/certs/ota_signing_pub.pem`). Only then does it switch slots and restart.
 5. The new firmware counts as *pending* until it has connected to IoT Hub. If it restarts more than three times before that, or Wi-Fi works but IoT Hub stays out of reach for ten minutes, it switches back to the old slot. That version is then marked as bad, so the old firmware doesn't install it again.
 
-The **Wartung** tab of the admin page shows the version of each pager and its update state: *Update ausstehend* (pending), *Update fehlgeschlagen* (failed, with the reason) or *Eigene Firmware* (custom firmware).
+The **Firmware** tab of the operator page shows the version of each pager and its update state: *Update ausstehend* (pending), *Update fehlgeschlagen* (failed, with the reason) or *Eigene Firmware* (custom firmware).
 
 ## Official and custom firmware
 
@@ -23,9 +23,9 @@ Every build carries a channel, set by `firmware/tools/version.py`:
 | `official` | `release.py`, or `CIRCLECAST_CHANNEL=official` | yes |
 | `dev` | everything else, e.g. a build from CLion | no, the pager ignores offered updates |
 
-The project is open source, so anyone may build and flash their own firmware. Such a pager keeps working in the circle as long as it goes through pairing, but it is the owner's own business: it gets no updates, and the admin page marks it as *Eigene Firmware*.
+The project is open source, so anyone may build and flash their own firmware. Such a pager keeps working in the circle as long as it goes through pairing, but it is the owner's own business: it gets no updates, and the operator page marks it as *Eigene Firmware*.
 
-The channel is a label, not a protection. What protects the pagers is the signature: a pager only installs an image signed with the private key of its circle. For everything else the backend remains the security boundary: a pager can only do what its pairing allows, and the admin page can remove it at any time.
+The channel is a label, not a protection. What protects the pagers is the signature: a pager only installs an image signed with the private key of its circle. For everything else the backend remains the security boundary: a pager can only do what its pairing allows, and the operator page can remove it at any time.
 
 ## Set up once
 
@@ -59,7 +59,7 @@ python3 firmware/tools/release.py   # needs a clean working tree
 cd backend && func azure functionapp publish <your-function-app> --javascript
 ```
 
-Then press **„Update verteilen“** on the *Wartung* tab. It also tidies up out-of-date offers, e.g. after a pager fell back, so press it once after withdrawing a release as well. Online pagers start right away, the others when they next connect. The pager shows the download progress on its display and restarts with the new version.
+Then press **„Update verteilen“** on the *Firmware* tab. It also tidies up out-of-date offers, e.g. after a pager fell back, so press it once after withdrawing a release as well. Online pagers start right away, the others when they next connect. The pager shows the download progress on its display and restarts with the new version.
 
 `backend/firmware/` is not in git: each release replaces it, and it reaches Azure with the next deployment.
 

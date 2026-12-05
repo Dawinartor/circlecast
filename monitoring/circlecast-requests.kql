@@ -3,7 +3,7 @@
 // Add a line here whenever a function is added or renamed in backend/src/functions.
 let Names = datatable(Fn:string, Bereich:string, Aktion:string) [
   "page",                  "Seite",       "Sende-Seite geöffnet",
-  "manage-page",           "Seite",       "Admin-Seite geöffnet",
+  "manage-page",           "Seite",       "Betreiber-Seite geöffnet",
   "mod-page",              "Seite",       "Moderator-Seite geöffnet",
   "status",                "Sende-Seite", "Pager-Status geladen",
   "send",                  "Sende-Seite", "Nachricht gesendet",
@@ -39,6 +39,12 @@ let Names = datatable(Fn:string, Bereich:string, Aktion:string) [
   "manage-pairing-status", "Admin",       "PIN-Status abgefragt (Circle)",
   "manage-circle-save",    "Admin",       "Circle-Regeln gespeichert",
   "manage-mod-link",       "Admin",       "Moderator-Link erneuert",
+  "manage-operator",       "Betreiber",   "Betreiber-Übersicht geladen",
+  "manage-circle-create",  "Betreiber",   "Circle angelegt",
+  "manage-circle-update",  "Betreiber",   "Circle geändert",
+  "manage-circle-delete",  "Betreiber",   "Circle gelöscht",
+  "manage-device-update",  "Betreiber",   "Gerät umgezogen / alle Circles",
+  "manage-announce-all",   "Betreiber",   "Durchsage an alle Circles",
   "mod",                   "Moderator",   "Moderator-Aktion",
   "health",                "Betrieb",     "Health-Check",
   "dispatch",              "Timer",       "Zustellung (jede Minute)",

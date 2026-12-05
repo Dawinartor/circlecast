@@ -1,0 +1,914 @@
+<!doctype html>
+<!-- Operator page (GET /api/manage, function key): every circle, every device, firmware and the
+     system. One circle's queue, pagers and rules are managed on the moderator page, which
+     "Moderieren" opens with the function key (/api/mod?circle=<id>). Replaces manage.html (Patch 70). -->
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#070c0a">
+<meta name="robots" content="noindex">
+<title>CircleCast – Betreiber</title>
+<link rel="icon" type="image/png" href="/api/assets/favicon-32.png">
+<link rel="apple-touch-icon" href="/api/assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="CircleCast">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/api/assets/manage.webmanifest">
+<link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+<script src="/api/assets/circle-layout.js?v=4"></script>
+<style>
+@font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
+@font-face{font-family:"JetBrains Mono";font-weight:600;font-display:swap;src:url(/api/assets/JetBrainsMono-SemiBold.woff2) format("woff2")}
+:root{color-scheme:dark;--bg:#0b1210;--head:#070c0a;--card:#141d1a;--line:#24302c;--line2:#33433e;--fg:#e8efec;--soft:#c2cec9;--muted:#94a39e;--teal:#1d9e75;--teal-fg:#5fd3a8;--teal-bg:#12352a;--amber:#ef9f27;--amber-bg:#3a2a0c;--err:#e24b4a;--err-bg:#3a1515}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);line-height:1.45;font-size:14px}
+header{background:var(--head);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:3}
+.head{max-width:1200px;margin:0 auto;padding:14px 24px 0;display:flex;flex-direction:column;gap:12px}
+.brand{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.brand b{font-size:18px}
+.role{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:var(--amber);color:var(--bg);padding:3px 8px;border-radius:4px}
+.brand .status{margin-left:auto;font-size:13px;color:var(--soft)}
+nav{display:flex;gap:4px;overflow-x:auto}
+nav button{background:transparent;color:var(--soft);border:0;border-radius:8px 8px 0 0;padding:10px 16px;font:600 14px system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+nav button[aria-selected="true"]{background:var(--bg);color:var(--fg)}
+nav .count{font-weight:500;font-size:11px;margin-left:5px;padding:0 6px;border-radius:99px;background:var(--amber);color:var(--bg)}
+main{max-width:1200px;margin:0 auto;padding:24px 24px 56px;display:flex;flex-direction:column;gap:18px}
+h2{margin:6px 0 0;font-size:16px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+h2 small{color:var(--muted);font-size:13px;font-weight:400}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px}
+.pad{padding:16px 20px}
+.stack{display:flex;flex-direction:column;gap:12px}
+.meta{color:var(--muted);font-size:13px}
+.soft{color:var(--soft)}
+.mono,.id{font-family:ui-monospace,monospace}
+.id{font-size:13px;overflow-wrap:anywhere}
+.text{font-family:"CircleCast Emoji",ui-monospace,monospace;word-break:break-word}
+.hidden{display:none!important}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+@media (max-width:860px){.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{padding:16px 18px;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.kpi .big{font-size:28px;font-weight:700;margin-top:4px}
+.kpi .big small{font-size:17px;color:var(--muted);font-weight:500}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--muted);flex:none;display:inline-block}
+.dot.on{background:var(--teal)}.dot.off{background:transparent;border:2px solid var(--muted)}
+.dot.warn{background:var(--amber)}.dot.fail{background:var(--err)}
+.sys{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.sys .main{display:flex;gap:12px;align-items:center}
+.sys .main .dot{width:12px;height:12px}
+.chips{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--soft);margin-left:auto}
+.chips span{display:flex;align-items:center;gap:6px}
+.chips .dot{width:8px;height:8px}
+.bar{height:10px;background:var(--line);border-radius:5px;position:relative;overflow:visible}
+.bar i{display:block;height:10px;border-radius:5px;background:var(--teal)}
+.bar i.warn{background:var(--amber)}.bar i.fail{background:var(--err)}
+.bar .mark{position:absolute;top:-3px;width:2px;height:16px;background:var(--amber)}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em;font-weight:600;padding:10px 12px}
+td{padding:12px;border-top:1px solid #1e2925;vertical-align:middle}
+th:first-child,td:first-child{padding-left:20px}
+th:last-child,td:last-child{padding-right:20px;text-align:right}
+.scroll{overflow-x:auto}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;background:var(--teal-bg);color:var(--teal-fg)}
+.pill.amber{background:var(--amber-bg);color:var(--amber)}
+.pill.neutral{background:transparent;border:1px solid var(--line2);color:var(--soft)}
+.pill.all{background:var(--amber);color:var(--bg)}
+.tag{display:inline-block;font:600 12px/1.6 ui-monospace,monospace;padding:0 7px;border-radius:6px;border:1px solid var(--line2);color:var(--soft)}
+.swatch{width:12px;height:12px;border-radius:50%;display:inline-block;vertical-align:-1px;margin-right:8px;border:1px solid var(--line2)}
+button{font:600 14px system-ui,sans-serif;cursor:pointer;border-radius:8px;border:0;padding:10px 16px;min-height:40px;background:var(--teal);color:var(--bg)}
+button:disabled{opacity:.45;cursor:default}
+button.amber{background:var(--amber);color:var(--bg)}
+button.ghost{background:transparent;color:var(--fg);border:1px solid var(--line2)}
+button.ghost.danger{color:var(--err);border-color:var(--err)}
+button.link{background:none;border:0;padding:0;min-height:0;color:var(--teal-fg);font-weight:500;text-decoration:underline}
+button.small{padding:6px 10px;min-height:32px;font-size:13px}
+a{color:var(--teal-fg)}
+input,select,textarea{font:15px system-ui,sans-serif;color:var(--fg);background:var(--bg);border:1px solid var(--line2);border-radius:8px;padding:9px 11px;min-height:40px}
+textarea{font-family:"CircleCast Emoji",ui-monospace,monospace;width:100%;height:80px;resize:none}
+label.field{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted)}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+.palette{display:flex;gap:8px;flex-wrap:wrap}
+.palette button{width:34px;height:34px;min-height:0;padding:0;border-radius:50%;border:2px solid transparent}
+.palette button[aria-pressed="true"]{border-color:var(--fg);box-shadow:0 0 0 2px var(--bg) inset}
+.palette button.used{opacity:.35}
+.palette button.none{background:transparent;border:2px dashed var(--line2);color:var(--muted);font-size:12px}
+.circle-card .top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.circle-card .top b{font-size:16px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.edit{border-top:1px solid var(--line);margin-top:4px;padding-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.linkbox{background:var(--bg);border:1px dashed var(--amber);border-radius:8px;padding:10px 12px;font:13px ui-monospace,monospace;overflow-wrap:anywhere}
+.msg{padding:10px 12px;border-radius:8px;font-size:14px}
+.ok{background:var(--teal-bg);color:var(--teal-fg)}.bad{background:var(--err-bg);color:var(--err)}
+.attn{border:1px solid var(--amber);border-radius:12px;padding:12px 16px}
+.attn ul{margin:6px 0 0;padding-left:18px}
+.attn a{color:var(--fg)}
+.kind svg,.icon svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.kind{display:inline-flex;vertical-align:-3px;margin-right:6px;color:var(--muted)}
+button.icon{width:32px;height:32px;min-height:0;padding:0;display:inline-grid;place-items:center;background:transparent;border:1px solid var(--line2);color:var(--soft)}
+button.icon:hover{color:var(--fg);border-color:var(--fg)}
+button.icon.danger:hover{color:var(--err);border-color:var(--err)}
+.switch{appearance:none;-webkit-appearance:none;width:42px;height:24px;border-radius:99px;background:var(--line2);position:relative;cursor:pointer;vertical-align:middle;min-height:0;padding:0;border:0}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--fg);transition:transform .15s}
+.switch:checked{background:var(--amber)}.switch:checked::after{transform:translateX(18px)}
+.switch:disabled{opacity:.4;cursor:default}
+.pin{display:flex;gap:6px;font:600 28px ui-monospace,monospace}
+.pin span{width:40px;height:52px;border-radius:8px;border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;background:var(--bg)}
+.pin span.gap{width:6px;border:0;background:none}
+.pin.expired span{opacity:.3}
+.previews{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.previews canvas{width:160px;height:160px}
+.services .row{padding:10px 0;border-top:1px solid var(--line)}
+.services .row:first-child{border-top:0}
+.verstag{font:600 12px/1.6 ui-monospace,monospace;padding:0 7px;border-radius:6px;border:1px solid var(--line2);background:transparent;color:var(--soft);min-height:0;cursor:pointer}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--card);border:1px solid var(--line2);border-radius:99px;padding:8px 16px;z-index:5;box-shadow:0 4px 16px rgba(0,0,0,.4)}
+.login{max-width:420px;margin:60px auto}
+</style></head><body>
+
+<header><div class="head">
+  <div class="brand">
+    <svg width="34" height="34" viewBox="-4 -4 248 248" aria-hidden="true"><circle cx="120" cy="120" r="96" fill="none" stroke="#1D9E75" stroke-width="7"/><path d="M101.44 53.86 A34 34 0 0 1 72.00 70.86" fill="none" stroke="#EF9F27" stroke-width="8" stroke-linecap="round"/><path d="M117.90 63.36 A53 53 0 0 1 72.00 89.86" fill="none" stroke="#EF9F27" stroke-width="8" stroke-linecap="round"/><circle cx="72" cy="36.86" r="22" fill="#EF9F27"/><circle cx="168" cy="36.86" r="16" fill="#1D9E75"/><circle cx="216" cy="120" r="16" fill="#1D9E75"/><circle cx="168" cy="203.14" r="16" fill="#1D9E75"/><circle cx="72" cy="203.14" r="16" fill="#1D9E75"/><circle cx="24" cy="120" r="16" fill="#1D9E75"/></svg>
+    <b>CircleCast</b><span class="role">Betreiber</span>
+    <span class="status" id="status"></span>
+  </div>
+  <nav role="tablist" id="nav" class="hidden">
+    <button role="tab" data-tab="overview">Übersicht</button>
+    <button role="tab" data-tab="circles">Circles</button>
+    <button role="tab" data-tab="devices">Pager<span class="count hidden" id="tabDevices"></span></button>
+    <button role="tab" data-tab="firmware">Firmware<span class="count hidden" id="tabFirmware"></span></button>
+    <button role="tab" data-tab="system">System</button>
+  </nav>
+</div></header>
+
+<section id="login" class="login hidden">
+  <div class="card pad stack">
+    <h2>Anmelden</h2>
+    <label class="field" for="key">Function Key aus dem Azure-Portal (Function App → App keys)<input id="key" type="password" autocomplete="current-password" placeholder="Schlüssel einfügen"></label>
+    <button id="saveKey">Anmelden</button>
+    <div id="loginError" class="msg bad hidden"></div>
+  </div>
+</section>
+
+<main id="app" class="hidden">
+
+<!-- Übersicht -->
+<section class="panel stack" id="panel-overview">
+  <div class="card pad sys">
+    <div class="main"><span class="dot" id="sysDot"></span><div><b id="sysTitle"></b><div class="meta" id="sysSub"></div></div></div>
+    <div class="chips" id="sysChips"></div>
+  </div>
+  <div id="attention"></div>
+  <div class="grid4">
+    <button class="card kpi" data-goto="circles"><div class="meta">Circles</div><div class="big" id="kCircles"></div><div class="meta" id="kCirclesSub"></div></button>
+    <button class="card kpi" data-goto="devices"><div class="meta">Geräte online</div><div class="big" id="kOnline"></div><div class="meta" id="kOnlineSub"></div></button>
+    <div class="card kpi"><div class="meta">Nachrichten heute</div><div class="big" id="kToday"></div><div class="meta" id="kTodaySub"></div></div>
+    <button class="card kpi" data-goto="firmware"><div class="meta">Firmware</div><div class="big" id="kFirmware"></div><div class="meta" id="kFirmwareSub"></div></button>
+  </div>
+  <div class="card pad stack">
+    <div class="row"><b>IoT-Hub-Nachrichten heute</b><span class="meta">Free Tier: 8.000 pro Tag (UTC), eigene Zählung der Zustellungen</span><span class="grow"></span><b id="iotTotal"></b></div>
+    <div class="bar"><i id="iotBar"></i><span class="mark" id="iotMark"></span></div>
+    <div class="chips" style="margin-left:0" id="iotChips"></div>
+  </div>
+  <div class="card">
+    <div class="row pad" style="border-bottom:1px solid var(--line)"><b>Circles</b><span class="meta">nur Zahlen, keine Nachrichtentexte</span><span class="grow"></span><button class="small" data-goto="circles" data-new="1">+ Circle anlegen</button></div>
+    <div class="scroll"><table><thead><tr><th>Circle</th><th>Geräte</th><th>Heute</th><th>Wartend</th><th>Letzte Aktivität</th><th>Status</th><th></th></tr></thead><tbody id="ovCircles"></tbody></table></div>
+  </div>
+  <div class="meta">Kosten und Verlauf: Workbook „CircleCast – Insights“ im <a href="https://portal.azure.com/#view/HubsExtension/BrowseResource/resourceType/microsoft.insights%2Fworkbooks" target="_blank" rel="noopener">Azure-Portal</a>.</div>
+</section>
+
+<!-- Circles -->
+<section class="panel stack hidden" id="panel-circles">
+  <h2>Circles <small id="circlesInfo"></small><span class="grow"></span><button class="small" id="newCircle">+ Circle anlegen</button></h2>
+  <div class="card pad stack hidden" id="createBox">
+    <b>Neuer Circle</b>
+    <div class="edit" style="border:0;padding:0;margin:0">
+      <label class="field"><span>Name</span><input id="newName" maxlength="40" placeholder="z. B. Uni-Runde"></label>
+      <label class="field"><span>Kennung (höchstens <span class="tagMax">10</span> Zeichen, erscheint auf Betreiber-Pagern)</span><input id="newTag" maxlength="20" placeholder="z. B. UNI"></label>
+      <div class="field">Farbe<div class="palette" id="newColor"></div></div>
+    </div>
+    <div class="row"><button id="createCircle">Anlegen</button><button class="ghost" id="cancelCreate">Abbrechen</button></div>
+    <div id="createMsg" class="msg hidden"></div>
+  </div>
+  <div class="stack" id="circleList"></div>
+</section>
+
+<!-- Pager -->
+<section class="panel stack hidden" id="panel-devices">
+  <h2 id="pairHead">Gerät hinzufügen</h2>
+  <div class="card pad stack">
+    <div class="row">
+      <label class="field">In den Circle<select id="pairCircle"></select></label>
+      <button id="pair" style="align-self:flex-end">PIN erzeugen</button>
+      <span class="meta" style="align-self:flex-end">Gilt 15 Minuten, für Pager und, wenn der Circle es erlaubt, für App und Home Assistant.</span>
+    </div>
+    <div id="pairOpen" class="row hidden">
+      <div class="pin" id="pinValue"></div>
+      <div class="stack" style="gap:4px"><span class="meta" id="pinFor"></span><span class="meta" id="pinTimer"></span><button class="link" id="pairCancel">Fertig</button></div>
+    </div>
+    <div id="pairDone" class="msg ok hidden"></div>
+    <div id="pairError" class="msg bad hidden"></div>
+  </div>
+  <h2>Alle Geräte <small id="devicesInfo"></small></h2>
+  <div class="card scroll"><table>
+    <thead><tr><th>Gerät</th><th>Circle</th><th>Alle Circles</th><th>Heute</th><th>Firmware</th><th></th></tr></thead>
+    <tbody id="deviceList"></tbody>
+  </table></div>
+  <div class="meta">„Alle Circles empfangen“ macht einen Pager zum Betreiber-Pager: Er zeigt die Nachrichten aller Circles, die fremden ab Firmware v0.6.0 mit Farbe und Kennung des Circles. Senden kann er weiter nur in seinen Heimat-Circle. Wer umzieht, verliert seine wartenden Nachrichten.</div>
+</section>
+
+<!-- Firmware -->
+<section class="panel stack hidden" id="panel-firmware">
+  <h2>Release <small id="releaseVersion"></small></h2>
+  <div class="card pad stack">
+    <div class="soft" id="releaseText"></div>
+    <div class="row"><button class="amber" id="rollout">Update verteilen</button><span class="meta">Nur Pager mit offizieller Firmware bekommen das Update, online sofort, sonst beim nächsten Verbinden. Veraltete Angebote werden dabei aufgeräumt.</span></div>
+    <div id="rolloutMsg" class="msg hidden"></div>
+  </div>
+  <h2>Firmware je Pager <small id="firmwareCount"></small></h2>
+  <div class="card scroll"><table><thead><tr><th>Pager</th><th>Circle</th><th>Version</th><th>Stand</th></tr></thead><tbody id="firmwareList"></tbody></table></div>
+  <!-- Hidden until a version tag is tapped 7 times -->
+  <div id="devTools" class="hidden stack">
+    <h2>Entwickler <small><button class="link" id="devHide">ausblenden</button></small></h2>
+    <div class="card pad stack"><div class="meta">Sende-Link eines Pagers, z. B. um ihn jemandem zu schicken. Wer den Link hat, kann als dieser Pager senden, bis du ihn entfernst.</div><div id="devDevices" class="stack"></div></div>
+  </div>
+</section>
+
+<!-- System -->
+<section class="panel stack hidden" id="panel-system">
+  <h2>Dienste <small id="systemTime"></small></h2>
+  <div class="card pad services" id="services"></div>
+
+  <h2>Durchsage an alle Circles</h2>
+  <div class="card pad stack">
+    <div class="previews"><canvas id="announcePreview" width="320" height="320"></canvas>
+      <div class="grow stack"><textarea id="announceText" placeholder="Erscheint sofort auf allen Geräten aller Circles, 3 Minuten" autocomplete="off"></textarea>
+        <div class="row"><span class="meta" id="announceCount"></span><span class="grow"></span><button class="amber" id="announce" disabled>Sofort an alle (3 Min.)</button></div>
+        <div id="announceMsg" class="msg hidden"></div></div></div>
+  </div>
+
+  <h2>Regeln für alle</h2>
+  <div class="card pad stack">
+    <div class="soft" id="globalRules"></div>
+    <div class="meta" id="appsSettingNote"></div>
+  </div>
+
+  <h2>Aufräumen</h2>
+  <div class="card pad stack">
+    <div class="row"><span class="meta grow">Läuft täglich um 6:30: alte Nachrichten, abgelaufene PINs, Geräte nach 60 Tagen ohne Verbindung.</span><button class="ghost" id="cleanup">Jetzt aufräumen</button></div>
+    <div id="cleanupMsg" class="msg hidden"></div>
+  </div>
+
+  <h2>Sitzung</h2>
+  <div class="card pad row"><span class="meta grow">Der Function Key bleibt in diesem Browser gespeichert, bis du dich abmeldest. Die Moderator-Ansicht („Moderieren“) nutzt ihn auch.</span><button class="ghost" id="logout">Abmelden</button></div>
+</section>
+</main>
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+<script>
+const KEY_STORE = 'circlecast-admin-key';   // same key as the old admin page; the moderator page reads it for "Moderieren"
+const TZ = 'Europe/Berlin';
+const $ = (id) => document.getElementById(id);
+let key = null;
+let data = null;
+
+function readKey() { try { return localStorage.getItem(KEY_STORE); } catch { return null; } }
+function writeKey(k) { try { k ? localStorage.setItem(KEY_STORE, k) : localStorage.removeItem(KEY_STORE); } catch {} }
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function show(id, on) { (typeof id === 'string' ? $(id) : id).classList.toggle('hidden', !on); }
+function message(id, text, ok) { const m = $(id); m.textContent = text; m.className = 'msg ' + (ok ? 'ok' : 'bad'); }
+let toastTimer = null;
+function toast(text) { $('toast').textContent = text; show('toast', true); clearTimeout(toastTimer); toastTimer = setTimeout(() => show('toast', false), 2200); }
+
+const fmtTime = (iso) => new Date(iso).toLocaleTimeString('de-DE', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
+const dayKey = (d) => d.toLocaleDateString('de-DE', { timeZone: TZ });
+function when(iso) {
+  if (!iso) return '–';
+  const d = new Date(iso), now = new Date();
+  if (dayKey(d) === dayKey(now)) return 'heute ' + fmtTime(iso);
+  if (dayKey(d) === dayKey(new Date(now - 86400000))) return 'gestern ' + fmtTime(iso);
+  return d.toLocaleDateString('de-DE', { timeZone: TZ, day: 'numeric', month: 'numeric' }) + ' ' + fmtTime(iso);
+}
+const num = (n) => Number(n || 0).toLocaleString('de-DE');
+
+async function api(path, body) {
+  const res = await fetch('/api/manage/' + path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-functions-key': key },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (res.status === 401) { logout('Der Schlüssel ist ungültig.'); throw new Error('unauthorized'); }
+  return { res, body: await res.json().catch(() => ({})) };
+}
+
+// ---------- Icons ----------
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const ICONS = {
+  remove: ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13', 'M10 11v6', 'M14 11v6'],
+  reset: ['M4 12a8 8 0 1 0 2.4-5.7', 'M4 4v4.5h4.5'],
+  copy: ['M9 9h10v10H9z', 'M15 9V5H5v10h4'],
+  app: ['M7 3h10v18H7z', 'M11 18h2'],
+  ha: ['M4 11l8-7 8 7', 'M6 9.5V20h12V9.5', 'M10 20v-5h4v5'],
+};
+const KIND_LABELS = { app: 'App', ha: 'Home Assistant' };
+function svgIcon(name) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of ICONS[name]) { const p = document.createElementNS(SVG_NS, 'path'); p.setAttribute('d', d); svg.append(p); }
+  return svg;
+}
+function iconButton(name, label, cls, onClick) {
+  const b = el('button', 'icon' + (cls ? ' ' + cls : ''));
+  b.title = label; b.setAttribute('aria-label', label); b.append(svgIcon(name));
+  b.addEventListener('click', () => onClick(b));
+  return b;
+}
+
+// ---------- Helpers on the data ----------
+const circleById = (id) => data.circles.find((c) => c.id === id);
+const circleName = (id) => (circleById(id) || { name: id }).name;
+function circleLabel(c) {
+  const span = el('span');
+  const sw = el('span', 'swatch');
+  sw.style.background = c.color || 'transparent';
+  span.append(sw, c.name);
+  if (c.tag) { span.append(' '); span.append(el('span', 'tag', c.tag)); }
+  return span;
+}
+function deviceTitle(d) {
+  const t = el('span', 'id');
+  if (KIND_LABELS[d.type]) { const k = el('span', 'kind'); k.title = KIND_LABELS[d.type]; k.append(svgIcon(d.type)); t.append(k); }
+  t.append(d.deviceId);
+  return t;
+}
+const dotFor = (connected) => el('span', 'dot ' + (connected === null ? '' : connected ? 'on' : 'off'));
+
+// Firmware state of a pager (same rules as the admin page had)
+const OTA_FAILED = ['failed', 'rolledBack'];
+const chipName = (c) => (c ? c.toUpperCase().replace(/^ESP32/, 'ESP32-') : '');
+function firmwareState(d) {
+  const fw = d.firmware; const rel = data.release;
+  if (d.type !== 'pager') return { kind: 'none', text: '–' };
+  if (!fw || !fw.channel) return { kind: 'unknown', text: 'unbekannt (älter als OTA, einmal per USB flashen)' };
+  if (fw.channel !== 'official') return { kind: 'custom', badge: 'Eigene Firmware', cls: 'neutral', text: 'eigene Firmware, keine Updates' };
+  if (fw.offered && fw.offered !== fw.version) {
+    if (OTA_FAILED.includes(fw.otaState) && fw.otaTarget === fw.offered) {
+      return { kind: 'failed', badge: 'Update fehlgeschlagen', cls: 'amber', text: fw.offered + ' fehlgeschlagen' + (fw.otaState === 'rolledBack' ? ' (zurückgefallen)' : '') + ': ' + (fw.otaError || 'unbekannter Fehler') };
+    }
+    return { kind: 'pending', badge: 'Update ausstehend', cls: 'neutral', text: 'Update auf ' + fw.offered + ' ausstehend' };
+  }
+  if (rel && fw.version !== rel.version) return { kind: 'behind', text: 'Release ' + rel.version + ' noch nicht verteilt' };
+  return { kind: 'current', text: 'aktuell' };
+}
+function needsRollout(d) {
+  const fw = d.firmware; const rel = data.release;
+  if (!rel || !fw || !fw.channel) return false;
+  if (fw.channel !== 'official') return !!fw.offered;
+  return fw.version !== rel.version || (fw.offered && fw.offered !== rel.version);
+}
+
+// ---------- Übersicht ----------
+const WORSE = { ok: 0, paused: 0, degraded: 1, fail: 2 };
+const LIGHT = { ok: 'on', paused: 'warn', degraded: 'warn', fail: 'fail' };
+function services() {
+  const missing = { status: 'fail' };   // a check that did not answer counts as failed
+  const c = { tables: missing, iothub: missing, dispatch: missing, cleanup: missing, ...((data.health && data.health.checks) || {}) };
+  const lastRun = (t) => (t.last ? 'letzter Lauf ' + when(t.last) : 'noch kein Lauf');
+  const paused = c.dispatch.note === 'paused';
+  return [
+    { name: 'Datenbank', what: 'Table Storage', status: c.tables.status, detail: c.tables.status === 'ok' ? 'erreichbar' : 'nicht erreichbar' },
+    { name: 'IoT Hub', what: 'Verbindung zu den Pagern', status: c.iothub.status, detail: c.iothub.status === 'ok' ? 'erreichbar' : 'nicht erreichbar' },
+    { name: 'Zustellung', what: 'Timer, jede Minute', status: paused ? 'paused' : c.dispatch.status, detail: paused ? 'pausiert in der Nachtruhe' : lastRun(c.dispatch) },
+    { name: 'Aufräumen', what: 'Timer, täglich 6:30', status: c.cleanup.status, detail: lastRun(c.cleanup) },
+  ];
+}
+function renderOverview() {
+  const list = services();
+  const worst = list.reduce((w, s) => (WORSE[s.status] > WORSE[w] ? s.status : w), 'ok');
+  $('sysDot').className = 'dot ' + ({ ok: 'on', degraded: 'warn', fail: 'fail' }[worst] || 'on');
+  $('sysTitle').textContent = 'Systemstatus: ' + { ok: 'alles läuft', degraded: 'eingeschränkt', fail: 'Störung' }[worst];
+  $('sysSub').textContent = 'geprüft ' + (data.health && data.health.time ? fmtTime(data.health.time) : '–') + (data.quietNow ? ' · Nachtruhe bis ' + data.rules.quietUntil + ' Uhr' : '');
+  $('sysChips').replaceChildren(...list.map((s) => { const sp = el('span'); sp.append(el('span', 'dot ' + LIGHT[s.status]), s.name + (s.status === 'paused' ? ' pausiert' : '')); return sp; }));
+
+  const paused = data.circles.filter((c) => c.status === 'paused').length;
+  $('kCircles').textContent = data.circles.length;
+  $('kCirclesSub').textContent = paused ? paused + ' pausiert' : 'alle aktiv';
+  const online = data.devices.filter((d) => d.connected).length;
+  $('kOnline').replaceChildren(String(online), ' ', el('small', null, '/ ' + data.devices.length));
+  const by = (t) => data.devices.filter((d) => d.type === t).length;
+  $('kOnlineSub').textContent = [by('pager') + ' Pager', by('app') && by('app') + (by('app') === 1 ? ' App' : ' Apps'), by('ha') && by('ha') + ' Home Assistant'].filter(Boolean).join(' · ');
+  const sent = data.circles.reduce((n, c) => n + c.sentToday, 0);
+  const waiting = data.circles.reduce((n, c) => n + c.waiting, 0);
+  $('kToday').textContent = sent;
+  $('kTodaySub').textContent = waiting + ' warten · ' + data.announcesToday + (data.announcesToday === 1 ? ' Durchsage' : ' Durchsagen');
+  const rollout = data.devices.filter(needsRollout).length;
+  $('kFirmware').textContent = data.release ? data.release.version : '–';
+  $('kFirmwareSub').textContent = !data.release ? 'kein Release im Backend' : rollout ? rollout + ' Pager warten auf Update' : 'alle offiziellen aktuell';
+
+  // IoT usage: own count per circle, warning mark at 75 %
+  const iot = data.iot;
+  const share = Math.min(1, iot.total / iot.limit);
+  $('iotTotal').replaceChildren(num(iot.total), ' ', el('span', 'meta', '/ ' + num(iot.limit)));
+  $('iotBar').style.width = Math.max(share * 100, iot.total ? 1 : 0) + '%';
+  $('iotBar').className = iot.total >= iot.limit ? 'fail' : iot.total >= iot.warnAt ? 'warn' : '';
+  $('iotMark').style.left = (iot.warnAt / iot.limit * 100) + '%';
+  const chips = Object.entries(iot.byBucket).sort((a, b) => b[1] - a[1]).map(([bucket, units]) => {
+    const c = circleById(bucket);
+    const sp = el('span');
+    if (c) { sp.append(circleLabel(c), ' ' + num(units)); } else sp.append((bucket === 'system' ? 'System' : bucket) + ' ' + num(units));
+    return sp;
+  });
+  if (!chips.length) chips.push(el('span', null, 'heute noch nichts zugestellt'));
+  const warn = el('span', null, 'Warnung ab ' + num(iot.warnAt) + ' (75 %)'); warn.style.color = 'var(--amber)';
+  $('iotChips').replaceChildren(...chips, warn);
+
+  const tbody = $('ovCircles');
+  tbody.replaceChildren(...data.circles.map((c) => {
+    const tr = el('tr');
+    const name = el('td'); const b = el('b'); b.append(circleLabel(c)); name.append(b);
+    const mod = el('td'); const open = el('a', null, 'Moderieren'); open.href = '/api/mod?circle=' + encodeURIComponent(c.id); mod.append(open);
+    tr.append(name, el('td', null, c.online + ' / ' + c.devices + ' online'), el('td', null, String(c.sentToday)), el('td', null, String(c.waiting)),
+      el('td', 'meta', c.lastActivity ? when(c.lastActivity) : '–'), statusCell(c), mod);
+    return tr;
+  }));
+
+  // Things to do, each with the tab that fixes them
+  const items = [];
+  for (const s of list) if (WORSE[s.status] > 0) items.push([s.name + ': ' + s.detail, 'system']);
+  if (iot.total >= iot.warnAt) items.push(['IoT Hub: ' + num(iot.total) + ' von ' + num(iot.limit) + ' Nachrichten heute', null]);
+  for (const d of data.devices) {
+    if (firmwareState(d).kind === 'failed') items.push([d.deviceId + ': Update fehlgeschlagen', 'firmware']);
+    if (d.enabled === false) items.push([d.deviceId + ' ist im IoT Hub gesperrt', 'devices']);
+  }
+  if (data.release && rollout && !items.some(([, t]) => t === 'firmware')) items.push([rollout + ' Pager warten auf „Update verteilen“', 'firmware']);
+  const inner = circleById('inner');
+  if (inner && inner.appsBySetting && inner.appsSwitch) items.push(['APPS_ALLOWED kann aus den App-Einstellungen raus: der Schalter am Heimat-Circle ist an', 'system']);
+  const box = $('attention');
+  box.replaceChildren();
+  if (!items.length) return;
+  const card = el('div', 'attn'); const ul = el('ul');
+  for (const [text, tab] of items) {
+    const li = el('li');
+    if (tab) { const a = el('a', null, text); a.href = '#' + tab; a.addEventListener('click', (e) => { e.preventDefault(); selectTab(tab); }); li.append(a); } else li.textContent = text;
+    ul.append(li);
+  }
+  card.append(el('b', null, 'Zu tun'), ul);
+  box.append(card);
+}
+function statusCell(c) {
+  const td = el('td');
+  td.append(el('span', 'pill' + (c.status === 'paused' ? ' amber' : ''), c.status === 'paused' ? 'Pausiert' : 'Aktiv'));
+  return td;
+}
+
+// ---------- Circles ----------
+let newColor = '';
+function palette(box, current, used, onPick) {
+  box.replaceChildren();
+  const none = el('button', 'none', '–'); none.type = 'button'; none.title = 'Keine Farbe';
+  none.setAttribute('aria-pressed', String(!current));
+  none.addEventListener('click', () => onPick(''));
+  box.append(none);
+  for (const p of data.palette) {
+    const b = el('button'); b.type = 'button'; b.style.background = p.color; b.title = p.name + (used.has(p.color) ? ' (schon vergeben)' : '');
+    b.setAttribute('aria-label', p.name);
+    b.setAttribute('aria-pressed', String(current === p.color));
+    if (used.has(p.color) && current !== p.color) b.classList.add('used');
+    b.addEventListener('click', () => onPick(p.color));
+    box.append(b);
+  }
+}
+const usedColors = (except) => new Set(data.circles.filter((c) => c.id !== except && c.color).map((c) => c.color));
+
+function renderCircles() {
+  document.querySelectorAll('.tagMax').forEach((e) => { e.textContent = data.tagMax; });
+  $('circlesInfo').textContent = data.circles.length + (data.circles.length === 1 ? ' Circle' : ' Circles');
+  palette($('newColor'), newColor, usedColors(null), (c) => { newColor = c; renderCircles(); });
+  const list = $('circleList');
+  // Keep open edit forms and shown links across the automatic refresh
+  const open = new Set([...list.querySelectorAll('[data-open]')].map((e) => e.dataset.open));
+  list.replaceChildren(...data.circles.map((c) => circleCard(c, open.has(c.id))));
+}
+
+function circleCard(c, editing) {
+  const card = el('div', 'card pad stack circle-card');
+  const top = el('div', 'top');
+  const name = el('b'); name.append(circleLabel(c));
+  top.append(name);
+  if (c.id === 'inner') top.append(el('span', 'pill neutral', 'Heimat-Circle'));
+  top.append(el('span', 'pill' + (c.status === 'paused' ? ' amber' : ''), c.status === 'paused' ? 'Pausiert' : 'Aktiv'));
+  if (c.appsAllowed) top.append(el('span', 'pill neutral', 'App & HA'));
+  card.append(top);
+  card.append(el('div', 'soft', c.online + ' von ' + c.devices + ' Geräten online · heute ' + c.sentToday + ' gesendet · ' + c.waiting + ' wartend · zuletzt ' + (c.lastActivity ? when(c.lastActivity) : '–')));
+  card.append(el('div', 'meta', 'Regeln: ' + c.rules.maxPerDay + ' pro Tag, ' + c.rules.maxWaiting + ' wartend, max. ' + c.rules.maxLength + ' Zeichen · Moderator-Link: ' + (c.modLinkAt ? 'erstellt ' + when(c.modLinkAt) : 'noch keiner')));
+
+  const actions = el('div', 'actions');
+  const mod = el('button', 'small', 'Moderieren');
+  mod.addEventListener('click', () => { location.href = '/api/mod?circle=' + encodeURIComponent(c.id); });
+  const edit = el('button', 'small ghost', editing ? 'Schließen' : 'Bearbeiten');
+  edit.addEventListener('click', () => { card.toggleAttribute('data-open'); if (card.hasAttribute('data-open')) card.dataset.open = c.id; renderCircles(); });
+  const link = el('button', 'small ghost', c.modLinkAt ? 'Neuer Moderator-Link' : 'Moderator-Link erstellen');
+  link.addEventListener('click', () => modLink(c, card, link));
+  const pause = el('button', 'small ghost', c.status === 'paused' ? 'Fortsetzen' : 'Pausieren');
+  pause.addEventListener('click', () => setPaused(c, pause));
+  actions.append(mod, edit, link, pause);
+  if (c.id !== 'inner') {
+    const del = el('button', 'small ghost danger', 'Löschen');
+    del.disabled = c.devices > 0 || c.waiting > 0;
+    del.title = del.disabled ? 'Nur leere Circles lassen sich löschen' : '';
+    del.addEventListener('click', () => deleteCircle(c, del));
+    actions.append(del);
+  }
+  card.append(actions);
+  card.append(el('div', 'linkbox hidden'));
+
+  if (editing) {
+    card.dataset.open = c.id;
+    const form = el('div', 'edit');
+    const nameIn = el('input'); nameIn.value = c.name; nameIn.maxLength = 40;
+    const tagIn = el('input'); tagIn.value = c.tag; tagIn.maxLength = 20; tagIn.placeholder = 'ohne';
+    const l1 = el('label', 'field', 'Name'); l1.append(nameIn);
+    const l2 = el('label', 'field', 'Kennung (höchstens ' + data.tagMax + ' Zeichen)'); l2.append(tagIn);
+    let color = c.color;
+    const pal = el('div', 'palette');
+    const pick = (col) => { color = col; palette(pal, color, usedColors(c.id), pick); };
+    pick(color);
+    const l3 = el('div', 'field', 'Farbe'); l3.append(pal);
+    const apps = el('input'); apps.type = 'checkbox'; apps.className = 'switch'; apps.checked = c.appsSwitch; apps.disabled = c.appsBySetting;
+    const l4 = el('label', 'field', 'App und Home Assistant erlauben'); l4.append(apps);
+    if (c.appsBySetting) l4.append(el('span', 'meta', 'Fest an über die App-Einstellung APPS_ALLOWED'));
+    form.append(l1, l2, l3, l4);
+    const save = el('button', null, 'Speichern');
+    const msg = el('div', 'msg hidden');
+    save.addEventListener('click', async () => {
+      save.disabled = true;
+      const patch = { circleId: c.id, name: nameIn.value, tag: tagIn.value, color };
+      if (!c.appsBySetting) patch.appsAllowed = apps.checked;
+      const { res, body } = await api('circle-update', patch);
+      save.disabled = false;
+      msg.className = 'msg ' + (res.ok ? 'ok' : 'bad'); msg.textContent = res.ok ? 'Gespeichert.' : body.error || 'Speichern fehlgeschlagen.';
+      if (res.ok) { card.removeAttribute('data-open'); toast('Gespeichert'); load(); }
+    });
+    card.append(form, save, msg);
+  }
+  return card;
+}
+
+async function modLink(c, card, button) {
+  if (c.modLinkAt && !confirm('Neuen Moderator-Link für „' + c.name + '“ erstellen?\n\nDer bisherige Link gilt dann sofort nicht mehr.')) return;
+  button.disabled = true;
+  const { res, body } = await api('mod-link', { circleId: c.id });
+  button.disabled = false;
+  if (!res.ok) { toast(body.error || 'Link konnte nicht erstellt werden'); return; }
+  // Shown once: only a hash is stored
+  const box = card.querySelector('.linkbox');
+  box.replaceChildren(el('div', 'meta', 'Nur jetzt sichtbar. Wie ein Passwort für den Circle behandeln.'), el('div', null, body.url));
+  const copy = el('button', 'small', 'Kopieren');
+  copy.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(body.url); toast('Moderator-Link kopiert'); } catch { prompt('Moderator-Link:', body.url); }
+  });
+  box.append(copy);
+  show(box, true);
+  data.circles.find((x) => x.id === c.id).modLinkAt = new Date().toISOString();
+}
+
+async function setPaused(c, button) {
+  const pause = c.status !== 'paused';
+  if (pause && !confirm('„' + c.name + '“ pausieren?\n\nNichts wird mehr zugestellt, Senden wird abgelehnt und der Moderator-Link zeigt „pausiert“. Wartende Nachrichten bleiben.')) return;
+  button.disabled = true;
+  const { res, body } = await api('circle-update', { circleId: c.id, status: pause ? 'paused' : 'active' });
+  toast(res.ok ? (pause ? 'Pausiert' : 'Läuft wieder') : body.error || 'Fehlgeschlagen');
+  load();
+}
+
+async function deleteCircle(c, button) {
+  const typed = prompt('„' + c.name + '“ löschen? Der Verlauf des Circles wird mit gelöscht.\n\nZum Bestätigen den Namen eintippen:', '');
+  if (typed === null) return;
+  if (typed.trim() !== c.name) { toast('Abgebrochen: Name stimmt nicht'); return; }
+  button.disabled = true;
+  const { res, body } = await api('circle-delete', { circleId: c.id });
+  toast(res.ok ? 'Circle gelöscht' : body.error || 'Löschen fehlgeschlagen');
+  load();
+}
+
+async function createCircle() {
+  $('createCircle').disabled = true;
+  const { res, body } = await api('circle-create', { name: $('newName').value, tag: $('newTag').value, color: newColor });
+  $('createCircle').disabled = false;
+  show('createMsg', true);
+  if (!res.ok) { message('createMsg', body.error || 'Anlegen fehlgeschlagen.', false); return; }
+  message('createMsg', '„' + body.circle.name + '“ ist angelegt. Jetzt Geräte hinzufügen oder einen Moderator-Link erstellen.', true);
+  $('newName').value = ''; $('newTag').value = ''; newColor = '';
+  setTimeout(() => { show('createBox', false); show('createMsg', false); }, 2500);
+  load();
+}
+
+// ---------- Pager (all devices) ----------
+function renderDevices() {
+  const sel = $('pairCircle');
+  const chosen = sel.value;
+  sel.replaceChildren(...data.circles.map((c) => { const o = el('option', null, c.name + (c.status === 'paused' ? ' (pausiert)' : '')); o.value = c.id; return o; }));
+  if (chosen && circleById(chosen)) sel.value = chosen;
+
+  const online = data.devices.filter((d) => d.connected).length;
+  $('devicesInfo').textContent = online + ' von ' + data.devices.length + ' online';
+  const tbody = $('deviceList');
+  if (!data.devices.length) { const tr = el('tr'); const td = el('td', 'meta', 'Noch keine Geräte.'); td.colSpan = 6; tr.append(td); tbody.replaceChildren(tr); return; }
+  tbody.replaceChildren(...data.devices.map((d) => {
+    const tr = el('tr');
+    const c = circleById(d.circleId) || { rules: { maxPerDay: '?' } };
+    const name = el('td'); const row = el('div', 'row'); row.style.flexWrap = 'nowrap';
+    row.append(dotFor(d.connected), deviceTitle(d));
+    if (d.allCircles) row.append(el('span', 'pill all', 'ALLE'));
+    if (d.enabled === false) row.append(el('span', 'pill amber', 'gesperrt'));
+    name.append(row);
+    // Home circle: moving cancels what the device has waiting
+    const circleTd = el('td'); const sel = el('select');
+    for (const x of data.circles) { const o = el('option', null, x.name); o.value = x.id; sel.append(o); }
+    sel.value = d.circleId;
+    sel.addEventListener('change', async () => {
+      if (!confirm(d.deviceId + ' in „' + circleName(sel.value) + '“ umziehen?\n\nWartende Nachrichten des Geräts werden gelöscht.')) { sel.value = d.circleId; return; }
+      sel.disabled = true;
+      const { res, body } = await api('device-update', { deviceId: d.deviceId, circleId: sel.value });
+      toast(res.ok ? 'Umgezogen' + (body.cancelled ? ', ' + body.cancelled + ' wartende Nachricht(en) gelöscht' : '') : body.error || 'Umziehen fehlgeschlagen');
+      load();
+    });
+    circleTd.append(sel);
+    const allTd = el('td');
+    if (d.type === 'pager') {
+      const sw = el('input'); sw.type = 'checkbox'; sw.className = 'switch'; sw.checked = d.allCircles; sw.title = 'Alle Circles empfangen';
+      sw.addEventListener('change', async () => {
+        sw.disabled = true;
+        const { res, body } = await api('device-update', { deviceId: d.deviceId, allCircles: sw.checked });
+        toast(res.ok ? (sw.checked ? d.deviceId + ' empfängt alle Circles' : d.deviceId + ' empfängt nur seinen Circle') : body.error || 'Fehlgeschlagen');
+        load();
+      });
+      allTd.append(sw);
+    } else allTd.append(el('span', 'meta', '–'));
+    const today = el('td'); today.append(String(d.sentToday) + ' / ' + c.rules.maxPerDay);
+    if (d.sentToday >= c.rules.maxPerDay) {
+      const r = iconButton('reset', 'Tageslimit zurücksetzen', '', async (b) => {
+        b.disabled = true;
+        const { res, body } = await api('reset-limit', { circleId: d.circleId, deviceId: d.deviceId });
+        toast(res.ok ? 'Tageslimit zurückgesetzt' : body.error || 'Fehlgeschlagen'); load();
+      });
+      r.style.marginLeft = '8px'; today.append(r);
+    }
+    const st = firmwareState(d);
+    const fwTd = el('td', 'meta', d.firmware && d.firmware.version ? d.firmware.version : st.kind === 'none' ? '–' : '?');
+    if (st.badge) { fwTd.append(' '); fwTd.append(el('span', 'pill ' + st.cls, st.badge)); }
+    const act = el('td');
+    act.append(iconButton('remove', 'Entfernen', 'danger', (b) => removeDevice(d, b)));
+    tr.append(name, circleTd, allTd, today, fwTd, act);
+    return tr;
+  }));
+}
+
+async function removeDevice(d, button) {
+  const pager = d.type === 'pager';
+  if (!confirm(d.deviceId + ' entfernen?\n\n' + (pager
+    ? 'Ist der Pager online, setzt er sich selbst zurück und zeigt den Setup-QR-Code. Sein Sende-Link wird ungültig, wartende Nachrichten werden gelöscht. Ist er offline, danach am Pager BOOT 8 s halten und „Pager zurücksetzen“.'
+    : KIND_LABELS[d.type] + ' verliert den Zugang sofort. Zum Wiederkommen braucht es eine neue PIN.'))) return;
+  button.disabled = true;
+  const { res, body } = await api('remove', { circleId: d.circleId, deviceId: d.deviceId });
+  toast(!res.ok ? body.error || 'Entfernen fehlgeschlagen' : !pager ? d.deviceId + ' entfernt' : body.reset ? d.deviceId + ' entfernt, zeigt den Setup-QR-Code' : d.deviceId + ' entfernt, am Pager zurücksetzen');
+  load();
+}
+
+// Pairing: a PIN for the chosen circle; asks every 3 s whether it was used (Pairings table only)
+let pinTimer = null, pinPoll = null;
+function stopPin() { clearInterval(pinTimer); clearInterval(pinPoll); }
+async function pair() {
+  stopPin(); show('pairError', false); show('pairDone', false);
+  const circleId = $('pairCircle').value;
+  $('pair').disabled = true;
+  const { res, body } = await api('pairing', { circleId });
+  $('pair').disabled = false;
+  if (!res.ok) { message('pairError', body.error || 'PIN konnte nicht erzeugt werden.', false); show('pairError', true); return; }
+  const pin = $('pinValue');
+  pin.replaceChildren(...[...body.pin].flatMap((ch, i) => (i === 3 ? [el('span', 'gap'), el('span', null, ch)] : [el('span', null, ch)])));
+  pin.classList.remove('expired');
+  $('pinFor').textContent = 'für „' + circleName(circleId) + '“ · ein Pager heißt dann ' + body.deviceId;
+  show('pairOpen', true);
+  const end = new Date(body.expiresAt).getTime();
+  const tick = () => {
+    const s = Math.max(0, Math.round((end - Date.now()) / 1000));
+    $('pinTimer').textContent = s ? 'noch ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : 'abgelaufen';
+    if (!s) { pin.classList.add('expired'); stopPin(); }
+  };
+  tick(); pinTimer = setInterval(tick, 1000);
+  pinPoll = setInterval(async () => {
+    if (document.hidden) return;
+    try {
+      const { res: r, body: b } = await api('pairing-status', { circleId, pin: body.pin });
+      if (r.ok && b.used) {
+        stopPin(); show('pairOpen', false);
+        message('pairDone', ({ app: 'App', ha: 'Home Assistant' }[b.type] || 'Pager') + ' ' + (b.deviceId || '') + ' ist jetzt in „' + circleName(circleId) + '“.', true);
+        show('pairDone', true); load();
+      }
+    } catch {}
+  }, 3000);
+}
+
+// ---------- Firmware ----------
+function renderFirmware() {
+  const rel = data.release;
+  const pagers = data.devices.filter((d) => d.type === 'pager');
+  const official = pagers.filter((d) => d.firmware && d.firmware.channel === 'official');
+  const current = rel ? official.filter((d) => d.firmware.version === rel.version).length : 0;
+  $('releaseVersion').replaceChildren(...(rel ? [versionTag(rel.version)] : []));
+  $('releaseText').textContent = rel ? 'Release ' + rel.version + ' · ' + current + ' von ' + official.length + ' offiziellen Pagern aktuell' : 'Kein Release im Backend. Mit firmware/tools/release.py bauen und das Backend deployen.';
+  $('rollout').disabled = !pagers.some(needsRollout);
+  $('firmwareCount').textContent = official.length + ' von ' + pagers.length + ' offiziell';
+  const tbody = $('firmwareList');
+  tbody.replaceChildren(...pagers.map((d) => {
+    const st = firmwareState(d); const fw = d.firmware;
+    const tr = el('tr');
+    const name = el('td'); name.append(deviceTitle(d)); if (st.badge) { name.append(' '); name.append(el('span', 'pill ' + st.cls, st.badge)); }
+    const ver = el('td');
+    if (fw && fw.channel) ver.append(versionTag(fw.version), fw.chip ? ' ' + chipName(fw.chip) : ''); else ver.textContent = '–';
+    tr.append(name, el('td', 'meta', circleName(d.circleId)), ver, el('td', 'meta', st.text));
+    return tr;
+  }));
+  renderDev();
+}
+async function rollout() {
+  const rel = data.release;
+  if (!rel || !confirm('Firmware ' + rel.version + ' an alle offiziellen Pager verteilen?\n\nJeder Pager lädt das Update, startet neu und fällt auf die alte Version zurück, falls die neue nicht läuft.')) return;
+  $('rollout').disabled = true;
+  const { res, body } = await api('rollout', {});
+  show('rolloutMsg', true);
+  if (res.ok) {
+    const skipped = [];
+    if (body.current) skipped.push(body.current + ' schon aktuell');
+    if (body.custom) skipped.push(body.custom + ' mit eigener Firmware');
+    if (body.unknown) skipped.push(body.unknown + ' mit unbekannter Firmware');
+    if (body.failed) skipped.push(body.failed + ' nicht erreichbar');
+    if (body.tidied) skipped.push(body.tidied + ' veraltete Angebote aufgeräumt');
+    message('rolloutMsg', 'Update an ' + body.started + ' Pager verteilt' + (skipped.length ? ' (' + skipped.join(', ') + ')' : '') + '.', true);
+  } else message('rolloutMsg', body.error || 'Verteilen fehlgeschlagen.', false);
+  load();
+}
+
+// Developer tools: tap a version tag 7 times (like Android's developer options)
+const DEV_STORE = 'circlecast-dev';
+let devTaps = 0, devTapAt = 0;
+function devUnlocked() { try { return localStorage.getItem(DEV_STORE) === '1'; } catch { return false; } }
+function setDev(on) { try { on ? localStorage.setItem(DEV_STORE, '1') : localStorage.removeItem(DEV_STORE); } catch {} show('devTools', on); }
+function versionTag(version) {
+  const tag = el('button', 'verstag', version);
+  tag.addEventListener('click', () => {
+    if (devUnlocked()) { toast('Entwickler-Werkzeuge sind schon aktiv'); return; }
+    const now = Date.now();
+    devTaps = now - devTapAt < 1500 ? devTaps + 1 : 1;
+    devTapAt = now;
+    const left = 7 - devTaps;
+    if (left <= 0) { devTaps = 0; setDev(true); renderDev(); toast('Entwickler-Werkzeuge aktiv'); }
+    else if (left <= 3) toast('Noch ' + left + '× tippen');
+  });
+  return tag;
+}
+function renderDev() {
+  show('devTools', devUnlocked());
+  $('devDevices').replaceChildren(...data.devices.filter((d) => d.type === 'pager').map((d) => {
+    const row = el('div', 'row');
+    row.append(el('span', 'id grow', d.deviceId), iconButton('copy', 'Sende-Link kopieren', '', (b) => copySendLink(d, b)));
+    return row;
+  }));
+}
+async function copySendLink(d, button) {
+  button.disabled = true;
+  const { res, body } = await api('send-link', { deviceId: d.deviceId });
+  button.disabled = false;
+  if (!res.ok) { toast(body.error || 'Link nicht verfügbar'); return; }
+  try { await navigator.clipboard.writeText(body.url); toast('Sende-Link für ' + d.deviceId + ' kopiert'); } catch { prompt('Sende-Link für ' + d.deviceId + ':', body.url); }
+}
+
+// ---------- System ----------
+function renderSystem() {
+  $('systemTime').textContent = data.health && data.health.time ? 'geprüft ' + fmtTime(data.health.time) : '';
+  $('services').replaceChildren(...services().map((s) => {
+    const row = el('div', 'row');
+    const main = el('div', 'grow'); const t = el('b', null, s.name); main.append(t, el('span', 'meta', ' · ' + s.what), el('div', 'meta', s.detail));
+    row.append(el('span', 'dot ' + LIGHT[s.status]), main);
+    return row;
+  }));
+  const r = data.rules;
+  $('globalRules').textContent = 'Nachtruhe ' + (r.quietFrom === r.quietUntil ? 'aus' : r.quietFrom + '–' + r.quietUntil + ' Uhr') + ' · Aufbewahrung ' + r.retentionDays + ' Tage · Vorgabe für neue Circles: '
+    + r.maxPerDay + ' pro Tag, ' + r.maxWaiting + ' wartend, max. ' + r.maxLength + ' Zeichen, Abstand ' + r.gapMinutes + ' Min. (App-Einstellungen der Function App)';
+  const inner = circleById('inner');
+  $('appsSettingNote').textContent = inner && inner.appsBySetting
+    ? 'APPS_ALLOWED ist gesetzt und erlaubt App und Home Assistant im Heimat-Circle fest. Seit es den Schalter pro Circle gibt, kann die Einstellung weg: erst den Schalter am Heimat-Circle einschalten, dann APPS_ALLOWED löschen.'
+    : 'App und Home Assistant erlaubst du pro Circle (Circles → Bearbeiten).';
+  updateAnnounce();
+}
+
+function updateAnnounce() {
+  const text = $('announceText').value;
+  const n = CircleLayout.length(CircleLayout.normalize(text));
+  const max = data ? data.rules.maxLength : 75;
+  const preview = CircleLayout.render($('announcePreview'), { text, kind: 'announce', admin: true });
+  $('announceCount').textContent = n + '/' + max + (preview.fits ? '' : ' · passt so nicht aufs Display');
+  $('announce').disabled = !n || n > max || !preview.fits;
+}
+async function announce() {
+  const text = $('announceText').value;
+  if (!confirm('Jetzt 3 Minuten lang auf allen Geräten aller Circles anzeigen?\n\n„' + text.trim() + '“' + (data.quietNow ? '\n\nEs ist gerade Nachtruhe. Die Pager zeigen sie trotzdem an.' : ''))) return;
+  $('announce').disabled = true;
+  const { res, body } = await api('announce-all', { text });
+  show('announceMsg', true);
+  if (res.ok) { $('announceText').value = ''; message('announceMsg', 'Wird jetzt angezeigt, auf ' + body.delivered + ' von ' + body.recipients + ' Geräten.', true); }
+  else message('announceMsg', body.error || 'Senden fehlgeschlagen.', false);
+  updateAnnounce();
+  load();
+}
+async function cleanup() {
+  $('cleanup').disabled = true;
+  const { res, body } = await api('cleanup', {});
+  $('cleanup').disabled = false;
+  show('cleanupMsg', true);
+  if (!res.ok) { message('cleanupMsg', body.error || 'Aufräumen fehlgeschlagen.', false); return; }
+  const n = (v) => (v == null ? '–' : v);
+  message('cleanupMsg', 'Gelöscht: ' + n(body.messages) + ' Nachrichten, ' + n(body.pairings) + ' PINs, ' + n(body.devices) + ' Geräte, ' + n(body.throttle) + ' Zähler.', true);
+}
+
+// ---------- Tabs, loading ----------
+const TABS = ['overview', 'circles', 'devices', 'firmware', 'system'];
+function selectTab(name) {
+  if (!TABS.includes(name)) name = 'overview';
+  for (const t of TABS) show('panel-' + t, t === name);
+  document.querySelectorAll('nav button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+  history.replaceState(null, '', '#' + name);
+  window.scrollTo(0, 0);
+  if (name === 'firmware' && data) load();   // fresh firmware facts
+}
+document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => selectTab(b.dataset.tab)));
+document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => {
+  selectTab(b.dataset.goto);
+  if (b.dataset.new) { show('createBox', true); $('newName').focus(); }
+}));
+
+function render() {
+  $('status').textContent = data.quietNow ? 'Nachtruhe bis ' + data.rules.quietUntil + ' Uhr' : '';
+  renderOverview();
+  renderCircles();
+  renderDevices();
+  renderFirmware();
+  renderSystem();
+  const count = (id, n) => { $(id).textContent = n; show(id, !!n); };
+  count('tabFirmware', data.devices.filter(needsRollout).length);
+  count('tabDevices', data.devices.filter((d) => d.enabled === false).length);
+}
+
+async function load() {
+  try {
+    const { res, body } = await api('operator' + (location.hash === '#firmware' ? '?fresh=1' : ''));
+    if (!res.ok) { $('status').textContent = body.error || 'Laden fehlgeschlagen (' + res.status + ')'; return; }
+    data = body;
+    show('login', false); show('app', true); show('nav', true);
+  } catch (err) {
+    if (err.message !== 'unauthorized') $('status').textContent = 'Keine Verbindung zum Backend.';
+    return;
+  }
+  try {
+    render();
+  } catch (err) {
+    $('status').textContent = 'Anzeigefehler: ' + err.message;   // a bug on this page, not the connection
+    console.error(err);
+  }
+}
+
+function logout(reason) {
+  stopPin();
+  key = null; writeKey(null); data = null;
+  show('app', false); show('nav', false); show('login', true);
+  if (reason) { message('loginError', reason, false); show('loginError', true); }
+}
+
+$('saveKey').addEventListener('click', () => {
+  const k = $('key').value.trim();
+  if (!k) return;
+  key = k; writeKey(k); $('key').value = ''; show('loginError', false);
+  load();
+});
+$('key').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('saveKey').click(); });
+$('newCircle').addEventListener('click', () => { show('createBox', true); $('newName').focus(); });
+$('cancelCreate').addEventListener('click', () => show('createBox', false));
+$('createCircle').addEventListener('click', createCircle);
+$('pair').addEventListener('click', pair);
+$('pairCancel').addEventListener('click', () => { stopPin(); show('pairOpen', false); });
+$('rollout').addEventListener('click', rollout);
+$('devHide').addEventListener('click', () => { setDev(false); toast('Entwickler-Werkzeuge ausgeblendet'); });
+$('announceText').addEventListener('input', updateAnnounce);
+$('announce').addEventListener('click', announce);
+$('cleanup').addEventListener('click', cleanup);
+$('logout').addEventListener('click', () => logout());
+CircleLayout.loadEmojis(updateAnnounce);
+CircleLayout.emojiPicker($('announceText'), updateAnnounce, { admin: true });
+if (document.fonts) document.fonts.ready.then(updateAnnounce);
+
+// Old admin page links (#circle, #messages, #maintenance) land in the closest tab
+const OLD = { circle: 'devices', messages: 'overview', maintenance: 'firmware' };
+selectTab(OLD[location.hash.slice(1)] || location.hash.slice(1));
+key = readKey();
+if (key) load(); else show('login', true);
+setInterval(() => { if (key && !document.hidden) load(); }, 60000);
+</script>
+</body></html>

@@ -1,6 +1,8 @@
 <!doctype html>
 <!-- Moderator page (GET /api/mod): manage one circle with its moderator link. Started as a copy of
-     manage.html (Patch 69) without firmware, developer tools and system details. -->
+     manage.html (Patch 69) without firmware, developer tools and system details.
+     /api/mod?circle=<id> opens it for the operator ("Moderieren" on the operator page): then it
+     calls /api/manage with the function key the operator page keeps in this browser. -->
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b0b0b">
@@ -359,6 +361,10 @@ const KEY_STORE = 'circlecast-mod-token';
 const TOKEN = /^[a-z0-9-]{1,40}\.[A-Za-z0-9_-]{30,100}$/;
 const tokenFrom = (text) => { const t = String(text || '').trim().split('#').pop(); return TOKEN.test(t) ? t : null; };
 const $ = (id) => document.getElementById(id);
+// Opened from the operator page: the circle from the address, the operator's function key
+const OPERATOR_CIRCLE = new URLSearchParams(location.search).get('circle');
+const OPERATOR_KEY = (() => { try { return localStorage.getItem('circlecast-admin-key'); } catch { return null; } })();
+const AS_OPERATOR = !!(OPERATOR_CIRCLE && OPERATOR_KEY);
 let key = null;
 let data = null;
 let pinTimer = null;
@@ -394,6 +400,7 @@ function message(id, text, ok) {
 
 // Every action is POST /api/mod/<action>, the overview too, so the link never goes into a URL
 async function api(action, options = {}) {
+  if (AS_OPERATOR) return operatorApi(action, options);
   const res = await fetch('/api/mod/' + action, {
     method: 'POST',
     body: '{}',
@@ -767,7 +774,8 @@ function render() {
   const r = data.rules;
   $('circleName').textContent = data.circle.name;
   document.title = data.circle.name + ' – CircleCast';
-  $('status').textContent = data.quietNow ? 'Nachtruhe bis ' + r.quietUntil + ' Uhr' : 'Circle verwalten';
+  $('status').textContent = data.circle.status === 'paused' ? 'Pausiert: nichts wird zugestellt'
+    : data.quietNow ? 'Nachtruhe bis ' + r.quietUntil + ' Uhr' : 'Circle verwalten';
   renderOverview();
   renderDevices();
   renderRules();
@@ -817,6 +825,19 @@ async function load() {
   } catch (err) {
     if (err.message !== 'unauthorized' && err.message !== 'paused') $('status').textContent = 'Keine Verbindung zu CircleCast.';
   }
+}
+
+// Operator: the same actions under /api/manage with the circle in the body (overview: ?circle=)
+async function operatorApi(action, options) {
+  const headers = { 'Content-Type': 'application/json', 'x-functions-key': OPERATOR_KEY };
+  const circle = encodeURIComponent(OPERATOR_CIRCLE);
+  const res = action === 'overview'
+    ? await fetch('/api/manage/overview?circle=' + circle, { headers })
+    : await fetch('/api/manage/' + action, { method: 'POST', headers, body: JSON.stringify({ ...JSON.parse(options.body || '{}'), circleId: OPERATOR_CIRCLE }) });
+  const body = await res.json().catch(() => ({}));
+  if (res.status === 401) { paused('Der Function Key gilt nicht mehr. Bitte auf der Betreiber-Seite neu anmelden.'); throw new Error('unauthorized'); }
+  if (res.status === 404 && action === 'overview') { paused(body.error || 'Diesen Circle gibt es nicht.'); throw new Error('paused'); }
+  return { res, body };
 }
 
 // The operator paused the circle: nothing to do until it runs again
@@ -1019,8 +1040,8 @@ function updateBroadcastCount() {
   const max = data ? data.rules.maxLength : 75;
   const text = $('broadcastText').value;
   const n = chars(text);
-  const preview = CircleLayout.render($('previewInstant'), { text, kind: 'announce' });
-  CircleLayout.render($('previewQueue'), { text });
+  const preview = CircleLayout.render($('previewInstant'), { text, kind: 'announce', admin: AS_OPERATOR });
+  CircleLayout.render($('previewQueue'), { text, admin: AS_OPERATOR });
   show('previewError', !preview.fits);
   $('previewError').textContent = preview.unsupported
     ? 'Kann der Pager nicht zeigen: ' + preview.unsupported.join(' ') + '. Emojis gehen nur über das Smiley im Textfeld.'
@@ -1092,7 +1113,7 @@ $('resetPagers').addEventListener('click', (e) => resetCircle('pagers', e.curren
 $('resetCircle').addEventListener('click', (e) => resetCircle('circle', e.currentTarget));
 $('broadcastText').addEventListener('input', updateBroadcastCount);
 CircleLayout.loadEmojis(updateBroadcastCount);
-CircleLayout.emojiPicker($('broadcastText'), updateBroadcastCount);
+CircleLayout.emojiPicker($('broadcastText'), updateBroadcastCount, { admin: AS_OPERATOR });   // the operator also has the two circles
 if (document.fonts) document.fonts.ready.then(updateBroadcastCount);   // redraw previews in the real font
 $('broadcast').addEventListener('click', broadcast);
 $('broadcastPark').addEventListener('click', broadcastPark);
@@ -1103,8 +1124,25 @@ $('saveRules').addEventListener('click', saveRules);
 Object.keys(RULE_FIELDS).forEach((id) => $(id).addEventListener('input', updateRulesButton));
 $('appsAllowed').addEventListener('change', saveApps);
 
-key = readKey();
-if (key) load(); else show('login', true);
+if (AS_OPERATOR) {
+  // Amber badge, a way back, no sign-out (the key belongs to the operator page)
+  const badge = document.querySelector('h1 .badge');
+  badge.textContent = 'Betreiber';
+  badge.classList.add('amber');
+  const back = el('a', null, '← Betreiber-Seite');
+  back.href = '/api/manage#circles';
+  back.style.cssText = 'color:var(--amber);font-size:14px';
+  document.querySelector('header > div').append(el('br'), back);
+  $('logout').textContent = 'Zur Betreiber-Seite';
+  $('logout').previousElementSibling.textContent = 'Du bist als Betreiber hier, mit dem Function Key der Betreiber-Seite.';
+  $('logout').onclick = null;
+  $('logout').addEventListener('click', (e) => { e.stopImmediatePropagation(); location.href = '/api/manage#circles'; }, true);
+  key = 'operator';
+  load();
+} else {
+  key = readKey();
+  if (key) load(); else show('login', true);
+}
 setInterval(() => { if (key && !document.hidden) load(); }, 60000);
 </script>
 </main></body></html>

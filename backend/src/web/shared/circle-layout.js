@@ -17,6 +17,14 @@
   const HEADER_Y = 30;           // own dot / "Durchsage" on top
   const OWN_DOT_R = 4;           // teal dot on the sender's own pager (firmware: showOwnMessage)
   const COLORS = { text: '#ffffff', own: '#1d9e75', announce: '#ef9f27', error: '#ff0000' };
+  // Circle colours for operator pagers that receive every circle (logo, tag and ring in this colour,
+  // Patch 71). Teal and amber are taken: own message and announcement.
+  const PALETTE = [
+    { color: '#4C8DFF', name: 'Blau' }, { color: '#A67CFF', name: 'Violett' }, { color: '#FF6FB0', name: 'Pink' },
+    { color: '#FF5D5D', name: 'Rot' }, { color: '#F4DC4A', name: 'Gelb' }, { color: '#3FD6EA', name: 'Cyan' },
+    { color: '#A8E45A', name: 'Lime' }, { color: '#E8EFEC', name: 'Weiß' },
+  ];
+  const TAG_MAX = 10;   // circle tag under the message on operator pagers
 
   // Same order and characters as firmware/tools/make_emoji.py. Pictures: /api/assets/emoji-<name>.svg (see setAssetBase)
   // Twemoji graphics (c) Twitter, Inc and other contributors, CC-BY 4.0 (brand/emoji/twemoji).
@@ -323,5 +331,5 @@
     document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') setOpen(false); });
   }
 
-  return { EMOJIS, emojisFor, normalize, length, unsupported, emojiOnly, layout, fits, render, setAssetBase, loadEmojis, emojiPicker };
+  return { EMOJIS, PALETTE, TAG_MAX, emojisFor, normalize, length, unsupported, emojiOnly, layout, fits, render, setAssetBase, loadEmojis, emojiPicker };
 });

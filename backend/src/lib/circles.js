@@ -10,6 +10,8 @@
 // they are saved again.
 const { table, getOrNull } = require('./clients');
 const { RULES } = require('./rules');
+const CircleLayout = require('../web/shared/circle-layout');
+const crypto = require('node:crypto');
 
 const DEFAULT_CIRCLE = 'inner';
 const DEFAULT_NAME = 'Innerer Kreis';
@@ -48,6 +50,7 @@ function fromRow(id, row, legacyQueue) {
     tag: typeof row?.tag === 'string' ? row.tag : '',
     color: typeof row?.color === 'string' ? row.color : '',
     createdAt: row?.createdAt ?? null,
+    modLinkAt: row?.modTokenAt ?? null,   // when the current moderator link was made (null: none)
     stored: !!row,   // false: nothing saved for this circle yet, everything from the defaults
   };
 }
@@ -118,6 +121,21 @@ function validate(patch) {
     if (!name || name.length > 40) return { error: 'Der Name braucht 1 bis 40 Zeichen.' };
     values.name = name;
   }
+  if (patch.tag !== undefined) {
+    // Shown under the message on operator pagers: one line, characters of the pager font, no emojis
+    const tag = CircleLayout.normalize(String(patch.tag)).replace(/\n/g, ' ');
+    const emojis = new Set(CircleLayout.EMOJIS.map((e) => e.char));
+    if (CircleLayout.length(tag) > CircleLayout.TAG_MAX) return { error: `Die Kennung hat höchstens ${CircleLayout.TAG_MAX} Zeichen.` };
+    if (CircleLayout.unsupported(tag, { admin: true }).length || [...tag].some((ch) => emojis.has(ch))) {
+      return { error: 'Die Kennung darf nur Buchstaben, Ziffern und Satzzeichen enthalten, keine Emojis.' };
+    }
+    values.tag = tag;
+  }
+  if (patch.color !== undefined) {
+    const color = String(patch.color).toUpperCase();
+    if (color && !CircleLayout.PALETTE.some((p) => p.color === color)) return { error: 'Diese Farbe gibt es nicht.' };
+    values.color = color;
+  }
   return { values };
 }
 
@@ -134,6 +152,33 @@ async function saveCircle(id, patch) {
   await circles.upsertEntity(entity, 'Merge');
   cache.delete(id);
   return { circle: await getCircle(id, { fresh: true }) };
+}
+
+// A new circle "c-<6 hex>" with name, tag and colour; rules from the app settings.
+// Returns { circle } or { error }.
+async function createCircle(patch) {
+  if (patch?.name === undefined) return { error: 'Der Name braucht 1 bis 40 Zeichen.' };
+  const { values, error } = validate(patch);
+  if (error) return { error };
+  const circles = await table('Circles');
+  for (let i = 0; i < 5; i++) {
+    const id = `c-${crypto.randomBytes(3).toString('hex')}`;
+    if (await getOrNull(circles, 'circle', id)) continue;
+    await circles.createEntity({ partitionKey: 'circle', rowKey: id, ...values, createdAt: new Date().toISOString() });
+    return { circle: await getCircle(id, { fresh: true }) };
+  }
+  throw new Error('No free circle ID');
+}
+
+// Deletes the circle's row (the caller checks that the circle is empty). Never the default circle.
+async function deleteCircleRow(id) {
+  if (id === DEFAULT_CIRCLE) throw new Error('The default circle cannot be deleted');
+  try {
+    await (await table('Circles')).deleteEntity('circle', id);
+  } catch (err) {
+    if (err.statusCode !== 404) throw err;
+  }
+  cache.delete(id);
 }
 
 // What makes the circle itself and survives "Circle zurücksetzen": name, tag and colour (set by
@@ -164,5 +209,5 @@ const appsAllowed = (circle) => circle.appsAllowed || (circle.id === DEFAULT_CIR
 
 module.exports = {
   DEFAULT_CIRCLE, QUEUE_MODES, GAP_CHOICES, LIMITS,
-  circleOf, getCircle, listCircles, saveCircle, resetCircle, validate, appsAllowed,
+  circleOf, getCircle, listCircles, saveCircle, resetCircle, validate, appsAllowed, createCircle, deleteCircleRow,
 };

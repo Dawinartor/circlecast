@@ -28,19 +28,19 @@
 Jede Person im Kreis hat einen dieser Pager auf dem Schreibtisch. QR-Code am Pager scannen, auf dem Handy eine kurze Nachricht schreiben, und sie erscheint auf allen Pagern der Runde. Allerdings nicht sofort: Nachrichten kommen einzeln, mindestens eine Stunde auseinander und nie nachts. CircleCast ist bewusst langsam. Es ist für kleine Lebenszeichen gedacht, nicht zum Chatten.
 
 > [!NOTE]
-> Die gesamte Dokumentation gibt es auf Deutsch und Englisch. Die Oberfläche (Display, Sende-Seite, Admin-Seite, Setup-Portal) ist auf Deutsch.
+> Die gesamte Dokumentation gibt es auf Deutsch und Englisch. Die Oberfläche (Display, Sende-Seite, Betreiber- und Moderator-Seite, Setup-Portal) ist auf Deutsch.
 
 ## Funktionen
 
 - **Rundes Display, rundes Layout.** Jede Zeile bekommt so viel Breite, wie der Kreis auf ihrer Höhe hergibt. Lange Wörter werden getrennt, bei Bedarf wechselt die Schrift von 20 auf 14 px. Zeilenumbrüche sind möglich.
-- **Senden vom Handy.** Taste 2 s halten, QR-Code scannen, schreiben. Keine App, kein Konto: Der Link ist mit dem Schlüssel des Pagers signiert. Die Sende-Seite zeigt eine Live-Vorschau des runden Displays und hat zehn Emojis (🚨 🌸 ❤️ 🎉 😂 📖 🍕 ☀️ 😭 ☕, von Twemoji), klein im Text oder groß, wenn eins allein steht; die Admin-Seite hat zusätzlich die beiden CircleCast-Kreise, die nur der Admin senden kann, im Tab *Einstellungen* stellst du die Helligkeit ein und siehst die Geräteinfo (WLAN, Firmware, Geräte-ID).
+- **Senden vom Handy.** Taste 2 s halten, QR-Code scannen, schreiben. Keine App, kein Konto: Der Link ist mit dem Schlüssel des Pagers signiert. Die Sende-Seite zeigt eine Live-Vorschau des runden Displays und hat zehn Emojis (🚨 🌸 ❤️ 🎉 😂 📖 🍕 ☀️ 😭 ☕, von Twemoji), klein im Text oder groß, wenn eins allein steht; die Betreiber-Seite hat zusätzlich die beiden CircleCast-Kreise, die nur der Admin senden kann, im Tab *Einstellungen* stellst du die Helligkeit ein und siehst die Geräteinfo (WLAN, Firmware, Geräte-ID).
 - **Auch ohne Pager.** Freunde ohne Hardware treten mit derselben PIN in der CircleCast-App bei (eine Web-App für den Home-Bildschirm): die neueste Nachricht, Senden über dieselbe Warteschlange, eine Mitteilung bei neuen Nachrichten. Siehe [docs/APP.de.md](docs/APP.de.md).
 - **Home Assistant.** Die Integration [circlecast-ha](https://github.com/Dawinartor/circlecast-ha) (HACS) tritt mit derselben PIN bei: neueste Nachricht als Sensor, ein Event für Automationen, Senden mit `notify.send_message` und eine Dashboard-Karte, die das runde Display zeichnet.
 - **Absichtlich langsam.** Eine Warteschlange für die ganze Runde, Mindestabstand zwischen Nachrichten, Tageslimit pro Pager und Nachtruhe. Alle Regeln sind App-Einstellungen, ändern geht ohne Deploy.
 - **Ruhig in der Nacht.** In der Nachtruhe dimmt der Pager und zeigt nur das Logo, die Uhrzeit oder beides. Was und wie hell, wählt jeder auf der Sende-Seite. Nachrichten, die in der Zeit kommen, erscheinen am Morgen.
 - **Eigene Nachrichten sind markiert.** Namen gibt es nicht: Dein eigener Pager markiert sie oben mit einem kleinen Punkt in Teal, so weißt du, dass sie angekommen ist. Direkt nach dem Senden bestätigt er „In der Warteschlange“.
 - **Die letzte Nachricht bleibt.** Sie wird im Flash gespeichert und nach jedem Neustart wieder angezeigt, auch nach einem Firmware-Update, bis die nächste kommt. Quittieren holt das Logo bis zum nächsten Neustart zurück. Ein Pager, der länger aus war, holt sich die neueste Nachricht beim Verbinden aus seinem Device Twin. Nach 14 Tagen ohne neue Nachricht ist sie weg: vom Pager, aus dem Twin und aus dem Verlauf.
-- **Admin-Seite.** Eine Übersicht mit dem, was zu tun ist, dahinter vier Tabs. Gekoppelte Pager mit Online-Status, Warteschlange (Nachrichten löschen oder sofort senden), Verlauf mit Zustellung, neue Pager per PIN koppeln, Tageslimit zurücksetzen, Pager aus dem Circle entfernen (ein Pager, der online ist, setzt sich selbst zurück und zeigt den Setup-QR-Code), eine eingeklappte Gefahrenzone, um alle Pager zu entfernen oder den ganzen Circle zurückzusetzen und Nachrichten an alle: über die Warteschlange oder als Durchsage sofort für 3 Minuten auf allen Pagern. Die Warteschlange läuft in fester Reihenfolge (mit Pfeilen), reihum oder per Zufall, mit 15, 30, 45 oder 60 Minuten Abstand, und eigene Nachrichten des Admins lassen sich für einen Zeitpunkt vormerken. Dazu Firmware-Updates und die Regeln des Circles.
+- **Betreiber- und Moderator-Seite.** Die Betreiber-Seite (Function Key) zeigt alle Circles und Geräte: Systemstatus, IoT-Hub-Verbrauch, Circles anlegen mit Name, Kennung und Farbe, Moderator-Links, Pausieren, Geräte zwischen Circles umziehen, Betreiber-Pager, die alle Circles empfangen, Firmware-Updates und eine Durchsage an alle Circles. Jeden Circle verwaltet die Moderator-Seite, vom Moderator (Link) oder vom Betreiber (*Moderieren*): gekoppelte Pager mit Online-Status, Warteschlange (Nachrichten löschen oder sofort senden), Verlauf mit Zustellung, neue Pager per PIN koppeln, Tageslimit zurücksetzen, Pager aus dem Circle entfernen (ein Pager, der online ist, setzt sich selbst zurück und zeigt den Setup-QR-Code), eine eingeklappte Gefahrenzone, um alle Pager zu entfernen oder den ganzen Circle zurückzusetzen und Nachrichten an alle: über die Warteschlange oder als Durchsage sofort für 3 Minuten auf allen Pagern. Die Warteschlange läuft in fester Reihenfolge (mit Pfeilen), reihum oder per Zufall, mit 15, 30, 45 oder 60 Minuten Abstand, und eigene Nachrichten des Admins lassen sich für einen Zeitpunkt vormerken. Dazu die Regeln des Circles (Tageslimit, Länge, App-Schalter).
 - **Keine Geheimnisse im Code.** WLAN und Kopplungs-PIN werden in einem Captive Portal am Pager eingegeben. Das Backend meldet sich per Managed Identity an, ohne Schlüssel.
 
 ## So funktioniert es
@@ -50,7 +50,8 @@ Handy ── Sende-Seite ──► Azure Function App ──► Warteschlange (T
                            │                       │  Timer: Abstand, Tageslimit, Nachtruhe
                            │                       ▼
                            │                    IoT Hub ──MQTT──► alle Pager
-                           └── Admin-Seite (Function Key)
+                           ├── Betreiber-Seite (Function Key)
+                           └── Moderator-Seite (Moderator-Link)
 ```
 
 | Taste (BOOT) | Aktion |
@@ -59,14 +60,14 @@ Handy ── Sende-Seite ──► Azure Function App ──► Warteschlange (T
 | 2 s halten | Sende-QR zeigen (noch einmal: zurück zum vorherigen Bildschirm) |
 | 8 s halten | Setup-Portal öffnen (WLAN, Kopplungs-PIN) |
 
-**Koppeln:** Auf der Admin-Seite **PIN erzeugen** tippen, dann erscheint eine 6-stellige PIN, 15 Minuten gültig. Am Pager das Setup-Portal öffnen, mit seinem WLAN verbinden, WLAN-Daten und PIN eintragen. Der Pager tauscht die PIN gegen seine IoT-Hub-Zugangsdaten und speichert sie im Flash.
+**Koppeln:** Auf der Betreiber-Seite (Tab *Pager*) oder der Moderator-Seite **PIN erzeugen** tippen, dann erscheint eine 6-stellige PIN, 15 Minuten gültig. Am Pager das Setup-Portal öffnen, mit seinem WLAN verbinden, WLAN-Daten und PIN eintragen. Der Pager tauscht die PIN gegen seine IoT-Hub-Zugangsdaten und speichert sie im Flash.
 
 ## Repository
 
 | Ordner | Inhalt |
 |---|---|
 | [`firmware/`](firmware) | ESP32-C3 SuperMini + rundes GC9A01-Display (PlatformIO, Arduino, LovyanGFX) |
-| [`backend/`](backend) | Azure Function App (Node.js 22): Kopplung, Senden, Warteschlange, Admin-Seite |
+| [`backend/`](backend) | Azure Function App (Node.js 22): Kopplung, Senden, Warteschlange, Betreiber- und Moderator-Seite |
 | [`brand/`](brand) | Logo, Farben und Web-Icons |
 | [`docs/`](docs) | Anleitung zu Nachbau und Einrichtung |
 

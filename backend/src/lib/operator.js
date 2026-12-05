@@ -1,0 +1,219 @@
+// The operator page (GET /api/manage, function key): everything across circles.
+//   view          circles with numbers, every device, health, firmware release, IoT usage today
+//   circle-create / circle-update / circle-delete
+//   device-update   move a device to another circle, "receive every circle" for pagers
+//   announce-all    an announcement on every device of every circle, right now, 3 minutes
+// Managing one circle (queue, pagers, rules) stays in lib/circle-admin.js; the operator page
+// opens the moderator page for that with the function key ("Moderieren").
+const crypto = require('node:crypto');
+const { table, registry, getOrNull } = require('./clients');
+const { deliverToAll, ALL_CIRCLES } = require('./delivery');
+const { onlineFromSeen } = require('./devices');
+const { loadManifest } = require('./firmware');
+const { checkText, RULES, berlinParts, isQuiet, sentTodayCount, retentionCutoff } = require('./rules');
+const { runHealthChecks } = require('./health-checks');
+const iotUsage = require('./iot-usage');
+const CircleLayout = require('../web/shared/circle-layout');
+const {
+  DEFAULT_CIRCLE, circleOf, getCircle, listCircles, saveCircle, appsAllowed, createCircle, deleteCircleRow,
+} = require('./circles');
+const { ADMIN_SENDER, INSTANT_SECONDS, firmwareStates } = require('./circle-admin');
+
+const IOT_DAILY = 8000;     // IoT Hub free tier: messages per UTC day
+const IOT_WARN = 0.75;      // the operator page warns from here
+const WAITING = ['queued', 'parked'];
+
+async function allRows(name, filter) {
+  const rows = [];
+  for await (const r of (await table(name)).listEntities({ queryOptions: { filter } })) rows.push(r);
+  return rows;
+}
+
+async function connectionStates() {
+  const states = new Map();
+  try {
+    const { responseBody } = await registry.list();
+    for (const d of responseBody) states.set(d.deviceId, { connected: d.connectionState === 'Connected', enabled: d.status === 'enabled' });
+  } catch {
+    // not readable: online state unknown
+  }
+  return states;
+}
+
+// GET /api/manage/operator: one call for the whole page
+async function view({ query, context }) {
+  const [circles, deviceRows, messages, states, usage, health] = await Promise.all([
+    listCircles(),
+    allRows('Devices', "PartitionKey eq 'device'"),
+    allRows('Messages', `PartitionKey eq 'msg' and RowKey ge '${retentionCutoff()}'`),
+    connectionStates(),
+    iotUsage.usage(),
+    runHealthChecks(context, { summary: false }),
+  ]);
+  const firmware = await firmwareStates({ fresh: query?.get?.('fresh') === '1', context });
+  const today = berlinParts(new Date()).day;
+
+  const devices = [];
+  for (const d of deviceRows) {
+    const type = d.type || 'pager';
+    const state = states.get(d.rowKey);
+    devices.push({
+      deviceId: d.rowKey,
+      type,
+      circleId: circleOf(d),
+      allCircles: type === 'pager' && d.allCircles === true,
+      createdAt: d.createdAt ?? null,
+      connected: type === 'pager' ? state?.connected ?? null : onlineFromSeen(d),
+      enabled: type === 'pager' ? state?.enabled ?? null : true,
+      sentToday: await sentTodayCount(d.rowKey),
+      firmware: type === 'pager' ? firmware.get(d.rowKey) ?? null : null,
+    });
+  }
+  devices.sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')));
+
+  // Numbers per circle, never message texts
+  const stats = new Map(circles.map((c) => [c.id, { devices: 0, online: 0, sentToday: 0, waiting: 0, lastActivity: null }]));
+  for (const d of devices) {
+    const st = stats.get(d.circleId);
+    if (!st) continue;
+    st.devices++;
+    if (d.connected) st.online++;
+  }
+  for (const m of messages) {
+    const st = stats.get(circleOf(m));
+    if (!st) continue;
+    if (WAITING.includes(m.status)) st.waiting++;
+    if (m.status === 'sent') {
+      if (m.day === today && m.kind !== 'instant') st.sentToday++;
+      if (!st.lastActivity || String(m.sentAt) > st.lastActivity) st.lastActivity = m.sentAt;
+    }
+  }
+  const manifest = loadManifest();
+  const total = Object.values(usage).reduce((a, b) => a + b, 0);
+  return {
+    jsonBody: {
+      rules: RULES,
+      quietNow: isQuiet(),
+      health,
+      release: manifest ? { version: manifest.version, createdAt: manifest.createdAt ?? null, chips: Object.keys(manifest.builds) } : null,
+      iot: { day: iotUsage.utcDay(), total, byBucket: usage, limit: IOT_DAILY, warnAt: Math.round(IOT_DAILY * IOT_WARN) },
+      palette: CircleLayout.PALETTE,
+      tagMax: CircleLayout.TAG_MAX,
+      circles: circles.map((c) => ({
+        id: c.id, name: c.name, tag: c.tag, color: c.color, status: c.status, createdAt: c.createdAt,
+        appsAllowed: appsAllowed(c), appsSwitch: c.appsAllowed, appsBySetting: c.id === DEFAULT_CIRCLE && process.env.APPS_ALLOWED === 'true',
+        modLinkAt: c.modLinkAt, rules: { maxPerDay: c.maxPerDay, maxLength: c.maxLength, maxWaiting: c.maxWaiting },
+        ...stats.get(c.id),
+      })),
+      devices,
+      announcesToday: messages.filter((m) => m.kind === 'instant' && m.day === today).length,
+    },
+  };
+}
+
+// Name, tag, colour; the rules come from the app settings until a moderator changes them
+async function circleCreate({ body, context }) {
+  const { circle, error } = await createCircle({ name: body.name, tag: body.tag ?? '', color: body.color ?? '' });
+  if (error) return { status: 400, jsonBody: { error } };
+  context.log(`Admin created circle ${circle.id}`);
+  return { jsonBody: { ok: true, circle } };
+}
+
+const UPDATE_KEYS = ['name', 'tag', 'color', 'status', 'appsAllowed', 'maxPerDay', 'maxLength', 'maxWaiting'];
+async function circleUpdate({ body, context }) {
+  const circle = await getCircle(String(body.circleId ?? ''), { fresh: true });
+  if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
+  const patch = Object.fromEntries(UPDATE_KEYS.filter((k) => body[k] !== undefined).map((k) => [k, body[k]]));
+  if (!Object.keys(patch).length) return { status: 400, jsonBody: { error: 'Nichts zu speichern.' } };
+  const saved = await saveCircle(circle.id, patch);
+  if (saved.error) return { status: 400, jsonBody: { error: saved.error } };
+  context.log(`Admin updated circle ${circle.id}: ${Object.keys(patch).join(', ')}`);
+  return { jsonBody: { ok: true, circle: saved.circle } };
+}
+
+// Only an empty circle: no devices and nothing waiting. Takes its PINs, state rows and history with it.
+async function circleDelete({ body, context }) {
+  const id = String(body.circleId ?? '');
+  if (id === DEFAULT_CIRCLE) return { status: 400, jsonBody: { error: 'Der Heimat-Circle bleibt immer.' } };
+  if (!(await getCircle(id, { fresh: true }))) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
+  const devices = (await allRows('Devices', "PartitionKey eq 'device'")).filter((d) => circleOf(d) === id);
+  const messages = (await allRows('Messages', "PartitionKey eq 'msg'")).filter((m) => circleOf(m) === id);
+  if (devices.length) return { status: 409, jsonBody: { error: `Im Circle sind noch ${devices.length} Geräte. Erst entfernen oder umziehen.` } };
+  if (messages.some((m) => WAITING.includes(m.status))) return { status: 409, jsonBody: { error: 'Im Circle warten noch Nachrichten.' } };
+
+  const del = async (name, pk, rk) => (await table(name)).deleteEntity(pk, rk).catch((err) => { if (err.statusCode !== 404) throw err; });
+  for (const m of messages) await del('Messages', 'msg', m.rowKey);
+  for (const p of (await allRows('Pairings', "PartitionKey eq 'pin'")).filter((p) => circleOf(p) === id)) await del('Pairings', 'pin', p.rowKey);
+  for (const rk of [`lastSent-${id}`, `announce-${id}`]) await del('State', 'state', rk);
+  await deleteCircleRow(id);
+  context.log(`Admin deleted circle ${id} (${messages.length} message(s) from the history)`);
+  return { jsonBody: { ok: true } };
+}
+
+// { deviceId, circleId?, allCircles? }. Moving cancels what the device has waiting in the old circle.
+async function deviceUpdate({ body, context }) {
+  const deviceId = String(body.deviceId ?? '');
+  const devices = await table('Devices');
+  const device = deviceId ? await getOrNull(devices, 'device', deviceId) : null;
+  if (!device) return { status: 404, jsonBody: { error: 'Dieses Gerät gibt es nicht.' } };
+  const type = device.type || 'pager';
+  const patch = {};
+  let cancelled = 0;
+
+  if (body.allCircles !== undefined) {
+    if (typeof body.allCircles !== 'boolean') return { status: 400, jsonBody: { error: 'Ungültiger Wert für allCircles.' } };
+    if (type !== 'pager') return { status: 400, jsonBody: { error: 'Alle Circles empfangen geht nur mit einem Pager.' } };
+    patch.allCircles = body.allCircles;
+  }
+  if (body.circleId !== undefined) {
+    const circle = await getCircle(String(body.circleId), { fresh: true });
+    if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
+    if (circle.id !== circleOf(device)) {
+      const messages = await table('Messages');
+      for (const m of await allRows('Messages', `PartitionKey eq 'msg' and from eq '${deviceId}'`)) {
+        if (!WAITING.includes(m.status)) continue;
+        try {
+          await messages.updateEntity({ partitionKey: 'msg', rowKey: m.rowKey, status: 'cancelled', cancelledAt: new Date().toISOString() }, 'Merge', { etag: m.etag });
+          cancelled++;
+        } catch (err) {
+          if (err.statusCode !== 412) throw err;   // the timer is delivering it right now
+        }
+      }
+      patch.circleId = circle.id;
+    }
+  }
+  if (!Object.keys(patch).length) return { jsonBody: { ok: true, unchanged: true } };
+  await devices.updateEntity({ partitionKey: 'device', rowKey: deviceId, ...patch }, 'Merge');
+  context.log(`Admin updated ${deviceId}: ${JSON.stringify(patch)}${cancelled ? `, cancelled ${cancelled} waiting message(s)` : ''}`);
+  return { jsonBody: { ok: true, cancelled } };
+}
+
+// Every device of every circle, right now, for 3 minutes (with the two CircleCast circles allowed)
+async function announceAll({ body, context }) {
+  const { text, error } = checkText(body.text, { admin: true, maxLength: RULES.maxLength });
+  if (error) return { status: 400, jsonBody: { error } };
+  const now = new Date();
+  const rowKey = `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`;
+  const payload = JSON.stringify({ id: rowKey, text, own: false, showSeconds: INSTANT_SECONDS });
+  const until = new Date(now.getTime() + INSTANT_SECONDS * 1000).toISOString();
+  const { delivered, recipients } = await deliverToAll(() => payload, context, {
+    circleId: ALL_CIRCLES, expiresInMs: INSTANT_SECONDS * 1000, appPayload: { type: 'announce', id: rowKey, text, until },
+  });
+  // App and Home Assistant fetch it per circle (GET /api/device/latest)
+  const state = await table('State');
+  for (const c of await listCircles()) {
+    await state.upsertEntity({ partitionKey: 'state', rowKey: `announce-${c.id}`, id: rowKey, text, until }, 'Replace')
+      .catch((err) => context.warn(`Announcement not kept for ${c.id}: ${err.message}`));
+  }
+  await (await table('Messages')).createEntity({
+    partitionKey: 'msg', rowKey, kind: 'instant', from: ADMIN_SENDER, circleId: ALL_CIRCLES, text, status: 'sent',
+    day: berlinParts(now).day, createdAt: now.toISOString(), sentAt: new Date().toISOString(), delivered, recipients,
+  });
+  context.log(`Admin sent an announcement to all circles: ${delivered}/${recipients} devices`);
+  return { jsonBody: { ok: true, delivered, recipients, seconds: INSTANT_SECONDS } };
+}
+
+module.exports = {
+  OPERATOR_ACTIONS: { 'circle-create': circleCreate, 'circle-update': circleUpdate, 'circle-delete': circleDelete, 'device-update': deviceUpdate, 'announce-all': announceAll },
+  view,
+};

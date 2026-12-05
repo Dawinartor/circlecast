@@ -19,13 +19,13 @@ Without the VAPID settings the app still works: it shows the newest message when
 
 ## Join
 
-1. On the admin page, tab *Circle*: **PIN erzeugen**. When apps are allowed, the PIN card links to the app.
+1. On the operator page (tab *Pager*, choose the circle) or the moderator page (tab *Pager*): **PIN erzeugen**. The circle must allow app and Home Assistant (switch on the circle).
 2. Open the link on the phone:
    - **iPhone:** in Safari tap *Share* → *Add to Home Screen*, then open CircleCast from the home screen. Notifications on the iPhone only work in the app on the home screen (iOS 16.4 or newer), and the access is stored there.
    - **Android:** Chrome offers to install it; joining works in the browser too.
 3. Enter the PIN, then **Mitteilungen erlauben** (allow notifications).
 
-The admin page lists the app with a phone icon and its device ID (`app-…`). It counts as online when it was opened in the last 7 days. **Entfernen** ends its access at once; the app then shows *Nicht mehr im Circle*. The daily cleanup removes an app after 60 days without being opened.
+The operator and moderator pages list the app with a phone icon and its device ID (`app-…`). It counts as online when it was opened in the last 7 days. **Entfernen** ends its access at once; the app then shows *Nicht mehr im Circle*. The daily cleanup removes an app after 60 days without being opened.
 
 ## Using it
 

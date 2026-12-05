@@ -570,4 +570,4 @@ const ACTIONS = {
   'circle-save': circleSave,
 };
 
-module.exports = { ACTIONS, ADMIN_SENDER, firmwareRows, INSTANT_SECONDS };
+module.exports = { ACTIONS, ADMIN_SENDER, firmwareRows, firmwareStates, INSTANT_SECONDS };

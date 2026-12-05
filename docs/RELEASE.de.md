@@ -36,13 +36,13 @@ Danach prüfen, ob alles läuft:
 node backend/scripts/smoke-test.mjs https://<deine-function-app>.azurewebsites.net
 ```
 
-Das Skript ruft `/api/health` (Table Storage, IoT Hub, Heartbeats der Timer), die Sende-Seite, die Admin-Seite und eine Datei auf und endet mit 1, wenn etwas fehlschlägt. Mit gesetztem `CIRCLECAST_FUNCTION_KEY` prüft es auch die Admin-API. Direkt nach dem ersten Deploy mit Patch 51 zeigt `cleanup` „degraded (no run yet)“, bis es um 6:30 das erste Mal gelaufen ist.
+Das Skript ruft `/api/health` (Table Storage, IoT Hub, Heartbeats der Timer), die Sende-Seite, die Betreiber-Seite und eine Datei auf und endet mit 1, wenn etwas fehlschlägt. Mit gesetztem `CIRCLECAST_FUNCTION_KEY` prüft es auch die Admin-API. Direkt nach dem ersten Deploy mit Patch 51 zeigt `cleanup` „degraded (no run yet)“, bis es um 6:30 das erste Mal gelaufen ist.
 
 ## 4. Verteilen
 
-Admin-Seite → Tab **Wartung** → **„Update verteilen“**. Die Zahl am Tab zeigt, wie viele Pager darauf warten, die *Übersicht* nennt sie unter *Zu tun*.
+Betreiber-Seite → Tab **Firmware** → **„Update verteilen“**. Die Zahl am Tab zeigt, wie viele Pager darauf warten, die *Übersicht* nennt sie unter *Zu tun*.
 
-Pager, die online sind, starten sofort, die anderen beim nächsten Verbinden. Zum Zuschauen: `pio device monitor -d firmware`. Zu sehen sind `OTA: loading …`, `installed, restarting` und nach dem Neustart `OTA: … confirmed`. Der Tab *Wartung* zeigt danach die neue Version.
+Pager, die online sind, starten sofort, die anderen beim nächsten Verbinden. Zum Zuschauen: `pio device monitor -d firmware`. Zu sehen sind `OTA: loading …`, `installed, restarting` und nach dem Neustart `OTA: … confirmed`. Der Tab *Firmware* zeigt danach die neue Version.
 
 ## 5. Pushen
 
@@ -58,11 +58,11 @@ Updates über WLAN bekommt ein Pager nur mit einem offiziellen Build. Jeden neue
 CIRCLECAST_CHANNEL=official pio run -d firmware -e c3 -t upload -t monitor
 ```
 
-Im Monitor muss `CircleCast <version> (official, esp32c3)` stehen. Ein normaler Upload, z. B. aus der IDE, ist ein `dev`-Build: Er ignoriert Updates, und die Admin-Seite markiert ihn als *Eigene Firmware*.
+Im Monitor muss `CircleCast <version> (official, esp32c3)` stehen. Ein normaler Upload, z. B. aus der IDE, ist ein `dev`-Build: Er ignoriert Updates, und die Betreiber-Seite markiert ihn als *Eigene Firmware*.
 
 ## Stolperfallen
 
 - **Nach dem Taggen nicht per USB flashen.** Sonst hat der Pager die Release-Version schon und bekommt kein Update. Zum Testen eines Updates eine neue Version taggen.
 - **Vor einem USB-Upload den Serial Monitor schließen**, sonst ist der Port belegt.
 - `-d firmware` funktioniert nur im Hauptordner des Repos. Im Ordner `firmware/` weglassen.
-- Schlägt ein Update fehl, behält der Pager die alte Version oder fällt auf sie zurück. Den Grund zeigt der Tab *Wartung*, die Fehlercodes auf dem Display stehen in [ERRORS.de.md](ERRORS.de.md). Beheben, neue Version taggen, erneut verteilen.
+- Schlägt ein Update fehl, behält der Pager die alte Version oder fällt auf sie zurück. Den Grund zeigt der Tab *Firmware*, die Fehlercodes auf dem Display stehen in [ERRORS.de.md](ERRORS.de.md). Beheben, neue Version taggen, erneut verteilen.
