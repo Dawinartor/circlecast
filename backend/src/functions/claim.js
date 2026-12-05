@@ -5,6 +5,7 @@
 const { app } = require('@azure/functions');
 const { table, registry, getOrNull } = require('../lib/clients');
 const { RULES, quietTwin } = require('../lib/rules');
+const { DEFAULT_CIRCLE } = require('../lib/circles');
 
 const MAX_FAILS_PER_MINUTE = 10;   // prevents brute-forcing all PINs
 
@@ -76,6 +77,7 @@ app.http('claim', {
     await devices.upsertEntity({
       partitionKey: 'device',
       rowKey: pairing.deviceId,
+      circleId: pairing.circleId || DEFAULT_CIRCLE,   // the circle of the PIN
       createdAt: new Date().toISOString(),
     });
 

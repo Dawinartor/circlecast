@@ -194,7 +194,7 @@ Am Pager quittiert ein kurzer Druck eine Nachricht und holt das Logo zurück. Na
 
 ## 8. Regeln des Circles
 
-Alle optional, als App-Einstellungen der Function App. Eine geänderte Einstellung startet die App neu, ein Deploy ist nicht nötig.
+Alle optional, als App-Einstellungen der Function App. Eine geänderte Einstellung startet die App neu, ein Deploy ist nicht nötig. `MAX_LENGTH`, `MAX_PER_DAY`, `MAX_WAITING` und `GAP_MINUTES` sind die Vorgaben für jeden Circle: Ein Circle kann eigene Werte haben (Tabelle `Circles`), solange er keine hat, gelten die App-Einstellungen. Nachtruhe und Aufbewahrung gelten für alle Circles gleich.
 
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
@@ -207,7 +207,7 @@ Alle optional, als App-Einstellungen der Function App. Eine geänderte Einstellu
 
 Nachrichten müssen außerdem auf das runde Display passen. Die Sende-Seite sperrt Text, der nicht passt, und das Backend prüft noch einmal.
 
-**Reihenfolge, Abstand und Vormerken** stellst du in der Admin-Seite im Tab *Nachrichten* ein. Gespeichert wird das in der Tabelle `State`:
+**Reihenfolge, Abstand und Vormerken** stellst du in der Admin-Seite im Tab *Nachrichten* ein. Gespeichert wird das beim Circle in der Tabelle `Circles`:
 
 - **Reihenfolge:** *Fest* sendet in der Reihenfolge der Liste, die du mit den Pfeilen änderst; neue Nachrichten kommen ans Ende. *Reihum*: Wer am längsten keine Nachricht mehr hatte, ist als Nächstes dran, die eigenen Nachrichten in ihrer Reihenfolge. *Zufall*: Die nächste Nachricht wird ausgelost, ältere sind wahrscheinlicher, und keine wartet länger als 12 Stunden.
 - **Abstand:** 15, 30, 45 oder 60 Minuten zwischen zwei Nachrichten. Solange du keinen wählst, gilt `GAP_MINUTES`.

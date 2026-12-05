@@ -196,7 +196,7 @@ On the pager, a short press acknowledges a message and brings back the logo. Aft
 
 ## 8. Rules of the circle
 
-All optional, set them as app settings on the Function App. Changing a setting restarts the app, no deploy needed.
+All optional, set them as app settings on the Function App. Changing a setting restarts the app, no deploy needed. `MAX_LENGTH`, `MAX_PER_DAY`, `MAX_WAITING` and `GAP_MINUTES` are the defaults for every circle: a circle can keep its own values (table `Circles`), and as long as it hasn't, the app settings apply. Quiet hours and retention are the same for all circles.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -209,7 +209,7 @@ All optional, set them as app settings on the Function App. Changing a setting r
 
 Messages also have to fit on the round display. The send page blocks text that doesn't fit, and the backend checks again.
 
-**Queue order, gap and putting aside** are set on the admin page, tab *Nachrichten* (messages), and kept in the `State` table:
+**Queue order, gap and putting aside** are set on the admin page, tab *Nachrichten* (messages), and kept with the circle in the `Circles` table:
 
 - **Reihenfolge** (order): *Fest* (fixed) sends in the order of the list, which the arrows change; new messages go to the end. *Reihum* (taking turns): whoever had a message out longest ago is next, each sender's own messages in order. *Zufall* (chance): the next message is drawn, older ones are more likely, and none waits longer than 12 hours.
 - **Abstand** (gap): 15, 30, 45 or 60 minutes between two messages. Until you choose one, `GAP_MINUTES` applies.

@@ -17,6 +17,8 @@
 //   POST /api/manage/rollout          offer the current firmware release to all official pagers, tidy old offers
 //   POST /api/manage/send-link        { deviceId }  the pager's send page link (developer tools on the admin page)
 // The API routes use the function key (header x-functions-key), like /api/pairing.
+// For now they all work on the default circle "inner" (lib/circles.js); the operator and
+// moderator pages take over once there are several circles.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -30,7 +32,9 @@ const { queryTwins, cached } = require('../lib/twins');
 const { checkText, RULES, berlinParts, isQuiet, sentTodayCount, retentionCutoff, sendToken } = require('../lib/rules');
 const queueLib = require('../lib/queue');
 const { runHealthChecks } = require('../lib/health-checks');
-const { queueSettings, queuedMessages, parkedMessages, lastSent, nextSlot, predictedOrder, schedule, sortKey, frontOrder } = queueLib;
+const { queueSettings, queuedMessages, parkedMessages, lastSent, lastSentKey, nextSlot, predictedOrder, schedule, sortKey, frontOrder } = queueLib;
+const { DEFAULT_CIRCLE, getCircle, resetCircle } = require('../lib/circles');
+const CIRCLE = DEFAULT_CIRCLE;       // the circle this page manages (see above)
 
 const WAITING = ['queued', 'parked'];   // messages the admin can still cancel or send now
 
@@ -133,13 +137,14 @@ app.http('manage-overview', {
     }
     devices.sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')));   // in pairing order
 
-    const settings = await queueSettings();
-    const queue = await queuedMessages();
-    const last = await lastSent();
+    const circle = await getCircle(CIRCLE);
+    const settings = await queueSettings(CIRCLE);
+    const queue = await queuedMessages(CIRCLE);
+    const last = await lastSent(CIRCLE);
     // Shown in the order they will go out; in random mode that's unknown, so in queue order
     const ordered = predictedOrder(queue, settings, last.turns) ?? queue;
     const etas = schedule(ordered, settings, last);
-    const parked = await parkedMessages();
+    const parked = await parkedMessages(CIRCLE);
     const manifest = loadManifest();
     const shown = (m) => ({
       rowKey: m.rowKey,
@@ -151,7 +156,8 @@ app.http('manage-overview', {
 
     return {
       jsonBody: {
-        rules: RULES,
+        // The circle's own values over the global ones (quiet hours and retention stay global)
+        rules: { ...RULES, maxLength: circle.maxLength, maxPerDay: circle.maxPerDay, maxWaiting: circle.maxWaiting, gapMinutes: circle.gap },
         quietNow: isQuiet(),
         lastSentAt: last.at ? last.at.toISOString() : null,
         nextSlot: last.at ? new Date(nextSlot(last, settings)).toISOString() : null,
@@ -248,7 +254,7 @@ app.http('manage-broadcast', {
   route: 'manage/broadcast',
   handler: async (request, context) => {
     const body = await request.json().catch(() => ({}));
-    const { text, error } = checkText(body.text, { admin: true });
+    const { text, error } = checkText(body.text, { admin: true, maxLength: (await getCircle(CIRCLE)).maxLength });
     if (error) return { status: 400, jsonBody: { error } };
     const parked = body.park && typeof body.park === 'object';
     const until = parked ? parseUntil(body.park.until) : { value: '' };
@@ -261,6 +267,7 @@ app.http('manage-broadcast', {
       partitionKey: 'msg',
       rowKey: `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`,
       from: ADMIN_SENDER,
+      circleId: CIRCLE,
       text,
       status: parked ? 'parked' : 'queued',
       ...(parked ? { parkedUntil: until.value, parkedAt: now.toISOString() } : {}),
@@ -280,7 +287,7 @@ app.http('manage-instant', {
   route: 'manage/instant',
   handler: async (request, context) => {
     const body = await request.json().catch(() => ({}));
-    const { text, error } = checkText(body.text, { admin: true });
+    const { text, error } = checkText(body.text, { admin: true, maxLength: (await getCircle(CIRCLE)).maxLength });
     if (error) return { status: 400, jsonBody: { error } };
 
     const now = new Date();
@@ -295,6 +302,7 @@ app.http('manage-instant', {
       rowKey,
       kind: 'instant',
       from: ADMIN_SENDER,
+      circleId: CIRCLE,
       text,
       status: 'sent',
       day: berlinParts(now).day,
@@ -419,10 +427,12 @@ app.http('manage-reset', {
     try {
       result.pins = await deleteWhere('Pairings', "PartitionKey eq 'pin'");
       await deleteWhere('Throttle', "PartitionKey eq 'claim'");
-      await deleteWhere('State', "PartitionKey eq 'state' and RowKey eq 'lastSent'");
+      await deleteWhere('State', `PartitionKey eq 'state' and (RowKey eq 'lastSent' or RowKey eq '${lastSentKey(CIRCLE)}')`);
       if (scope === 'circle') {
         result.messages = await deleteWhere('Messages', "PartitionKey eq 'msg'");
+        // All settings of the circle back to the defaults (the old row from before circles too)
         await deleteWhere('State', "PartitionKey eq 'state' and RowKey eq 'queueSettings'");
+        await resetCircle(CIRCLE);
       }
     } catch (err) {
       context.error(`Reset (${scope}) stopped after the pagers: ${err.message}`);
@@ -542,7 +552,8 @@ app.http('manage-queue-settings', {
       return { status: 400, jsonBody: { error: 'Ungültige Einstellung.' } };
     }
     const settings = { mode: body.mode, gap };
-    await queueLib.saveQueueSettings(settings);
+    const saved = await queueLib.saveQueueSettings(CIRCLE, settings);
+    if (saved.error) return { status: 400, jsonBody: { error: saved.error } };
     context.log(`Admin set the queue to ${settings.mode}, gap ${settings.gap} min`);
     return { jsonBody: { ok: true, settings } };
   },
@@ -556,7 +567,7 @@ app.http('manage-move', {
   handler: async (request, context) => {
     const body = await request.json().catch(() => ({}));
     const rowKey = String(body.rowKey ?? '');
-    const queue = await queuedMessages();
+    const queue = await queuedMessages(CIRCLE);
     const i = queue.findIndex((m) => m.rowKey === rowKey);
     if (i < 0) return { status: 404, jsonBody: { error: 'Diese Nachricht wartet nicht mehr.' } };
     const j = body.direction === 'up' ? i - 1 : body.direction === 'down' ? i + 1 : -1;
@@ -616,7 +627,7 @@ app.http('manage-unpark', {
     const messages = await table('Messages');
     const msg = rowKey ? await getOrNull(messages, 'msg', rowKey) : null;
     if (!msg || msg.status !== 'parked') return { status: 404, jsonBody: { error: 'Diese Nachricht ist nicht vorgemerkt.' } };
-    const order = frontOrder(await queuedMessages());
+    const order = frontOrder(await queuedMessages(CIRCLE));
     await messages.updateEntity(
       { partitionKey: 'msg', rowKey, status: 'queued', order, parkedUntil: '', releasedAt: new Date().toISOString() },
       'Merge'

@@ -12,6 +12,7 @@ const { queryTwins, quoteId } = require('../lib/twins');
 const { deliverTo } = require('../lib/delivery');
 const { checkText, RULES, quietTwin, berlinParts, verifySender, sentTodayCount } = require('../lib/rules');
 const { queueSettings, queuedMessages, lastSent, predictedOrder } = require('../lib/queue');
+const { circleOf, getCircle } = require('../lib/circles');
 
 const BRIGHTNESS_MIN = 5;
 const BRIGHTNESS_DEFAULT = 60;   // same as the firmware
@@ -83,17 +84,19 @@ async function saveSetting(deviceId, values, context) {
 // Other people's messages are only counted, never shown.
 // details: also settings and device info (deviceDetails). Without, "device" only carries the
 // online state, which costs nothing (identity registry).
+// The pager's circle (sender = its row in Devices): its rules and its queue apply.
 async function statusFor(deviceId, sender, { details = false } = {}) {
-  const queue = await queuedMessages();
-  const settings = await queueSettings();
+  const circle = await getCircle(circleOf(sender));
+  const queue = await queuedMessages(circle.id);
+  const settings = await queueSettings(circle.id);
   // Place in line as it will go out; in random mode there is none
-  const ordered = predictedOrder(queue, settings, (await lastSent()).turns);
+  const ordered = predictedOrder(queue, settings, (await lastSent(circle.id)).turns);
   const sentToday = await sentTodayCount(deviceId);
   const mine = (ordered ?? queue).find((m) => m.from === deviceId);   // this pager's next message
   const status = {
-    rules: { maxLength: RULES.maxLength, maxPerDay: RULES.maxPerDay, maxWaiting: RULES.maxWaiting },
+    rules: { maxLength: circle.maxLength, maxPerDay: circle.maxPerDay, maxWaiting: circle.maxWaiting },
     sentToday,
-    remainingToday: Math.max(0, RULES.maxPerDay - sentToday),
+    remainingToday: Math.max(0, circle.maxPerDay - sentToday),
     // No place in line when the circle draws by chance
     waiting: mine ? { position: ordered ? ordered.indexOf(mine) + 1 : null, text: mine.text } : null,
     waitingCount: queue.filter((m) => m.from === deviceId).length,
@@ -157,15 +160,16 @@ app.http('send', {
     const { body, sender } = await readSender(request);
     if (!sender) return FORBIDDEN;
 
-    const { text, error } = checkText(body.text);
+    const circle = await getCircle(circleOf(sender));
+    const { text, error } = checkText(body.text, { maxLength: circle.maxLength });
     if (error) return { status: 400, jsonBody: { error } };
 
     const status = await statusFor(body.device, sender);
-    if (status.waitingCount >= RULES.maxWaiting) {
+    if (status.waitingCount >= circle.maxWaiting) {
       return { status: 429, jsonBody: { error: 'Deine letzte Nachricht wartet noch. Danach kannst du wieder senden.', status } };
     }
     if (status.remainingToday <= 0) {
-      return { status: 429, jsonBody: { error: `Du hast heute schon ${RULES.maxPerDay} Nachrichten gesendet.`, status } };
+      return { status: 429, jsonBody: { error: `Du hast heute schon ${circle.maxPerDay} Nachrichten gesendet.`, status } };
     }
 
     const messages = await table('Messages');
@@ -174,6 +178,7 @@ app.http('send', {
       partitionKey: 'msg',
       rowKey: `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`,   // sorted by arrival
       from: body.device,
+      circleId: circle.id,
       text,
       status: 'queued',
       day: berlinParts(now).day,

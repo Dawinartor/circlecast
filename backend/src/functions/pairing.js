@@ -7,6 +7,7 @@
 const { app } = require('@azure/functions');
 const crypto = require('node:crypto');
 const { table, getOrNull } = require('../lib/clients');
+const { DEFAULT_CIRCLE } = require('../lib/circles');
 
 const PIN_TTL_MINUTES = 15;
 
@@ -33,7 +34,7 @@ app.http('pairing', {
     const pin = await freePin(pairings);
     const expiresAt = new Date(Date.now() + PIN_TTL_MINUTES * 60_000).toISOString();
     await pairings.upsertEntity(
-        { partitionKey: 'pin', rowKey: pin, deviceId, expiresAt, used: false },
+        { partitionKey: 'pin', rowKey: pin, deviceId, circleId: DEFAULT_CIRCLE, expiresAt, used: false },   // circle the device joins
         'Replace'
     );
 

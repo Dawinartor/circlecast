@@ -1,0 +1,153 @@
+// Circles: each circle has its own rules and queue settings (table Circles, one row per circle).
+//
+// Until a circle has a row, or for a value its row doesn't set, the app settings apply
+// (RULES in rules.js), so changing MAX_PER_DAY etc. in the portal keeps working for every
+// circle that never saved its own value. Quiet hours and retention stay global (rules.js).
+//
+// Rows and devices/messages without a circleId belong to the default circle "inner": the
+// circle that existed before there were several. No migration needed; its queue settings
+// were kept in the State table (row "queueSettings") and are still read from there until
+// they are saved again.
+const { table, getOrNull } = require('./clients');
+const { RULES } = require('./rules');
+
+const DEFAULT_CIRCLE = 'inner';
+const DEFAULT_NAME = 'Innerer Kreis';
+const QUEUE_MODES = ['order', 'fair', 'random'];
+const GAP_CHOICES = [15, 30, 45, 60];   // minutes
+
+// Allowed ranges for the per-circle rules (inclusive)
+const LIMITS = {
+  maxLength: [10, 100],
+  maxPerDay: [1, 50],
+  maxWaiting: [1, 10],
+};
+
+const CACHE_MS = 60_000;   // dispatch reads the circles every minute
+const cache = new Map();   // circleId -> { value, at }
+
+// Circle a device or message belongs to
+const circleOf = (entity) => entity?.circleId || DEFAULT_CIRCLE;
+
+const isInt = (v) => Number.isInteger(v);
+
+// Builds the circle from its row (may be null) plus the defaults
+function fromRow(id, row, legacyQueue) {
+  const pick = (key, ok, fallback) => (ok(row?.[key]) ? row[key] : fallback);
+  const inRange = (key) => (v) => isInt(v) && v >= LIMITS[key][0] && v <= LIMITS[key][1];
+  return {
+    id,
+    name: typeof row?.name === 'string' && row.name ? row.name : (id === DEFAULT_CIRCLE ? DEFAULT_NAME : id),
+    status: row?.status === 'paused' ? 'paused' : 'active',
+    maxLength: pick('maxLength', inRange('maxLength'), RULES.maxLength),
+    maxPerDay: pick('maxPerDay', inRange('maxPerDay'), RULES.maxPerDay),
+    maxWaiting: pick('maxWaiting', inRange('maxWaiting'), RULES.maxWaiting),
+    queueMode: pick('queueMode', (v) => QUEUE_MODES.includes(v), QUEUE_MODES.includes(legacyQueue?.mode) ? legacyQueue.mode : 'order'),
+    gap: pick('gap', (v) => GAP_CHOICES.includes(v), GAP_CHOICES.includes(legacyQueue?.gap) ? legacyQueue.gap : RULES.gapMinutes),
+    appsAllowed: row?.appsAllowed === true,
+    tag: typeof row?.tag === 'string' ? row.tag : '',
+    color: typeof row?.color === 'string' ? row.color : '',
+    createdAt: row?.createdAt ?? null,
+    stored: !!row,   // false: nothing saved for this circle yet, everything from the defaults
+  };
+}
+
+// Queue settings of the default circle from before circles existed
+async function legacyQueueSettings() {
+  return getOrNull(await table('State'), 'state', 'queueSettings');
+}
+
+async function readCircle(id) {
+  const row = await getOrNull(await table('Circles'), 'circle', id);
+  if (!row && id !== DEFAULT_CIRCLE) return null;
+  const legacy = id === DEFAULT_CIRCLE && !(row && QUEUE_MODES.includes(row.queueMode)) ? await legacyQueueSettings() : null;
+  return fromRow(id, row, legacy);
+}
+
+// The circle, or null if it doesn't exist. The default circle always exists.
+// fresh: skip the cache (after a change, or where it must be exact).
+async function getCircle(id = DEFAULT_CIRCLE, { fresh = false } = {}) {
+  const hit = cache.get(id);
+  if (!fresh && hit && Date.now() - hit.at < CACHE_MS) return hit.value;
+  const value = await readCircle(id);
+  cache.set(id, { value, at: Date.now() });
+  return value;
+}
+
+// All circles, the default circle first (it is listed even without a row)
+async function listCircles() {
+  const circles = await table('Circles');
+  const rows = [];
+  for await (const row of circles.listEntities({ queryOptions: { filter: "PartitionKey eq 'circle'" } })) rows.push(row);
+  const list = [];
+  for (const row of rows) {
+    const legacy = row.rowKey === DEFAULT_CIRCLE && !QUEUE_MODES.includes(row.queueMode) ? await legacyQueueSettings() : null;
+    list.push(fromRow(row.rowKey, row, legacy));
+  }
+  if (!list.some((c) => c.id === DEFAULT_CIRCLE)) list.push(await readCircle(DEFAULT_CIRCLE));
+  for (const c of list) cache.set(c.id, { value: c, at: Date.now() });
+  return list.sort((a, b) => (a.id === DEFAULT_CIRCLE ? -1 : b.id === DEFAULT_CIRCLE ? 1 : String(a.createdAt).localeCompare(String(b.createdAt))));
+}
+
+// Checks the given values. Returns { values } with only the keys that were given, or { error } (German, for the pages).
+function validate(patch) {
+  const values = {};
+  for (const key of Object.keys(LIMITS)) {
+    if (patch[key] === undefined) continue;
+    const v = Number(patch[key]);
+    const [min, max] = LIMITS[key];
+    if (!isInt(v) || v < min || v > max) return { error: `Ungültiger Wert für ${key} (${min}–${max}).` };
+    values[key] = v;
+  }
+  if (patch.queueMode !== undefined) {
+    if (!QUEUE_MODES.includes(patch.queueMode)) return { error: 'Ungültige Reihenfolge.' };
+    values.queueMode = patch.queueMode;
+  }
+  if (patch.gap !== undefined) {
+    const gap = Number(patch.gap);
+    if (!GAP_CHOICES.includes(gap)) return { error: 'Ungültiger Abstand.' };
+    values.gap = gap;
+  }
+  if (patch.status !== undefined) {
+    if (!['active', 'paused'].includes(patch.status)) return { error: 'Ungültiger Status.' };
+    values.status = patch.status;
+  }
+  if (patch.appsAllowed !== undefined) values.appsAllowed = patch.appsAllowed === true;
+  if (patch.name !== undefined) {
+    const name = String(patch.name).trim();
+    if (!name || name.length > 40) return { error: 'Der Name braucht 1 bis 40 Zeichen.' };
+    values.name = name;
+  }
+  return { values };
+}
+
+// Saves only the given values (Merge), the rest keeps following the defaults.
+// Returns { circle } or { error }. Throws on storage errors.
+async function saveCircle(id, patch) {
+  const { values, error } = validate(patch ?? {});
+  if (error) return { error };
+  const circles = await table('Circles');
+  const existing = await getOrNull(circles, 'circle', id);
+  if (!existing && id !== DEFAULT_CIRCLE) return { error: 'Diesen Circle gibt es nicht.' };
+  const entity = { partitionKey: 'circle', rowKey: id, ...values };
+  if (!existing) entity.createdAt = new Date().toISOString();
+  await circles.upsertEntity(entity, 'Merge');
+  cache.delete(id);
+  return { circle: await getCircle(id, { fresh: true }) };
+}
+
+// Deletes the circle's row: everything follows the defaults again (used by "Circle zurücksetzen")
+async function resetCircle(id) {
+  const circles = await table('Circles');
+  try {
+    await circles.deleteEntity('circle', id);
+  } catch (err) {
+    if (err.statusCode !== 404) throw err;
+  }
+  cache.delete(id);
+}
+
+module.exports = {
+  DEFAULT_CIRCLE, QUEUE_MODES, GAP_CHOICES, LIMITS,
+  circleOf, getCircle, listCircles, saveCircle, resetCircle, validate,
+};

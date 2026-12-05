@@ -1,35 +1,32 @@
 // The queue: which message goes out next, and when.
 //
-// Settings, chosen on the admin page (tab Nachrichten) and kept in the State table
-// (row "queueSettings"):
+// Every circle has its own queue. Settings, chosen on the admin page (tab Nachrichten) and kept
+// with the circle (table Circles, see circles.js):
 //   mode  "order"   in the order the admin sets with the arrows; new messages at the end
 //         "fair"    senders take turns (whoever had a message out longest ago goes next),
 //                   each sender's own messages in order
 //         "random"  by chance, older messages more likely; one that has waited longer than
 //                   GUARANTEE_HOURS goes next
 //   gap   minutes between two messages: 15, 30, 45 or 60 (until chosen: GAP_MINUTES)
+// Quiet hours are the same for all circles (rules.js).
 //
 // Parked messages (status "parked", only the admin's own) wait outside the queue: until a set
 // time, or until the admin releases them. Then they go to the front.
 const { table, getOrNull } = require('./clients');
-const { RULES, nextAllowed, messageTime } = require('./rules');
+const { nextAllowed, messageTime } = require('./rules');
+const { DEFAULT_CIRCLE, QUEUE_MODES, GAP_CHOICES, circleOf, getCircle, saveCircle } = require('./circles');
 
-const QUEUE_MODES = ['order', 'fair', 'random'];
-const GAP_CHOICES = [15, 30, 45, 60];   // minutes
 const GUARANTEE_HOURS = 12;             // random mode: nobody waits longer than this
 
 // ---------- Settings ----------
-async function queueSettings() {
-  const entry = await getOrNull(await table('State'), 'state', 'queueSettings');
-  return {
-    mode: QUEUE_MODES.includes(entry?.mode) ? entry.mode : 'order',
-    gap: GAP_CHOICES.includes(entry?.gap) ? entry.gap : RULES.gapMinutes,
-  };
+async function queueSettings(circleId = DEFAULT_CIRCLE) {
+  const circle = await getCircle(circleId);
+  return { mode: circle?.queueMode ?? 'order', gap: circle?.gap ?? GAP_CHOICES[GAP_CHOICES.length - 1] };
 }
 
-async function saveQueueSettings(settings) {
-  const state = await table('State');
-  await state.upsertEntity({ partitionKey: 'state', rowKey: 'queueSettings', mode: settings.mode, gap: settings.gap }, 'Merge');
+// Returns { circle } or { error } (see circles.js)
+async function saveQueueSettings(circleId, settings) {
+  return saveCircle(circleId, { queueMode: settings.mode, gap: settings.gap });
 }
 
 // ---------- Messages ----------
@@ -42,24 +39,27 @@ function created(m) {
   return Date.parse(m.createdAt) || messageTime(m.rowKey);
 }
 
-async function listByStatus(status) {
+// Messages with this status; circleId null = of all circles. Filtered here rather than in the
+// query, so messages without a circleId (before circles existed) count for the default circle.
+async function listByStatus(status, circleId = DEFAULT_CIRCLE) {
   const messages = await table('Messages');
   const list = [];
   for await (const m of messages.listEntities({ queryOptions: { filter: `PartitionKey eq 'msg' and status eq '${status}'` } })) {
-    list.push(m);
+    if (circleId === null || circleOf(m) === circleId) list.push(m);
   }
   return list;
 }
 
-// Waiting messages in queue order (the order the arrows change)
-async function queuedMessages() {
-  const list = await listByStatus('queued');
-  return list.sort((a, b) => sortKey(a) - sortKey(b) || a.rowKey.localeCompare(b.rowKey));
+const byQueueOrder = (a, b) => sortKey(a) - sortKey(b) || a.rowKey.localeCompare(b.rowKey);
+
+// Waiting messages of a circle in queue order (the order the arrows change)
+async function queuedMessages(circleId = DEFAULT_CIRCLE) {
+  return (await listByStatus('queued', circleId)).sort(byQueueOrder);
 }
 
-// Parked messages, the ones with the earliest release first, those without a time last
-async function parkedMessages() {
-  const list = await listByStatus('parked');
+// Parked messages of a circle (null = all), the ones with the earliest release first, those without a time last
+async function parkedMessages(circleId = DEFAULT_CIRCLE) {
+  const list = await listByStatus('parked', circleId);
   const until = (m) => Date.parse(m.parkedUntil) || Infinity;
   return list.sort((a, b) => until(a) - until(b) || a.rowKey.localeCompare(b.rowKey));
 }
@@ -69,15 +69,20 @@ function frontOrder(queue) {
   return queue.length ? sortKey(queue[0]) - 1 : Date.now();
 }
 
-// Parked messages whose time has come go back to the front of the queue. Returns how many.
+// Parked messages whose time has come go back to the front of their circle's queue, in all
+// circles. Returns how many.
 async function releaseDueParked(now = Date.now()) {
-  const due = (await parkedMessages()).filter((m) => m.parkedUntil && Date.parse(m.parkedUntil) <= now);
+  const due = (await parkedMessages(null)).filter((m) => m.parkedUntil && Date.parse(m.parkedUntil) <= now);
   if (!due.length) return 0;
   const messages = await table('Messages');
-  let front = frontOrder(await queuedMessages());
+  const fronts = new Map();   // circleId -> next order value at the front
   for (const m of due) {
+    const circleId = circleOf(m);
+    if (!fronts.has(circleId)) fronts.set(circleId, frontOrder(await queuedMessages(circleId)));
+    const front = fronts.get(circleId);
+    fronts.set(circleId, front - 1);
     await messages.updateEntity(
-      { partitionKey: 'msg', rowKey: m.rowKey, status: 'queued', order: front--, parkedUntil: '', releasedAt: new Date(now).toISOString() },
+      { partitionKey: 'msg', rowKey: m.rowKey, status: 'queued', order: front, parkedUntil: '', releasedAt: new Date(now).toISOString() },
       'Merge'
     );
   }
@@ -85,10 +90,16 @@ async function releaseDueParked(now = Date.now()) {
 }
 
 // ---------- Timing ----------
-// The last message that went out through the queue: when, from whom,
+// State row of a circle's last message out. The default circle used "lastSent" before
+// circles existed; that row is still read until the next message goes out.
+const lastSentKey = (circleId) => `lastSent-${circleId}`;
+
+// The last message that went out through a circle's queue: when, from whom,
 // and the senders in the order they last had a message out (oldest first, for taking turns)
-async function lastSent() {
-  const entry = await getOrNull(await table('State'), 'state', 'lastSent');
+async function lastSent(circleId = DEFAULT_CIRCLE) {
+  const state = await table('State');
+  let entry = await getOrNull(state, 'state', lastSentKey(circleId));
+  if (!entry && circleId === DEFAULT_CIRCLE) entry = await getOrNull(state, 'state', 'lastSent');
   let turns = [];
   try { turns = JSON.parse(entry?.turns || '[]'); } catch {}
   return {
@@ -98,13 +109,19 @@ async function lastSent() {
   };
 }
 
+// Remembers a message that went out through the queue (dispatch)
+async function saveLastSent(circleId, { at, from, turns }) {
+  const state = await table('State');
+  await state.upsertEntity({ partitionKey: 'state', rowKey: lastSentKey(circleId), at, from, turns: JSON.stringify(turns) }, 'Replace');
+}
+
 // Turns after a message from "from" went out: it moves to the end (kept short)
 function nextTurns(turns, from) {
   return [...turns.filter((f) => f !== from), from].slice(-50);
 }
 
-async function lastSentAt() {
-  return (await lastSent()).at;
+async function lastSentAt(circleId = DEFAULT_CIRCLE) {
+  return (await lastSent(circleId)).at;
 }
 
 // Earliest time (ms) the next message may go out, quiet hours not yet considered
@@ -172,5 +189,5 @@ function schedule(ordered, settings, last) {
 module.exports = {
   QUEUE_MODES, GAP_CHOICES, GUARANTEE_HOURS,
   queueSettings, saveQueueSettings, sortKey, queuedMessages, parkedMessages, frontOrder, releaseDueParked,
-  lastSent, lastSentAt, nextTurns, nextSlot, pickNext, predictedOrder, schedule,
+  lastSent, lastSentKey, saveLastSent, lastSentAt, nextTurns, nextSlot, pickNext, predictedOrder, schedule,
 };
