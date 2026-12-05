@@ -85,11 +85,17 @@ textarea{font-family:"CircleCast Emoji",ui-monospace,monospace;width:100%;height
 label.field{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted)}
 .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .grow{flex:1;min-width:0}
-.palette{display:flex;gap:8px;flex-wrap:wrap}
-.palette button{width:34px;height:34px;min-height:0;padding:0;border-radius:50%;border:2px solid transparent}
-.palette button[aria-pressed="true"]{border-color:var(--fg);box-shadow:0 0 0 2px var(--bg) inset}
-.palette button.used{opacity:.35}
-.palette button.none{background:transparent;border:2px dashed var(--line2);color:var(--muted);font-size:12px}
+.picker{display:flex;flex-direction:column;gap:10px}
+.picker .hue{-webkit-appearance:none;appearance:none;width:100%;height:18px;border-radius:9px;padding:0;min-height:0;border:1px solid var(--line2);cursor:pointer}
+.picker .hue::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:var(--sel,#000);border:3px solid var(--fg);box-shadow:0 0 0 2px var(--bg)}
+.picker .hue::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--sel,#000);border:3px solid var(--fg)}
+.picker .hue.off{opacity:.35}
+.picker .line{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.picker .chip{padding:5px 12px;min-height:0;font-size:13px;background:transparent;color:var(--soft);border:1px solid var(--line2);border-radius:99px}
+.picker .chip[aria-pressed="true"]{border-color:var(--fg);color:var(--fg)}
+.picker .prev{display:inline-flex;align-items:center;gap:8px;font-weight:600}
+.picker .ring{width:26px;height:26px;border-radius:50%;border:3px solid var(--c);display:grid;place-items:center}
+.picker .ring::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
 .circle-card .top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .circle-card .top b{font-size:16px}
 .actions{display:flex;gap:8px;flex-wrap:wrap}
@@ -181,7 +187,7 @@ button.icon.danger:hover{color:var(--err);border-color:var(--err)}
     <div class="edit" style="border:0;padding:0;margin:0">
       <label class="field"><span>Name</span><input id="newName" maxlength="40" placeholder="z. B. Uni-Runde"></label>
       <label class="field"><span>Kennung (höchstens <span class="tagMax">10</span> Zeichen, erscheint auf Betreiber-Pagern)</span><input id="newTag" maxlength="20" placeholder="z. B. UNI"></label>
-      <div class="field">Farbe<div class="palette" id="newColor"></div></div>
+      <div class="field">Farbe<div id="newColor"></div></div>
     </div>
     <div class="row"><button id="createCircle">Anlegen</button><button class="ghost" id="cancelCreate">Abbrechen</button></div>
     <div id="createMsg" class="msg hidden"></div>
@@ -460,27 +466,73 @@ function statusCell(c) {
 
 // ---------- Circles ----------
 let newColor = '';
-function palette(box, current, used, onPick) {
-  box.replaceChildren();
-  const none = el('button', 'none', '–'); none.type = 'button'; none.title = 'Keine Farbe';
-  none.setAttribute('aria-pressed', String(!current));
-  none.addEventListener('click', () => onPick(''));
-  box.append(none);
+// Colour picker: a hue slider over the circle colours (same lightness, none near teal or amber,
+// exactly what the display shows), plus white and "none". used: colour -> name of a circle that has it.
+const hued = () => data.palette.filter((p) => p.hue !== null);
+const colorEntry = (color) => data.palette.find((p) => p.color === color);
+// A colour from before the hue slider (or anything not in the list): the closest one of the list
+function snapColor(color) {
+  if (!color || colorEntry(color)) return color;
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [r, g, b] = rgb(color);
+  let best = data.palette[0];
   for (const p of data.palette) {
-    const b = el('button'); b.type = 'button'; b.style.background = p.color; b.title = p.name + (used.has(p.color) ? ' (schon vergeben)' : '');
-    b.setAttribute('aria-label', p.name);
-    b.setAttribute('aria-pressed', String(current === p.color));
-    if (used.has(p.color) && current !== p.color) b.classList.add('used');
-    b.addEventListener('click', () => onPick(p.color));
-    box.append(b);
+    const [pr, pg, pb] = rgb(p.color);
+    const [br, bg, bb] = rgb(best.color);
+    if ((pr - r) ** 2 + (pg - g) ** 2 + (pb - b) ** 2 < (br - r) ** 2 + (bg - g) ** 2 + (bb - b) ** 2) best = p;
   }
+  return best.color;
 }
-const usedColors = (except) => new Set(data.circles.filter((c) => c.id !== except && c.color).map((c) => c.color));
+function palette(box, current, used, onPick) {
+  box.className = 'picker';
+  box.replaceChildren();
+  const list = hued();
+  const slider = el('input', 'hue');
+  slider.type = 'range'; slider.min = 0; slider.max = list.length - 1; slider.step = 1;
+  slider.setAttribute('aria-label', 'Farbton');
+  slider.style.background = 'linear-gradient(90deg,' + list.map((p, i) => p.color + ' ' + (i / (list.length - 1) * 100).toFixed(1) + '%').join(',') + ')';
+  const idx = list.findIndex((p) => p.color === current);
+  slider.value = idx >= 0 ? idx : 0;
+  slider.classList.toggle('off', idx < 0);
+  slider.style.setProperty('--sel', idx >= 0 ? current : '#000');
+  slider.addEventListener('input', () => {
+    const p = list[Number(slider.value)];
+    slider.style.setProperty('--sel', p.color);
+    slider.classList.remove('off');
+    preview(p.color);
+  });
+  // The picker updates itself in place (keeps the focus, so arrow keys go on); onPick only stores
+  slider.addEventListener('change', () => { setPressed(null); onPick(list[Number(slider.value)].color); });
+  const white = data.palette.find((p) => p.hue === null);
+  const whiteBtn = el('button', 'chip', white.name); whiteBtn.type = 'button';
+  whiteBtn.setAttribute('aria-pressed', String(current === white.color));
+  whiteBtn.addEventListener('click', () => { palette(box, white.color, used, onPick); onPick(white.color); });
+  const none = el('button', 'chip', 'Keine'); none.type = 'button';
+  none.setAttribute('aria-pressed', String(!current));
+  none.addEventListener('click', () => { palette(box, '', used, onPick); onPick(''); });
+  const setPressed = (btn) => { for (const b of [whiteBtn, none]) b.setAttribute('aria-pressed', String(b === btn)); };
+  const prev = el('span', 'prev');
+  const note = el('span', 'meta');
+  function preview(color) {
+    const entry = colorEntry(color);
+    prev.replaceChildren();
+    if (!color) { prev.append(el('span', 'meta', 'ohne Farbe: Betreiber-Pager zeigen den Circle neutral')); note.textContent = ''; return; }
+    const ring = el('span', 'ring'); ring.style.setProperty('--c', color);
+    const label = el('span', null, entry ? entry.name : color); label.style.color = color;
+    prev.append(ring, label);
+    note.textContent = used.has(color) ? 'auch bei ' + used.get(color) : '';
+  }
+  preview(current);
+  const line1 = el('div', 'line'); line1.append(prev, note);
+  const line2 = el('div', 'line'); line2.append(whiteBtn, none);
+  box.append(slider, line1, line2);
+}
+const usedColors = (except) => new Map(data.circles.filter((c) => c.id !== except && c.color).map((c) => [c.color, c.name]));
 
 function renderCircles() {
   document.querySelectorAll('.tagMax').forEach((e) => { e.textContent = data.tagMax; });
   $('circlesInfo').textContent = data.circles.length + (data.circles.length === 1 ? ' Circle' : ' Circles');
-  palette($('newColor'), newColor, usedColors(null), (c) => { newColor = c; renderCircles(); });
+  palette($('newColor'), newColor, usedColors(null), (c) => { newColor = c; });
   const list = $('circleList');
   // Keep open edit forms and shown links across the automatic refresh
   const open = new Set([...list.querySelectorAll('[data-open]')].map((e) => e.dataset.open));
@@ -526,11 +578,11 @@ function circleCard(c, editing) {
     const tagIn = el('input'); tagIn.value = c.tag; tagIn.maxLength = 20; tagIn.placeholder = 'ohne';
     const l1 = el('label', 'field', 'Name'); l1.append(nameIn);
     const l2 = el('label', 'field', 'Kennung (höchstens ' + data.tagMax + ' Zeichen)'); l2.append(tagIn);
-    let color = c.color;
-    const pal = el('div', 'palette');
-    const pick = (col) => { color = col; palette(pal, color, usedColors(c.id), pick); };
-    pick(color);
+    let color = snapColor(c.color);   // older colours move to the closest one of the list
+    const pal = el('div');
+    palette(pal, color, usedColors(c.id), (col) => { color = col; });
     const l3 = el('div', 'field', 'Farbe'); l3.append(pal);
+    if (c.color && color !== c.color) l3.append(el('span', 'meta', 'Die bisherige Farbe gibt es so nicht mehr, beim Speichern wird die nächstliegende genommen.'));
     const apps = el('input'); apps.type = 'checkbox'; apps.className = 'switch'; apps.checked = c.appsSwitch; apps.disabled = c.appsBySetting;
     const l4 = el('label', 'field', 'App und Home Assistant erlauben'); l4.append(apps);
     if (c.appsBySetting) l4.append(el('span', 'meta', 'Fest an über die App-Einstellung APPS_ALLOWED'));

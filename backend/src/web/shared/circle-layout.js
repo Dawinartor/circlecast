@@ -18,11 +18,29 @@
   const OWN_DOT_R = 4;           // teal dot on the sender's own pager (firmware: showOwnMessage)
   const COLORS = { text: '#ffffff', own: '#1d9e75', announce: '#ef9f27', error: '#ff0000' };
   // Circle colours for operator pagers that receive every circle (logo, tag and ring in this colour,
-  // Patch 71). Teal and amber are taken: own message and announcement.
-  const PALETTE = [
-    { color: '#4C8DFF', name: 'Blau' }, { color: '#A67CFF', name: 'Violett' }, { color: '#FF6FB0', name: 'Pink' },
-    { color: '#FF5D5D', name: 'Rot' }, { color: '#F4DC4A', name: 'Gelb' }, { color: '#3FD6EA', name: 'Cyan' },
-    { color: '#A8E45A', name: 'Lime' }, { color: '#E8EFEC', name: 'Weiß' },
+  // Patch 71). 18 hues of equal lightness (OKLCH 0.72, so each is equally readable on black), none
+  // near teal (own message) or amber (announcement), rounded to the display's RGB565, plus white.
+  // Made by backend/scripts/circle-colors.mjs; fixed values, so backend, pages and firmware agree.
+  const CIRCLE_COLORS = [
+    { hue: 0, color: '#FF699C', name: 'Himbeere' },
+    { hue: 15, color: '#FF6D84', name: 'Koralle' },
+    { hue: 30, color: '#FF7163', name: 'Rot' },
+    { hue: 45, color: '#FF7531', name: 'Orange' },
+    { hue: 105, color: '#B5AA00', name: 'Senf' },
+    { hue: 120, color: '#94B200', name: 'Limette' },
+    { hue: 135, color: '#6BBE31', name: 'Grün' },
+    { hue: 195, color: '#00BABD', name: 'Türkis' },
+    { hue: 210, color: '#00BACE', name: 'Cyan' },
+    { hue: 225, color: '#00B6E7', name: 'Himmelblau' },
+    { hue: 240, color: '#10AEFF', name: 'Blau' },
+    { hue: 255, color: '#63A6FF', name: 'Kornblume' },
+    { hue: 270, color: '#849EFF', name: 'Lavendel' },
+    { hue: 285, color: '#9C96FF', name: 'Flieder' },
+    { hue: 300, color: '#B58AFF', name: 'Violett' },
+    { hue: 315, color: '#CE79F7', name: 'Orchidee' },
+    { hue: 330, color: '#E771DE', name: 'Magenta' },
+    { hue: 345, color: '#F76DBD', name: 'Pink' },
+    { hue: null, color: '#EFEFEF', name: 'Weiß' },
   ];
   const TAG_MAX = 10;   // circle tag under the message on operator pagers
 
@@ -331,5 +349,5 @@
     document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') setOpen(false); });
   }
 
-  return { EMOJIS, PALETTE, TAG_MAX, emojisFor, normalize, length, unsupported, emojiOnly, layout, fits, render, setAssetBase, loadEmojis, emojiPicker };
+  return { EMOJIS, CIRCLE_COLORS, TAG_MAX, emojisFor, normalize, length, unsupported, emojiOnly, layout, fits, render, setAssetBase, loadEmojis, emojiPicker };
 });

@@ -133,7 +133,7 @@ function validate(patch) {
   }
   if (patch.color !== undefined) {
     const color = String(patch.color).toUpperCase();
-    if (color && !CircleLayout.PALETTE.some((p) => p.color === color)) return { error: 'Diese Farbe gibt es nicht.' };
+    if (color && !CircleLayout.CIRCLE_COLORS.some((c) => c.color === color)) return { error: 'Diese Farbe gibt es nicht. Bitte eine aus der Auswahl nehmen.' };
     values.color = color;
   }
   return { values };

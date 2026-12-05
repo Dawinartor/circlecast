@@ -97,7 +97,7 @@ async function view({ query, context }) {
       health,
       release: manifest ? { version: manifest.version, createdAt: manifest.createdAt ?? null, chips: Object.keys(manifest.builds) } : null,
       iot: { day: iotUsage.utcDay(), total, byBucket: usage, limit: IOT_DAILY, warnAt: Math.round(IOT_DAILY * IOT_WARN) },
-      palette: CircleLayout.PALETTE,
+      palette: CircleLayout.CIRCLE_COLORS,   // the colours a circle can have (hue slider and white)
       tagMax: CircleLayout.TAG_MAX,
       circles: circles.map((c) => ({
         id: c.id, name: c.name, tag: c.tag, color: c.color, status: c.status, createdAt: c.createdAt,
