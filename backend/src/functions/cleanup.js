@@ -1,7 +1,7 @@
 // Daily cleanup at 06:30 Europe/Berlin, before quiet hours end:
 //   Devices   pagers offline for more than DEVICE_OFFLINE_DAYS are removed, like "Entfernen"
 //   Pairings  PINs past their 15 minutes, redeemed or not (a redeemed pager is in Devices)
-//   Throttle  failed-PIN counters whose minute is long over
+//   Throttle  failed-PIN counters whose minute is long over, IoT usage counters older than a week
 //   Messages  sent and cancelled messages older than RETENTION_DAYS; queued and parked ones always stay
 //   Twins     "lastMessage" older than RETENTION_DAYS is removed; "retentionDays" is kept in
 //             sync, so the pagers drop their stored message after the same time, and "quiet"
@@ -13,6 +13,7 @@ const { app } = require('@azure/functions');
 const { table, registry, deleteWhere } = require('../lib/clients');
 const { queryTwins } = require('../lib/twins');
 const { pairedDeviceIds } = require('../lib/delivery');
+const iotUsage = require('../lib/iot-usage');
 const { beat } = require('../lib/heartbeat');
 const { removeDevice } = require('../lib/devices');
 const { RULES, quietTwin, berlinParts, retentionCutoff, messageTime } = require('../lib/rules');
@@ -20,6 +21,7 @@ const { RULES, quietTwin, berlinParts, retentionCutoff, messageTime } = require(
 const DAY_MS = 24 * 60 * 60_000;
 const DEVICE_OFFLINE_DAYS = 60;
 const THROTTLE_KEEP_MS = 60 * 60_000;
+const IOT_USAGE_KEEP_DAYS = 7;   // per-circle IoT counters (lib/iot-usage.js)
 const CLEANUP_HOUR = 6;   // Europe/Berlin, the timer fires at :30
 
 // Newest sign of life of a pager: last activity or state change in IoT Hub, or the pairing.
@@ -116,7 +118,9 @@ async function runCleanup(context) {
   const result = {
     devices: await step('Devices', () => removeOfflineDevices(context), context),
     pairings: await step('Pairings', () => deleteWhere('Pairings', `PartitionKey eq 'pin' and expiresAt lt '${nowIso}'`), context),
-    throttle: await step('Throttle', () => deleteWhere('Throttle', `PartitionKey eq 'claim' and RowKey lt '${throttleBefore}'`), context),
+    throttle: await step('Throttle', async () =>
+      await deleteWhere('Throttle', `PartitionKey eq 'claim' and RowKey lt '${throttleBefore}'`) +
+      await deleteWhere('Throttle', `PartitionKey eq '${iotUsage.PARTITION}' and RowKey lt '${iotUsage.utcDay(new Date(now - IOT_USAGE_KEEP_DAYS * 86_400_000))}'`), context),
     // Row keys start with the time in ms ("1764488400000-a1b2c3"), so they compare like times
     messages: await step('Messages', () => deleteWhere('Messages',
       `PartitionKey eq 'msg' and RowKey lt '${retentionCutoff()}' and status ne 'queued' and status ne 'parked'`), context),

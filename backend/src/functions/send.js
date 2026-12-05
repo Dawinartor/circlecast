@@ -124,10 +124,10 @@ async function statusFor(deviceId, sender, { details = false } = {}) {
 // Tells the sending pager that the message is queued, so it can leave the send QR.
 // Short expiry: a confirmation that arrives minutes later would only confuse.
 // Failures are logged but never fail the request, the message is queued either way.
-async function confirmToPager(deviceId, context) {
+async function confirmToPager(deviceId, circleId, context) {
   try {
     const payload = JSON.stringify({ type: 'queued' });   // no time on purpose: when it appears stays a surprise
-    await deliverTo([deviceId], () => payload, context, { expiresInMs: 60_000 });
+    await deliverTo([deviceId], () => payload, context, { expiresInMs: 60_000, bucket: circleId });
   } catch (err) {
     context.warn(`Confirmation to ${deviceId} failed: ${err.message}`);
   }
@@ -187,7 +187,7 @@ app.http('send', {
 
     context.log(`Queued message from ${body.device}`);
     const after = await statusFor(body.device, sender);
-    await confirmToPager(body.device, context);
+    await confirmToPager(body.device, circle.id, context);
     return { status: 202, jsonBody: { ok: true, status: after } };
   },
 });
@@ -265,7 +265,7 @@ app.http('standbyPreview', {
     }
     try {
       const payload = JSON.stringify({ type: 'standby-preview', seconds: PREVIEW_SECONDS });
-      const { delivered } = await deliverTo([body.device], () => payload, context, { expiresInMs: 20_000 });
+      const { delivered } = await deliverTo([body.device], () => payload, context, { expiresInMs: 20_000, bucket: circleOf(sender) });
       if (!delivered) throw new Error('not delivered');
     } catch (err) {
       context.warn(`Standby preview for ${body.device} failed: ${err.message}`);

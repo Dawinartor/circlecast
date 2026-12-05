@@ -204,6 +204,7 @@ Alle optional, als App-Einstellungen der Function App. Eine geänderte Einstellu
 | `GAP_MINUTES` | 60 | Abstand zwischen zwei Nachrichten im Circle, bis in der Admin-Seite einer gewählt ist (15, 30, 45 oder 60) |
 | `QUIET_FROM` / `QUIET_UNTIL` | 22 / 7 | Nachtruhe (Stunde, Europe/Berlin). Gleiche Werte schalten sie ab. Die Pager gehen währenddessen in den Standby: mit eigener Helligkeit (20 %, sofern auf der Sende-Seite nicht anders gewählt), nur was von Logo, Uhrzeit und Datum gewählt ist, neue Nachrichten erscheinen danach. Geänderte Zeiten erfahren sie beim Koppeln, mit dem täglichen Aufräumen und sobald jemand die Nachtruhe-Anzeige speichert. |
 | `RETENTION_DAYS` | 14 | Tage, die eine Nachricht aufbewahrt wird: im Verlauf der Admin-Seite, in den Device Twins und auf den Pagern |
+| `TWIN_ONLY` | false | `true`: Pager ab Firmware v0.6.0 bekommen Circle-Nachrichten nur noch über ihren Device Twin (`lastMessage`) statt als Cloud-to-Device-Nachricht plus Twin. Halbiert die IoT-Hub-Einheiten pro Nachricht und Pager (gemessen, siehe `monitoring/README.de.md`). Ältere Pager bekommen weiter beides. |
 
 Nachrichten müssen außerdem auf das runde Display passen. Die Sende-Seite sperrt Text, der nicht passt, und das Backend prüft noch einmal.
 

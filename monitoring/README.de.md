@@ -70,6 +70,8 @@ az monitor metrics alert create --name alert-circlecast-iothub-quota --resource-
 
 Oder im Portal: IoT Hub → Monitoring → **Alerts** → **Create** → **Alert rule** → Signal **Total number of messages used**, Aggregation **Maximum**, Operator **Greater than**, Schwelle **6000**, Prüfung alle **1 hour**, Lookback **1 hour** → Aktionsgruppe `ag-circlecast-alerts`.
 
+**Pro Circle:** Das Backend zählt zusätzlich die Einheiten, die seine Zustellungen verursachen, pro Circle und UTC-Tag (Tabelle `Throttle`, Partition `iot`, Zeilen `<Datum>-<Circle>`, `system` für alles ohne Circle, 7 Tage aufbewahrt). Gezählt werden nur Cloud-to-Device-Nachrichten und `lastMessage`-Twin-Updates (eine Einheit je angefangene 0,5 KB); Reconnects, Twin-Lesen und -Abfragen und andere Twin-Updates nicht. Die Metrik oben bleibt der echte Gesamtwert.
+
 ### Kosten einer Circle-Nachricht
 
 Jede Circle-Nachricht geht heute zweimal an jeden Pager: als Cloud-to-Device-Nachricht (erscheint sofort) und als desired property `lastMessage` im Twin (für Pager, die länger aus waren, als IoT Hub die Nachricht aufhebt). `backend/scripts/iot-cost-test.mjs` misst, was jeder Weg kostet, mit denselben Funktionen wie `dispatch` und mit Testnachrichten an **einen** Testpager:

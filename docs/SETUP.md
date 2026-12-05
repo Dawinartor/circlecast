@@ -206,6 +206,7 @@ All optional, set them as app settings on the Function App. Changing a setting r
 | `GAP_MINUTES` | 60 | gap between two messages in the circle, until one is chosen on the admin page (15, 30, 45 or 60) |
 | `QUIET_FROM` / `QUIET_UNTIL` | 22 / 7 | quiet hours (hour of day, Europe/Berlin). Equal values switch them off. The pagers go into standby meanwhile: at their own brightness (20 % unless changed on the send page), showing only what was chosen of logo, time and date, new messages appear afterwards. They learn changed hours at pairing, with the daily cleanup and whenever someone saves the standby choice. |
 | `RETENTION_DAYS` | 14 | days a message is kept: in the history on the admin page, in the device twins and on the pagers |
+| `TWIN_ONLY` | false | `true`: pagers from firmware v0.6.0 on get circle messages only through their device twin (`lastMessage`) instead of a cloud-to-device message plus the twin. Halves the IoT Hub units per message and pager (measured, see `monitoring/README.md`). Older pagers keep getting both. |
 
 Messages also have to fit on the round display. The send page blocks text that doesn't fit, and the backend checks again.
 

@@ -293,7 +293,7 @@ app.http('manage-instant', {
     const now = new Date();
     const rowKey = `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`;
     const payload = JSON.stringify({ id: rowKey, text, own: false, showSeconds: INSTANT_SECONDS });
-    const { delivered, recipients } = await deliverToAll(() => payload, context, { expiresInMs: INSTANT_SECONDS * 1000 });
+    const { delivered, recipients } = await deliverToAll(() => payload, context, { circleId: CIRCLE, expiresInMs: INSTANT_SECONDS * 1000 });
 
     // Kept in the history, but does not touch lastSent: the queue keeps its own rhythm
     const messages = await table('Messages');

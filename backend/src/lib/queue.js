@@ -57,6 +57,18 @@ async function queuedMessages(circleId = DEFAULT_CIRCLE) {
   return (await listByStatus('queued', circleId)).sort(byQueueOrder);
 }
 
+// Waiting messages of all circles at once, each list in queue order: Map circleId -> messages.
+// One table query for the timer instead of one per circle.
+async function queuedByCircle() {
+  const byCircle = new Map();
+  for (const m of (await listByStatus('queued', null)).sort(byQueueOrder)) {
+    const circleId = circleOf(m);
+    if (!byCircle.has(circleId)) byCircle.set(circleId, []);
+    byCircle.get(circleId).push(m);
+  }
+  return byCircle;
+}
+
 // Parked messages of a circle (null = all), the ones with the earliest release first, those without a time last
 async function parkedMessages(circleId = DEFAULT_CIRCLE) {
   const list = await listByStatus('parked', circleId);
@@ -188,6 +200,6 @@ function schedule(ordered, settings, last) {
 
 module.exports = {
   QUEUE_MODES, GAP_CHOICES, GUARANTEE_HOURS,
-  queueSettings, saveQueueSettings, sortKey, queuedMessages, parkedMessages, frontOrder, releaseDueParked,
+  queueSettings, saveQueueSettings, sortKey, queuedMessages, queuedByCircle, parkedMessages, frontOrder, releaseDueParked,
   lastSent, lastSentKey, saveLastSent, lastSentAt, nextTurns, nextSlot, pickNext, predictedOrder, schedule,
 };
