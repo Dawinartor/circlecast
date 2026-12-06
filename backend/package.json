@@ -15,6 +15,7 @@
     "@azure/functions": "^4.17.1",
     "@azure/identity": "^4.14.1",
     "azure-iothub": "^1.16.6",
+    "fast-xml-parser": "^5.12.1",
     "web-push": "^4.0.0"
   }
 }

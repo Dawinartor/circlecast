@@ -20,6 +20,7 @@ const { twinValue } = require('./countdown');
 const channelsLib = require('./channels');
 const { publish, sentToday: channelSentToday } = require('./channel-publish');
 const iotBudget = require('./iot-budget');
+const feeds = require('./feeds');
 const CircleLayout = require('../web/shared/circle-layout');
 const {
   DEFAULT_CIRCLE, circleOf, getCircle, listCircles, saveCircle, appsAllowed, createCircle, deleteCircleRow,
@@ -126,6 +127,7 @@ async function view({ query, context }) {
       // Channels (Patch 76): each with its grants per circle and today's messages
       channels: await Promise.all(channels.map(async (ch) => ({
         ...ch,
+        feed: ch.type === 'rss' ? await feeds.feedStatus(ch.id) : null,   // Patch 77: last fetch, "Fehler" after 3 failures
         grants: await Promise.all(grants.filter((g) => g.channelId === ch.id).map(async (g) => ({ ...g, sentToday: await channelSentToday(g.circleId, ch.id) }))),
       }))),
       channelLimits: { maxPerDay: channelsLib.MAX_PER_DAY, maxActive: channelsLib.MAX_ACTIVE },
@@ -284,14 +286,18 @@ async function announceAll({ body, context }) {
 // ---------- Channels (Patch 76) ----------
 
 async function channelCreate({ body, context }) {
-  const { channel, error } = await channelsLib.createChannel({ name: body.name, tag: body.tag ?? '', color: body.color ?? '' });
+  const type = body.type === 'rss' ? 'rss' : 'manual';
+  const { channel, error } = await channelsLib.createChannel({
+    name: body.name, tag: body.tag ?? '', color: body.color ?? '', type,
+    ...(type === 'rss' ? { source: body.source ?? '', rules: body.rules ?? {} } : {}),
+  });
   if (error) return { status: 400, jsonBody: { error } };
   context.log(`Admin created channel ${channel.id}`);
   return { jsonBody: { ok: true, channel } };
 }
 
 async function channelUpdate({ body, context }) {
-  const patch = Object.fromEntries(['name', 'tag', 'color', 'status'].filter((k) => body[k] !== undefined).map((k) => [k, body[k]]));
+  const patch = Object.fromEntries(['name', 'tag', 'color', 'status', 'source', 'rules'].filter((k) => body[k] !== undefined).map((k) => [k, body[k]]));
   const { channel, error, status } = await channelsLib.updateChannel(String(body.channelId ?? ''), patch);
   if (error) return { status: status ?? 400, jsonBody: { error } };
   context.log(`Admin updated channel ${channel.id}: ${Object.keys(patch).join(', ')}`);
@@ -318,6 +324,17 @@ async function channelGrant({ body, context }) {
   return { jsonBody: { ok: true, grant } };
 }
 
+// { source, rules }: the newest 5 entries of a feed as the pager would show them, before saving
+async function channelPreview({ body }) {
+  const { values, error } = channelsLib.validateSource(body.source, body.rules);
+  if (error) return { status: 400, jsonBody: { error } };
+  try {
+    return { jsonBody: { ok: true, entries: await feeds.previewFeed(values.source, values.rules) } };
+  } catch (err) {
+    return { status: 400, jsonBody: { error: `Feed nicht lesbar (${err.message}).` } };
+  }
+}
+
 // { channelId, text }: a message into a manual channel; it goes to every circle that has it active
 async function channelPost({ body, context }) {
   const channel = await channelsLib.getChannel(String(body.channelId ?? ''));
@@ -332,6 +349,7 @@ async function channelPost({ body, context }) {
 
 module.exports = {
   OPERATOR_ACTIONS: { 'circle-create': circleCreate, 'circle-update': circleUpdate, 'circle-delete': circleDelete, 'device-update': deviceUpdate, 'announce-all': announceAll,
-    'channel-create': channelCreate, 'channel-update': channelUpdate, 'channel-delete': channelDelete, 'channel-grant': channelGrant, 'channel-post': channelPost },
+    'channel-create': channelCreate, 'channel-update': channelUpdate, 'channel-delete': channelDelete, 'channel-grant': channelGrant, 'channel-post': channelPost,
+    'channel-preview': channelPreview },
   view,
 };

@@ -1,6 +1,8 @@
 // Message channels (Patch 76): content from outside the circle, e.g. a feed (Patch 77) or text
 // the operator writes (type "manual"). Concept: claude/ideen-kanaele.md.
-//   Channels       PK "channel", RK "ch-<6 hex>": name, tag, color, type, status (active/paused)
+//   Channels       PK "channel", RK "ch-<6 hex>": name, tag, color, type (manual / rss), status
+//                  (active/paused); rss (Patch 77): source (feed address, https) and rules (JSON:
+//                  stripPrefixes, stripSuffixes, include, exclude, see lib/feeds/condense.js)
 //   ChannelGrants  PK <circleId>, RK <channelId>: maxPerDay (operator, 0-10), perDay (the circle's
 //                  moderator, 0..maxPerDay; > 0 = active, at most 5 active per circle)
 //   Circles.channelsAllowed  the operator lets the circle have channels at all
@@ -15,7 +17,16 @@ const { table, getOrNull } = require('./clients');
 const MAX_PER_DAY = 10;      // per channel, circle and day
 const MAX_ACTIVE = 5;        // active channels per circle
 const NAME_MAX = 30;
-const TYPES = ['manual'];    // "rss" with Patch 77
+const TYPES = ['manual', 'rss'];
+const RULE_KEYS = ['stripPrefixes', 'stripSuffixes', 'include', 'exclude'];
+const RULE_MAX = 10;         // entries per list
+const RULE_LEN = 40;         // characters per entry
+
+function parseRules(raw) {
+  let r = {};
+  try { r = typeof raw === 'string' && raw ? JSON.parse(raw) : raw && typeof raw === 'object' ? raw : {}; } catch { r = {}; }
+  return Object.fromEntries(RULE_KEYS.map((k) => [k, Array.isArray(r[k]) ? r[k].filter((x) => typeof x === 'string') : []]));
+}
 
 const fromRow = (row) => ({
   id: row.rowKey,
@@ -24,6 +35,8 @@ const fromRow = (row) => ({
   color: row.color || '',
   type: row.type || 'manual',
   status: row.status === 'paused' ? 'paused' : 'active',
+  source: row.source || '',
+  rules: parseRules(row.rules),
   createdAt: row.createdAt ?? null,
 });
 
@@ -68,13 +81,37 @@ function validate(patch) {
     if (!TYPES.includes(patch.type)) return { error: 'Unbekannte Art von Kanal.' };
     values.type = patch.type;
   }
+  if (patch.source !== undefined) {
+    const source = String(patch.source).trim();
+    let url = null;
+    try { url = new URL(source); } catch {}
+    if (!url || url.protocol !== 'https:' || source.length > 500) return { error: 'Bitte eine Feed-Adresse mit https:// angeben.' };
+    values.source = url.href;
+  }
+  if (patch.rules !== undefined) {
+    const rules = {};
+    for (const k of RULE_KEYS) {
+      const items = (Array.isArray(patch.rules?.[k]) ? patch.rules[k] : []).map((x) => String(x).trim()).filter(Boolean);
+      if (items.length > RULE_MAX || items.some((x) => x.length > RULE_LEN)) return { error: `Höchstens ${RULE_MAX} Einträge mit je ${RULE_LEN} Zeichen pro Liste.` };
+      rules[k] = items;
+    }
+    values.rules = JSON.stringify(rules);
+  }
   return { values };
+}
+
+// Feed address and rules on their own (preview before saving): { values: { source, rules } } or { error }
+function validateSource(source, rules) {
+  const { values, error } = validate({ source: source ?? '', rules: rules ?? {} });
+  return error ? { error } : { values: { source: values.source, rules: parseRules(values.rules) } };
 }
 
 async function createChannel(patch) {
   if (patch?.name === undefined) return { error: `Der Name braucht 1 bis ${NAME_MAX} Zeichen.` };
   const { values, error } = validate({ tag: '', color: '', type: 'manual', ...patch });
   if (error) return { error };
+  if (values.type === 'rss' && !values.source) return { error: 'Bitte eine Feed-Adresse mit https:// angeben.' };
+  if (values.type !== 'rss') { delete values.source; delete values.rules; }
   const channels = await table('Channels');
   for (let i = 0; i < 5; i++) {
     const id = `ch-${crypto.randomBytes(3).toString('hex')}`;
@@ -91,7 +128,12 @@ async function updateChannel(id, patch) {
   const { values, error } = validate(patch);
   if (error) return { error };
   delete values.type;   // stays what it was created as
+  if (existing.type !== 'rss') { delete values.source; delete values.rules; }
   await (await table('Channels')).updateEntity({ partitionKey: 'channel', rowKey: existing.id, ...values }, 'Merge');
+  // Another feed: start over (the first fetch only takes note of what is there)
+  if (values.source && values.source !== existing.source) {
+    await (await table('State')).deleteEntity('state', `feed-${existing.id}`).catch((err) => { if (err.statusCode !== 404) throw err; });
+  }
   return { channel: await getChannel(existing.id) };
 }
 
@@ -102,6 +144,7 @@ async function deleteChannel(id) {
   for await (const g of grants.listEntities({ queryOptions: { filter: odata`RowKey eq ${String(id)}` } })) rows.push(g);
   for (const g of rows) await grants.deleteEntity(g.partitionKey, g.rowKey).catch((err) => { if (err.statusCode !== 404) throw err; });
   await (await table('Channels')).deleteEntity('channel', String(id)).catch((err) => { if (err.statusCode !== 404) throw err; });
+  await (await table('State')).deleteEntity('state', `feed-${id}`).catch((err) => { if (err.statusCode !== 404) throw err; });
   return rows.length;
 }
 
@@ -166,7 +209,7 @@ async function removeCircleGrants(circleId) {
 }
 
 module.exports = {
-  MAX_PER_DAY, MAX_ACTIVE, TYPES,
+  MAX_PER_DAY, MAX_ACTIVE, TYPES, RULE_KEYS, parseRules, validateSource,
   listChannels, getChannel, createChannel, updateChannel, deleteChannel,
   allGrants, grantsFor, getGrant, setGrant, setPerDay, removeCircleGrants,
 };

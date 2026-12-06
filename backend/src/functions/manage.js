@@ -33,6 +33,8 @@
 //   POST /api/manage/channel-delete   { channelId }  with its grants; its messages stay until they expire
 //   POST /api/manage/channel-grant    { circleId, channelId, maxPerDay }  0-10, 0 removes the grant
 //   POST /api/manage/channel-post     { channelId, text }  a message into a manual channel
+//   POST /api/manage/channel-preview  { source, rules }  newest 5 entries of a feed as the pager would show them (Patch 77)
+//   POST /api/manage/feeds-run        fetch the feeds right away (defined in feeds.js)
 //   POST /api/manage/mod-link         a new moderator link for the circle (the old one stops working)
 //   POST /api/manage/cleanup          run the daily cleanup right away (defined in cleanup.js, for testing with curl)
 //   POST /api/manage/rollout          offer the current firmware release to all official pagers, tidy old offers

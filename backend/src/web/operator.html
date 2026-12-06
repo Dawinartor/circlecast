@@ -211,7 +211,9 @@ button.icon.danger:hover{color:var(--err);border-color:var(--err)}
       <label class="field"><span>Name</span><input id="chName" maxlength="30" placeholder="z. B. Hinweise"></label>
       <label class="field"><span>Kennung (höchstens <span class="tagMax">10</span> Zeichen, erscheint unten auf dem Pager)</span><input id="chTag" maxlength="20" placeholder="z. B. INFO"></label>
       <div class="field">Farbe<div id="chColor"></div></div>
+      <label class="field"><span>Art</span><select id="chType"><option value="manual">Text von dir</option><option value="rss">RSS- oder Atom-Feed</option></select></label>
     </div>
+    <div id="chFeed" class="hidden"></div>
     <div class="row"><button id="createChannel">Anlegen</button><button class="ghost" id="cancelChannel">Abbrechen</button></div>
     <div id="createChannelMsg" class="msg hidden"></div>
   </div>
@@ -714,6 +716,56 @@ async function createCircle() {
   load();
 }
 
+// ---------- Feed fields (Patch 77): address, rules, preview as the pager shows it ----------
+const RULE_FIELDS = [
+  ['stripPrefixes', 'Am Anfang entfernen', 'z. B. Eilmeldung:'],
+  ['stripSuffixes', 'Am Ende entfernen', 'z. B. | tagesschau.de'],
+  ['include', 'Nur mit diesen Wörtern', 'leer = alle'],
+  ['exclude', 'Nie mit diesen Wörtern', 'z. B. Werbung'],
+];
+function feedFields(ch, tagOf, colorOf) {
+  const box = el('div', 'stack');
+  const url = el('input'); url.type = 'url'; url.placeholder = 'https://…/feed.xml'; url.value = ch ? ch.source : '';
+  const lu = el('label', 'field', 'Feed-Adresse (https)'); lu.append(url);
+  const grid = el('div', 'edit');
+  grid.style.borderTop = '0';
+  const areas = {};
+  for (const [key, label, hint] of RULE_FIELDS) {
+    const t = el('textarea'); t.rows = 2; t.placeholder = hint + ' (eins pro Zeile)';
+    t.value = ch ? (ch.rules[key] || []).join('\n') : '';
+    const l = el('label', 'field', label); l.append(t);
+    grid.append(l);
+    areas[key] = t;
+  }
+  const read = () => ({ source: url.value.trim(), rules: Object.fromEntries(RULE_FIELDS.map(([k]) => [k, areas[k].value.split('\n').map((x) => x.trim()).filter(Boolean)])) });
+  const btn = el('button', 'small ghost', 'Vorschau');
+  const out = el('div', 'stack');
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    out.replaceChildren(el('div', 'meta', 'Feed wird gelesen …'));
+    const { res, body } = await api('channel-preview', read());
+    btn.disabled = false;
+    if (!res.ok) { out.replaceChildren(el('div', 'msg bad', body.error || 'Vorschau fehlgeschlagen.')); return; }
+    out.replaceChildren(el('div', 'meta', 'Die neuesten Einträge, so wie der Pager sie zeigt. Ohne Bild: fällt durch die Regeln weg.'));
+    const row = el('div', 'row'); row.style.flexWrap = 'wrap';
+    for (const e of body.entries) {
+      const fig = el('div', 'stack'); fig.style.width = '150px';
+      if (e.text) {
+        const c = el('canvas'); c.width = c.height = 300; c.style.width = c.style.height = '150px';
+        CircleLayout.render(c, { text: e.text, kind: 'message', circle: { tag: tagOf(), color: colorOf() } });
+        fig.append(c);
+      } else {
+        fig.append(el('div', 'meta', 'fällt weg'));
+      }
+      fig.append(el('div', 'meta', e.title));
+      row.append(fig);
+    }
+    out.append(row);
+  });
+  box.append(lu, grid, btn, out);
+  return { box, read };
+}
+
 // ---------- Channels (Patch 76) ----------
 let newChannelColor = '';
 const channelColors = (except) => new Map(data.channels.filter((x) => x.id !== except && x.color).map((x) => [x.color, x.name]));
@@ -734,8 +786,15 @@ function channelCard(ch, editing) {
   const card = el('div', 'card pad stack circle-card');
   const top = el('div', 'top');
   const name = el('b'); name.append(circleLabel(ch));
-  top.append(name, el('span', 'pill' + (ch.status === 'paused' ? ' amber' : ''), ch.status === 'paused' ? 'Pausiert' : 'Aktiv'), el('span', 'pill neutral', 'Text von dir'));
+  top.append(name, el('span', 'pill' + (ch.status === 'paused' ? ' amber' : ''), ch.status === 'paused' ? 'Pausiert' : 'Aktiv'),
+    el('span', 'pill neutral', ch.type === 'rss' ? 'RSS' : 'Text von dir'));
+  if (ch.feed && ch.feed.state === 'error') top.append(el('span', 'pill amber', 'Fehler'));
   card.append(top);
+  if (ch.type === 'rss') {
+    const f = ch.feed || {};
+    card.append(el('div', 'meta', ch.source + ' · ' + (f.state === 'new' ? 'noch nicht abgerufen' : 'zuletzt gelesen ' + when(f.lastOkAt)) +
+      (f.failures ? ' · ' + f.failures + '× fehlgeschlagen (' + f.lastError + ')' : '') + ' · alle 30 Min., der erste Abruf merkt sich nur, was schon da ist'));
+  }
 
   // Grants: for every circle at most 0-10 a day; what the moderator chose and today's count
   const grants = el('div', 'stack');
@@ -810,28 +869,39 @@ function channelCard(ch, editing) {
     palette(pal, color, channelColors(ch.id), (col) => { color = col; });
     const l3 = el('div', 'field', 'Farbe'); l3.append(pal);
     form.append(l1, l2, l3);
+    const feed = ch.type === 'rss' ? feedFields(ch, () => tagIn.value, () => color) : null;
     const save = el('button', null, 'Speichern');
     const msg2 = el('div', 'msg hidden');
     save.addEventListener('click', async () => {
       save.disabled = true;
-      const { res, body } = await api('channel-update', { channelId: ch.id, name: nameIn.value, tag: tagIn.value, color });
+      const { res, body } = await api('channel-update', { channelId: ch.id, name: nameIn.value, tag: tagIn.value, color, ...(feed ? feed.read() : {}) });
       save.disabled = false;
       msg2.className = 'msg ' + (res.ok ? 'ok' : 'bad'); msg2.textContent = res.ok ? 'Gespeichert.' : body.error || 'Speichern fehlgeschlagen.';
       if (res.ok) { card.removeAttribute('data-open'); toast('Gespeichert'); load(); }
     });
-    card.append(form, save, msg2);
+    card.append(form);
+    if (feed) card.append(feed.box);
+    card.append(save, msg2);
   }
   return card;
 }
 
+let newFeed = null;
+function renderNewFeed() {
+  const rss = $('chType').value === 'rss';
+  show('chFeed', rss);
+  if (rss && !newFeed) { newFeed = feedFields(null, () => $('chTag').value, () => newChannelColor); $('chFeed').replaceChildren(newFeed.box); }
+}
+
 async function createChannel() {
   $('createChannel').disabled = true;
-  const { res, body } = await api('channel-create', { name: $('chName').value, tag: $('chTag').value, color: newChannelColor });
+  const rss = $('chType').value === 'rss';
+  const { res, body } = await api('channel-create', { name: $('chName').value, tag: $('chTag').value, color: newChannelColor, type: rss ? 'rss' : 'manual', ...(rss && newFeed ? newFeed.read() : {}) });
   $('createChannel').disabled = false;
   show('createChannelMsg', true);
   if (!res.ok) { message('createChannelMsg', body.error || 'Anlegen fehlgeschlagen.', false); return; }
   message('createChannelMsg', '„' + body.channel.name + '“ ist angelegt. Jetzt für Circles freigeben.', true);
-  $('chName').value = ''; $('chTag').value = ''; newChannelColor = '';
+  $('chName').value = ''; $('chTag').value = ''; newChannelColor = ''; $('chType').value = 'manual'; newFeed = null; $('chFeed').replaceChildren(); renderNewFeed();
   setTimeout(() => { show('createChannelBox', false); show('createChannelMsg', false); }, 2500);
   load();
 }
@@ -1161,6 +1231,7 @@ $('createCircle').addEventListener('click', createCircle);
 $('newChannel').addEventListener('click', () => { show('createChannelBox', true); $('chName').focus(); });
 $('cancelChannel').addEventListener('click', () => show('createChannelBox', false));
 $('createChannel').addEventListener('click', createChannel);
+$('chType').addEventListener('change', renderNewFeed);
 $('pair').addEventListener('click', pair);
 $('pairCancel').addEventListener('click', () => { stopPin(); show('pairOpen', false); });
 $('rollout').addEventListener('click', rollout);
