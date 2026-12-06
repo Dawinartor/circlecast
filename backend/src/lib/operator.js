@@ -196,16 +196,20 @@ async function deviceUpdate({ body, context }) {
     }
   }
   if (patch.circleId) {
-    // welcomeAt: when it joined its home circle; app / Home Assistant show the new circle's
-    // welcome text until a newer message comes (functions/device.js)
-    const welcomeAt = new Date().toISOString();
-    await devices.updateEntity({ partitionKey: 'device', rowKey: deviceId, ...patch, welcomeAt }, 'Merge');
+    // The welcome text only in a circle the device has never been in (welcomed: circles it was
+    // in, written since 73b; older rows: the circle it is leaving). welcomeAt: when it got it,
+    // "" = none; app / Home Assistant show it until a newer message comes (functions/device.js)
+    const before = welcomedCircles(device);
+    const target = await getCircle(patch.circleId);
+    const welcome = !before.includes(patch.circleId) && !!target?.welcomeText;
+    const welcomeAt = welcome ? new Date().toISOString() : '';
+    const welcomed = [...new Set([...before, patch.circleId])].join(',');
+    await devices.updateEntity({ partitionKey: 'device', rowKey: deviceId, ...patch, welcomeAt, welcomed }, 'Merge');
     await dropListen(deviceId, patch.circleId);   // its new home it hears anyway
     device.circleId = patch.circleId;
-    // A pager gets the new circle's welcome text once, like after pairing (claim.js): only in the
-    // twin, so it can't arrive twice (C2D and twin); the pager shows a message id only once.
-    const target = await getCircle(patch.circleId);
-    if (type === 'pager' && target?.welcomeText) {
+    // A pager gets it like after pairing (claim.js): only in the twin, so it can't arrive twice
+    // (C2D and twin); the pager shows a message id only once.
+    if (type === 'pager' && welcome) {
       const lastMessage = { id: `${Date.parse(welcomeAt)}-welcome`, text: target.welcomeText, own: false };
       await registry.updateTwin(deviceId, { properties: { desired: { lastMessage } } }, '*')
         .catch((err) => context.warn(`Welcome for ${deviceId} not set: ${err.message}`));
@@ -219,6 +223,12 @@ async function deviceUpdate({ body, context }) {
   if (!Object.keys(patch).length) return { jsonBody: { ok: true, unchanged: true } };
   context.log(`Admin updated ${deviceId}: ${JSON.stringify(patch)}${cancelled ? `, cancelled ${cancelled} waiting message(s)` : ''}`);
   return { jsonBody: { ok: true, cancelled } };
+}
+
+// Circles a device has been in (for the welcome text): "welcomed", or the current one on rows from before 73b
+function welcomedCircles(device) {
+  const list = String(device.welcomed ?? '').split(',').filter(Boolean);
+  return list.length ? list : [circleOf(device)];
 }
 
 // Every device of every circle, right now, for 3 minutes (with the two CircleCast circles allowed)

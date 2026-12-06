@@ -93,6 +93,34 @@ test('moving a pager: welcome of the new circle once in the twin, not again for 
   assert.equal(env.t('Messages').all().length, 0);
 });
 
+test('moving back and forth: the welcome of each circle only once, ever', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-06T10:00:00Z') });
+  await saveCircle('c-two', { welcomeText: 'Willkommen bei Zwei' });
+  const { pin, deviceId } = await createPin('c-ooc');
+  await claim({ pin, type: 'pager' });                   // welcome of c-ooc at pairing
+  const twinWrites = () => env.iot.twinUpdates.filter((u) => u.deviceId === deviceId && u.patch.properties.desired.lastMessage).length;
+  assert.equal(twinWrites(), 1);
+
+  t.mock.timers.setTime(Date.parse('2026-12-06T10:01:00Z'));
+  await move(deviceId, 'c-two');
+  assert.equal(env.iot.desired(deviceId).lastMessage.text, 'Willkommen bei Zwei');
+  assert.equal(twinWrites(), 2);
+
+  for (const [i, c] of ['c-ooc', 'c-two', 'c-ooc', 'c-two'].entries()) {
+    t.mock.timers.setTime(Date.parse('2026-12-06T10:02:00Z') + i * 60_000);
+    await move(deviceId, c);
+  }
+  assert.equal(twinWrites(), 2, 'no welcome again after the first time in each circle');
+  assert.equal(env.t('Devices').get('device', deviceId).welcomed, 'c-ooc,c-two');
+});
+
+test('rows from before 73b: the circle it leaves counts as already welcomed', async () => {
+  env.addDevice('pager-old1', { circleId: 'c-ooc' });   // no "welcomed"
+  await move('pager-old1', 'c-two');
+  await move('pager-old1', 'c-ooc');
+  assert.equal(env.iot.desired('pager-old1').lastMessage, undefined);
+});
+
 test('moving into a circle without welcome text sets nothing', async () => {
   env.addDevice('pager-m2', { circleId: 'c-ooc' });
   await move('pager-m2', 'c-two');
@@ -114,6 +142,12 @@ test('moving an app: welcome with a new id, the same on every call, gone after a
 
   t.mock.timers.setTime(Date.parse('2026-12-06T13:00:00Z'));
   env.t('State').put({ partitionKey: 'state', rowKey: 'latest-c-ooc', messageKey: '3000-c', text: 'echt', from: 'pager-x', sentAt: '2026-12-06T13:00:00Z' });
+  assert.equal((await latest(headers)).jsonBody.message.text, 'echt');
+
+  // away and back: c-ooc already welcomed it, the newest message stays
+  await move(dev.deviceId, 'c-two');
+  t.mock.timers.setTime(Date.parse('2026-12-06T14:00:00Z'));
+  await move(dev.deviceId, 'c-ooc');
   assert.equal((await latest(headers)).jsonBody.message.text, 'echt');
 });
 

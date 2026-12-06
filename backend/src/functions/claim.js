@@ -79,7 +79,7 @@ app.http('claim', {
       const token = newToken();
       const now = new Date().toISOString();
       try {
-        await devices.upsertEntity({ partitionKey: 'device', rowKey: deviceId, type, circleId, tokenHash: hashToken(token), createdAt: now, lastSeen: now }, 'Replace');
+        await devices.upsertEntity({ partitionKey: 'device', rowKey: deviceId, type, circleId, welcomed: circleId, tokenHash: hashToken(token), createdAt: now, lastSeen: now }, 'Replace');
       } catch (err) {
         await pairings.updateEntity({ partitionKey: 'pin', rowKey: pin, used: false }, 'Merge', { etag: claimed.etag }).catch(() => {});
         context.error(`Could not create ${type} device ${deviceId}: ${err.message}`);
@@ -108,6 +108,7 @@ app.http('claim', {
       rowKey: deviceId,
       type: 'pager',
       circleId,   // the circle of the PIN
+      welcomed: circleId,   // circles it has been in: the welcome text comes once per circle (lib/operator.js)
       createdAt: new Date().toISOString(),
     });
 

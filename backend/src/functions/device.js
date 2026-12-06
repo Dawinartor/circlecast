@@ -7,7 +7,7 @@
 //                             ?after=<at>: also "items", the messages sent since (max. 5).
 //                             A device that joined its circle (paired or moved there) after the
 //                             newest message gets the circle's welcome text instead (Patch 73);
-//                             its id stays the same until the next move, so it is shown once.
+//                             once per circle, and its id stays the same until the next move.
 //   POST /api/device/leave    the device leaves the circle (row and token gone)
 //   GET  /api/device/push     { publicKey } for PushManager.subscribe (null: push not set up)
 //   POST /api/device/push     { subscription }  the app's Web Push subscription (only type "app")
@@ -69,7 +69,8 @@ app.http('device-latest', {
     // Welcome text of the home circle while nothing came after joining it (claim.js, or moved
     // by the operator: welcomeAt, lib/operator.js)
     const homeCircle = await getCircle(home);
-    const joined = auth.sender.welcomeAt || auth.sender.createdAt || '';
+    // welcomeAt "" = moved into a circle it had been in before: no welcome again
+    const joined = (auth.sender.welcomeAt !== undefined ? auth.sender.welcomeAt : auth.sender.createdAt) || '';
     const welcome = Boolean(homeCircle?.welcomeText && joined) && !(newest && String(newest.latest.sentAt) > joined)
       ? { id: `welcome-${auth.deviceId}-${Date.parse(joined)}`, text: homeCircle.welcomeText, own: false, at: joined } : null;
 
