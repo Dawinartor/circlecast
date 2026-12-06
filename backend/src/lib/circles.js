@@ -207,7 +207,10 @@ async function resetCircle(id) {
 // operator page), for the default circle also the app setting APPS_ALLOWED=true (until Patch 70)
 const appsAllowed = (circle) => circle.appsAllowed || (circle.id === DEFAULT_CIRCLE && process.env.APPS_ALLOWED === 'true');
 
+// Forgets every cached circle (tests; a fresh instance starts empty anyway)
+const clearCache = () => cache.clear();
+
 module.exports = {
-  DEFAULT_CIRCLE, QUEUE_MODES, GAP_CHOICES, LIMITS,
+  DEFAULT_CIRCLE, QUEUE_MODES, GAP_CHOICES, LIMITS, clearCache,
   circleOf, getCircle, listCircles, saveCircle, resetCircle, validate, appsAllowed, createCircle, deleteCircleRow,
 };

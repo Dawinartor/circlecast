@@ -8,6 +8,7 @@ So kommt eine Änderung Schritt für Schritt auf die Pager deines Circles. Hinte
 
 ```bash
 git status                          # sauber, nichts übrig
+(cd backend && npm test)            # Backend-Tests grün?
 pio run -d firmware -e c3           # baut es?
 ```
 

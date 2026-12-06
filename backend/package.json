@@ -4,7 +4,8 @@
   "description": "CircleCast backend on Azure Functions: pairing by PIN, sending to the circle, admin page",
   "main": "src/functions/*.js",
   "scripts": {
-    "start": "func start"
+    "start": "func start",
+    "test": "node --test \"test/**/*.test.js\""
   },
   "engines": {
     "node": ">=22"

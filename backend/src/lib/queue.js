@@ -12,6 +12,7 @@
 //
 // Parked messages (status "parked", only the admin's own) wait outside the queue: until a set
 // time, or until the admin releases them. Then they go to the front.
+const { odata } = require('@azure/data-tables');
 const { table, getOrNull } = require('./clients');
 const { nextAllowed, messageTime } = require('./rules');
 const { DEFAULT_CIRCLE, QUEUE_MODES, GAP_CHOICES, circleOf, getCircle, saveCircle } = require('./circles');
@@ -44,7 +45,7 @@ function created(m) {
 async function listByStatus(status, circleId = DEFAULT_CIRCLE) {
   const messages = await table('Messages');
   const list = [];
-  for await (const m of messages.listEntities({ queryOptions: { filter: `PartitionKey eq 'msg' and status eq '${status}'` } })) {
+  for await (const m of messages.listEntities({ queryOptions: { filter: odata`PartitionKey eq 'msg' and status eq ${status}` } })) {
     if (circleId === null || circleOf(m) === circleId) list.push(m);
   }
   return list;
@@ -99,6 +100,34 @@ async function releaseDueParked(now = Date.now()) {
     );
   }
   return due.length;
+}
+
+// ---------- Sending ----------
+// Marks a waiting message as sent before it is delivered. The ETag makes sure nobody changed it
+// since it was read: a moderator cancelling it or pressing "Jetzt senden" at the same moment
+// wins, and the message neither goes out after all nor twice. extra: more fields to set
+// (e.g. kind "priority" for "send now"). Returns true if the message is ours to deliver,
+// false if it changed meanwhile (skip it).
+async function claimForSending(msg, extra = {}) {
+  try {
+    await (await table('Messages')).updateEntity(
+      { partitionKey: 'msg', rowKey: msg.rowKey, status: 'sent', sentAt: new Date().toISOString(), ...extra },
+      'Merge',
+      { etag: msg.etag }
+    );
+    return true;
+  } catch (err) {
+    if (err.statusCode === 412 || err.statusCode === 404) return false;
+    throw err;
+  }
+}
+
+// Delivery failed after claimForSending: the message waits again as before
+async function releaseClaim(msg) {
+  await (await table('Messages')).updateEntity(
+    { partitionKey: 'msg', rowKey: msg.rowKey, status: msg.status, kind: msg.kind ?? '', sentAt: '' },
+    'Merge'
+  );
 }
 
 // ---------- Timing ----------
@@ -200,6 +229,6 @@ function schedule(ordered, settings, last) {
 
 module.exports = {
   QUEUE_MODES, GAP_CHOICES, GUARANTEE_HOURS,
-  queueSettings, saveQueueSettings, sortKey, queuedMessages, queuedByCircle, parkedMessages, frontOrder, releaseDueParked,
+  queueSettings, saveQueueSettings, sortKey, claimForSending, releaseClaim, queuedMessages, queuedByCircle, parkedMessages, frontOrder, releaseDueParked,
   lastSent, lastSentKey, saveLastSent, lastSentAt, nextTurns, nextSlot, pickNext, predictedOrder, schedule,
 };

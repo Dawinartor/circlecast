@@ -6,6 +6,7 @@
 // Managing one circle (queue, pagers, rules) stays in lib/circle-admin.js; the operator page
 // opens the moderator page for that with the function key ("Moderieren").
 const crypto = require('node:crypto');
+const { odata } = require('@azure/data-tables');
 const { table, registry, getOrNull } = require('./clients');
 const { deliverToAll, ALL_CIRCLES } = require('./delivery');
 const { onlineFromSeen } = require('./devices');
@@ -45,7 +46,7 @@ async function view({ query, context }) {
   const [circles, deviceRows, messages, states, usage, health] = await Promise.all([
     listCircles(),
     allRows('Devices', "PartitionKey eq 'device'"),
-    allRows('Messages', `PartitionKey eq 'msg' and RowKey ge '${retentionCutoff()}'`),
+    allRows('Messages', odata`PartitionKey eq 'msg' and RowKey ge ${String(retentionCutoff())}`),
     connectionStates(),
     iotUsage.usage(),
     runHealthChecks(context, { summary: false }),
@@ -170,7 +171,7 @@ async function deviceUpdate({ body, context }) {
     if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
     if (circle.id !== circleOf(device)) {
       const messages = await table('Messages');
-      for (const m of await allRows('Messages', `PartitionKey eq 'msg' and from eq '${deviceId}'`)) {
+      for (const m of await allRows('Messages', odata`PartitionKey eq 'msg' and from eq ${String(deviceId)}`)) {
         if (!WAITING.includes(m.status)) continue;
         try {
           await messages.updateEntity({ partitionKey: 'msg', rowKey: m.rowKey, status: 'cancelled', cancelledAt: new Date().toISOString() }, 'Merge', { etag: m.etag });

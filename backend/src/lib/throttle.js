@@ -15,10 +15,12 @@ const GLOBAL = 'all';
 
 const minuteOf = (date = new Date()) => date.toISOString().slice(0, 16);   // e.g. 2026-12-05T18:05
 
-// Caller's address: the first entry of X-Forwarded-For (set by the Azure front end), without
-// the port. "1.2.3.4:5678" -> "1.2.3.4", "[2001:db8::1]:443" -> "2001:db8::1"
+// Caller's address: the last entry of X-Forwarded-For, without the port. The Azure front end
+// appends the address it sees; everything before it the caller may have sent itself (a forged
+// first entry would otherwise give every request a new address and dodge MAX_PER_IP).
+// "1.2.3.4:5678" -> "1.2.3.4", "[2001:db8::1]:443" -> "2001:db8::1"
 function clientIp(request) {
-  const raw = String(request.headers?.get?.('x-forwarded-for') ?? '').split(',')[0].trim();
+  const raw = String(request.headers?.get?.('x-forwarded-for') ?? '').split(',').pop().trim();
   if (!raw) return 'unknown';
   const v6 = raw.match(/^\[([^\]]+)\](?::\d+)?$/);
   if (v6) return v6[1];

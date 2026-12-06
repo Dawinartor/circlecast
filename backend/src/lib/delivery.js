@@ -8,10 +8,8 @@
 //   ha     nothing: Home Assistant fetches the newest message itself
 // Pagers with "allCircles" (the operator's own) also get the messages of every other circle,
 // as listeners: marked with that circle's tag and color, not counted in "delivered x/y".
-const { Client } = require('azure-iothub');
 const { Message } = require('azure-iothub/dist/common-core/message');
-const { DefaultAzureCredential } = require('@azure/identity');
-const { table, registry } = require('./clients');
+const { table, registry, iotClient } = require('./clients');
 const { queryTwins, cached } = require('./twins');
 const { DEFAULT_CIRCLE, circleOf, getCircle } = require('./circles');
 const iotUsage = require('./iot-usage');
@@ -47,7 +45,7 @@ const firmwareVersions = cached(10 * 60_000, async () => {
 async function deliverTo(deviceIds, payloadFor, context, { expiresInMs, bucket } = {}) {
   const deliveredIds = new Set();
   if (!deviceIds.length) return { delivered: 0, recipients: 0, deliveredIds };
-  const client = Client.fromTokenCredential(process.env.IOTHUB_HOST, new DefaultAzureCredential());
+  const client = iotClient();
   await client.open();
   let units = 0;
   try {

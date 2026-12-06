@@ -11,6 +11,7 @@
 // Actions only for the operator (firmware rollout, cleanup, send link, moderator link) stay in
 // functions/manage.js.
 const crypto = require('node:crypto');
+const { odata } = require('@azure/data-tables');
 const { table, registry, getOrNull } = require('./clients');
 const { deliverToAll, sendCircleMessage } = require('./delivery');
 const { removeDevice, unpairDevices, onlineFromSeen } = require('./devices');
@@ -22,7 +23,7 @@ const { runHealthChecks } = require('./health-checks');
 const { DEFAULT_CIRCLE, circleOf, resetCircle, saveCircle, appsAllowed } = require('./circles');
 const { createPin, pinStatus } = require('./pins');
 
-const { queueSettings, queuedMessages, parkedMessages, lastSent, lastSentKey, nextSlot, predictedOrder, schedule, sortKey, frontOrder } = queueLib;
+const { queueSettings, queuedMessages, parkedMessages, lastSent, lastSentKey, nextSlot, predictedOrder, schedule, sortKey, frontOrder, claimForSending, releaseClaim } = queueLib;
 
 const WAITING = ['queued', 'parked'];   // messages that can still be cancelled or sent now
 const ADMIN_SENDER = 'admin';           // "from" of messages written on the admin or moderator page, never a device ID
@@ -83,7 +84,7 @@ async function firmwareStates({ fresh = false, context } = {}) {
 async function recentHistory(circleId) {
   const messages = await table('Messages');
   const list = [];
-  const filter = `PartitionKey eq 'msg' and RowKey ge '${retentionCutoff()}' and status eq 'sent'`;
+  const filter = odata`PartitionKey eq 'msg' and RowKey ge ${String(retentionCutoff())} and status eq 'sent'`;
   for await (const m of messages.listEntities({ queryOptions: { filter } })) {
     if (circleOf(m) === circleId || m.circleId === ALL_CIRCLES) list.push(m);
   }
@@ -210,24 +211,15 @@ async function sendNow(c) {
   if (!msg) return NO_MESSAGE;
   const messages = await table('Messages');
 
-  // Claim it first (ETag), so it can't be cancelled or sent twice meanwhile
-  try {
-    await messages.updateEntity(
-      { partitionKey: 'msg', rowKey, status: 'sent', kind: 'priority', sentAt: new Date().toISOString() },
-      'Merge',
-      { etag: msg.etag }
-    );
-  } catch (err) {
-    if (err.statusCode === 412) return JUST_SENT;
-    throw err;
-  }
+  // Claim it first (ETag), so it can't be cancelled or sent twice meanwhile (same as the timer)
+  if (!(await claimForSending(msg, { kind: 'priority' }))) return JUST_SENT;
 
   let result;
   try {
     result = await sendCircleMessage(msg, c.context);
   } catch (err) {
     // Nothing went out: put it back into the queue
-    await messages.updateEntity({ partitionKey: 'msg', rowKey, status: msg.status, kind: '', sentAt: '' }, 'Merge');
+    await releaseClaim(msg);
     c.context.error(`Send now failed for ${rowKey}: ${err.message}`);
     return { status: 502, jsonBody: { error: 'Senden fehlgeschlagen, die Nachricht wartet weiter.' } };
   }
@@ -503,7 +495,9 @@ async function reset(c) {
   }
 
   const ids = new Set();
+  const known = new Set();   // every device with a row, whatever its circle
   for await (const d of (await table('Devices')).listEntities({ queryOptions: { filter: "PartitionKey eq 'device'" } })) {
+    known.add(d.rowKey);
     if (mine(c, d)) ids.add(d.rowKey);
   }
   const online = new Set();
@@ -511,7 +505,9 @@ async function reset(c) {
   try {
     const { responseBody } = await registry.list();
     for (const d of responseBody) {
-      if (leftovers) ids.add(d.deviceId);   // only in IoT Hub: belongs to no circle but the default one
+      // Only in IoT Hub, without any row: belongs to no circle, the operator clears it with the
+      // default circle. Pagers of other circles have a row and stay untouched.
+      if (leftovers && !known.has(d.deviceId)) ids.add(d.deviceId);
       if (ids.has(d.deviceId) && d.connectionState === 'Connected') online.add(d.deviceId);
     }
   } catch (err) {

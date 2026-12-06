@@ -1,8 +1,7 @@
 // Removing a pager from the circle. Used by the admin page ("Entfernen", the reset in
 // Wartung) and by the daily cleanup for pagers that have been offline for too long.
-const { Client } = require('azure-iothub');
-const { DefaultAzureCredential } = require('@azure/identity');
-const { table, registry } = require('./clients');
+const { odata } = require('@azure/data-tables');
+const { table, registry, iotClient } = require('./clients');
 
 // Remote reset: asks online pagers to forget the circle (direct method "unpair", firmware
 // main.cpp). A pager answers, drops its IoT Hub credentials and stored message, keeps its
@@ -14,7 +13,7 @@ const { table, registry } = require('./clients');
 async function unpairDevices(deviceIds, context) {
   const confirmed = new Set();
   if (!deviceIds.length) return confirmed;
-  const client = Client.fromTokenCredential(process.env.IOTHUB_HOST, new DefaultAzureCredential());
+  const client = iotClient();
   await Promise.all(deviceIds.map((deviceId) => new Promise((resolve) => {
     const method = { methodName: 'unpair', payload: {}, responseTimeoutInSeconds: 10, connectTimeoutInSeconds: 5 };
     try {
@@ -54,7 +53,7 @@ async function removeDevice(deviceId) {
 
   // Cancel what it still has waiting. ETag: skip a message the timer is delivering right now.
   const messages = await table('Messages');
-  const filter = `PartitionKey eq 'msg' and (status eq 'queued' or status eq 'parked') and from eq '${deviceId}'`;
+  const filter = odata`PartitionKey eq 'msg' and (status eq 'queued' or status eq 'parked') and from eq ${String(deviceId)}`;
   let cancelled = 0;
   for await (const m of messages.listEntities({ queryOptions: { filter } })) {
     try {

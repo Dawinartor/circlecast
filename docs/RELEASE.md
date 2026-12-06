@@ -8,6 +8,7 @@ How a change gets onto the pagers of your circle, step by step. The background, 
 
 ```bash
 git status                          # clean, nothing left over
+(cd backend && npm test)            # backend tests green?
 pio run -d firmware -e c3           # does it build?
 ```
 

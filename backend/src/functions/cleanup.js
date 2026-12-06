@@ -10,6 +10,7 @@
 // Logs only counts, never message texts: Application Insights keeps logs for 90 days.
 // POST /api/manage/cleanup (function key) runs it right away, e.g. for testing.
 const { app } = require('@azure/functions');
+const { odata } = require('@azure/data-tables');
 const { table, registry, deleteWhere } = require('../lib/clients');
 const { queryTwins } = require('../lib/twins');
 const { pairedDeviceIds } = require('../lib/delivery');
@@ -118,14 +119,14 @@ async function runCleanup(context) {
   const throttleBefore = new Date(now - THROTTLE_KEEP_MS).toISOString().slice(0, 16);   // row keys start with the minute (lib/throttle.js)
   const result = {
     devices: await step('Devices', () => removeOfflineDevices(context), context),
-    pairings: await step('Pairings', () => deleteWhere('Pairings', `PartitionKey eq 'pin' and expiresAt lt '${nowIso}'`), context),
+    pairings: await step('Pairings', () => deleteWhere('Pairings', odata`PartitionKey eq 'pin' and expiresAt lt ${nowIso}`), context),
     throttle: await step('Throttle', async () =>
-      await deleteWhere('Throttle', `PartitionKey eq 'claim' and RowKey lt '${throttleBefore}'`) +
-      await deleteWhere('Throttle', `PartitionKey eq 'mod' and RowKey lt '${throttleBefore}'`) +
-      await deleteWhere('Throttle', `PartitionKey eq '${iotUsage.PARTITION}' and RowKey lt '${iotUsage.utcDay(new Date(now - IOT_USAGE_KEEP_DAYS * 86_400_000))}'`), context),
+      await deleteWhere('Throttle', odata`PartitionKey eq 'claim' and RowKey lt ${throttleBefore}`) +
+      await deleteWhere('Throttle', odata`PartitionKey eq 'mod' and RowKey lt ${throttleBefore}`) +
+      await deleteWhere('Throttle', odata`PartitionKey eq ${iotUsage.PARTITION} and RowKey lt ${iotUsage.utcDay(new Date(now - IOT_USAGE_KEEP_DAYS * 86_400_000))}`), context),
     // Row keys start with the time in ms ("1764488400000-a1b2c3"), so they compare like times
     messages: await step('Messages', () => deleteWhere('Messages',
-      `PartitionKey eq 'msg' and RowKey lt '${retentionCutoff()}' and status ne 'queued' and status ne 'parked'`), context),
+      odata`PartitionKey eq 'msg' and RowKey lt ${String(retentionCutoff())} and status ne 'queued' and status ne 'parked'`), context),
     twins: await step('Twins', () => cleanTwins(context), context),
   };
   const n = (v) => (v == null ? 'failed' : v);

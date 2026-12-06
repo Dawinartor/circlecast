@@ -7,6 +7,7 @@
 //
 // Table Throttle, partition "iot", row "<YYYY-MM-DD>-<bucket>", field "units".
 // bucket = a circle ID, or "system" for what belongs to no circle. The cleanup deletes old days.
+const { odata } = require('@azure/data-tables');
 const { table, getOrNull } = require('./clients');
 
 const PARTITION = 'iot';
@@ -43,7 +44,7 @@ async function count(bucket, units, context) {
 async function usage(day = utcDay()) {
   const throttle = await table('Throttle');
   const result = {};
-  const filter = `PartitionKey eq '${PARTITION}' and RowKey ge '${day}-' and RowKey lt '${day}.'`;
+  const filter = odata`PartitionKey eq ${PARTITION} and RowKey ge ${`${day}-`} and RowKey lt ${`${day}.`}`;
   for await (const row of throttle.listEntities({ queryOptions: { filter } })) {
     result[row.rowKey.slice(day.length + 1)] = row.units ?? 0;
   }
