@@ -65,4 +65,5 @@ void showSendQr(const String& url);
 void showQueued();                                    // confirmation after sending from the QR
 void showAnnouncement(const String& text, const CircleMark& circle = CircleMark());   // instant announcement: amber header and countdown ring; another circle: its tag at the bottom
 int drawTextLine20(const String& text, int y, uint16_t color, int padding = 0);   // one centered line, 20 px; padding overdraws that width; returns the text width
+int drawTextLine14(const String& text, int y, uint16_t color, int padding = 0);   // the same in 14 px (countdown label in the standby)
 void drawAnnouncementProgress(float remaining);       // 1.0 = full ring, 0.0 = empty                   // QR code to the send page

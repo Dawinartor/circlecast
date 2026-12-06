@@ -189,6 +189,16 @@ int drawTextLine20(const String& text, int y, uint16_t color, int padding) {
   return tft.textWidth(text);
 }
 
+int drawTextLine14(const String& text, int y, uint16_t color, int padding) {
+  tft.loadFont(JetBrainsMono14);
+  tft.setTextDatum(MC_DATUM);
+  tft.setTextColor(color, TFT_BLACK);
+  tft.setTextPadding(padding);
+  tft.drawString(text, 120, y);
+  tft.setTextPadding(0);
+  return tft.textWidth(text);
+}
+
 void showMessage(const String& text) {
   if (drawFitted(text, TFT_WHITE, JetBrainsMono20)) return;
   if (drawFitted(text, TFT_WHITE, JetBrainsMono14)) return;

@@ -12,7 +12,7 @@ ClaimResult claimPin(const String& pin) {
     HTTPClient http;
     http.setTimeout(15000);
     if (!http.begin(tls, CLAIM_URL)) {
-        return {ClaimStatus::Retry, "", "", "Verbindung fehlgeschlagen"};
+        return {ClaimStatus::Retry, "", "Verbindung fehlgeschlagen"};
     }
     http.addHeader("Content-Type", "application/json");
 
@@ -28,7 +28,7 @@ ClaimResult claimPin(const String& pin) {
     Serial.printf("Claim: HTTP %d %s\n", code, response.c_str());
 
     if (code <= 0) {
-        return {ClaimStatus::Retry, "", "", "Server nicht erreichbar"};
+        return {ClaimStatus::Retry, "", "Server nicht erreichbar"};
     }
 
     JsonDocument doc;
@@ -40,13 +40,13 @@ ClaimResult claimPin(const String& pin) {
         IotHubCredentials hub;
         if (!parseConnectionString(cs, hub) || !hub.host.equalsIgnoreCase(IOT_HUB_HOST)) {
             Serial.printf("Claim: credentials for %s, expected %s\n", hub.host.c_str(), IOT_HUB_HOST);
-            return {ClaimStatus::Rejected, "", "", "Fremder IoT Hub"};
+            return {ClaimStatus::Rejected, "", "Fremder IoT Hub"};
         }
-        return {ClaimStatus::Ok, cs, doc["name"] | "", ""};
+        return {ClaimStatus::Ok, cs, ""};
     }
     if (code == 403 || code == 400) {
-        return {ClaimStatus::Rejected, "", "", error.length() ? error : "PIN ungültig"};
+        return {ClaimStatus::Rejected, "", error.length() ? error : "PIN ungültig"};
     }
     // 429 (too many attempts), 5xx or anything unexpected: retry later
-    return {ClaimStatus::Retry, "", "", error.length() ? error : "Serverfehler " + String(code)};
+    return {ClaimStatus::Retry, "", error.length() ? error : "Serverfehler " + String(code)};
 }

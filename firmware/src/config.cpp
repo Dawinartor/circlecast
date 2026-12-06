@@ -11,7 +11,6 @@ PagerConfig loadConfig() {
   cfg.password         = prefs.getString("pass", "");
   cfg.connectionString = prefs.getString("cs", "");
   cfg.pin              = prefs.getString("pin", "");
-  cfg.name             = prefs.getString("name", "");
   prefs.end();
   return cfg;
 }
@@ -23,7 +22,7 @@ void saveConfig(const PagerConfig& cfg) {
   prefs.putString("pass", cfg.password);
   prefs.putString("cs", cfg.connectionString);
   prefs.putString("pin", cfg.pin);
-  prefs.putString("name", cfg.name);
+  if (prefs.isKey("name")) prefs.remove("name");   // pager names are gone (v0.7.0)
   prefs.end();
 }
 

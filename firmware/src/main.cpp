@@ -1,7 +1,9 @@
 // CircleCast firmware: ESP32-C3 SuperMini + GC9A01 (round, 240x240)
 // Receives cloud-to-device messages from Azure IoT Hub via MQTT and displays them.
 //
-// BOOT button: short = acknowledge, hold 2 s = send QR for the phone (again = back), 8 s = setup.
+// BOOT button: hold 2 s = send QR for the phone (again = back), 8 s = setup. A short press only
+// ends an announcement, the send confirmation or the standby preview early (no acknowledging
+// since v0.7.0: the pager always shows the newest message, also after a restart).
 // First boot (or hold BOOT for 8 s): setup portal with its own access point, where
 // Wi-Fi and a pairing PIN are entered. After the restart the pager exchanges the PIN
 // with the backend for its IoT Hub credentials and stores them in flash.
@@ -83,7 +85,8 @@ constexpr uint32_t LONG_PRESS_MS = 2000;
 constexpr uint32_t SETUP_PRESS_MS = 8000;
 
 // ---------- BOOT button ----------
-// short press = acknowledge (message -> logo)
+// short press = ends an announcement, the send confirmation or the standby preview early,
+//               nothing else (acknowledging is gone since v0.7.0)
 // hold 2 s = open the send QR, or close it and go back to the previous screen.
 //            Fires while still holding, so the QR shows up without letting go.
 // hold 8 s = setup portal, from any screen
@@ -123,11 +126,6 @@ void checkButton() {
     if (previewActive) {                      // ... and the standby preview
       if (held > 50) endPreview();
       return;
-    }
-    if (sendQrShown || standbyActive) return;   // nothing to acknowledge in standby
-    if (held > 50 && !logoVisible()) {        // acknowledge: back to the logo
-      logoAck();
-      markLastMessageAcked();                 // don't bring it back after a reconnect (a restart does)
     }
   }
 }
@@ -246,8 +244,7 @@ bool showWaitingMessage() {
   if (!messageWaiting) return false;
   messageWaiting = false;
   PagerMessage last;
-  bool acked;
-  if (!loadLastMessage(last, acked)) return false;
+  if (!loadLastMessage(last)) return false;
   logoReady();
   notify(last);
   return true;
@@ -256,8 +253,7 @@ bool showWaitingMessage() {
 // Redraws the stored message immediately, without the logo animation
 void showStoredMessage() {
   PagerMessage last;
-  bool acked;
-  if (!loadLastMessage(last, acked)) {
+  if (!loadLastMessage(last)) {
     logoReady();
     return;
   }
@@ -400,8 +396,7 @@ void tickPreview() {
 // the logo comes back; overlays return to the logo instead of the message. true = dropped.
 bool discardExpiredMessage() {
   PagerMessage last;
-  bool acked;
-  if (!loadLastMessage(last, acked) || !isExpired(last)) return false;
+  if (!loadLastMessage(last) || !isExpired(last)) return false;
   clearLastMessage();
   Serial.printf("Stored message older than %u days, discarded\n", retentionDays());
   returnToMessage = false;
@@ -428,8 +423,7 @@ void handleMessage(const PagerMessage& m) {
     return;
   }
   PagerMessage last;
-  bool acked;
-  if (loadLastMessage(last, acked) && (sameMessage(m, last) || isOlder(m, last))) {
+  if (loadLastMessage(last) && (sameMessage(m, last) || isOlder(m, last))) {
     Serial.println("Message already shown or older, ignored");
     return;
   }
@@ -442,13 +436,12 @@ void finishCatchUp() {
   catchUpUntil = 0;
   discardExpiredMessage();
   PagerMessage last;
-  bool acked = false;
-  bool hasLast = loadLastMessage(last, acked);
+  bool hasLast = loadLastMessage(last);
   if (catchUpHasMessage && !(hasLast && (sameMessage(catchUpLatest, last) || isOlder(catchUpLatest, last)))) {
     saveLastMessage(catchUpLatest);
     notify(catchUpLatest);
   } else if (hasLast) {
-    notify(last);   // after a restart also when it was acknowledged: the pager never boots into an empty logo
+    notify(last);   // after a restart: the pager never boots into an empty logo
   }
   catchUpHasMessage = false;
 }
@@ -491,8 +484,7 @@ void onTwinMessage(const PagerMessage& m) {
   // Reconnect or live change: shown only if it is newer than the stored one.
   // A stored plain-text test message has no ID to compare, so leave it on screen.
   PagerMessage stored;
-  bool acked;
-  if (loadLastMessage(stored, acked) && !stored.id.length()) return;
+  if (loadLastMessage(stored) && !stored.id.length()) return;
   handleMessage(m);
 }
 
@@ -568,8 +560,7 @@ void tickStandby() {
   standbyEnd();
   if (showWaitingMessage()) return;          // arrived during the quiet hours: animate it in
   PagerMessage last;
-  bool acked;
-  if (loadLastMessage(last, acked) && !acked) showStoredMessage();
+  if (loadLastMessage(last)) showStoredMessage();
   else logoReady();
 }
 
@@ -656,7 +647,6 @@ void onTwinResponse(const char* topic, const String& body) {
   mqtt.disconnect();
   cfg.connectionString = "";
   cfg.pin = "";
-  cfg.name = "";
   saveConfig(cfg);
   clearLastMessage();
   delay(2500);
@@ -764,13 +754,11 @@ void syncTime() {
   }
 }
 
-// After a reconnect the logo replaced whatever was on screen:
-// bring back the stored message unless it was acknowledged
+// After a reconnect the logo replaced whatever was on screen: bring back the stored message
 void restoreAfterReconnect() {
   discardExpiredMessage();
   PagerMessage last;
-  bool acked;
-  if (loadLastMessage(last, acked) && !acked) showStoredMessage();
+  if (loadLastMessage(last)) showStoredMessage();
 }
 
 void connectMqtt() {
@@ -840,13 +828,11 @@ void redeemPin() {
     showStatus("PIN einlösen ...");
     ClaimResult r = claimPin(cfg.pin);
 
+    // No greeting of its own: the circle's welcome text (if any) is the first message, from the twin
     if (r.status == ClaimStatus::Ok) {
       cfg.connectionString = r.connectionString;
-      cfg.name = r.name;
       cfg.pin = "";
       saveConfig(cfg);
-      showInfo("Willkommen\n" + (cfg.name.length() ? cfg.name : String("in der Runde")));
-      waitMs(3000);
       return;
     }
 

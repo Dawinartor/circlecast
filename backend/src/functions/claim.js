@@ -14,7 +14,8 @@ const { table, registry, getOrNull } = require('../lib/clients');
 const { RULES, quietTwin } = require('../lib/rules');
 const { DEFAULT_CIRCLE, getCircle, appsAllowed } = require('../lib/circles');
 const { TOKEN_TYPES, newToken, hashToken } = require('../lib/auth');
-const throttle = require('../lib/throttle');   // wrong PINs: 10 a minute per address, 100 overall
+const throttle = require('../lib/throttle');
+const { twinValue } = require('../lib/countdown');   // wrong PINs: 10 a minute per address, 100 overall
 
 // Create the device. If it already exists (e.g. on a retry), just read it.
 async function createOrGetDevice(deviceId) {
@@ -116,6 +117,7 @@ app.http('claim', {
     // The daily cleanup keeps both in sync later. With a welcome text, it is the pager's first message.
     const desired = { retentionDays: RULES.retentionDays, quiet: quietTwin() };
     if (circle.welcomeText) desired.lastMessage = { id: `${Date.now()}-welcome`, text: circle.welcomeText, own: false };
+    if (circle.countdownDate) desired.countdown = twinValue(circle);   // the circle's countdown for the standby (Patch 74)
     await registry.updateTwin(deviceId, { properties: { desired } }, '*')
         .catch((err) => context.warn(`retentionDays/quiet${circle.welcomeText ? '/welcome' : ''} not set for ${deviceId}: ${err.message}`));
 

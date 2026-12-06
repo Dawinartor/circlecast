@@ -8,7 +8,6 @@ struct PagerConfig {
   String password;
   String connectionString;   // device connection string from IoT Hub
   String pin;                // pairing PIN, redeemed on next boot
-  String name;               // display name of the pager (set by the server)
 
   bool valid() const { return ssid.length() && (connectionString.length() || pin.length()); }
 };

@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/api/assets/mod.webmanifest">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
-<script src="/api/assets/circle-layout.js?v=6"></script>
+<script src="/api/assets/circle-layout.js?v=7"></script>
 <style>
 /* The CircleCast emojis (Twemoji and the two circles) in the text, instead of the system's own (only for these characters) */
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
@@ -307,6 +307,16 @@ h1 .badge{font-size:12px;vertical-align:4px;margin-left:8px}
     <div id="rulesMsg" class="msg hidden"></div>
     <dl class="rules" id="rules"></dl>
     <div class="meta">Reihenfolge und Abstand stellst du im Tab Nachrichten ein. Nachtruhe und Aufbewahrung gelten für alle Circles, die legt der Betreiber fest. Ob eine Nachricht aufs Display passt, prüft CircleCast immer zusätzlich.</div>
+  </div></div>
+
+  <!-- Countdown in the standby (Patch 74): label and date for every pager of the circle -->
+  <h2>Countdown <small id="cdState"></small></h2>
+  <div class="card"><div class="form">
+    <label class="field"><span>Bezeichnung</span><input id="cdLabel" autocomplete="off" placeholder="z. B. Silvester"></label>
+    <label class="field"><span>Datum</span><input id="cdDate" type="date"></label>
+    <div class="row"><button id="cdSave" disabled>Countdown speichern</button><button class="ghost" id="cdRemove">Entfernen</button></div>
+    <div id="cdMsg" class="msg hidden"></div>
+    <div class="meta">Erscheint in der Nachtruhe auf jedem Pager eures Circles, der auf seiner Sende-Seite „Countdown“ einschaltet (ab Firmware v0.7.0), und in der App. Nach dem Datum blendet er sich von selbst aus.</div>
   </div></div>
 
   <h2>App und Home Assistant</h2>
@@ -661,6 +671,30 @@ async function saveRules() {
   load();
 }
 
+// ---------- Countdown ----------
+let cdShown = null;   // values last put into the fields; typing isn't overwritten by the refresh
+const cdEdited = () => cdShown && ($('cdLabel').value !== cdShown.label || $('cdDate').value !== cdShown.date);
+function renderCountdown() {
+  const cd = data.countdown;
+  if (!cdEdited()) {
+    cdShown = { label: cd ? cd.label : '', date: cd ? cd.date : '' };
+    $('cdLabel').value = cdShown.label;
+    $('cdDate').value = cdShown.date;
+  }
+  $('cdLabel').maxLength = data.countdownMax.label;
+  $('cdState').textContent = !cd ? 'keiner' : cd.running ? 'läuft' : 'abgelaufen';
+  $('cdRemove').classList.toggle('hidden', !cd);
+  $('cdSave').disabled = !cdEdited();
+}
+async function saveCountdown(label, date) {
+  $('cdSave').disabled = true;
+  const { res, body } = await api('countdown', { body: JSON.stringify({ label, date }) });
+  show('cdMsg', true);
+  message('cdMsg', res.ok ? (label ? 'Gespeichert, die Pager bekommen ihn gleich.' : 'Countdown entfernt.') : body.error || 'Speichern fehlgeschlagen.', res.ok);
+  if (res.ok) cdShown = null;
+  load();
+}
+
 async function saveApps() {
   const on = $('appsAllowed').checked;
   $('appsAllowed').disabled = true;
@@ -819,6 +853,7 @@ function render() {
   renderQueue();
   renderHistory();
   renderGuests();
+  renderCountdown();
   updateBroadcastCount();
   const count = (id, n, text) => { $(id).textContent = text ?? n; $(id).classList.toggle('hidden', !n); };
   const own = ownDevices();
@@ -1158,6 +1193,9 @@ $('instant').addEventListener('click', instant);
 $('logout').addEventListener('click', () => logout());
 document.querySelectorAll('input[name="queueMode"], input[name="queueGap"]').forEach((r) => r.addEventListener('change', saveQueueSettings));
 $('saveRules').addEventListener('click', saveRules);
+for (const id of ['cdLabel', 'cdDate']) $(id).addEventListener('input', () => { $('cdSave').disabled = !cdEdited(); });
+$('cdSave').addEventListener('click', () => saveCountdown($('cdLabel').value, $('cdDate').value));
+$('cdRemove').addEventListener('click', () => { if (confirm('Countdown entfernen?')) saveCountdown('', ''); });
 Object.keys(RULE_FIELDS).forEach((id) => $(id).addEventListener('input', updateRulesButton));
 $('appsAllowed').addEventListener('change', saveApps);
 

@@ -3,7 +3,8 @@
 //   POST /api/mod/{action}   header "x-circle-token: <circleId>.<secret>" (from the moderator link
 //                            https://<host>/api/mod#<circleId>.<secret>, see lib/mod-token.js)
 // Actions (lib/circle-admin.js): overview, cancel, send-now, broadcast, instant, queue-settings,
-// move, park, unpark, reset-limit, remove, reset, pairing, pairing-status, circle-save, guest-revoke.
+// move, park, unpark, reset-limit, remove, reset, pairing, pairing-status, circle-save, guest-revoke,
+// countdown.
 // All POST, also the overview, so the token never has to go into a URL.
 //   401  link wrong or renewed       (counts against the throttle per IP, lib/throttle.js)
 //   423  the operator paused the circle

@@ -50,6 +50,9 @@ function fromRow(id, row, legacyQueue) {
     tag: typeof row?.tag === 'string' ? row.tag : '',
     color: typeof row?.color === 'string' ? row.color : '',
     welcomeText: typeof row?.welcomeText === 'string' ? row.welcomeText : '',   // first message of a new device ('' = none, Patch 73)
+    // Countdown in the standby (Patch 74), set by the moderator: both or neither ('' = none)
+    countdownLabel: typeof row?.countdownLabel === 'string' && row?.countdownDate ? row.countdownLabel : '',
+    countdownDate: typeof row?.countdownDate === 'string' && row?.countdownLabel ? row.countdownDate : '',
     createdAt: row?.createdAt ?? null,
     modLinkAt: row?.modTokenAt ?? null,   // when the current moderator link was made (null: none)
     stored: !!row,   // false: nothing saved for this circle yet, everything from the defaults
@@ -138,6 +141,11 @@ function validate(patch, { maxLength = RULES.maxLength } = {}) {
     if (color && !CircleLayout.CIRCLE_COLORS.some((c) => c.color === color)) return { error: 'Diese Farbe gibt es nicht. Bitte eine aus der Auswahl nehmen.' };
     values.color = color;
   }
+  if (patch.countdownLabel !== undefined || patch.countdownDate !== undefined) {
+    const { values: cd, error } = validateCountdown(patch.countdownLabel, patch.countdownDate);
+    if (error) return { error };
+    Object.assign(values, cd);
+  }
   if (patch.welcomeText !== undefined) {
     // Like a message: the circle's length limit, characters the pager can show, fits the display. Empty: none.
     if (String(patch.welcomeText ?? '').trim() === '') values.welcomeText = '';
@@ -148,6 +156,27 @@ function validate(patch, { maxLength = RULES.maxLength } = {}) {
     }
   }
   return { values };
+}
+
+// Countdown: label (one line, characters of the pager font, no emojis, at most COUNTDOWN_LABEL_MAX)
+// and date ("YYYY-MM-DD", from today up to COUNTDOWN_MAX_DAYS ahead). Both empty: none.
+function validateCountdown(rawLabel, rawDate, now = new Date()) {
+  const label = CircleLayout.normalize(String(rawLabel ?? '')).replace(/\n/g, ' ').trim();
+  const date = String(rawDate ?? '').trim();
+  if (!label && !date) return { values: { countdownLabel: '', countdownDate: '' } };
+  if (!label || !date) return { error: 'Der Countdown braucht eine Bezeichnung und ein Datum.' };
+  const emojis = new Set(CircleLayout.EMOJIS.map((e) => e.char));
+  if (CircleLayout.length(label) > CircleLayout.COUNTDOWN_LABEL_MAX) return { error: `Die Bezeichnung hat höchstens ${CircleLayout.COUNTDOWN_LABEL_MAX} Zeichen.` };
+  if (CircleLayout.unsupported(label, { admin: true }).length || [...label].some((ch) => emojis.has(ch))) {
+    return { error: 'Die Bezeichnung darf nur Buchstaben, Ziffern und Satzzeichen enthalten, keine Emojis.' };
+  }
+  const days = CircleLayout.daysUntil(date, now);
+  const [y, m, d] = date.split('-').map(Number);
+  const real = days !== null && new Date(Date.UTC(y, m - 1, d)).getUTCDate() === d;
+  if (!real) return { error: 'Ungültiges Datum.' };
+  if (days < 0) return { error: 'Das Datum liegt in der Vergangenheit.' };
+  if (days > CircleLayout.COUNTDOWN_MAX_DAYS) return { error: `Höchstens ${CircleLayout.COUNTDOWN_MAX_DAYS} Tage im Voraus.` };
+  return { values: { countdownLabel: label, countdownDate: date } };
 }
 
 // Saves only the given values (Merge), the rest keeps following the defaults.
@@ -223,5 +252,5 @@ const clearCache = () => cache.clear();
 
 module.exports = {
   DEFAULT_CIRCLE, QUEUE_MODES, GAP_CHOICES, LIMITS, clearCache,
-  circleOf, getCircle, listCircles, saveCircle, resetCircle, validate, appsAllowed, createCircle, deleteCircleRow,
+  circleOf, getCircle, listCircles, saveCircle, resetCircle, validate, validateCountdown, appsAllowed, createCircle, deleteCircleRow,
 };

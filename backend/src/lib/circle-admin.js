@@ -22,8 +22,10 @@ const { checkText, RULES, berlinParts, isQuiet, sentTodayCount, retentionCutoff 
 const queueLib = require('./queue');
 const { runHealthChecks } = require('./health-checks');
 const { DEFAULT_CIRCLE, circleOf, resetCircle, saveCircle, appsAllowed } = require('./circles');
+const CircleLayout = require('../web/shared/circle-layout');
 const { createPin, pinStatus } = require('./pins');
 const { listGuests, revokeGuest } = require('./guests');
+const { countdownOf, pushCountdown } = require('./countdown');
 
 const { queueSettings, queuedMessages, parkedMessages, lastSent, lastSentKey, nextSlot, predictedOrder, schedule, sortKey, frontOrder, claimForSending, releaseClaim } = queueLib;
 
@@ -144,6 +146,9 @@ async function overview(c) {
   return {
     jsonBody: {
       circle: { id: circle.id, name: circle.name, status: circle.status, tag: circle.tag, color: circle.color },
+      // Countdown in the standby (Patch 74): as saved, and whether it is still running
+      countdown: circle.countdownDate ? { label: circle.countdownLabel, date: circle.countdownDate, running: !!countdownOf(circle) } : null,
+      countdownMax: { label: CircleLayout.COUNTDOWN_LABEL_MAX, days: CircleLayout.COUNTDOWN_MAX_DAYS },
       role: c.role,
       // The circle's own values over the global ones (quiet hours and retention stay global)
       rules: { ...RULES, maxLength: circle.maxLength, maxPerDay: circle.maxPerDay, maxWaiting: circle.maxWaiting, gapMinutes: circle.gap },
@@ -424,6 +429,20 @@ async function pairingStatus(c) {
   return status ? { jsonBody: status } : { status: 404, jsonBody: { error: 'PIN nicht gefunden.' } };
 }
 
+// ---------- Countdown ----------
+
+// { label, date }: the circle's countdown in the standby; both empty removes it. The pagers of
+// the circle get it in their twin, only if it changed.
+async function countdownSave(c) {
+  const before = { label: c.circle.countdownLabel, date: c.circle.countdownDate };
+  const { circle, error } = await saveCircle(c.circle.id, { countdownLabel: c.body.label ?? '', countdownDate: c.body.date ?? '' });
+  if (error) return { status: 400, jsonBody: { error } };
+  const changed = circle.countdownLabel !== before.label || circle.countdownDate !== before.date;
+  const pagers = changed ? await pushCountdown(circle, c.context) : 0;
+  c.context.log(`${who(c)} ${circle.countdownDate ? 'set the countdown' : 'removed the countdown'}${changed ? `, sent to ${pagers} pager(s)` : ' (unchanged)'}`);
+  return { jsonBody: { ok: true, countdown: circle.countdownDate ? { label: circle.countdownLabel, date: circle.countdownDate, running: !!countdownOf(circle) } : null } };
+}
+
 // ---------- Guest links ----------
 
 // { deviceId }: the guest link stops working at once; what it has waiting stays in the queue.
@@ -558,6 +577,7 @@ const ACTIONS = {
   'pairing-status': pairingStatus,
   'circle-save': circleSave,
   'guest-revoke': guestRevoke,
+  countdown: countdownSave,
 };
 
 module.exports = { ACTIONS, ADMIN_SENDER, firmwareRows, firmwareStates, INSTANT_SECONDS };

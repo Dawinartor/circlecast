@@ -377,5 +377,48 @@
     document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') setOpen(false); });
   }
 
-  return { EMOJIS, CIRCLE_COLORS, TAG_MAX, emojisFor, normalize, length, unsupported, emojiOnly, layout, fits, render, setAssetBase, loadEmojis, emojiPicker };
+  // ---------- Standby during the quiet hours (Patch 74) ----------
+  // Any of logo, clock, date and countdown. The logo is the ring along the edge; the text elements
+  // are stacked in the middle, in the order clock, date, countdown (value line "noch 12 Tage" in
+  // 20 px, under it the label in 14 px). One row per combination of text elements, key = bits
+  // clock 1, date 2, countdown 4; numbers are the centre line (y) of each element and the
+  // largest clock font. The firmware builds its table from this very block
+  // (firmware/tools/standby_layout.py reads what is between the markers), so it must stay JSON.
+  const STANDBY_LAYOUT = /* standby-layout:begin */ {
+    "1": { "clock": 120, "clockFont": 48 },
+    "2": { "date": 120 },
+    "3": { "clock": 108, "date": 152, "clockFont": 48 },
+    "4": { "value": 112, "label": 138 },
+    "5": { "clock": 100, "value": 148, "label": 172, "clockFont": 48 },
+    "6": { "date": 104, "value": 136, "label": 160 },
+    "7": { "clock": 90, "date": 120, "value": 148, "label": 172, "clockFont": 32 }
+  } /* standby-layout:end */;
+  const COUNTDOWN_LABEL_MAX = 12;   // fits the bottom line inside the logo ring (14 px font, 8 px per character)
+  const COUNTDOWN_MAX_DAYS = 999;   // "noch 999 Tage" is the longest value line
+
+  // Row for the chosen elements: parts = array of 'clock' | 'date' | 'countdown' (others ignored), or null
+  function standbyLayout(parts) {
+    const key = (parts.includes('clock') ? 1 : 0) + (parts.includes('date') ? 2 : 0) + (parts.includes('countdown') ? 4 : 0);
+    return STANDBY_LAYOUT[key] || null;
+  }
+
+  // Days from the day of "now" in Europe/Berlin to the date "YYYY-MM-DD" (negative = past), or null
+  function daysUntil(date, now = new Date()) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(date || ''));
+    if (!m) return null;
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' })
+      .formatToParts(now).map((x) => [x.type, x.value]));
+    return Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(+p.year, +p.month - 1, +p.day)) / 86400000);
+  }
+
+  // Value line of the countdown, as on the pager (firmware lib/standby_logic/countdown.cpp); null = past
+  function countdownText(days) {
+    if (days === null || days < 0) return null;
+    if (days === 0) return 'heute';
+    if (days === 1) return 'noch 1 Tag';
+    return 'noch ' + Math.min(days, COUNTDOWN_MAX_DAYS) + ' Tage';
+  }
+
+  return { STANDBY_LAYOUT, COUNTDOWN_LABEL_MAX, COUNTDOWN_MAX_DAYS, standbyLayout, daysUntil, countdownText,
+    EMOJIS, CIRCLE_COLORS, TAG_MAX, emojisFor, normalize, length, unsupported, emojiOnly, layout, fits, render, setAssetBase, loadEmojis, emojiPicker };
 });

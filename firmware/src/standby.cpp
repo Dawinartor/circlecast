@@ -1,6 +1,8 @@
 #include "standby.h"
 #include "display.h"
 #include "logo.h"
+#include "countdown.h"        // lib/standby_logic
+#include "standby_layout.h"
 
 #include <Preferences.h>
 #include <time.h>
@@ -10,13 +12,14 @@
 namespace {
 
 // What the standby shows: any combination, 0 = nothing (backlight off)
-enum Part : uint8_t { PART_LOGO = 1, PART_CLOCK = 2, PART_DATE = 4 };
-constexpr uint8_t PARTS_ALL = PART_LOGO | PART_CLOCK | PART_DATE;
+enum Part : uint8_t { PART_LOGO = 1, PART_CLOCK = 2, PART_DATE = 4, PART_COUNTDOWN = 8 };
+constexpr uint8_t PARTS_ALL = PART_LOGO | PART_CLOCK | PART_DATE | PART_COUNTDOWN;
+constexpr int PART_COUNT = 4;
 constexpr uint8_t PARTS_DEFAULT = PART_LOGO | PART_CLOCK;
 enum Clock : uint8_t { CLOCK_24H, CLOCK_24H_SECONDS, CLOCK_12H };
 enum Date : uint8_t { DATE_SHORT, DATE_WEEKDAY, DATE_FULL };
 
-const char* PART_NAMES[] = {"logo", "clock", "date"};    // bit 0, 1, 2
+const char* PART_NAMES[] = {"logo", "clock", "date", "countdown"};    // bit 0, 1, 2, 3
 const char* SHOW_NAMES[] = {"logo", "clock", "both"};    // old twins and flash: "show" instead of "parts"
 const uint8_t SHOW_PARTS[] = {PART_LOGO, PART_CLOCK, PART_LOGO | PART_CLOCK};
 const char* CLOCK_NAMES[] = {"24h", "24h-seconds", "12h"};
@@ -26,10 +29,8 @@ const char* MONTHS[] = {"Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", 
 const char* DEFAULT_TZ = "CET-1CEST,M3.5.0,M10.5.0/3";   // Europe/Berlin, like the backend
 
 constexpr uint8_t DEFAULT_BRIGHTNESS = 20;   // percent: dim at night
-constexpr int MAX_W_CLOCK = 200;             // clock alone: width of the round display minus margin
+constexpr int MAX_W_CLOCK = 200;             // clock without the logo: width of the round display minus margin
 constexpr int MAX_W_BOTH = 156;              // inside the logo, between the dots left and right
-constexpr int CLOCK_Y_WITH_DATE = 108;       // with both: clock moves up a little, the date sits below it
-constexpr int DATE_Y_WITH_CLOCK = 152;
 const uint16_t COLOR_DATE = lgfx::color565(0x9A, 0x97, 0x8E);   // muted grey, like hints on the send page
 
 struct Settings {
@@ -40,7 +41,13 @@ struct Settings {
   uint8_t until = 7;
   uint8_t brightness = DEFAULT_BRIGHTNESS;   // percent, BRIGHTNESS_MIN-100, chosen on the send page
   String tz = DEFAULT_TZ;
+  String cdLabel;                            // countdown of the circle ("" = none), set by the moderator
+  String cdDate;                             // "YYYY-MM-DD"
 } cfg;
+
+// Text elements on screen (StandbyText bits) and the countdown's value line, decided per day
+uint8_t shownText = 0;
+char cdValue[24] = "";
 
 // Last drawn time and the area it covers
 int lastKey = -1;
@@ -64,6 +71,8 @@ void load() {
   cfg.until = prefs.getUChar("until", 7);
   cfg.brightness = prefs.getUChar("bright", DEFAULT_BRIGHTNESS);
   cfg.tz    = prefs.getString("tz", DEFAULT_TZ);
+  cfg.cdLabel = prefs.getString("cdLabel", "");
+  cfg.cdDate  = prefs.getString("cdDate", "");
   prefs.end();
   cfg.brightness = constrain((int)cfg.brightness, (int)BRIGHTNESS_MIN, 100);
   if (cfg.clock > CLOCK_12H) cfg.clock = CLOCK_24H;
@@ -80,6 +89,8 @@ void save() {
   prefs.putUChar("until", cfg.until);
   prefs.putUChar("bright", cfg.brightness);
   prefs.putString("tz", cfg.tz);
+  prefs.putString("cdLabel", cfg.cdLabel);
+  prefs.putString("cdDate", cfg.cdDate);
   prefs.end();
 }
 
@@ -98,7 +109,7 @@ int indexOf(const char* const* names, int count, const char* value) {
 // "logo+clock+date", or "nothing"
 String partsText(uint8_t parts) {
   String out;
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < PART_COUNT; i++) {
     if (!(parts & (1 << i))) continue;
     if (out.length()) out += '+';
     out += PART_NAMES[i];
@@ -107,9 +118,30 @@ String partsText(uint8_t parts) {
 }
 
 void printSettings() {
-  Serial.printf("Standby %u-%u h (%s), shows %s, clock %s, date %s, brightness %u %%\n", cfg.from, cfg.until,
+  Serial.printf("Standby %u-%u h (%s), shows %s, clock %s, date %s, brightness %u %%, countdown %s\n", cfg.from, cfg.until,
                 cfg.tz.c_str(), partsText(cfg.parts).c_str(), CLOCK_NAMES[cfg.clock], DATE_NAMES[cfg.date],
-                cfg.brightness);
+                cfg.brightness, cfg.cdDate.length() ? (cfg.cdLabel + " " + cfg.cdDate).c_str() : "none");
+}
+
+// Text elements to show today: the chosen ones; the countdown only while the circle has one
+// and its date hasn't passed (it fills cdValue). Needs the local time.
+uint8_t textToday(const struct tm& t) {
+  uint8_t bits = 0;
+  if (cfg.parts & PART_CLOCK) bits |= TEXT_CLOCK;
+  if (cfg.parts & PART_DATE) bits |= TEXT_DATE;
+  cdValue[0] = 0;
+  int days;
+  if ((cfg.parts & PART_COUNTDOWN) && cfg.cdLabel.length() &&
+      countdown::daysUntil(cfg.cdDate.c_str(), t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, days) &&
+      countdown::valueText(days, cdValue, sizeof(cdValue))) {
+    bits |= TEXT_COUNTDOWN;
+  }
+  return bits;
+}
+
+void localNow(struct tm& t) {
+  time_t now = time(nullptr);
+  localtime_r(&now, &t);
 }
 
 }  // namespace
@@ -141,7 +173,7 @@ bool applyStandbySettings(JsonVariantConst desired) {
     if (parts.is<JsonArrayConst>()) {
       uint8_t bits = 0;
       for (JsonVariantConst p : parts.as<JsonArrayConst>()) {
-        int i = indexOf(PART_NAMES, 3, p | "");
+        int i = indexOf(PART_NAMES, PART_COUNT, p | "");
         if (i >= 0) bits |= 1 << i;
       }
       cfg.parts = bits;
@@ -155,8 +187,14 @@ bool applyStandbySettings(JsonVariantConst desired) {
     if (date >= 0) cfg.date = date;
     if (standby["brightness"].is<int>()) cfg.brightness = constrain(standby["brightness"].as<int>(), (int)BRIGHTNESS_MIN, 100);
   }
+  JsonVariantConst cd = desired["countdown"];
+  if (cd.is<JsonObjectConst>()) {            // empty strings: the moderator removed it
+    cfg.cdLabel = cd["label"] | "";
+    cfg.cdDate = cd["date"] | "";
+  }
   bool changed = cfg.parts != before.parts || cfg.clock != before.clock || cfg.date != before.date || cfg.from != before.from ||
-                 cfg.until != before.until || cfg.tz != before.tz || cfg.brightness != before.brightness;
+                 cfg.until != before.until || cfg.tz != before.tz || cfg.brightness != before.brightness ||
+                 cfg.cdLabel != before.cdLabel || cfg.cdDate != before.cdDate;
   if (!changed) return false;
   save();
   if (cfg.tz != before.tz) applyTimeZone();
@@ -176,11 +214,15 @@ bool standbyDue() {
 }
 
 void standbyDraw() {
+  struct tm t;
+  localNow(t);
+  shownText = textToday(t);
+  const bool logo = cfg.parts & PART_LOGO;
   // Own value, not stored as the normal brightness. Nothing to show: backlight off
-  tft.setBrightness(cfg.parts ? (uint8_t)((cfg.brightness * 255 + 50) / 100) : 0);
+  tft.setBrightness(logo || shownText ? (uint8_t)((cfg.brightness * 255 + 50) / 100) : 0);
   logoHide();
   tft.fillScreen(TFT_BLACK);
-  if (cfg.parts & PART_LOGO) logoReady(cfg.parts == PART_LOGO);   // waves only when nothing sits in the middle
+  if (logo) logoReady(!shownText);   // waves only when nothing sits in the middle
   boxValid = false;
   lastKey = -1;
   lastDateKey = -1;
@@ -189,31 +231,42 @@ void standbyDraw() {
 }
 
 void standbyTick() {
-  const bool withClock = cfg.parts & PART_CLOCK;
-  const bool withDate = cfg.parts & PART_DATE;
-  if (!withClock && !withDate) return;
-  time_t now = time(nullptr);
+  if (!shownText && !(cfg.parts & PART_COUNTDOWN)) return;   // nothing that changes by itself
   struct tm t;
-  localtime_r(&now, &t);
+  localNow(t);
+  const StandbyRow& row = standbyRow(shownText);
 
-  // Date: under the clock, or alone in the middle. Drawn once, and again when the day changes
+  // Once a day: date and countdown. If the countdown appears or goes (new day, its date passed),
+  // the whole layout changes: draw it again
   int dateKey = (t.tm_year % 100) * 1000 + t.tm_yday;
-  if (withDate && dateKey != lastDateKey) {
-    lastDateKey = dateKey;
-    char d[32];
-    if (cfg.date == DATE_SHORT) {
-      snprintf(d, sizeof(d), "%02d.%02d.", t.tm_mday, t.tm_mon + 1);
-    } else if (cfg.date == DATE_WEEKDAY) {
-      snprintf(d, sizeof(d), "%s, %d. %s", WEEKDAYS[t.tm_wday], t.tm_mday, MONTHS[t.tm_mon]);
-    } else {
-      snprintf(d, sizeof(d), "%02d.%02d.%04d", t.tm_mday, t.tm_mon + 1, t.tm_year + 1900);
+  if (dateKey != lastDateKey) {
+    if (lastDateKey != -1 && textToday(t) != shownText) {
+      standbyDraw();
+      return;
     }
-    // Alone it is the main thing on screen: white like the clock, otherwise muted below it
-    int w = drawTextLine20(d, withClock ? DATE_Y_WITH_CLOCK : 120, withClock ? COLOR_DATE : TFT_WHITE, dateW);
-    dateW = max(w + 4, dateW);
+    lastDateKey = dateKey;
+    textToday(t);                            // the countdown's value line for today
+    if (row.date >= 0) {
+      char d[32];
+      if (cfg.date == DATE_SHORT) {
+        snprintf(d, sizeof(d), "%02d.%02d.", t.tm_mday, t.tm_mon + 1);
+      } else if (cfg.date == DATE_WEEKDAY) {
+        snprintf(d, sizeof(d), "%s, %d. %s", WEEKDAYS[t.tm_wday], t.tm_mday, MONTHS[t.tm_mon]);
+      } else {
+        snprintf(d, sizeof(d), "%02d.%02d.%04d", t.tm_mday, t.tm_mon + 1, t.tm_year + 1900);
+      }
+      // The main thing on screen when it is alone: white like the clock, otherwise muted
+      const bool alone = shownText == TEXT_DATE;
+      int w = drawTextLine20(d, row.date, alone ? TFT_WHITE : COLOR_DATE, dateW);
+      dateW = max(w + 4, dateW);
+    }
+    if (row.value >= 0) {
+      drawTextLine20(cdValue, row.value, TFT_WHITE, 150);   // overdraws "noch 10 Tage" -> "noch 9 Tage", stays inside the ring
+      drawTextLine14(cfg.cdLabel, row.label, COLOR_DATE);
+    }
   }
 
-  if (!withClock) return;
+  if (row.clock < 0) return;
   const bool seconds = cfg.clock == CLOCK_24H_SECONDS;
   int key = t.tm_hour * 3600 + t.tm_min * 60 + (seconds ? t.tm_sec : 0);
   if (key == lastKey) return;
@@ -231,12 +284,16 @@ void standbyTick() {
 
   const bool first = !boxValid;   // first draw after standbyDraw(): nothing to overdraw yet
 
-  // Largest font that fits: 48 px, or 32 px for the longer formats
+  // Largest font that fits and the row allows: 48 px, or 32 px for the longer formats
   const int maxW = (cfg.parts & PART_LOGO) ? MAX_W_BOTH : MAX_W_CLOCK;
-  tft.loadFont(JetBrainsMonoClock48);
-  if (tft.textWidth(text) > maxW) tft.loadFont(JetBrainsMonoClock32);
+  if (row.clockFont == 48) {
+    tft.loadFont(JetBrainsMonoClock48);
+    if (tft.textWidth(text) > maxW) tft.loadFont(JetBrainsMonoClock32);
+  } else {
+    tft.loadFont(JetBrainsMonoClock32);
+  }
 
-  const int x = 120, y = withDate ? CLOCK_Y_WITH_DATE : 120;
+  const int x = 120, y = row.clock;
   const int w = tft.textWidth(text), h = tft.fontHeight();
   tft.setTextDatum(MC_DATUM);
   tft.setTextColor(TFT_WHITE, TFT_BLACK);

@@ -29,7 +29,7 @@ The operator and moderator pages list the app with a phone icon and its device I
 
 ## Using it
 
-- **Start:** the round display with the newest message, an announcement (amber ring) or the logo. Tap to acknowledge, like the pager's button. During the quiet hours it shows the standby (logo, time, date; chosen in the app's settings, kept on the phone).
+- **Start:** the round display with the newest message, an announcement (amber ring) or the logo. The newest message stays until the next one, like on the pager. During the quiet hours it shows the standby (logo, time, date, the circle's countdown; chosen in the app's settings, kept on the phone).
 - **Nachricht senden:** like the send page: emojis, counter, live preview with the teal dot. The message goes into the circle's queue.
 - **Settings:** notifications, standby choice, device info, **Circle verlassen** (leave).
 

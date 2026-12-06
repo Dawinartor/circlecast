@@ -5,7 +5,6 @@
 // installed app); on the iPhone that is why joining only happens in the app on the home screen.
 'use strict';
 const STORE = 'circlecast-app';          // { deviceId, token, circle }
-const ACK = 'circlecast-app-ack';        // ID of the message tapped away
 const STANDBY = 'circlecast-app-standby';
 const TZ = 'Europe/Berlin';
 const $ = (id) => document.getElementById(id);
@@ -135,43 +134,49 @@ function blank(canvas) {
   return ctx;
 }
 
+// Standby like on the pager (Patch 74): the logo as the ring along the edge, clock, date and the
+// circle's countdown laid out by the same table as the firmware (CircleLayout.standbyLayout)
 function drawStandby(canvas) {
   const ctx = blank(canvas);
   const parts = read(STANDBY, ['logo', 'clock']);
   const now = new Date();
-  const lines = [];
-  if (parts.includes('clock')) lines.push({ text: now.toLocaleTimeString('de-DE', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }), size: 40 });
-  if (parts.includes('date')) lines.push({ text: now.toLocaleDateString('de-DE', { timeZone: TZ, day: '2-digit', month: '2-digit' }) + '.', size: 18 });
-  const logo = parts.includes('logo') ? (lines.length ? 70 : 150) : 0;
-  const total = logo + lines.reduce((h, l) => h + l.size + 12, 0);
-  let y = 120 - total / 2;
-  if (logo) { drawLogo(ctx, 120, y + logo / 2, logo); y += logo + 12; }
-  ctx.fillStyle = '#9a978e';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  for (const l of lines) {
-    ctx.font = '600 ' + l.size + 'px "JetBrains Mono", ui-monospace, monospace';
-    ctx.fillText(l.text, 120, y + l.size / 2);
-    y += l.size + 12;
+  const cd = status && status.countdown;
+  const value = cd ? CircleLayout.countdownText(CircleLayout.daysUntil(cd.date, now)) : null;
+  const shown = parts.filter((p) => p !== 'countdown' || value);
+  if (parts.includes('logo')) drawLogo(ctx, 120, 120, 240);
+  const row = CircleLayout.standbyLayout(shown);
+  if (!row) return;
+  const line = (text, y, size, color) => {
+    ctx.fillStyle = color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '600 ' + size + 'px "JetBrains Mono", ui-monospace, monospace';
+    ctx.fillText(text, 120, y);
+  };
+  const muted = '#9a978e';
+  if (row.clock) line(now.toLocaleTimeString('de-DE', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }), row.clock, row.clockFont === 48 ? 40 : 28, '#fff');
+  if (row.date) line(now.toLocaleDateString('de-DE', { timeZone: TZ, day: '2-digit', month: '2-digit' }) + '.', row.date, 18, row.clock || row.value ? muted : '#fff');
+  if (row.value) {
+    line(value, row.value, 18, '#fff');
+    line(cd.label, row.label, 13, muted);
   }
 }
 
-// What the pager would show now: announcement, the newest message (until tapped away), or the logo
+// What the pager would show now: announcement, the newest message, or the logo
 function drawPager() {
   const canvas = $('pager');
   const announce = latest && latest.announce && Date.parse(latest.announce.until) > Date.now() ? latest.announce : null;
   const msg = latest && latest.message;
-  const acked = read(ACK, null);
   let hint = '';
   if (announce) {
     CircleLayout.render(canvas, { text: announce.text, kind: 'announce', circle: announce.circle || null });
   } else if (isQuiet()) {
     drawStandby(canvas);
     hint = 'Nachtruhe – neue Nachrichten kommen danach';
-  } else if (msg && msg.id !== acked) {
-    // From a circle this app reads along in: tag and colour of that circle, like on the pager
+  } else if (msg) {
+    // From a circle this app reads along in: tag and colour of that circle, like on the pager.
+    // No acknowledging since Patch 74: it stays until the next one, like on the pager.
     CircleLayout.render(canvas, { text: msg.text, kind: msg.own ? 'own' : 'message', circle: msg.circle || null });
-    hint = 'Tippen zum Quittieren';
   } else {
     drawLogo(blank(canvas), 120, 120, 200);
   }
@@ -191,10 +196,6 @@ function drawPager() {
     }
   }
 }
-$('pager').addEventListener('click', () => {
-  const msg = latest && latest.message;
-  if (msg && !isQuiet()) { write(ACK, msg.id); drawPager(); }
-});
 
 // ---------- Joining ----------
 function start() {
@@ -303,6 +304,11 @@ async function renderSettings() {
   $('quietHours').textContent = !st ? '' : st.quietFrom === st.quietUntil ? 'Nachtruhe ist ausgeschaltet' : 'Nachtruhe ' + st.quietFrom + '–' + st.quietUntil + ' Uhr';
   const parts = read(STANDBY, ['logo', 'clock']);
   for (const c of document.querySelectorAll('input[name="standbyPart"]')) c.checked = parts.includes(c.value);
+  // The circle's countdown (Patch 74): only choosable while one runs
+  const cd = status && status.countdown;
+  $('cdPart').disabled = !cd && !$('cdPart').checked;
+  $('cdInfo').textContent = cd ? cd.label + ' · ' + CircleLayout.countdownText(cd.days) : '';
+  $('cdInfo').hidden = !cd;
   $('infoCircle').textContent = (me && me.circle) || '';
   const listens = status && status.device && status.device.listens;
   $('infoListenRow').hidden = !(listens && listens.length);

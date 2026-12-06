@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <img src="brand/readme/display-animation.webp" alt="Display-Animation: Start, neue Nachricht, quittieren" width="300">
+  <img src="brand/readme/display-animation.webp" alt="Display-Animation: Start, neue Nachricht" width="300">
 </p>
 
 Jede Person im Kreis hat einen dieser Pager auf dem Schreibtisch. QR-Code am Pager scannen, auf dem Handy eine kurze Nachricht schreiben, und sie erscheint auf allen Pagern der Runde. Allerdings nicht sofort: Nachrichten kommen einzeln, mindestens eine Stunde auseinander und nie nachts. CircleCast ist bewusst langsam. Es ist für kleine Lebenszeichen gedacht, nicht zum Chatten.
@@ -37,9 +37,9 @@ Jede Person im Kreis hat einen dieser Pager auf dem Schreibtisch. QR-Code am Pag
 - **Auch ohne Pager.** Freunde ohne Hardware treten mit derselben PIN in der CircleCast-App bei (eine Web-App für den Home-Bildschirm): die neueste Nachricht, Senden über dieselbe Warteschlange, eine Mitteilung bei neuen Nachrichten. Siehe [docs/APP.de.md](docs/APP.de.md).
 - **Home Assistant.** Die Integration [circlecast-ha](https://github.com/Dawinartor/circlecast-ha) (HACS) tritt mit derselben PIN bei: neueste Nachricht als Sensor, ein Event für Automationen, Senden mit `notify.send_message` und eine Dashboard-Karte, die das runde Display zeichnet.
 - **Absichtlich langsam.** Eine Warteschlange für die ganze Runde, Mindestabstand zwischen Nachrichten, Tageslimit pro Pager und Nachtruhe. Alle Regeln sind App-Einstellungen, ändern geht ohne Deploy.
-- **Ruhig in der Nacht.** In der Nachtruhe dimmt der Pager und zeigt nur das Logo, die Uhrzeit oder beides. Was und wie hell, wählt jeder auf der Sende-Seite. Nachrichten, die in der Zeit kommen, erscheinen am Morgen.
+- **Ruhig in der Nacht.** In der Nachtruhe dimmt der Pager und zeigt Logo, Uhrzeit, Datum und den Countdown des Circles (vom Moderator gesetzt, z. B. „Silvester · noch 25 Tage“) in beliebiger Kombination. Was und wie hell, wählt jeder auf der Sende-Seite. Nachrichten, die in der Zeit kommen, erscheinen am Morgen.
 - **Eigene Nachrichten sind markiert.** Namen gibt es nicht: Dein eigener Pager markiert sie oben mit einem kleinen Punkt in Teal, so weißt du, dass sie angekommen ist. Direkt nach dem Senden bestätigt er „In der Warteschlange“.
-- **Die letzte Nachricht bleibt.** Sie wird im Flash gespeichert und nach jedem Neustart wieder angezeigt, auch nach einem Firmware-Update, bis die nächste kommt. Quittieren holt das Logo bis zum nächsten Neustart zurück. Ein Pager, der länger aus war, holt sich die neueste Nachricht beim Verbinden aus seinem Device Twin. Nach 14 Tagen ohne neue Nachricht ist sie weg: vom Pager, aus dem Twin und aus dem Verlauf.
+- **Die letzte Nachricht bleibt.** Sie wird im Flash gespeichert und nach jedem Neustart wieder angezeigt, auch nach einem Firmware-Update, bis die nächste kommt (seit Firmware v0.7.0 gibt es kein Quittieren mehr: der Pager zeigt immer die neueste Nachricht). Ein Pager, der länger aus war, holt sich die neueste Nachricht beim Verbinden aus seinem Device Twin. Nach 14 Tagen ohne neue Nachricht ist sie weg: vom Pager, aus dem Twin und aus dem Verlauf.
 - **Betreiber- und Moderator-Seite.** Die Betreiber-Seite (Function Key) zeigt alle Circles und Geräte: Systemstatus, IoT-Hub-Verbrauch, Circles anlegen mit Name, Kennung und Farbe, Moderator-Links, Pausieren, Geräte zwischen Circles umziehen, Mitlesen in anderen Circles: jedes Gerät (Pager, App, Home Assistant) kann zusätzlich die Nachrichten ausgewählter Circles bekommen oder aller, auch künftiger (eine Nachricht eines anderen Circles zeigt unten dessen Kennung und einen dünnen Ring in seiner Farbe, am Pager ab Firmware v0.6.0; sind zwei Circles gleichzeitig dran, bekommt ein Gerät eine Nachricht pro Minute), Firmware-Updates und eine Durchsage an alle Circles. Jeden Circle verwaltet die Moderator-Seite, vom Moderator (Link) oder vom Betreiber (*Moderieren*): gekoppelte Pager mit Online-Status, Warteschlange (Nachrichten löschen oder sofort senden), Verlauf mit Zustellung, neue Pager per PIN koppeln, Tageslimit zurücksetzen, Pager aus dem Circle entfernen (ein Pager, der online ist, setzt sich selbst zurück und zeigt den Setup-QR-Code), eine eingeklappte Gefahrenzone, um alle Pager zu entfernen oder den ganzen Circle zurückzusetzen und Nachrichten an alle: über die Warteschlange oder als Durchsage sofort für 3 Minuten auf allen Pagern. Die Warteschlange läuft in fester Reihenfolge (mit Pfeilen), reihum oder per Zufall, mit 15, 30, 45 oder 60 Minuten Abstand, und eigene Nachrichten des Admins lassen sich für einen Zeitpunkt vormerken. Dazu die Regeln des Circles (Tageslimit, Länge, App-Schalter).
 - **Keine Geheimnisse im Code.** WLAN und Kopplungs-PIN werden in einem Captive Portal am Pager eingegeben. Das Backend meldet sich per Managed Identity an, ohne Schlüssel.
 
@@ -56,7 +56,7 @@ Handy ── Sende-Seite ──► Azure Function App ──► Warteschlange (T
 
 | Taste (BOOT) | Aktion |
 |---|---|
-| kurz drücken | Nachricht quittieren, zurück zum Logo |
+| kurz drücken | beendet eine Durchsage, die Sende-Bestätigung oder die Standby-Vorschau früher (sonst nichts) |
 | 2 s halten | Sende-QR zeigen (noch einmal: zurück zum vorherigen Bildschirm) |
 | 8 s halten | Setup-Portal öffnen (WLAN, Kopplungs-PIN) |
 

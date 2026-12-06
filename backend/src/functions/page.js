@@ -16,7 +16,7 @@ const PAGE = `<!doctype html>
 <meta name="apple-mobile-web-app-title" content="CircleCast">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
-<script src="/api/assets/circle-layout.js?v=6"></script>
+<script src="/api/assets/circle-layout.js?v=7"></script>
 <style>
 /* The CircleCast emojis (Twemoji) in the text, instead of the phone's own (only for these characters) */
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
@@ -78,6 +78,7 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 .choice label{flex:1;position:relative;text-align:center;padding:10px 4px;border:1px solid var(--line);border-radius:10px;font-size:14px;cursor:pointer;color:var(--soft)}
 .choice input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
 .choice label:has(input:checked){border-color:var(--teal);color:var(--teal-fg);font-weight:600;background:var(--teal-bg)}
+.choice label:has(input:disabled){opacity:.45;cursor:default}
 .choice.mono label{font-family:ui-monospace,monospace}
 .choice.small label{font-size:13px;padding:10px 2px;white-space:nowrap}
 .label{margin:14px 0 0;color:var(--muted);font-size:13px}
@@ -142,7 +143,9 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
           <label><input type="checkbox" name="standbyPart" value="logo">Logo</label>
           <label><input type="checkbox" name="standbyPart" value="clock">Uhrzeit</label>
           <label><input type="checkbox" name="standbyPart" value="date">Datum</label>
+          <label><input type="checkbox" name="standbyPart" value="countdown" id="cdPart">Countdown</label>
         </div>
+        <p class="hint hidden" id="cdInfo"></p>
         <div id="clockChoice">
           <p class="label">Uhrzeit Format</p>
           <div class="choice mono" role="radiogroup" aria-label="Uhrzeit Format">
@@ -249,6 +252,11 @@ function renderStandby() {
     $('standbyBright').value = st.standby.brightness;
     $('standbyBrightValue').textContent = st.standby.brightness + ' %';
   }
+  // Countdown of the circle (set by the moderator, Patch 74): only choosable while one runs
+  const cd = state.countdown;
+  $('cdPart').disabled = !cd && !$('cdPart').checked;
+  $('cdInfo').textContent = cd ? cd.label + ' · ' + CircleLayout.countdownText(cd.days) : '';
+  $('cdInfo').classList.toggle('hidden', !cd);
   showFormatRows();
   renderPeek();
 }

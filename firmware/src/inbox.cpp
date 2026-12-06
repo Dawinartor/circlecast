@@ -6,7 +6,7 @@ static const char* NS = "inbox";
 static const time_t VALID_TIME = 1700000000;   // clock is set (NTP), same check as in main.cpp
 static uint16_t keepDays = 0;                  // 0 = not loaded from NVS yet
 
-bool loadLastMessage(PagerMessage& msg, bool& acked) {
+bool loadLastMessage(PagerMessage& msg) {
   Preferences prefs;
   prefs.begin(NS, true);
   bool found = prefs.isKey("text");
@@ -18,7 +18,6 @@ bool loadLastMessage(PagerMessage& msg, bool& acked) {
     msg.circle.foreign = prefs.getBool("cfor", false);
     msg.circle.tag     = prefs.getString("ctag", "");
     msg.circle.color   = prefs.getUInt("ccol", 0);
-    acked       = prefs.getBool("acked", false);
   }
   prefs.end();
   return found;
@@ -28,7 +27,7 @@ void saveLastMessage(const PagerMessage& msg) {
   Preferences prefs;
   prefs.begin(NS, false);
   prefs.putString("id", msg.id);
-  for (const char* old : {"from", "hasFrom"}) {   // sender names are gone; older firmware stored them
+  for (const char* old : {"from", "hasFrom", "acked"}) {   // sender names and acknowledging are gone; older firmware stored them
     if (prefs.isKey(old)) prefs.remove(old);
   }
   prefs.putString("text", msg.text);
@@ -41,14 +40,6 @@ void saveLastMessage(const PagerMessage& msg) {
   uint32_t at = messageTime(msg);
   if (!at && now > VALID_TIME) at = (uint32_t)now;
   prefs.putUInt("at", at);
-  prefs.putBool("acked", false);
-  prefs.end();
-}
-
-void markLastMessageAcked() {
-  Preferences prefs;
-  prefs.begin(NS, false);
-  if (prefs.isKey("text")) prefs.putBool("acked", true);
   prefs.end();
 }
 

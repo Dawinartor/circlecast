@@ -29,7 +29,7 @@ Betreiber- und Moderator-Seite zeigen die App mit Handy-Symbol und ihrer Geräte
 
 ## Benutzen
 
-- **Start:** das runde Display mit der neuesten Nachricht, einer Durchsage (amber Ring) oder dem Logo. Tippen quittiert, wie die Taste am Pager. In der Nachtruhe zeigt es den Standby (Logo, Uhrzeit, Datum; in den Einstellungen der App gewählt und auf dem Handy gespeichert).
+- **Start:** das runde Display mit der neuesten Nachricht, einer Durchsage (amber Ring) oder dem Logo. Die neueste Nachricht bleibt bis zur nächsten, wie am Pager. In der Nachtruhe zeigt es den Standby (Logo, Uhrzeit, Datum, Countdown des Circles; in den Einstellungen der App gewählt und auf dem Handy gespeichert).
 - **Nachricht senden:** wie die Sende-Seite: Emojis, Zähler, Live-Vorschau mit dem Teal-Punkt. Die Nachricht kommt in die Warteschlange des Circles.
 - **Einstellungen:** Mitteilungen, Standby-Anzeige, Geräteinfo, **Circle verlassen**.
 

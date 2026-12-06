@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <img src="brand/readme/display-animation.webp" alt="Display animation: boot, new message, acknowledge" width="300">
+  <img src="brand/readme/display-animation.webp" alt="Display animation: boot, new message" width="300">
 </p>
 
 Everyone in the circle has one of these pagers on their desk. Scan the QR code on your pager, type a short message on your phone, and it shows up on every pager in the circle. Not instantly, though: messages arrive one at a time, at least an hour apart, and never at night. CircleCast is deliberately slow. It's meant for small signs of life, not for chatting.
@@ -37,9 +37,9 @@ Everyone in the circle has one of these pagers on their desk. Scan the QR code o
 - **Also without a pager.** Friends without hardware join with the same PIN in the CircleCast app (a web app for the home screen): the newest message, sending through the same queue, a notification on new messages. See [docs/APP.md](docs/APP.md).
 - **Home Assistant.** The integration [circlecast-ha](https://github.com/Dawinartor/circlecast-ha) (HACS) joins with the same PIN: newest message as a sensor, an event for automations, sending with `notify.send_message` and a dashboard card that draws the round display.
 - **Slow on purpose.** One queue for the whole circle, a minimum gap between messages, a daily limit per pager, and quiet hours at night. All rules are app settings, so changing them needs no deploy.
-- **Quiet at night.** During the quiet hours the pager dims and shows only the logo, the time or both. Each person chooses what and how bright on the send page. Messages that arrive meanwhile appear in the morning.
+- **Quiet at night.** During the quiet hours the pager dims and shows any of the logo, the time, the date and the circle's countdown (set by the moderator, e.g. "Silvester · noch 25 Tage"). Each person chooses what and how bright on the send page. Messages that arrive meanwhile appear in the morning.
 - **Your own messages are marked.** There are no names: your own pager marks it with a small teal dot on top, so you know it was delivered. Right after sending, it confirms that the message is queued.
-- **The latest message stays.** It is kept in flash and shown again after every restart, also after a firmware update, until the next one arrives. Acknowledging it brings back the logo until the next restart. A pager that was switched off for a while picks up the newest message from its device twin when it reconnects. After 14 days without a new message it is gone: from the pager, the twin and the history.
+- **The latest message stays.** It is kept in flash and shown again after every restart, also after a firmware update, until the next one arrives (since firmware v0.7.0 there is no acknowledging: the pager always shows the newest message). A pager that was switched off for a while picks up the newest message from its device twin when it reconnects. After 14 days without a new message it is gone: from the pager, the twin and the history.
 - **Operator page and moderator page.** The operator page (function key) shows every circle and device: system status, IoT Hub usage, creating circles with name, tag and colour, moderator links, pausing, moving devices between circles, reading along in other circles: any device (pager, app, Home Assistant) can also get the messages of chosen circles or of all of them, also future ones (a message of another circle shows that circle's tag at the bottom and a thin ring in its colour, on the pager from firmware v0.6.0; if two circles are due at once, a device gets one message per minute), firmware updates and an announcement to all circles. Each circle is managed on the moderator page, by its moderator (link) or by the operator (*Moderieren*): paired pagers with online status, the queue (delete a message or send it right away), history with delivery count, pairing new pagers by PIN, resetting a daily limit, removing a pager from the circle (an online pager resets itself and shows the setup QR code), a folded danger zone to remove all pagers or reset the whole circle, and messages to the whole circle: through the queue, or as an announcement shown instantly on all pagers for 3 minutes. The queue can go in a fixed order (with arrows), take turns or go by chance, with a gap of 15, 30, 45 or 60 minutes, and the admin's own messages can be put aside for a set time. Plus the rules of the circle (daily limit, length, app switch).
 - **No secrets in the code.** Wi-Fi and pairing PIN are entered in a captive portal on the pager. The backend authenticates with a managed identity, without any keys.
 
@@ -56,7 +56,7 @@ Phone ── send page ──► Azure Function App ──► queue (Table Stora
 
 | Button (BOOT) | Action |
 |---|---|
-| short press | acknowledge the message, back to the logo |
+| short press | ends an announcement, the send confirmation or the standby preview early (nothing else) |
 | hold 2 s | show the send QR code (again: back to the previous screen) |
 | hold 8 s | open the setup portal (Wi-Fi, pairing PIN) |
 

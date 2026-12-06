@@ -31,7 +31,6 @@ enum class ClaimStatus {
 struct ClaimResult {
     ClaimStatus status;
     String connectionString;
-    String name;
     String message;   // error text for display and serial monitor
 };
 

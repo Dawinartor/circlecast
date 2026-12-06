@@ -25,6 +25,7 @@
 //   POST /api/manage/pairing-status   { pin }  used yet? (same as GET /api/pairing/{pin})
 //   POST /api/manage/circle-save      { maxLength?, maxPerDay?, maxWaiting?, appsAllowed? }  rules of the circle
 //   POST /api/manage/guest-revoke     { deviceId }  a guest link of the circle stops working
+//   POST /api/manage/countdown        { label, date }  countdown in the standby ("" and "" removes it, lib/countdown.js)
 //   POST /api/manage/mod-link         a new moderator link for the circle (the old one stops working)
 //   POST /api/manage/cleanup          run the daily cleanup right away (defined in cleanup.js, for testing with curl)
 //   POST /api/manage/rollout          offer the current firmware release to all official pagers, tidy old offers

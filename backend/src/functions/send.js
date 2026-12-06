@@ -20,13 +20,15 @@ const { queueSettings, queuedMessages, lastSent, predictedOrder } = require('../
 const { circleOf, getCircle } = require('../lib/circles');
 const { createMessage } = require('../lib/messages');
 const { audienceCircles } = require('../lib/memberships');
+const { countdownOf } = require('../lib/countdown');
 
 const BRIGHTNESS_MIN = 5;
 const BRIGHTNESS_DEFAULT = 60;   // same as the firmware
-// Standby during the quiet hours (firmware/src/standby.h): any of logo, clock and date (none at
-// all = display dark), the clock format, the date format and its own brightness.
+// Standby during the quiet hours (firmware/src/standby.h): any of logo, clock, date and the
+// circle's countdown (Patch 74; none at all = display dark), the clock format, the date format
+// and its own brightness. Pagers before v0.7.0 ignore "countdown".
 // "parts" came with the date; the old "show" is only still read from twins that have it.
-const STANDBY_PARTS = ['logo', 'clock', 'date'];
+const STANDBY_PARTS = ['logo', 'clock', 'date', 'countdown'];
 const STANDBY_SHOW = ['logo', 'clock', 'both'];        // old firmware: logo, clock or both
 const STANDBY_CLOCK = ['24h', '24h-seconds', '12h'];
 const STANDBY_DATE = ['short', 'weekday', 'full'];     // 24.12. / Do, 24. Dez. / 24.12.2026
@@ -116,6 +118,8 @@ async function statusFor(deviceId, sender, { details = false } = {}) {
     Object.assign(status.device, { type: 'guest', label: sender.label ?? null, expiresAt: sender.expiresAt ?? null });
     return status;
   }
+  // The home circle's countdown for the standby while it runs (Patch 74), null: none
+  status.countdown = countdownOf(circle);
   if (sender.type !== 'pager') {
     // App and Home Assistant: no twin, no brightness; the standby choice stays on the phone
     status.settings = { quietFrom: RULES.quietFrom, quietUntil: RULES.quietUntil };

@@ -24,6 +24,7 @@ jobs:
               - '.github/workflows/ci.yml'
             firmware:
               - 'firmware/**'
+              - 'backend/src/web/shared/circle-layout.js'   # standby layout table (tools/standby_layout.py)
               - '.github/workflows/ci.yml'
 
   backend:
@@ -60,3 +61,4 @@ jobs:
           key: pio-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini') }}
       - run: pip install platformio
       - run: pio run -d firmware -e c3
+      - run: pio test -d firmware -e native   # standby logic (lib/standby_logic), no hardware

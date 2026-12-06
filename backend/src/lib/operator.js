@@ -16,6 +16,7 @@ const { checkText, RULES, berlinParts, isQuiet, sentTodayCount, retentionCutoff 
 const { runHealthChecks } = require('./health-checks');
 const iotUsage = require('./iot-usage');
 const { readLatest } = require('./latest');
+const { twinValue } = require('./countdown');
 const CircleLayout = require('../web/shared/circle-layout');
 const {
   DEFAULT_CIRCLE, circleOf, getCircle, listCircles, saveCircle, appsAllowed, createCircle, deleteCircleRow,
@@ -217,8 +218,10 @@ async function deviceUpdate({ body, context }) {
     const fresh = newest && Date.parse(newest.sentAt) >= retentionCutoff();
     const lastMessage = welcome ? { id: `${Date.parse(welcomeAt)}-welcome`, text: target.welcomeText, own: false }
       : fresh ? { id: `${Date.now()}-${newest.rowKey}`, text: newest.text, own: newest.from === deviceId } : null;
-    if (type === 'pager' && lastMessage) {
-      await registry.updateTwin(deviceId, { properties: { desired: { lastMessage } } }, '*')
+    // The new circle's countdown (empty = none) replaces the old one in the same write
+    if (type === 'pager') {
+      const desired = { countdown: twinValue(target), ...(lastMessage ? { lastMessage } : {}) };
+      await registry.updateTwin(deviceId, { properties: { desired } }, '*')
         .catch((err) => context.warn(`Message for ${deviceId} after the move not set: ${err.message}`));
     }
   }
