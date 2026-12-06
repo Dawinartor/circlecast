@@ -24,7 +24,7 @@ test('one due message per circle goes out, the sender gets it marked as own', as
   const ctx = context();
   await runDispatch(ctx);
 
-  const m = (rk) => env.t('Messages').get('msg', rk);
+  const m = (rk) => env.message(rk);
   assert.equal(m(`${NOON - 2000}-a`).status, 'sent');
   assert.equal(m(`${NOON - 2000}-a`).delivered, 2);
   assert.equal(m(`${NOON - 1000}-b`).status, 'sent');
@@ -42,11 +42,11 @@ test('the gap since the last message is kept', async (t) => {
   await queue.saveLastSent('inner', { at: new Date(NOON - 10 * 60_000).toISOString(), from: 'pager-a2', turns: [] });
   env.addMessage({ rowKey: `${NOON - 1000}-a`, from: 'pager-a1' });
   await runDispatch(context());
-  assert.equal(env.t('Messages').get('msg', `${NOON - 1000}-a`).status, 'queued', '10 of 60 minutes');
+  assert.equal(env.message(`${NOON - 1000}-a`).status, 'queued', '10 of 60 minutes');
 
   t.mock.timers.setTime(NOON + 50 * 60_000);
   await runDispatch(context());
-  assert.equal(env.t('Messages').get('msg', `${NOON - 1000}-a`).status, 'sent');
+  assert.equal(env.message(`${NOON - 1000}-a`).status, 'sent');
 });
 
 test('nothing goes out during quiet hours, parked messages still come back', async (t) => {
@@ -54,8 +54,8 @@ test('nothing goes out during quiet hours, parked messages still come back', asy
   env.addMessage({ rowKey: `${NOON}-a`, from: 'pager-a1' });
   env.addMessage({ rowKey: `${NOON}-p`, from: 'admin', status: 'parked', parkedUntil: new Date(NOON).toISOString() });
   await runDispatch(context());
-  assert.equal(env.t('Messages').get('msg', `${NOON}-a`).status, 'queued');
-  assert.equal(env.t('Messages').get('msg', `${NOON}-p`).status, 'queued');
+  assert.equal(env.message(`${NOON}-a`).status, 'queued');
+  assert.equal(env.message(`${NOON}-p`).status, 'queued');
   assert.equal(env.iot.sent.length, 0);
 });
 
@@ -64,11 +64,11 @@ test('a message cancelled between reading and sending is not delivered (Patch 71
   const circle = await getCircle('inner');
   const read = (await queue.queuedByCircle()).get('inner');   // dispatch has read the queue ...
   // ... and a moderator cancels the message in this moment
-  await env.t('Messages').updateEntity({ partitionKey: 'msg', rowKey: `${NOON - 1000}-a`, status: 'cancelled' }, 'Merge');
+  await env.t('Messages').updateEntity({ partitionKey: env.message(`${NOON - 1000}-a`).partitionKey, rowKey: `${NOON - 1000}-a`, status: 'cancelled' }, 'Merge');
   const ctx = context();
   assert.equal(await dispatchCircle(circle, read, ctx), 'skipped');
   assert.equal(env.iot.sent.length, 0);
-  assert.equal(env.t('Messages').get('msg', `${NOON - 1000}-a`).status, 'cancelled');
+  assert.equal(env.message(`${NOON - 1000}-a`).status, 'cancelled');
   assert.match(ctx.logs.join('\n'), /dispatch skipped/);
 });
 
@@ -89,7 +89,7 @@ test('if the delivery fails, the message waits again', async () => {
   const ctx = context();
   await runDispatch(ctx);
   devices.listEntities = list;
-  assert.equal(env.t('Messages').get('msg', `${NOON - 1000}-a`).status, 'queued');
+  assert.equal(env.message(`${NOON - 1000}-a`).status, 'queued');
   assert.match(ctx.errors.join('\n'), /Dispatch for circle inner failed: storage down/);
 });
 
@@ -97,5 +97,5 @@ test('a paused circle sends nothing', async () => {
   env.addCircle('c-ooc', { name: 'OOC', status: 'paused' });
   env.addMessage({ rowKey: `${NOON - 1000}-b`, from: 'pager-b1', circleId: 'c-ooc' });
   await runDispatch(context());
-  assert.equal(env.t('Messages').get('msg', `${NOON - 1000}-b`).status, 'queued');
+  assert.equal(env.message(`${NOON - 1000}-b`).status, 'queued');
 });

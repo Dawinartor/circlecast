@@ -57,7 +57,7 @@ test('cancel: only waiting messages of the own circle', async () => {
   assert.equal((await act('cancel', { circleId: 'c-ooc', role: 'moderator', body: { rowKey: '1000-a' } })).res.status, 404);
   const { res } = await act('cancel', { circleId: 'c-ooc', role: 'moderator', body: { rowKey: '2000-b' } });
   assert.equal(res.jsonBody.ok, true);
-  assert.equal(env.t('Messages').get('msg', '2000-b').status, 'cancelled');
+  assert.equal(env.message('2000-b').status, 'cancelled');
   assert.equal((await act('cancel', { circleId: 'c-ooc', role: 'moderator', body: { rowKey: '2000-b' } })).res.status, 404);
 });
 
@@ -65,7 +65,7 @@ test('send now delivers at once and marks it as priority', async () => {
   env.addMessage({ rowKey: '1000-a', from: 'pager-a1', text: 'Jetzt' });
   const { res } = await act('send-now', { body: { rowKey: '1000-a' } });
   assert.equal(res.jsonBody.ok, true);
-  const row = env.t('Messages').get('msg', '1000-a');
+  const row = env.message('1000-a');
   assert.equal(row.status, 'sent');
   assert.equal(row.kind, 'priority');
   assert.equal(env.iot.sentTo('pager-a1')[0].text, 'Jetzt');
@@ -79,7 +79,7 @@ test('send now fails: the message waits again', async () => {
   const { res } = await act('send-now', { body: { rowKey: '1000-a' } });
   devices.listEntities = list;
   assert.equal(res.status, 502);
-  const row = env.t('Messages').get('msg', '1000-a');
+  const row = env.message('1000-a');
   assert.equal(row.status, 'queued');
   assert.equal(row.kind, '');
 });

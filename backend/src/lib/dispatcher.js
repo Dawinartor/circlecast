@@ -3,7 +3,7 @@
 // since its last one has passed. Quiet hours are the same for all circles (and the runbook
 // pauses the timer meanwhile). Which message is next and how long the gap is comes from the
 // circle's queue settings (lib/queue.js, lib/circles.js).
-const { table } = require('./clients');
+const { updateMessage } = require('./messages');
 const { beat } = require('./heartbeat');
 const { sendCircleMessage } = require('./delivery');
 const { isQuiet } = require('./rules');
@@ -39,10 +39,7 @@ async function dispatchCircle(circle, queue, context) {
   const { delivered, recipients, twins, twinOnly, listeners } = result;
 
   const sentAt = new Date().toISOString();
-  await (await table('Messages')).updateEntity(
-    { partitionKey: 'msg', rowKey: next.rowKey, sentAt, delivered, recipients },
-    'Merge'
-  );
+  await updateMessage(next, { sentAt, delivered, recipients });
   await saveLastSent(circle.id, { at: sentAt, from: next.from, turns: nextTurns(last.turns, next.from) });   // turns: for "fair"
 
   context.log(`Message from ${next.from} sent to ${delivered}/${recipients} pagers, twin updated on ${twins} ` +
@@ -51,23 +48,29 @@ async function dispatchCircle(circle, queue, context) {
 }
 
 async function runDispatch(context) {
-  const released = await releaseDueParked();
+  const started = Date.now();
+  const circles = await listCircles();
+  const ids = circles.map((c) => c.id);
+  const released = await releaseDueParked(Date.now(), ids);
   if (released) context.log(`${released} parked message(s) back at the front of the queue`);
   await beat('dispatch', context);   // the timer runs; GET /api/health checks this
   if (isQuiet()) return;
 
-  const queued = await queuedByCircle();
+  const queued = await queuedByCircle(ids);
   if (!queued.size) return;
-  for (const circle of await listCircles()) {
+  let sent = 0;
+  for (const circle of circles) {
     const queue = queued.get(circle.id);
     if (!queue?.length || circle.status !== 'active') continue;
     try {
-      await dispatchCircle(circle, queue, context);
+      if ((await dispatchCircle(circle, queue, context)) === 'sent') sent++;
     } catch (err) {
       // One circle failing (e.g. IoT Hub busy) doesn't stop the others; its message stays queued
       context.error(`Dispatch for circle ${circle.id} failed: ${err.message}`);
     }
   }
+  // Duration in the workbook: a run must stay well below the minute until the next one
+  if (sent) context.log(`dispatch run: ${sent} circle(s) sent in ${Date.now() - started} ms`);
 }
 
 module.exports = { runDispatch, dispatchCircle };

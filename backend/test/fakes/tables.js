@@ -146,8 +146,11 @@ class FakeTableClient {
     return { etag: stored.etag };
   }
 
-  async deleteEntity(partitionKey, rowKey) {
-    if (!this.rows.delete(key(partitionKey, rowKey))) throw new TableError(404, 'ResourceNotFound');
+  async deleteEntity(partitionKey, rowKey, options = {}) {
+    const existing = this.rows.get(key(partitionKey, rowKey));
+    if (!existing) throw new TableError(404, 'ResourceNotFound');
+    if (options.etag && options.etag !== '*' && options.etag !== existing.etag) throw new TableError(412, 'UpdateConditionNotSatisfied');
+    this.rows.delete(key(partitionKey, rowKey));
   }
 
   listEntities(options = {}) {

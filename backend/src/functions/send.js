@@ -17,6 +17,7 @@ const { checkText, RULES, quietTwin, berlinParts, sentTodayCount } = require('..
 const { authenticateDevice } = require('../lib/auth');
 const { queueSettings, queuedMessages, lastSent, predictedOrder } = require('../lib/queue');
 const { circleOf, getCircle } = require('../lib/circles');
+const { createMessage } = require('../lib/messages');
 
 const BRIGHTNESS_MIN = 5;
 const BRIGHTNESS_DEFAULT = 60;   // same as the firmware
@@ -190,10 +191,8 @@ app.http('send', {
       return { status: 429, jsonBody: { error: `Du hast heute schon ${circle.maxPerDay} Nachrichten gesendet.`, status } };
     }
 
-    const messages = await table('Messages');
     const now = new Date();
-    await messages.createEntity({
-      partitionKey: 'msg',
+    await createMessage({
       rowKey: `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`,   // sorted by arrival
       from: body.device,
       circleId: circle.id,

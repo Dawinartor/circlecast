@@ -1,7 +1,6 @@
 // Circle rules and helpers for time and send tokens (the queue is in queue.js)
 const crypto = require('node:crypto');
 const CircleLayout = require('../web/shared/circle-layout');
-const { odata } = require('@azure/data-tables');
 const { table, registry, getOrNull } = require('./clients');
 
 // Rules come from the Function App's app settings (Settings -> Environment variables).
@@ -99,17 +98,17 @@ async function verifySender(deviceId, token) {
   return entry;
 }
 
+// Messages a device sent today in its circle (its partition, see messages.js).
+// Messages cancelled by the admin don't count against the daily limit,
+// and neither do messages from before the admin reset the limit (limitResetAt on the device)
 async function sentTodayCount(deviceId) {
-  const messages = await table('Messages');
+  const { listMessages } = require('./messages');   // here: messages.js needs circles.js, which needs this file
   const { day } = berlinParts();
-  let count = 0;
-  // Messages cancelled by the admin don't count against the daily limit,
-  // and neither do messages from before the admin reset the limit (limitResetAt on the device)
-  let filter = odata`PartitionKey eq 'msg' and from eq ${String(deviceId)} and day eq ${day} and status ne 'cancelled'`;
   const device = await getOrNull(await table('Devices'), 'device', deviceId);
-  if (device?.limitResetAt) filter += odata` and createdAt gt ${String(device.limitResetAt)}`;
-  for await (const _ of messages.listEntities({ queryOptions: { filter, select: ['RowKey'] } })) count++;
-  return count;
+  const rows = await listMessages({
+    circleIds: [device?.circleId || 'inner'], from: deviceId, day, statusNot: 'cancelled', createdAfter: device?.limitResetAt,
+  });
+  return rows.length;
 }
 
 // ---------- Message text ----------

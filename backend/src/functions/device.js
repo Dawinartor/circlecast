@@ -15,20 +15,9 @@ const { authenticateDevice } = require('../lib/auth');
 const { circleOf } = require('../lib/circles');
 const { removeDevice } = require('../lib/devices');
 const push = require('../lib/push');
+const { readLatest } = require('../lib/latest');
 
 const NOT_IN_CIRCLE = { status: 401, jsonBody: { error: 'Dieses Gerät ist nicht mehr im Circle.' } };
-
-// Newest message of the circle that went out through the queue (or "send now"); announcements
-// are kept apart (announceFor). Sent messages are only kept RETENTION_DAYS, so the list is short.
-async function newestSent(circleId) {
-  const messages = await table('Messages');
-  let newest = null;
-  for await (const m of messages.listEntities({ queryOptions: { filter: "PartitionKey eq 'msg' and status eq 'sent'" } })) {
-    if (m.kind === 'instant' || circleOf(m) !== circleId) continue;
-    if (!newest || String(m.sentAt) > String(newest.sentAt)) newest = m;
-  }
-  return newest;
-}
 
 // The circle's announcement while it is still shown on the pagers (State "announce-<circleId>",
 // written by POST /api/manage/instant), or null
@@ -46,7 +35,8 @@ app.http('device-latest', {
     const auth = await authenticateDevice(request, {}, context);
     if (!auth || auth.sender.type === 'pager') return NOT_IN_CIRCLE;
     const circleId = circleOf(auth.sender);
-    const [newest, announce] = await Promise.all([newestSent(circleId), announceFor(circleId)]);
+    // Newest message of the circle (queue or "send now", lib/latest.js); announcements apart
+    const [newest, announce] = await Promise.all([readLatest(circleId, context), announceFor(circleId)]);
     const etag = `"${newest?.rowKey ?? '-'}|${announce?.id ?? '-'}"`;
     const headers = { ETag: etag, 'Cache-Control': 'no-store' };
     if (request.headers.get('if-none-match') === etag) return { status: 304, headers };

@@ -12,8 +12,8 @@
 //
 // Parked messages (status "parked", only the admin's own) wait outside the queue: until a set
 // time, or until the admin releases them. Then they go to the front.
-const { odata } = require('@azure/data-tables');
 const { table, getOrNull } = require('./clients');
+const { listMessages, updateMessage } = require('./messages');
 const { nextAllowed, messageTime } = require('./rules');
 const { DEFAULT_CIRCLE, QUEUE_MODES, GAP_CHOICES, circleOf, getCircle, saveCircle } = require('./circles');
 
@@ -40,15 +40,9 @@ function created(m) {
   return Date.parse(m.createdAt) || messageTime(m.rowKey);
 }
 
-// Messages with this status; circleId null = of all circles. Filtered here rather than in the
-// query, so messages without a circleId (before circles existed) count for the default circle.
+// Messages with this status in one circle, or in the given circles (circleIds) / all (null)
 async function listByStatus(status, circleId = DEFAULT_CIRCLE) {
-  const messages = await table('Messages');
-  const list = [];
-  for await (const m of messages.listEntities({ queryOptions: { filter: odata`PartitionKey eq 'msg' and status eq ${status}` } })) {
-    if (circleId === null || circleOf(m) === circleId) list.push(m);
-  }
-  return list;
+  return listMessages({ circleIds: circleId === null ? null : Array.isArray(circleId) ? circleId : [circleId], status });
 }
 
 const byQueueOrder = (a, b) => sortKey(a) - sortKey(b) || a.rowKey.localeCompare(b.rowKey);
@@ -58,11 +52,11 @@ async function queuedMessages(circleId = DEFAULT_CIRCLE) {
   return (await listByStatus('queued', circleId)).sort(byQueueOrder);
 }
 
-// Waiting messages of all circles at once, each list in queue order: Map circleId -> messages.
-// One table query for the timer instead of one per circle.
-async function queuedByCircle() {
+// Waiting messages of the given circles (null = all), each list in queue order:
+// Map circleId -> messages. The timer passes its circles: one small query per partition.
+async function queuedByCircle(circleIds = null) {
   const byCircle = new Map();
-  for (const m of (await listByStatus('queued', null)).sort(byQueueOrder)) {
+  for (const m of (await listByStatus('queued', circleIds)).sort(byQueueOrder)) {
     const circleId = circleOf(m);
     if (!byCircle.has(circleId)) byCircle.set(circleId, []);
     byCircle.get(circleId).push(m);
@@ -70,7 +64,7 @@ async function queuedByCircle() {
   return byCircle;
 }
 
-// Parked messages of a circle (null = all), the ones with the earliest release first, those without a time last
+// Parked messages of a circle (or a list of circles, null = all), the ones with the earliest release first, those without a time last
 async function parkedMessages(circleId = DEFAULT_CIRCLE) {
   const list = await listByStatus('parked', circleId);
   const until = (m) => Date.parse(m.parkedUntil) || Infinity;
@@ -82,22 +76,18 @@ function frontOrder(queue) {
   return queue.length ? sortKey(queue[0]) - 1 : Date.now();
 }
 
-// Parked messages whose time has come go back to the front of their circle's queue, in all
-// circles. Returns how many.
-async function releaseDueParked(now = Date.now()) {
-  const due = (await parkedMessages(null)).filter((m) => m.parkedUntil && Date.parse(m.parkedUntil) <= now);
+// Parked messages whose time has come go back to the front of their circle's queue, in the
+// given circles (null = all). Returns how many.
+async function releaseDueParked(now = Date.now(), circleIds = null) {
+  const due = (await parkedMessages(circleIds)).filter((m) => m.parkedUntil && Date.parse(m.parkedUntil) <= now);
   if (!due.length) return 0;
-  const messages = await table('Messages');
   const fronts = new Map();   // circleId -> next order value at the front
   for (const m of due) {
     const circleId = circleOf(m);
     if (!fronts.has(circleId)) fronts.set(circleId, frontOrder(await queuedMessages(circleId)));
     const front = fronts.get(circleId);
     fronts.set(circleId, front - 1);
-    await messages.updateEntity(
-      { partitionKey: 'msg', rowKey: m.rowKey, status: 'queued', order: front, parkedUntil: '', releasedAt: new Date(now).toISOString() },
-      'Merge'
-    );
+    await updateMessage(m, { status: 'queued', order: front, parkedUntil: '', releasedAt: new Date(now).toISOString() });
   }
   return due.length;
 }
@@ -110,11 +100,7 @@ async function releaseDueParked(now = Date.now()) {
 // false if it changed meanwhile (skip it).
 async function claimForSending(msg, extra = {}) {
   try {
-    await (await table('Messages')).updateEntity(
-      { partitionKey: 'msg', rowKey: msg.rowKey, status: 'sent', sentAt: new Date().toISOString(), ...extra },
-      'Merge',
-      { etag: msg.etag }
-    );
+    await updateMessage(msg, { status: 'sent', sentAt: new Date().toISOString(), ...extra }, { etag: msg.etag });
     return true;
   } catch (err) {
     if (err.statusCode === 412 || err.statusCode === 404) return false;
@@ -124,10 +110,7 @@ async function claimForSending(msg, extra = {}) {
 
 // Delivery failed after claimForSending: the message waits again as before
 async function releaseClaim(msg) {
-  await (await table('Messages')).updateEntity(
-    { partitionKey: 'msg', rowKey: msg.rowKey, status: msg.status, kind: msg.kind ?? '', sentAt: '' },
-    'Merge'
-  );
+  await updateMessage(msg, { status: msg.status, kind: msg.kind ?? '', sentAt: '' });
 }
 
 // ---------- Timing ----------

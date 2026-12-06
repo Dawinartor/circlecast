@@ -1,7 +1,7 @@
 // Removing a pager from the circle. Used by the admin page ("Entfernen", the reset in
 // Wartung) and by the daily cleanup for pagers that have been offline for too long.
-const { odata } = require('@azure/data-tables');
-const { table, registry, iotClient } = require('./clients');
+const { table, registry, iotClient, getOrNull } = require('./clients');
+const { listMessages, updateMessage, WAITING } = require('./messages');
 
 // Remote reset: asks online pagers to forget the circle (direct method "unpair", firmware
 // main.cpp). A pager answers, drops its IoT Hub credentials and stored message, keeps its
@@ -45,6 +45,7 @@ async function removeDevice(deviceId) {
     if (err.name !== 'DeviceNotFoundError') throw err;
   }
   const devices = await table('Devices');
+  const row = await getOrNull(devices, 'device', deviceId);
   try {
     await devices.deleteEntity('device', deviceId);
   } catch (err) {
@@ -52,16 +53,12 @@ async function removeDevice(deviceId) {
   }
 
   // Cancel what it still has waiting. ETag: skip a message the timer is delivering right now.
-  const messages = await table('Messages');
-  const filter = odata`PartitionKey eq 'msg' and (status eq 'queued' or status eq 'parked') and from eq ${String(deviceId)}`;
+  // Without a row (already gone): look in every partition
+  const waiting = await listMessages({ circleIds: row ? [row.circleId || 'inner'] : null, status: WAITING, from: deviceId });
   let cancelled = 0;
-  for await (const m of messages.listEntities({ queryOptions: { filter } })) {
+  for (const m of waiting) {
     try {
-      await messages.updateEntity(
-        { partitionKey: 'msg', rowKey: m.rowKey, status: 'cancelled', cancelledAt: new Date().toISOString() },
-        'Merge',
-        { etag: m.etag }
-      );
+      await updateMessage(m, { status: 'cancelled', cancelledAt: new Date().toISOString() }, { etag: m.etag });
       cancelled++;
     } catch (err) {
       if (err.statusCode !== 412) throw err;

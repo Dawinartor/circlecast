@@ -11,8 +11,8 @@
 // Actions only for the operator (firmware rollout, cleanup, send link, moderator link) stay in
 // functions/manage.js.
 const crypto = require('node:crypto');
-const { odata } = require('@azure/data-tables');
 const { table, registry, getOrNull } = require('./clients');
+const { listMessages, getMessage, createMessage, updateMessage, deleteMessage, sourceOf } = require('./messages');
 const { deliverToAll, sendCircleMessage } = require('./delivery');
 const { removeDevice, unpairDevices, onlineFromSeen } = require('./devices');
 const { loadManifest, firmwareInfo } = require('./firmware');
@@ -82,12 +82,7 @@ async function firmwareStates({ fresh = false, context } = {}) {
 // Sent messages of the circle within the retention period (plus operator messages to all
 // circles); the row key range keeps the query small until the daily cleanup deletes older ones
 async function recentHistory(circleId) {
-  const messages = await table('Messages');
-  const list = [];
-  const filter = odata`PartitionKey eq 'msg' and RowKey ge ${String(retentionCutoff())} and status eq 'sent'`;
-  for await (const m of messages.listEntities({ queryOptions: { filter } })) {
-    if (circleOf(m) === circleId || m.circleId === ALL_CIRCLES) list.push(m);
-  }
+  const list = await listMessages({ circleIds: [circleId, ALL_CIRCLES], status: 'sent', rowKeyGe: retentionCutoff() });
   return list
     .sort((a, b) => b.rowKey.localeCompare(a.rowKey))   // newest first
     .map((m) => ({
@@ -99,6 +94,7 @@ async function recentHistory(circleId) {
       instant: m.kind === 'instant',
       admin: m.from === ADMIN_SENDER,
       priority: m.kind === 'priority',
+      source: sourceOf(m),   // "member"; later "guest" (73), "channel" (76)
     }));
 }
 
@@ -179,7 +175,7 @@ async function overview(c) {
 // A waiting message of this circle, or null
 async function waitingMessage(c, rowKey, statuses = WAITING) {
   if (!rowKey) return null;
-  const msg = await getOrNull(await table('Messages'), 'msg', rowKey);
+  const msg = await getMessage(c.circle.id, rowKey);
   return msg && statuses.includes(msg.status) && mine(c, msg) ? msg : null;
 }
 
@@ -189,11 +185,7 @@ async function cancel(c) {
   if (!msg) return NO_MESSAGE;
   try {
     // ETag: don't cancel a message that the timer is delivering right now
-    await (await table('Messages')).updateEntity(
-      { partitionKey: 'msg', rowKey, status: 'cancelled', cancelledAt: new Date().toISOString() },
-      'Merge',
-      { etag: msg.etag }
-    );
+    await updateMessage(msg, { status: 'cancelled', cancelledAt: new Date().toISOString() }, { etag: msg.etag });
   } catch (err) {
     if (err.statusCode === 412) return JUST_SENT;
     throw err;
@@ -209,8 +201,6 @@ async function sendNow(c) {
   const rowKey = String(c.body.rowKey ?? '');
   const msg = await waitingMessage(c, rowKey);
   if (!msg) return NO_MESSAGE;
-  const messages = await table('Messages');
-
   // Claim it first (ETag), so it can't be cancelled or sent twice meanwhile (same as the timer)
   if (!(await claimForSending(msg, { kind: 'priority' }))) return JUST_SENT;
 
@@ -225,7 +215,7 @@ async function sendNow(c) {
   }
 
   const { delivered, recipients, twins } = result;
-  await messages.updateEntity({ partitionKey: 'msg', rowKey, delivered, recipients }, 'Merge');
+  await updateMessage(msg, { delivered, recipients });
   c.context.log(`${who(c)} sent queued message ${rowKey} from ${msg.from} now to ${delivered}/${recipients} pagers, twin updated on ${twins}`);
   return { jsonBody: { ok: true, delivered, recipients } };
 }
@@ -253,8 +243,7 @@ async function broadcast(c) {
 
   // Through the same queue, so gap and quiet hours apply here too
   const now = new Date();
-  await (await table('Messages')).createEntity({
-    partitionKey: 'msg',
+  await createMessage({
     rowKey: newRowKey(now),
     from: ADMIN_SENDER,
     circleId: c.circle.id,
@@ -283,16 +272,17 @@ async function instant(c) {
   });
 
   // For app and Home Assistant, which fetch it (GET /api/device/latest) while it is shown
+  const by = isOperator(c) ? 'operator' : 'moderator';   // the operator's announcement ranks first (Patch 75)
   await (await table('State')).upsertEntity(
-    { partitionKey: 'state', rowKey: `announce-${circleId}`, id: rowKey, text, until },
+    { partitionKey: 'state', rowKey: `announce-${circleId}`, id: rowKey, text, until, by },
     'Replace'
   ).catch((err) => c.context.warn(`Announcement not kept for devices without IoT Hub: ${err.message}`));
 
   // Kept in the history, but does not touch lastSent: the queue keeps its own rhythm
-  await (await table('Messages')).createEntity({
-    partitionKey: 'msg',
+  await createMessage({
     rowKey,
     kind: 'instant',
+    by,
     from: ADMIN_SENDER,
     circleId,
     text,
@@ -335,9 +325,8 @@ async function move(c) {
   let orderA = sortKey(b);
   const orderB = sortKey(a);
   if (orderA === orderB) orderA += j < i ? -0.5 : 0.5;   // same position (e.g. same millisecond): nudge
-  const messages = await table('Messages');
-  await messages.updateEntity({ partitionKey: 'msg', rowKey: a.rowKey, order: orderA }, 'Merge');
-  await messages.updateEntity({ partitionKey: 'msg', rowKey: b.rowKey, order: orderB }, 'Merge');
+  await updateMessage(a, { order: orderA });
+  await updateMessage(b, { order: orderB });
   c.context.log(`${who(c)} moved ${a.rowKey} ${c.body.direction}`);
   return { jsonBody: { ok: true } };
 }
@@ -354,11 +343,7 @@ async function park(c) {
   if (msg.from !== ADMIN_SENDER) return { status: 403, jsonBody: { error: 'Nur eigene Nachrichten lassen sich vormerken.' } };
   try {
     // ETag: not while the timer is delivering it
-    await (await table('Messages')).updateEntity(
-      { partitionKey: 'msg', rowKey, status: 'parked', parkedUntil: until, parkedAt: new Date().toISOString() },
-      'Merge',
-      { etag: msg.etag }
-    );
+    await updateMessage(msg, { status: 'parked', parkedUntil: until, parkedAt: new Date().toISOString() }, { etag: msg.etag });
   } catch (err) {
     if (err.statusCode === 412) return JUST_SENT;
     throw err;
@@ -373,10 +358,7 @@ async function unpark(c) {
   const msg = await waitingMessage(c, rowKey, ['parked']);
   if (!msg) return { status: 404, jsonBody: { error: 'Diese Nachricht ist nicht vorgemerkt.' } };
   const order = frontOrder(await queuedMessages(c.circle.id));
-  await (await table('Messages')).updateEntity(
-    { partitionKey: 'msg', rowKey, status: 'queued', order, parkedUntil: '', releasedAt: new Date().toISOString() },
-    'Merge'
-  );
+  await updateMessage(msg, { status: 'queued', order, parkedUntil: '', releasedAt: new Date().toISOString() });
   c.context.log(`${who(c)} released parked ${rowKey} from ${msg.from}`);
   return { jsonBody: { ok: true } };
 }
@@ -531,9 +513,11 @@ async function reset(c) {
     const state = await table('State');
     const drop = async (rowKey) => state.deleteEntity('state', rowKey).catch((err) => { if (err.statusCode !== 404) throw err; });
     await drop(lastSentKey(circle.id));
+    if (scope === 'circle') await drop(`latest-${circle.id}`);   // newest message for app / Home Assistant (messages.js)
     if (circle.id === DEFAULT_CIRCLE) await drop('lastSent');   // from before circles
     if (scope === 'circle') {
-      result.messages = await deleteOwn(c, 'Messages', "PartitionKey eq 'msg'");
+      result.messages = 0;
+      for (const m of await listMessages({ circleIds: [circle.id] })) if (await deleteMessage(m)) result.messages++;
       if (circle.id === DEFAULT_CIRCLE) await drop('queueSettings');   // from before circles
       await resetCircle(circle.id);
     }

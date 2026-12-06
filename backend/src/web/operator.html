@@ -259,6 +259,7 @@ button.icon.danger:hover{color:var(--err);border-color:var(--err)}
   <div class="card pad stack">
     <div class="row"><span class="meta grow">Läuft täglich um 6:30: alte Nachrichten, abgelaufene PINs, Geräte nach 60 Tagen ohne Verbindung.</span><button class="ghost" id="cleanup">Jetzt aufräumen</button></div>
     <div id="cleanupMsg" class="msg hidden"></div>
+    <div class="meta" id="legacyNote"></div>
   </div>
 
   <h2>Sitzung</h2>
@@ -849,6 +850,10 @@ function renderSystem() {
   $('appsSettingNote').textContent = inner && inner.appsBySetting
     ? 'APPS_ALLOWED ist gesetzt und erlaubt App und Home Assistant im Heimat-Circle fest. Seit es den Schalter pro Circle gibt, kann die Einstellung weg: erst den Schalter am Heimat-Circle einschalten, dann APPS_ALLOWED löschen.'
     : 'App und Home Assistant erlaubst du pro Circle (Circles → Bearbeiten).';
+  const legacy = data.legacyMessages || 0;
+  $('legacyNote').textContent = legacy
+    ? 'Alte Nachrichten-Partition (vor Patch 72a): noch ' + legacy + (legacy === 1 ? ' Zeile' : ' Zeilen') + ', wartende zieht das Aufräumen um, der Rest läuft nach 14 Tagen aus.'
+    : 'Alte Nachrichten-Partition (vor Patch 72a): leer.';
   updateAnnounce();
 }
 

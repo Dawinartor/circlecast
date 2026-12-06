@@ -13,9 +13,12 @@ const { table, registry, iotClient } = require('./clients');
 const { queryTwins, cached } = require('./twins');
 const { DEFAULT_CIRCLE, circleOf, getCircle } = require('./circles');
 const iotUsage = require('./iot-usage');
+const { mapLimit } = require('./concurrency');
+const { saveLatest } = require('./latest');
 const push = require('./push');
 
 const TWIN_ONLY_FROM = '0.6.0';   // first firmware that shows "lastMessage" from a live twin change
+const PARALLEL = 10;              // deliveries at the same time (IoT Hub, twins, Web Push)
 const ALL_CIRCLES = '*';
 
 const typeOf = (device) => device.type || 'pager';
@@ -49,7 +52,9 @@ async function deliverTo(deviceIds, payloadFor, context, { expiresInMs, bucket }
   await client.open();
   let units = 0;
   try {
-    for (const deviceId of deviceIds) {
+    // A few at a time on the one connection: one after the other, a few hundred pagers would
+    // take most of the minute until the next dispatch run
+    await mapLimit(deviceIds, PARALLEL, async (deviceId) => {
       const payload = payloadFor(deviceId);
       const message = new Message(payload);
       // Must be a number (ms since epoch): the AMQP encoder throws on a Date object,
@@ -62,7 +67,7 @@ async function deliverTo(deviceIds, payloadFor, context, { expiresInMs, bucket }
       } catch (err) {
         context.warn(`Not delivered to ${deviceId}: ${err.message}`);
       }
-    }
+    });
   } finally {
     await client.close();
   }
@@ -101,7 +106,7 @@ async function recipientsFor(circleId) {
 // Returns the number stored; storedIds has the pagers that got it.
 async function storeLastMessage(deviceIds, messageFor, context, { bucket, storedIds = new Set() } = {}) {
   let units = 0;
-  for (const deviceId of deviceIds) {
+  await mapLimit(deviceIds, PARALLEL, async (deviceId) => {
     try {
       const patch = { properties: { desired: { lastMessage: messageFor(deviceId) } } };
       await registry.updateTwin(deviceId, patch, '*');
@@ -110,7 +115,7 @@ async function storeLastMessage(deviceIds, messageFor, context, { bucket, stored
     } catch (err) {
       context.warn(`Twin not updated for ${deviceId}: ${err.message}`);
     }
-  }
+  });
   await iotUsage.count(bucket, units, context);
   return storedIds.size;
 }
@@ -133,17 +138,17 @@ async function deliverApps(apps, payloadFor, context, { ttlSeconds } = {}) {
   const reached = new Set();
   if (!apps.length || !push.configured()) return reached;
   const devices = await table('Devices');
-  for (const d of apps) {
+  await mapLimit(apps, PARALLEL, async (d) => {
     let subscription = null;
     try { subscription = d.push ? JSON.parse(d.push) : null; } catch {}
-    if (!subscription) continue;
+    if (!subscription) return;
     const result = await push.send(subscription, payloadFor(d.rowKey), { ttlSeconds }, context);
     if (result === 'ok') reached.add(d.rowKey);
     if (result === 'gone') {
       await devices.updateEntity({ partitionKey: 'device', rowKey: d.rowKey, push: '' }, 'Merge')
         .catch((err) => context.warn(`Old push subscription of ${d.rowKey} not removed: ${err.message}`));
     }
-  }
+  });
   return reached;
 }
 
@@ -180,6 +185,9 @@ async function sendCircleMessage(msg, context) {
 
   const apps = members.filter((d) => typeOf(d) === 'app');
   const appsReached = await deliverApps(apps, (deviceId) => ({ type: 'message', ...messageFor(deviceId) }), context);
+
+  // The circle's newest message for app and Home Assistant (GET /api/device/latest)
+  await saveLatest(circleId, { rowKey: msg.rowKey, text: msg.text, from: msg.from }, context);
 
   const reached = (p) => (twinOnly.has(p) ? storedIds.has(p) : deliveredIds.has(p));
   const delivered = memberPagers.filter(reached).length + appsReached.size;

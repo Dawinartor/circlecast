@@ -18,6 +18,7 @@ const iotUsage = require('../lib/iot-usage');
 const { beat } = require('../lib/heartbeat');
 const { removeDevice } = require('../lib/devices');
 const { RULES, quietTwin, berlinParts, retentionCutoff, messageTime } = require('../lib/rules');
+const { moveLegacyWaiting } = require('../lib/messages');
 
 const DAY_MS = 24 * 60 * 60_000;
 const DEVICE_OFFLINE_DAYS = 60;
@@ -113,6 +114,18 @@ async function step(name, fn, context) {
   }
 }
 
+// Pointers "latest-<circleId>" (lib/latest.js) whose message is past the retention period
+async function deleteOldLatest() {
+  const state = await table('State');
+  const cutoff = new Date(retentionCutoff()).toISOString();
+  const old = [];
+  for await (const r of state.listEntities({ queryOptions: { filter: "PartitionKey eq 'state' and RowKey ge 'latest-' and RowKey lt 'latest.'" } })) {
+    if (!(String(r.sentAt) >= cutoff)) old.push(r.rowKey);
+  }
+  for (const rk of old) await state.deleteEntity('state', rk).catch((err) => { if (err.statusCode !== 404) throw err; });
+  return old.length;
+}
+
 async function runCleanup(context) {
   const now = Date.now();
   const nowIso = new Date(now).toISOString();
@@ -125,10 +138,16 @@ async function runCleanup(context) {
       await deleteWhere('Throttle', odata`PartitionKey eq 'mod' and RowKey lt ${throttleBefore}`) +
       await deleteWhere('Throttle', odata`PartitionKey eq ${iotUsage.PARTITION} and RowKey lt ${iotUsage.utcDay(new Date(now - IOT_USAGE_KEEP_DAYS * 86_400_000))}`), context),
     // Row keys start with the time in ms ("1764488400000-a1b2c3"), so they compare like times
+    // In every partition (one per circle since Patch 72a, plus the old "msg")
     messages: await step('Messages', () => deleteWhere('Messages',
-      odata`PartitionKey eq 'msg' and RowKey lt ${String(retentionCutoff())} and status ne 'queued' and status ne 'parked'`), context),
+      odata`RowKey lt ${String(retentionCutoff())} and status ne 'queued' and status ne 'parked'`), context),
     twins: await step('Twins', () => cleanTwins(context), context),
   };
+  // Patch 72a: waiting messages of the old partition to their circle; newest-message pointers
+  // past the retention. Logged on their own line, the workbook reads "Cleanup done".
+  const moved = await step('Messages (move)', () => moveLegacyWaiting(), context);
+  const pointers = await step('State (latest)', () => deleteOldLatest(), context);
+  if (moved || pointers) context.log(`Cleanup moved ${moved ?? 'failed'} waiting message(s) from the old partition, deleted ${pointers ?? 'failed'} newest-message pointer(s)`);
   const n = (v) => (v == null ? 'failed' : v);
   context.log(
     `Cleanup done (retention ${RULES.retentionDays} days): deleted Devices ${n(result.devices)}, Pairings ${n(result.pairings)}, ` +

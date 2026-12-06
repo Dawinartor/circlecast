@@ -76,20 +76,20 @@ test('queuedByCircle groups messages, those without circleId belong to "inner"',
 test('claimForSending wins once; a changed message is not claimed', async () => {
   const m = env.addMessage({ rowKey: '1000-a', from: 'p1' });
   assert.equal(await queue.claimForSending(m), true);
-  assert.equal(env.t('Messages').get('msg', '1000-a').status, 'sent');
+  assert.equal(env.message('1000-a').status, 'sent');
   assert.equal(await queue.claimForSending(m), false, 'same ETag again: someone else has it');
 
   const n = env.addMessage({ rowKey: '2000-b', from: 'p1' });
-  await env.t('Messages').updateEntity({ partitionKey: 'msg', rowKey: '2000-b', status: 'cancelled' }, 'Merge');
+  await env.t('Messages').updateEntity({ partitionKey: env.message('2000-b').partitionKey, rowKey: '2000-b', status: 'cancelled' }, 'Merge');
   assert.equal(await queue.claimForSending(n), false, 'cancelled meanwhile');
-  assert.equal(env.t('Messages').get('msg', '2000-b').status, 'cancelled');
+  assert.equal(env.message('2000-b').status, 'cancelled');
 });
 
 test('releaseClaim puts the message back as it was', async () => {
   const m = env.addMessage({ rowKey: '1000-a', from: 'p1' });
   await queue.claimForSending(m, { kind: 'priority' });
   await queue.releaseClaim(m);
-  const row = env.t('Messages').get('msg', '1000-a');
+  const row = env.message('1000-a');
   assert.equal(row.status, 'queued');
   assert.equal(row.kind, '');
   assert.equal(row.sentAt, '');
