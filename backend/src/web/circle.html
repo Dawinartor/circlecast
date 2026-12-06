@@ -796,6 +796,7 @@ function renderHistory() {
     const main = el('div', 'grow');
     let delivery = '';
     if (m.delivered != null) delivery = ' · an ' + m.delivered + (m.recipients != null ? '/' + m.recipients : '') + ' Pager';
+    if (m.held) delivery += ' (' + m.held + ' später)';   // pagers within the protection of a higher-ranked message
     const title = el('div', senderClass(m), m.sender);
     if (m.instant) title.append(el('span', 'badge amber', 'Durchsage'));   // same word as on the pager
     else if (m.admin) title.append(el('span', 'badge neutral', 'Verwaltung'));
@@ -1148,7 +1149,7 @@ async function instant() {
   show('broadcastMsg', true);
   if (res.ok) {
     $('broadcastText').value = '';
-    message('broadcastMsg', 'Wird jetzt angezeigt, auf ' + body.delivered + ' von ' + body.recipients + ' Pagern.', true);
+    message('broadcastMsg', 'Wird jetzt angezeigt, auf ' + body.delivered + ' von ' + body.recipients + ' Pagern.' + (body.held ? ' ' + body.held + ' zeigen sie nach einer laufenden Durchsage.' : ''), true);
   } else {
     message('broadcastMsg', body.error || 'Senden fehlgeschlagen.', false);
   }

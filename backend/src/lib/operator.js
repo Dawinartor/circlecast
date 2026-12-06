@@ -249,8 +249,9 @@ async function announceAll({ body, context }) {
   const rowKey = `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`;
   const payload = JSON.stringify({ id: rowKey, text, own: false, showSeconds: INSTANT_SECONDS });
   const until = new Date(now.getTime() + INSTANT_SECONDS * 1000).toISOString();
-  const { delivered, recipients } = await deliverToAll(() => payload, context, {
+  const { delivered, recipients, held } = await deliverToAll(() => payload, context, {
     circleId: ALL_CIRCLES, expiresInMs: INSTANT_SECONDS * 1000, appPayload: { type: 'announce', id: rowKey, text, until },
+    msg: { rowKey, kind: 'instant', by: 'operator', circleId: ALL_CIRCLES },
   });
   // App and Home Assistant fetch it per circle (GET /api/device/latest)
   const state = await table('State');
@@ -260,10 +261,10 @@ async function announceAll({ body, context }) {
   }
   await createMessage({
     rowKey, kind: 'instant', by: 'operator', from: ADMIN_SENDER, circleId: ALL_CIRCLES, text, status: 'sent',
-    day: berlinParts(now).day, createdAt: now.toISOString(), sentAt: new Date().toISOString(), delivered, recipients,
+    day: berlinParts(now).day, createdAt: now.toISOString(), sentAt: new Date().toISOString(), delivered, recipients, held,
   });
   context.log(`Admin sent an announcement to all circles: ${delivered}/${recipients} devices`);
-  return { jsonBody: { ok: true, delivered, recipients, seconds: INSTANT_SECONDS } };
+  return { jsonBody: { ok: true, delivered, recipients, held, seconds: INSTANT_SECONDS } };
 }
 
 module.exports = {

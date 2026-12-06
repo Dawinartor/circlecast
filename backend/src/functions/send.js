@@ -4,6 +4,7 @@
 //   POST /api/brightness  { device, token, percent }   -> backlight of this pager (5-100 %)
 //   POST /api/standby     { device, token, parts, clock, date, brightness } -> what this pager shows during the quiet hours
 //   POST /api/standby/preview { device, token }        -> shows that standby on this pager for 15 s
+//   POST /api/settings    { device, token, priority }  -> what takes the display first: "circle" or "channel" (lib/priority.js)
 // Delivery does not happen here but in the timer in dispatch.js.
 // status and send also take an app or Home Assistant device: header "Authorization: Bearer
 // <deviceId>:<token>" instead of device/token in the body (lib/auth.js). Brightness and standby
@@ -21,6 +22,7 @@ const { circleOf, getCircle } = require('../lib/circles');
 const { createMessage } = require('../lib/messages');
 const { audienceCircles } = require('../lib/memberships');
 const { countdownOf } = require('../lib/countdown');
+const { PRIORITIES, priorityOf } = require('../lib/priority');
 
 const BRIGHTNESS_MIN = 5;
 const BRIGHTNESS_DEFAULT = 60;   // same as the firmware
@@ -122,7 +124,7 @@ async function statusFor(deviceId, sender, { details = false } = {}) {
   status.countdown = countdownOf(circle);
   if (sender.type !== 'pager') {
     // App and Home Assistant: no twin, no brightness; the standby choice stays on the phone
-    status.settings = { quietFrom: RULES.quietFrom, quietUntil: RULES.quietUntil };
+    status.settings = { quietFrom: RULES.quietFrom, quietUntil: RULES.quietUntil, priority: priorityOf(sender) };
     // Circles it reads along in (Patch 72b), shown in the app's device info
     const listens = [];
     for (const id of (await audienceCircles(sender)).slice(1)) {
@@ -139,6 +141,7 @@ async function statusFor(deviceId, sender, { details = false } = {}) {
     standby: info.standby,
     quietFrom: RULES.quietFrom,
     quietUntil: RULES.quietUntil,
+    priority: priorityOf(sender),   // Patch 75; the choice appears on the pages with the channels (Patch 76)
   };
   Object.assign(status.device, {
     pairedAt: sender.createdAt ?? null,
@@ -231,6 +234,24 @@ app.http('send', {
     const after = await statusFor(body.device, sender);
     if (sender.type === 'pager') await confirmToPager(body.device, circle.id, context);
     return { status: 202, jsonBody: { ok: true, status: after } };
+  },
+});
+
+// What takes the display first when both come close together (lib/priority.js): messages of the
+// circle or of channels (Patch 76). Every device type but guests; stored in Devices only, the
+// backend decides (nothing goes to the pager).
+app.http('settings', {
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  route: 'settings',
+  handler: async (request, context) => {
+    const { body, sender, forbidden } = await readSender(request, context);
+    if (!sender) return forbidden;
+    if (sender.type === 'guest') return { status: 400, jsonBody: { error: 'Diese Einstellung gibt es für Gäste nicht.' } };
+    if (!PRIORITIES.includes(body.priority)) return { status: 400, jsonBody: { error: 'Ungültige Auswahl für den Vorrang.' } };
+    await (await table('Devices')).updateEntity({ partitionKey: 'device', rowKey: body.device, priority: body.priority }, 'Merge');
+    context.log(`Priority of ${body.device} set to ${body.priority}`);
+    return { jsonBody: { ok: true, priority: body.priority } };
   },
 });
 

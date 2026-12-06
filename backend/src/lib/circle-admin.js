@@ -14,7 +14,7 @@ const crypto = require('node:crypto');
 const { table, registry, getOrNull } = require('./clients');
 const { listMessages, getMessage, createMessage, updateMessage, deleteMessage, sourceOf } = require('./messages');
 const { allMemberships, listenersFor } = require('./memberships');
-const { deliverToAll, sendCircleMessage } = require('./delivery');
+const { deliverToAll, sendCircleMessage, INSTANT_SECONDS } = require('./delivery');
 const { removeDevice, unpairDevices, onlineFromSeen } = require('./devices');
 const { loadManifest, firmwareInfo } = require('./firmware');
 const { queryTwins, cached } = require('./twins');
@@ -33,7 +33,6 @@ const WAITING = ['queued', 'parked'];   // messages that can still be cancelled 
 const ADMIN_SENDER = 'admin';           // "from" of messages written on the admin or moderator page, never a device ID
 const ADMIN_LABEL = 'CircleCast';       // shown instead of a device ID
 const ALL_CIRCLES = '*';                // circleId of an operator message to every circle (Patch 70)
-const INSTANT_SECONDS = 180;            // how long an instant announcement stays on the pagers
 const GUEST_LABEL = 'Gast';            // a guest link without a name (lib/guests.js)
 const senderOf = (m) => (m.from === ADMIN_SENDER ? ADMIN_LABEL : sourceOf(m) === 'guest' ? (m.guestLabel || GUEST_LABEL) : m.from);
 
@@ -96,6 +95,7 @@ async function recentHistory(circleId) {
       sentAt: m.sentAt,
       delivered: m.delivered ?? null,
       recipients: m.recipients ?? null,
+      held: Number(m.held) || 0,   // own pagers that get it after a protection time (Patch 75)
       instant: m.kind === 'instant',
       admin: m.from === ADMIN_SENDER,
       priority: m.kind === 'priority',
@@ -217,9 +217,9 @@ async function sendNow(c) {
     return { status: 502, jsonBody: { error: 'Senden fehlgeschlagen, die Nachricht wartet weiter.' } };
   }
 
-  const { delivered, recipients, twins } = result;
-  await updateMessage(msg, { delivered, recipients });
-  c.context.log(`${who(c)} sent queued message ${rowKey} from ${msg.from} now to ${delivered}/${recipients} pagers, twin updated on ${twins}`);
+  const { delivered, recipients, twins, held } = result;
+  await updateMessage(msg, { delivered, recipients, held });
+  c.context.log(`${who(c)} sent queued message ${rowKey} from ${msg.from} now to ${delivered}/${recipients} pagers, twin updated on ${twins}${held ? `, ${held} later` : ''}`);
   return { jsonBody: { ok: true, delivered, recipients } };
 }
 
@@ -270,12 +270,14 @@ async function instant(c) {
   const rowKey = newRowKey(now);
   const payload = JSON.stringify({ id: rowKey, text, own: false, showSeconds: INSTANT_SECONDS });
   const until = new Date(now.getTime() + INSTANT_SECONDS * 1000).toISOString();
-  const { delivered, recipients } = await deliverToAll(() => payload, c.context, {
+  const by = isOperator(c) ? 'operator' : 'moderator';   // the operator's announcement ranks first (lib/priority.js)
+  // Pagers within a higher protection (e.g. the operator's announcement) get it later (Patch 75)
+  const { delivered, recipients, held } = await deliverToAll(() => payload, c.context, {
     circleId, expiresInMs: INSTANT_SECONDS * 1000, appPayload: { type: 'announce', id: rowKey, text, until },
+    msg: { rowKey, kind: 'instant', by, circleId },
   });
 
   // For app and Home Assistant, which fetch it (GET /api/device/latest) while it is shown
-  const by = isOperator(c) ? 'operator' : 'moderator';   // the operator's announcement ranks first (Patch 75)
   await (await table('State')).upsertEntity(
     { partitionKey: 'state', rowKey: `announce-${circleId}`, id: rowKey, text, until, by },
     'Replace'
@@ -295,9 +297,10 @@ async function instant(c) {
     sentAt: new Date().toISOString(),
     delivered,
     recipients,
+    held,
   });
-  c.context.log(`${who(c)} sent an instant announcement to ${delivered}/${recipients} pagers`);
-  return { jsonBody: { ok: true, delivered, recipients, seconds: INSTANT_SECONDS } };
+  c.context.log(`${who(c)} sent an instant announcement to ${delivered}/${recipients} pagers${held ? `, ${held} later` : ''}`);
+  return { jsonBody: { ok: true, delivered, recipients, held, seconds: INSTANT_SECONDS } };
 }
 
 // ---------- Queue order, gap and parking ----------

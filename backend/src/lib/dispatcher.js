@@ -8,8 +8,14 @@
 // and share a device (one reads along in the other), the circle whose message waited longer
 // goes first and the other one waits for the next run (a minute later). So every message
 // stays at least a minute on the display. Instant announcements don't go through here.
+//
+// Priority (lib/priority.js, Patch 75): each run first delivers what pagers held back once their
+// protection time is over; those pagers count as served for the run.
 const { beat } = require('./heartbeat');
-const { sendCircleMessage, recipientsFor, deviceRows } = require('./delivery');
+const { odata } = require('@azure/data-tables');
+const { table } = require('./clients');
+const { sendCircleMessage, recipientsFor, deviceRows, deliverHeld } = require('./delivery');
+const { takeHeld } = require('./priority');
 const { isQuiet, messageTime } = require('./rules');
 const { listCircles } = require('./circles');
 const { updateMessage } = require('./messages');
@@ -42,14 +48,14 @@ async function sendDue(circle, { next, last, settings }, context, devices) {
     await releaseClaim(next);   // nothing went out: it waits again
     throw err;
   }
-  const { delivered, recipients, twins, twinOnly, listeners } = result;
+  const { delivered, recipients, twins, twinOnly, listeners, held } = result;
 
   const sentAt = new Date().toISOString();
-  await updateMessage(next, { sentAt, delivered, recipients });
+  await updateMessage(next, { sentAt, delivered, recipients, held });
   await saveLastSent(circle.id, { at: sentAt, from: next.from, turns: nextTurns(last.turns, next.from) });   // turns: for "fair"
 
   context.log(`Message from ${next.from} sent to ${delivered}/${recipients} pagers, twin updated on ${twins} ` +
-    `(${settings.mode}, gap ${settings.gap} min, circle ${circle.id}, twin only ${twinOnly}, listeners ${listeners})`);
+    `(${settings.mode}, gap ${settings.gap} min, circle ${circle.id}, twin only ${twinOnly}, listeners ${listeners}, held ${held})`);
   return { result: 'sent', reachedIds: result.reachedIds };
 }
 
@@ -61,6 +67,30 @@ async function dispatchCircle(circle, queue, context) {
 
 const waitedSince = (m) => Date.parse(m.createdAt) || messageTime(m.rowKey);
 
+// Pagers whose protection time is over get the message they held back. Returns how many.
+async function releaseHeld(served, context, now = Date.now()) {
+  const rows = [];
+  const filter = odata`PartitionKey eq 'device' and heldMessage gt ${''}`;
+  for await (const d of (await table('Devices')).listEntities({ queryOptions: { filter } })) rows.push(d);
+  let released = 0;
+  for (const row of rows) {
+    if (served.has(row.rowKey)) continue;
+    try {
+      const held = await takeHeld(row, now);   // ETag: another run can't take it as well
+      if (!held) continue;
+      if (await deliverHeld(row, held, context)) {
+        served.add(row.rowKey);
+        released++;
+      } else {
+        context.log(`dispatch: held message ${held.rowKey} for ${row.rowKey} gone or not delivered`);
+      }
+    } catch (err) {
+      context.error(`dispatch: held message for ${row.rowKey} failed: ${err.message}`);
+    }
+  }
+  return released;
+}
+
 async function runDispatch(context) {
   const started = Date.now();
   const circles = await listCircles();
@@ -69,6 +99,15 @@ async function runDispatch(context) {
   if (released) context.log(`${released} parked message(s) back at the front of the queue`);
   await beat('dispatch', context);   // the timer runs; GET /api/health checks this
   if (isQuiet()) return;
+
+  const served = new Set();             // devices that got a message in this run
+  let sent = 0;
+  try {
+    const held = await releaseHeld(served, context);
+    if (held) context.log(`dispatch: ${held} held message(s) delivered`);
+  } catch (err) {
+    context.error(`dispatch: held messages not readable: ${err.message}`);
+  }
 
   const queued = await queuedByCircle(ids);
   if (!queued.size) return;
@@ -95,8 +134,6 @@ async function runDispatch(context) {
     context.error(`Dispatch failed, devices not readable: ${err.message}`);   // everything stays queued
     return;
   }
-  const served = new Set();             // devices that got a message in this run
-  let sent = 0;
   for (const { circle, due: d } of due) {
     try {
       if (served.size) {
