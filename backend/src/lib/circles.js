@@ -9,7 +9,7 @@
 // were kept in the State table (row "queueSettings") and are still read from there until
 // they are saved again.
 const { table, getOrNull } = require('./clients');
-const { RULES } = require('./rules');
+const { RULES, checkText } = require('./rules');
 const CircleLayout = require('../web/shared/circle-layout');
 const crypto = require('node:crypto');
 
@@ -49,6 +49,7 @@ function fromRow(id, row, legacyQueue) {
     appsAllowed: row?.appsAllowed === true,
     tag: typeof row?.tag === 'string' ? row.tag : '',
     color: typeof row?.color === 'string' ? row.color : '',
+    welcomeText: typeof row?.welcomeText === 'string' ? row.welcomeText : '',   // first message of a new device ('' = none, Patch 73)
     createdAt: row?.createdAt ?? null,
     modLinkAt: row?.modTokenAt ?? null,   // when the current moderator link was made (null: none)
     stored: !!row,   // false: nothing saved for this circle yet, everything from the defaults
@@ -93,7 +94,8 @@ async function listCircles() {
 }
 
 // Checks the given values. Returns { values } with only the keys that were given, or { error } (German, for the pages).
-function validate(patch) {
+// maxLength: the circle's current limit, for the welcome text (if the patch doesn't change it)
+function validate(patch, { maxLength = RULES.maxLength } = {}) {
   const values = {};
   for (const key of Object.keys(LIMITS)) {
     if (patch[key] === undefined) continue;
@@ -136,17 +138,26 @@ function validate(patch) {
     if (color && !CircleLayout.CIRCLE_COLORS.some((c) => c.color === color)) return { error: 'Diese Farbe gibt es nicht. Bitte eine aus der Auswahl nehmen.' };
     values.color = color;
   }
+  if (patch.welcomeText !== undefined) {
+    // Like a message: the circle's length limit, characters the pager can show, fits the display. Empty: none.
+    if (String(patch.welcomeText ?? '').trim() === '') values.welcomeText = '';
+    else {
+      const { text, error } = checkText(patch.welcomeText, { maxLength: values.maxLength ?? maxLength });
+      if (error) return { error: `Willkommensnachricht: ${error}` };
+      values.welcomeText = text;
+    }
+  }
   return { values };
 }
 
 // Saves only the given values (Merge), the rest keeps following the defaults.
 // Returns { circle } or { error }. Throws on storage errors.
 async function saveCircle(id, patch) {
-  const { values, error } = validate(patch ?? {});
-  if (error) return { error };
   const circles = await table('Circles');
   const existing = await getOrNull(circles, 'circle', id);
   if (!existing && id !== DEFAULT_CIRCLE) return { error: 'Diesen Circle gibt es nicht.' };
+  const { values, error } = validate(patch ?? {}, { maxLength: fromRow(id, existing).maxLength });
+  if (error) return { error };
   const entity = { partitionKey: 'circle', rowKey: id, ...values };
   if (!existing) entity.createdAt = new Date().toISOString();
   await circles.upsertEntity(entity, 'Merge');
@@ -182,8 +193,8 @@ async function deleteCircleRow(id) {
 }
 
 // What makes the circle itself and survives "Circle zurücksetzen": name, tag and colour (set by
-// the operator), paused or not, and the moderator link (mod-token.js)
-const IDENTITY = ['name', 'tag', 'color', 'status', 'createdAt', 'modTokenHash', 'modTokenAt'];
+// the operator), paused or not, the welcome text and the moderator link (mod-token.js)
+const IDENTITY = ['name', 'tag', 'color', 'status', 'welcomeText', 'createdAt', 'modTokenHash', 'modTokenAt'];
 
 // Rules, queue settings and the app switch back to the defaults (used by "Circle zurücksetzen").
 // The identity stays; a row with nothing else left is deleted.

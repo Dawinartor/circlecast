@@ -553,7 +553,7 @@ function circleCard(c, editing) {
   top.append(el('span', 'pill' + (c.status === 'paused' ? ' amber' : ''), c.status === 'paused' ? 'Pausiert' : 'Aktiv'));
   if (c.appsAllowed) top.append(el('span', 'pill neutral', 'App & HA'));
   card.append(top);
-  card.append(el('div', 'soft', c.online + ' von ' + c.devices + ' Geräten online' + (c.listeners ? ' · ' + c.listeners + ' lesen mit' : '') + ' · heute ' + c.sentToday + ' gesendet · ' + c.waiting + ' wartend · zuletzt ' + (c.lastActivity ? when(c.lastActivity) : '–')));
+  card.append(el('div', 'soft', c.online + ' von ' + c.devices + ' Geräten online' + (c.listeners ? ' · ' + c.listeners + ' lesen mit' : '') + (c.guests ? ' · ' + c.guests + (c.guests === 1 ? ' Gäste-Link' : ' Gäste-Links') : '') + ' · heute ' + c.sentToday + ' gesendet · ' + c.waiting + ' wartend · zuletzt ' + (c.lastActivity ? when(c.lastActivity) : '–')));
   card.append(el('div', 'meta', 'Regeln: ' + c.rules.maxPerDay + ' pro Tag, ' + c.rules.maxWaiting + ' wartend, max. ' + c.rules.maxLength + ' Zeichen · Moderator-Link: ' + (c.modLinkAt ? 'erstellt ' + when(c.modLinkAt) : 'noch keiner')));
 
   const actions = el('div', 'actions');
@@ -565,7 +565,9 @@ function circleCard(c, editing) {
   link.addEventListener('click', () => modLink(c, card, link));
   const pause = el('button', 'small ghost', c.status === 'paused' ? 'Fortsetzen' : 'Pausieren');
   pause.addEventListener('click', () => setPaused(c, pause));
-  actions.append(mod, edit, link, pause);
+  const guest = el('button', 'small ghost', 'Gäste-Link');
+  guest.addEventListener('click', () => guestForm(c, card));
+  actions.append(mod, edit, link, guest, pause);
   if (c.id !== 'inner') {
     const del = el('button', 'small ghost danger', 'Löschen');
     del.disabled = c.devices > 0 || c.waiting > 0;
@@ -591,12 +593,16 @@ function circleCard(c, editing) {
     const apps = el('input'); apps.type = 'checkbox'; apps.className = 'switch'; apps.checked = c.appsSwitch; apps.disabled = c.appsBySetting;
     const l4 = el('label', 'field', 'App und Home Assistant erlauben'); l4.append(apps);
     if (c.appsBySetting) l4.append(el('span', 'meta', 'Fest an über die App-Einstellung APPS_ALLOWED'));
-    form.append(l1, l2, l3, l4);
+    // First message of every newly paired device (Patch 73); empty: none
+    const welcomeIn = el('textarea'); welcomeIn.value = c.welcomeText || ''; welcomeIn.rows = 2; welcomeIn.placeholder = 'keine';
+    const l5 = el('label', 'field', 'Willkommensnachricht (höchstens ' + c.rules.maxLength + ' Zeichen)'); l5.append(welcomeIn);
+    l5.append(el('span', 'meta', 'Bekommt nur ein frisch gekoppeltes Gerät als erste Nachricht. Nicht im Verlauf, zählt nicht aufs Tageslimit.'));
+    form.append(l1, l2, l3, l4, l5);
     const save = el('button', null, 'Speichern');
     const msg = el('div', 'msg hidden');
     save.addEventListener('click', async () => {
       save.disabled = true;
-      const patch = { circleId: c.id, name: nameIn.value, tag: tagIn.value, color };
+      const patch = { circleId: c.id, name: nameIn.value, tag: tagIn.value, color, welcomeText: welcomeIn.value };
       if (!c.appsBySetting) patch.appsAllowed = apps.checked;
       const { res, body } = await api('circle-update', patch);
       save.disabled = false;
@@ -624,6 +630,35 @@ async function modLink(c, card, button) {
   box.append(copy);
   show(box, true);
   data.circles.find((x) => x.id === c.id).modLinkAt = new Date().toISOString();
+}
+
+// Guest send link: name and 1 to 3 days, the link is shown once (only a hash is stored)
+function guestForm(c, card) {
+  const box = card.querySelector('.linkbox');
+  const label = el('input'); label.maxLength = 30; label.placeholder = 'z. B. Tante Uschi';
+  const l1 = el('label', 'field', 'Name des Gasts'); l1.append(label);
+  const days = el('select');
+  for (const n of [1, 2, 3]) { const o = el('option', null, n === 1 ? '1 Tag' : n + ' Tage'); o.value = String(n); days.append(o); }
+  const l2 = el('label', 'field', 'Gilt'); l2.append(days);
+  const create = el('button', 'small', 'Link erstellen');
+  const msg = el('div', 'msg hidden');
+  create.addEventListener('click', async () => {
+    create.disabled = true;
+    const { res, body } = await api('guest-create', { circleId: c.id, label: label.value, days: Number(days.value) });
+    create.disabled = false;
+    if (!res.ok) { msg.className = 'msg bad'; msg.textContent = body.error || 'Link konnte nicht erstellt werden.'; return; }
+    box.replaceChildren(el('div', 'meta', 'Nur jetzt sichtbar. Gilt bis ' + when(body.expiresAt) + ', widerrufen unter Moderieren → Circle.'), el('div', null, body.url));
+    const copy = el('button', 'small', 'Kopieren');
+    copy.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(body.url); toast('Gäste-Link kopiert'); } catch { prompt('Gäste-Link:', body.url); }
+    });
+    box.append(copy);
+    const x = data.circles.find((y) => y.id === c.id);
+    if (x) x.guests = (x.guests || 0) + 1;
+  });
+  box.replaceChildren(l1, l2, create, msg);
+  show(box, true);
+  label.focus();
 }
 
 async function setPaused(c, button) {

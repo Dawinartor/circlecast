@@ -2,10 +2,11 @@
 //   GET  /api/manage                  operator page (web/operator.html, static, no data without the key)
 //   GET  /api/manage/operator         everything across circles for that page (lib/operator.js; ?fresh=1: firmware facts read again)
 //   POST /api/manage/circle-create    { name, tag?, color? }  a new circle
-//   POST /api/manage/circle-update    { circleId, name?, tag?, color?, status?, appsAllowed?, maxPerDay?, maxLength?, maxWaiting? }
+//   POST /api/manage/circle-update    { circleId, name?, tag?, color?, status?, appsAllowed?, maxPerDay?, maxLength?, maxWaiting?, welcomeText? }
 //   POST /api/manage/circle-delete    { circleId }  only an empty circle, never "inner"
 //   POST /api/manage/device-update    { deviceId, circleId?, allCircles? }  move a device, "receive every circle"
 //   POST /api/manage/announce-all     { text }  announcement on every device of every circle, 3 minutes
+//   POST /api/manage/guest-create     { circleId, label, days }  a guest send link, 1 to 3 days (lib/guests.js)
 // One circle, as on the moderator page (lib/circle-admin.js; "Moderieren" opens it with the key):
 //   GET  /api/manage/overview         devices with online state, queue, history, rules (?fresh=1: firmware facts read again)
 //   POST /api/manage/cancel           { rowKey }  remove a queued or parked message
@@ -23,6 +24,7 @@
 //   POST /api/manage/pairing          a PIN for "Pager hinzufügen" (same as POST /api/pairing)
 //   POST /api/manage/pairing-status   { pin }  used yet? (same as GET /api/pairing/{pin})
 //   POST /api/manage/circle-save      { maxLength?, maxPerDay?, maxWaiting?, appsAllowed? }  rules of the circle
+//   POST /api/manage/guest-revoke     { deviceId }  a guest link of the circle stops working
 //   POST /api/manage/mod-link         a new moderator link for the circle (the old one stops working)
 //   POST /api/manage/cleanup          run the daily cleanup right away (defined in cleanup.js, for testing with curl)
 //   POST /api/manage/rollout          offer the current firmware release to all official pagers, tidy old offers
@@ -41,6 +43,7 @@ const { DEFAULT_CIRCLE, getCircle } = require('../lib/circles');
 const { ACTIONS, firmwareRows } = require('../lib/circle-admin');
 const { renewModToken } = require('../lib/mod-token');
 const operator = require('../lib/operator');
+const { createGuest } = require('../lib/guests');
 
 const PAGE = fs.readFileSync(path.join(__dirname, '..', 'web', 'operator.html'), 'utf8');
 const PAGE_HEADERS = htmlHeaders(PAGE);
@@ -106,6 +109,25 @@ app.http('manage-mod-link', {
     const origin = new URL(request.url).origin;
     context.log(`Admin created a new moderator link for circle ${circle.id}`);
     return { jsonBody: { ok: true, circleId: circle.id, url: `${origin}/api/mod#${circle.id}.${secret}` } };
+  },
+});
+
+// POST /api/manage/guest-create  { circleId, label, days }
+// A guest send link for the circle, valid 1 to 3 days. Answered once: only the token's hash is
+// stored. The link opens the normal send page. Never logged.
+app.http('manage-guest-create', {
+  methods: ['POST'],
+  authLevel: 'function',
+  route: 'manage/guest-create',
+  handler: async (request, context) => {
+    const body = await request.json().catch(() => ({}));
+    const circle = await circleFor(request, body);
+    if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
+    const { guest, token, error } = await createGuest(circle.id, { label: body.label, days: body.days });
+    if (error) return { status: 400, jsonBody: { error } };
+    const origin = new URL(request.url).origin;
+    context.log(`Admin created guest link ${guest.deviceId} for ${circle.id}, valid until ${guest.expiresAt}`);
+    return { jsonBody: { ok: true, ...guest, url: `${origin}/api/compose#${guest.deviceId}.${token}` } };
   },
 });
 

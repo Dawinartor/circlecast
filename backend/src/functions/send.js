@@ -8,13 +8,14 @@
 // status and send also take an app or Home Assistant device: header "Authorization: Bearer
 // <deviceId>:<token>" instead of device/token in the body (lib/auth.js). Brightness and standby
 // are pager settings.
+// A guest send link (lib/guests.js, Patch 73) sends like a pager's send page; no settings.
 const { app } = require('@azure/functions');
 const crypto = require('node:crypto');
 const { table, registry } = require('../lib/clients');
 const { queryTwins, quoteId } = require('../lib/twins');
 const { deliverTo } = require('../lib/delivery');
 const { checkText, RULES, quietTwin, berlinParts, sentTodayCount } = require('../lib/rules');
-const { authenticateDevice } = require('../lib/auth');
+const { authenticateDevice, GUEST_ID } = require('../lib/auth');
 const { queueSettings, queuedMessages, lastSent, predictedOrder } = require('../lib/queue');
 const { circleOf, getCircle } = require('../lib/circles');
 const { createMessage } = require('../lib/messages');
@@ -110,6 +111,11 @@ async function statusFor(deviceId, sender, { details = false } = {}) {
     device: { deviceId, connected: sender.connected ?? null },
   };
   if (!details) return status;
+  if (sender.type === 'guest') {
+    // Only sending: no settings, the page hides that tab
+    Object.assign(status.device, { type: 'guest', label: sender.label ?? null, expiresAt: sender.expiresAt ?? null });
+    return status;
+  }
   if (sender.type !== 'pager') {
     // App and Home Assistant: no twin, no brightness; the standby choice stays on the phone
     status.settings = { quietFrom: RULES.quietFrom, quietUntil: RULES.quietUntil };
@@ -155,7 +161,11 @@ async function confirmToPager(deviceId, circleId, context) {
 async function readSender(request, context) {
   const body = await request.json().catch(() => ({}));
   const auth = await authenticateDevice(request, body, context);
-  if (!auth) return { body, sender: null, forbidden: request.headers?.get?.('authorization') ? NOT_IN_CIRCLE : FORBIDDEN };
+  if (!auth) {
+    const forbidden = request.headers?.get?.('authorization') ? NOT_IN_CIRCLE
+      : GUEST_ID.test(String(body.device ?? '')) ? GUEST_EXPIRED : FORBIDDEN;
+    return { body, sender: null, forbidden };
+  }
   body.device = auth.deviceId;
   return { body, sender: auth.sender };
 }
@@ -163,6 +173,8 @@ async function readSender(request, context) {
 const FORBIDDEN = { status: 403, jsonBody: { error: 'Dieser Sende-Link ist ungültig. Bitte den QR-Code am Pager neu scannen.' } };
 // App / Home Assistant with a token that no longer works: removed from the circle
 const NOT_IN_CIRCLE = { status: 401, jsonBody: { error: 'Dieses Gerät ist nicht mehr im Circle.' } };
+// Guest link past its time, revoked or wrong
+const GUEST_EXPIRED = { status: 401, jsonBody: { error: 'Dieser Link ist abgelaufen.' } };
 const PAGER_ONLY = { status: 400, jsonBody: { error: 'Diese Einstellung gibt es nur für Pager.' } };
 
 app.http('status', {
@@ -207,6 +219,8 @@ app.http('send', {
       status: 'queued',
       day: berlinParts(now).day,
       createdAt: now.toISOString(),
+      // Guests: marked in queue and history, with the name the operator gave the link
+      ...(sender.type === 'guest' ? { source: 'guest', guestLabel: sender.label ?? '' } : {}),
     });
 
     context.log(`Queued message from ${body.device}`);

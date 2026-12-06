@@ -5,12 +5,15 @@
 //                             ETag/If-None-Match: 304 without body while nothing changed, so
 //                             Home Assistant can ask every minute for almost nothing.
 //                             ?after=<at>: also "items", the messages sent since (max. 5).
+//                             A device paired after the newest message gets the circle's
+//                             welcome text instead (id "welcome-<deviceId>", Patch 73).
 //   POST /api/device/leave    the device leaves the circle (row and token gone)
 //   GET  /api/device/push     { publicKey } for PushManager.subscribe (null: push not set up)
 //   POST /api/device/push     { subscription }  the app's Web Push subscription (only type "app")
 //   DELETE /api/device/push   no more notifications
 // Sending and the daily limit go through POST /api/send and /api/status like a pager's send page.
 // No IoT Hub involved: none of this counts against its 8,000 messages a day.
+const crypto = require('node:crypto');
 const { app } = require('@azure/functions');
 const { table, getOrNull } = require('../lib/clients');
 const { authenticateDevice } = require('../lib/auth');
@@ -62,12 +65,18 @@ app.http('device-latest', {
     const announces = (await Promise.all(audience.map(announceFor))).filter(Boolean);
     const announce = announces.sort((a, b) => String(b.id).localeCompare(String(a.id)))[0] ?? null;
 
-    const etag = `"${newest?.latest.rowKey ?? '-'}|${announce?.id ?? '-'}"`;
+    // Welcome text of the home circle while nothing came after the pairing (claim.js)
+    const homeCircle = await getCircle(home);
+    const paired = auth.sender.createdAt ?? '';
+    const welcome = homeCircle?.welcomeText && paired && !(newest && String(newest.latest.sentAt) > paired)
+      ? { id: `welcome-${auth.deviceId}`, text: homeCircle.welcomeText, own: false, at: paired } : null;
+
+    const etag = `"${welcome ? `welcome-${crypto.createHash('sha256').update(welcome.text).digest('hex').slice(0, 8)}` : newest?.latest.rowKey ?? '-'}|${announce?.id ?? '-'}"`;
     const headers = { ETag: etag, 'Cache-Control': 'no-store' };
     if (request.headers.get('if-none-match') === etag) return { status: 304, headers };
 
     const jsonBody = {
-      message: newest ? await shown({ ...newest.latest, rowKey: newest.latest.rowKey }, newest.id, home, auth.deviceId) : null,
+      message: welcome ?? (newest ? await shown({ ...newest.latest, rowKey: newest.latest.rowKey }, newest.id, home, auth.deviceId) : null),
       announce: announce ? { id: announce.id, text: announce.text, until: announce.until, ...(announce.circleId !== home ? { circle: await circleField(announce.circleId, home) } : {}) } : null,
     };
 

@@ -1,6 +1,8 @@
 // GET /api/compose and /api/s  Send page for the phone. The send QR on the pager points to
 // /api/s#<deviceId>.<token> (firmware v0.6.0 on, before /api/compose#…). The token sits behind
 // the '#', so it never reaches the server logs.
+// The same page opens a guest send link (/api/compose#guest-<id>.<token>, lib/guests.js):
+// only sending, no settings tab.
 const { app } = require('@azure/functions');
 const { htmlHeaders } = require('../lib/security');
 
@@ -96,7 +98,7 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 </header>
 
 <div id="app" class="hidden">
-  <nav role="tablist">
+  <nav role="tablist" id="tabs">
     <button role="tab" data-tab="send" aria-selected="true">Senden</button>
     <button role="tab" data-tab="settings" aria-selected="false">Einstellungen</button>
   </nav>
@@ -300,10 +302,15 @@ function renderSettings() {
   $('infoId').textContent = d.deviceId;
 }
 
+const guest = () => state && state.device.type === 'guest';
+const untilText = (iso) => new Date(iso).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 function render() {
   if (!state) return;
   const r = state.rules;
-  $('who').textContent = 'Nachricht an deinen Circle';
+  $('who').textContent = guest()
+    ? 'Nachricht als Gast' + (state.device.expiresAt ? ' · Link gilt bis ' + untilText(state.device.expiresAt) + ' Uhr' : '')
+    : 'Nachricht an deinen Circle';
+  $('tabs').classList.toggle('hidden', guest());
   $('app').classList.remove('hidden');
   $('limit').textContent = state.remainingToday === 1 ? 'Heute noch 1 Nachricht' : 'Heute noch ' + state.remainingToday + ' Nachrichten';
   const n = chars($('text').value);
@@ -318,7 +325,7 @@ function render() {
   $('send').textContent = waitingFull ? 'Gesendet' : 'Senden';
   $('send').disabled = !n || n > r.maxLength || !preview.fits || waitingFull || state.remainingToday <= 0;
   renderQueue();
-  renderSettings();
+  if (!guest()) renderSettings();
 }
 
 async function api(path, extra) {

@@ -59,6 +59,7 @@ async function view({ query, context }) {
   const devices = [];
   for (const d of deviceRows) {
     const type = d.type || 'pager';
+    if (type === 'guest') continue;   // guest links: only counted per circle (guests below)
     const state = states.get(d.rowKey);
     devices.push({
       deviceId: d.rowKey,
@@ -75,7 +76,11 @@ async function view({ query, context }) {
   devices.sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')));
 
   // Numbers per circle, never message texts
-  const stats = new Map(circles.map((c) => [c.id, { devices: 0, online: 0, sentToday: 0, waiting: 0, lastActivity: null }]));
+  const stats = new Map(circles.map((c) => [c.id, { devices: 0, online: 0, guests: 0, sentToday: 0, waiting: 0, lastActivity: null }]));
+  for (const g of deviceRows.filter((d) => d.type === 'guest' && Date.parse(d.expiresAt) > Date.now())) {
+    const st = stats.get(circleOf(g));
+    if (st) st.guests++;
+  }
   for (const d of devices) {
     const st = stats.get(d.circleId);
     if (!st) continue;
@@ -105,7 +110,7 @@ async function view({ query, context }) {
       circles: circles.map((c) => ({
         id: c.id, name: c.name, tag: c.tag, color: c.color, status: c.status, createdAt: c.createdAt,
         appsAllowed: appsAllowed(c), appsSwitch: c.appsAllowed, appsBySetting: c.id === DEFAULT_CIRCLE && process.env.APPS_ALLOWED === 'true',
-        modLinkAt: c.modLinkAt, rules: { maxPerDay: c.maxPerDay, maxLength: c.maxLength, maxWaiting: c.maxWaiting },
+        modLinkAt: c.modLinkAt, welcomeText: c.welcomeText, rules: { maxPerDay: c.maxPerDay, maxLength: c.maxLength, maxWaiting: c.maxWaiting },
         ...stats.get(c.id),
         listeners: listenersFor(c.id, deviceRows, rows).length,
       })),
@@ -124,7 +129,7 @@ async function circleCreate({ body, context }) {
   return { jsonBody: { ok: true, circle } };
 }
 
-const UPDATE_KEYS = ['name', 'tag', 'color', 'status', 'appsAllowed', 'maxPerDay', 'maxLength', 'maxWaiting'];
+const UPDATE_KEYS = ['name', 'tag', 'color', 'status', 'appsAllowed', 'maxPerDay', 'maxLength', 'maxWaiting', 'welcomeText'];
 async function circleUpdate({ body, context }) {
   const circle = await getCircle(String(body.circleId ?? ''), { fresh: true });
   if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
@@ -141,13 +146,15 @@ async function circleDelete({ body, context }) {
   const id = String(body.circleId ?? '');
   if (id === DEFAULT_CIRCLE) return { status: 400, jsonBody: { error: 'Der Heimat-Circle bleibt immer.' } };
   if (!(await getCircle(id, { fresh: true }))) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
-  const devices = (await allRows('Devices', "PartitionKey eq 'device'")).filter((d) => circleOf(d) === id);
+  const rows = (await allRows('Devices', "PartitionKey eq 'device'")).filter((d) => circleOf(d) === id);
+  const devices = rows.filter((d) => d.type !== 'guest');   // guest links go with the circle
   const messages = await listMessages({ circleIds: [id] });
   if (devices.length) return { status: 409, jsonBody: { error: `Im Circle sind noch ${devices.length} Geräte. Erst entfernen oder umziehen.` } };
   if (messages.some((m) => WAITING.includes(m.status))) return { status: 409, jsonBody: { error: 'Im Circle warten noch Nachrichten.' } };
 
   const del = async (name, pk, rk) => (await table(name)).deleteEntity(pk, rk).catch((err) => { if (err.statusCode !== 404) throw err; });
   for (const m of messages) await deleteMessage(m);
+  for (const g of rows.filter((d) => d.type === 'guest')) await del('Devices', 'device', g.rowKey);
   for (const p of (await allRows('Pairings', "PartitionKey eq 'pin'")).filter((p) => circleOf(p) === id)) await del('Pairings', 'pin', p.rowKey);
   for (const rk of [`lastSent-${id}`, `announce-${id}`, `latest-${id}`]) await del('State', 'state', rk);
   await removeCircleMemberships(id);   // nobody reads along in it any more

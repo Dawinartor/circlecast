@@ -1,5 +1,6 @@
 // Daily cleanup at 06:30 Europe/Berlin, before quiet hours end:
 //   Devices   pagers offline (apps / Home Assistant not seen) for more than DEVICE_OFFLINE_DAYS are removed, like "Entfernen"
+//   Guests    guest send links past their expiresAt (lib/guests.js); their waiting messages stay
 //   Pairings  PINs past their 15 minutes, redeemed or not (a redeemed pager is in Devices)
 //   Throttle  failed-PIN and moderator-link counters whose minute is long over, IoT usage counters older than a week
 //   Messages  sent and cancelled messages older than RETENTION_DAYS; queued and parked ones always stay
@@ -19,6 +20,7 @@ const { beat } = require('../lib/heartbeat');
 const { removeDevice } = require('../lib/devices');
 const { RULES, quietTwin, berlinParts, retentionCutoff, messageTime } = require('../lib/rules');
 const { moveLegacyWaiting } = require('../lib/messages');
+const { deleteExpiredGuests } = require('../lib/guests');
 
 const DAY_MS = 24 * 60 * 60_000;
 const DEVICE_OFFLINE_DAYS = 60;
@@ -49,6 +51,7 @@ async function removeOfflineDevices(context) {
   const devices = await table('Devices');
   const stale = [];
   for await (const d of devices.listEntities({ queryOptions: { filter: "PartitionKey eq 'device'" } })) {
+    if (d.type === 'guest') continue;   // they expire on their own (deleteExpiredGuests)
     const hub = byId.get(d.rowKey);
     if (hub?.connectionState === 'Connected') continue;
     const seen = lastSeen(d, hub);
@@ -145,6 +148,8 @@ async function runCleanup(context) {
   };
   // Patch 72a: waiting messages of the old partition to their circle; newest-message pointers
   // past the retention. Logged on their own line, the workbook reads "Cleanup done".
+  const guests = await step('Devices (guests)', () => deleteExpiredGuests(now), context);
+  if (guests) context.log(`Cleanup deleted ${guests} expired guest link(s)`);
   const moved = await step('Messages (move)', () => moveLegacyWaiting(), context);
   const pointers = await step('State (latest)', () => deleteOldLatest(), context);
   if (moved || pointers) context.log(`Cleanup moved ${moved ?? 'failed'} waiting message(s) from the old partition, deleted ${pointers ?? 'failed'} newest-message pointer(s)`);

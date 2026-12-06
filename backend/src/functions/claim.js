@@ -5,6 +5,10 @@
 //   app / ha  only a row in Devices (no IoT Hub), answers with a token for
 //             "Authorization: Bearer <deviceId>:<token>" (lib/auth.js); only if the circle allows
 //             apps (circle.appsAllowed, for the default circle also the app setting APPS_ALLOWED=true)
+// Welcome text of the circle (Patch 73): a new pager gets it as its stored message ("lastMessage"
+// in the twin, shown when it first connects); app and Home Assistant get it from
+// GET /api/device/latest until the circle has a newer message. Not in Messages: no history,
+// doesn't count against any limit.
 const { app } = require('@azure/functions');
 const { table, registry, getOrNull } = require('../lib/clients');
 const { RULES, quietTwin } = require('../lib/rules');
@@ -108,9 +112,11 @@ app.http('claim', {
     });
 
     // Tell the new pager how long to keep a message and when the quiet hours are.
-    // The daily cleanup keeps both in sync later.
-    await registry.updateTwin(deviceId, { properties: { desired: { retentionDays: RULES.retentionDays, quiet: quietTwin() } } }, '*')
-        .catch((err) => context.warn(`retentionDays/quiet not set for ${deviceId}: ${err.message}`));
+    // The daily cleanup keeps both in sync later. With a welcome text, it is the pager's first message.
+    const desired = { retentionDays: RULES.retentionDays, quiet: quietTwin() };
+    if (circle.welcomeText) desired.lastMessage = { id: `${Date.now()}-welcome`, text: circle.welcomeText, own: false };
+    await registry.updateTwin(deviceId, { properties: { desired } }, '*')
+        .catch((err) => context.warn(`retentionDays/quiet${circle.welcomeText ? '/welcome' : ''} not set for ${deviceId}: ${err.message}`));
 
     const key = device.authentication.symmetricKey.primaryKey;
     const host = process.env.IOTHUB_HOST;

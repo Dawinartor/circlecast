@@ -316,6 +316,10 @@ h1 .badge{font-size:12px;vertical-align:4px;margin-left:8px}
     <input type="checkbox" class="switch" id="appsAllowed" aria-label="App und Home Assistant erlauben">
   </div></div>
 
+  <!-- Guest send links (Patch 73): the operator creates them, moderator and operator revoke -->
+  <h2>Gäste-Links <small id="guestInfo"></small></h2>
+  <div class="card" id="guests"></div>
+
   <!-- Gefahrenzone: only this circle (POST /api/mod/reset), folded like the rest -->
   <h2 class="danger-head"><button class="foldbtn" data-fold="danger" aria-expanded="false"><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>Gefahrenzone</button></h2>
   <div class="foldbody" data-fold-body="danger"><div class="card danger"><div class="form">
@@ -415,7 +419,8 @@ async function api(action, options = {}) {
 
 // ---------- Rendering ----------
 // Device IDs in monospace, the admin's own messages (CircleCast) as normal text
-const senderClass = (m) => (m.admin || m.from === 'admin' ? 'title' : 'title id');
+const senderClass = (m) => (m.admin || m.from === 'admin' || m.source === 'guest' ? 'title' : 'title id');
+const guestBadge = (m, title) => { if (m.source === 'guest') title.append(el('span', 'badge neutral', 'Gast')); };
 // ---------- Folding sections (state kept in this browser) ----------
 // Closed by default. The history is never empty when closed: it shows the newest HISTORY_SHORT.
 const FOLD_STORE = 'circlecast-folds';
@@ -705,6 +710,7 @@ function renderQueue() {
     const main = el('div', 'grow');
     const title = el('div', senderClass(m), (mode === 'random' ? '' : (i + 1) + '. ') + m.sender);
     if (m.from === 'admin') title.append(el('span', 'badge neutral', 'Verwaltung'));   // "Durchsage" is only the 3-minute kind
+    guestBadge(m, title);
     const time = mode === 'random'
       ? (i === 0 && data.queue.length ? 'Zufall · nächste frühestens ' + when(m.eta) : 'Zufall')
       : 'erscheint ' + when(m.eta);
@@ -759,6 +765,7 @@ function renderHistory() {
     const title = el('div', senderClass(m), m.sender);
     if (m.instant) title.append(el('span', 'badge amber', 'Durchsage'));   // same word as on the pager
     else if (m.admin) title.append(el('span', 'badge neutral', 'Verwaltung'));
+    guestBadge(m, title);
     if (m.priority) title.append(el('span', 'badge amber', 'Vorgezogen'));
     main.append(title, el('div', 'text', m.text), el('div', 'meta', when(m.sentAt) + delivery));
     row.append(main);
@@ -769,6 +776,34 @@ function renderHistory() {
     more.addEventListener('click', () => setFold('history', true));
     box.append(more);
   }
+}
+
+function renderGuests() {
+  const box = $('guests');
+  box.replaceChildren();
+  const guests = data.guests || [];
+  $('guestInfo').textContent = guests.length ? String(guests.length) : '';
+  if (!guests.length) { box.append(el('div', 'empty', 'Keine Gäste-Links. Die erstellt der Betreiber.')); return; }
+  for (const g of guests) {
+    const row = el('div', 'row');
+    const main = el('div', 'grow');
+    const title = el('div', 'title', g.label);
+    title.append(el('span', 'badge neutral', 'Gast'));
+    main.append(title, el('div', 'meta', 'gilt bis ' + when(g.expiresAt) + ' · heute ' + g.sentToday + ' von ' + data.rules.maxPerDay + ' gesendet'));
+    const icons = el('div', 'icons');
+    icons.append(iconButton('remove', 'Widerrufen', 'danger', (b) => revokeGuest(g, b)));
+    row.append(main, icons);
+    box.append(row);
+  }
+}
+
+async function revokeGuest(g, button) {
+  if (!confirm('Gäste-Link „' + g.label + '“ widerrufen?\n\nDer Link funktioniert sofort nicht mehr. Schon wartende Nachrichten bleiben in der Warteschlange.')) return;
+  button.disabled = true;
+  const { res, body } = await api('guest-revoke', { body: JSON.stringify({ deviceId: g.deviceId }) });
+  if (!res.ok) alert(body.error || 'Widerrufen fehlgeschlagen.');
+  else toast('Gäste-Link widerrufen');
+  load();
 }
 
 function render() {
@@ -783,6 +818,7 @@ function render() {
   renderQueueSettings();
   renderQueue();
   renderHistory();
+  renderGuests();
   updateBroadcastCount();
   const count = (id, n, text) => { $(id).textContent = text ?? n; $(id).classList.toggle('hidden', !n); };
   const own = ownDevices();

@@ -23,6 +23,7 @@ const queueLib = require('./queue');
 const { runHealthChecks } = require('./health-checks');
 const { DEFAULT_CIRCLE, circleOf, resetCircle, saveCircle, appsAllowed } = require('./circles');
 const { createPin, pinStatus } = require('./pins');
+const { listGuests, revokeGuest } = require('./guests');
 
 const { queueSettings, queuedMessages, parkedMessages, lastSent, lastSentKey, nextSlot, predictedOrder, schedule, sortKey, frontOrder, claimForSending, releaseClaim } = queueLib;
 
@@ -31,7 +32,8 @@ const ADMIN_SENDER = 'admin';           // "from" of messages written on the adm
 const ADMIN_LABEL = 'CircleCast';       // shown instead of a device ID
 const ALL_CIRCLES = '*';                // circleId of an operator message to every circle (Patch 70)
 const INSTANT_SECONDS = 180;            // how long an instant announcement stays on the pagers
-const senderOf = (m) => (m.from === ADMIN_SENDER ? ADMIN_LABEL : m.from);
+const GUEST_LABEL = 'Gast';            // a guest link without a name (lib/guests.js)
+const senderOf = (m) => (m.from === ADMIN_SENDER ? ADMIN_LABEL : sourceOf(m) === 'guest' ? (m.guestLabel || GUEST_LABEL) : m.from);
 
 const isOperator = (c) => c.role === 'operator';
 // Who did it, for the log: "Admin" stays as before for the operator (log queries look for it)
@@ -110,7 +112,7 @@ async function overview(c) {
   const devices = [];
   for (const d of rows) {
     const type = d.type || 'pager';
-    if (!mine(c, d)) continue;
+    if (!mine(c, d) || type === 'guest') continue;   // guest links are listed on their own
     const state = states.get(d.rowKey);
     // Pagers: IoT Hub. App and Home Assistant: when they last called (lib/devices.js)
     const connected = type === 'pager' ? state?.connected ?? null : onlineFromSeen(d);
@@ -135,7 +137,7 @@ async function overview(c) {
   const ordered = predictedOrder(queue, settings, last.turns) ?? queue;
   const etas = schedule(ordered, settings, last);
   const parked = await parkedMessages(circle.id);
-  const shown = (m) => ({ rowKey: m.rowKey, from: m.from, sender: senderOf(m), text: m.text, createdAt: m.createdAt });
+  const shown = (m) => ({ rowKey: m.rowKey, from: m.from, sender: senderOf(m), text: m.text, createdAt: m.createdAt, source: sourceOf(m) });
   const manifest = operator ? loadManifest() : null;
   const health = await runHealthChecks(context, { summary: false });
 
@@ -155,6 +157,7 @@ async function overview(c) {
       queueOptions: { gapChoices: queueLib.GAP_CHOICES, guaranteeHours: queueLib.GUARANTEE_HOURS },
       devices,
       listeners,
+      guests: await listGuests(circle.id),   // guest send links that still work (Patch 73)
       release: manifest ? { version: manifest.version, createdAt: manifest.createdAt ?? null, chips: Object.keys(manifest.builds) } : null,
       queue: ordered.map((m, i) => ({ ...shown(m), eta: etas[i].eta })),
       parked: parked.map((m) => ({ ...shown(m), parkedUntil: m.parkedUntil || null })),
@@ -421,6 +424,17 @@ async function pairingStatus(c) {
   return status ? { jsonBody: status } : { status: 404, jsonBody: { error: 'PIN nicht gefunden.' } };
 }
 
+// ---------- Guest links ----------
+
+// { deviceId }: the guest link stops working at once; what it has waiting stays in the queue.
+// Creating one is the operator's (functions/manage.js guest-create).
+async function guestRevoke(c) {
+  const deviceId = String(c.body.deviceId ?? '');
+  if (!(await revokeGuest(c.circle.id, deviceId))) return { status: 404, jsonBody: { error: 'Diesen Gäste-Link gibt es nicht.' } };
+  c.context.log(`${who(c)} revoked guest link ${deviceId}`);
+  return { jsonBody: { ok: true } };
+}
+
 // ---------- The circle ----------
 
 // Rules of the circle and the switch for app and Home Assistant. Name, tag, colour and pausing
@@ -543,6 +557,7 @@ const ACTIONS = {
   pairing,
   'pairing-status': pairingStatus,
   'circle-save': circleSave,
+  'guest-revoke': guestRevoke,
 };
 
 module.exports = { ACTIONS, ADMIN_SENDER, firmwareRows, firmwareStates, INSTANT_SECONDS };

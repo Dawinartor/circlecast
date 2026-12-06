@@ -3,6 +3,8 @@
 //   app / ha  header "Authorization: Bearer <deviceId>:<token>": the token from POST /api/claim,
 //             stored only as SHA-256 hash in Devices (column tokenHash). Removing the device
 //             deletes the row, so the token stops working at once.
+//   guest     { device, token } in the body like a pager: the guest send link (lib/guests.js,
+//             Patch 73), token only as SHA-256 hash, valid until expiresAt (at most 3 days)
 // App and Home Assistant devices exist only in the Devices table, not in IoT Hub.
 const crypto = require('node:crypto');
 const { table, getOrNull } = require('./clients');
@@ -10,6 +12,7 @@ const { verifySender } = require('./rules');
 
 const TOKEN_TYPES = ['app', 'ha'];
 const TOKEN_ID = /^(app|ha)-[a-z0-9]{6,40}$/;
+const GUEST_ID = /^guest-[0-9a-f]{6}$/;
 const SEEN_EVERY_MS = 10 * 60_000;   // lastSeen is written at most this often (Home Assistant polls every minute)
 
 const newToken = () => crypto.randomBytes(32).toString('base64url');
@@ -30,6 +33,20 @@ async function verifyTokenDevice(deviceId, token) {
   const expected = Buffer.from(entry.tokenHash, 'hex');
   const given = Buffer.from(hashToken(token), 'hex');
   if (expected.length !== given.length || !crypto.timingSafeEqual(expected, given)) return null;
+  return entry;
+}
+
+// Devices row of a guest link with this token that hasn't expired yet, or null
+// (wrong token, revoked = row deleted, or past expiresAt)
+async function verifyGuest(deviceId, token, now = Date.now()) {
+  if (typeof deviceId !== 'string' || typeof token !== 'string' || !GUEST_ID.test(deviceId)) return null;
+  const entry = await getOrNull(await table('Devices'), 'device', deviceId);
+  if (!entry || entry.type !== 'guest' || typeof entry.tokenHash !== 'string') return null;
+  if (!(Date.parse(entry.expiresAt) > now)) return null;
+  const expected = Buffer.from(entry.tokenHash, 'hex');
+  const given = Buffer.from(hashToken(token), 'hex');
+  if (expected.length !== given.length || !crypto.timingSafeEqual(expected, given)) return null;
+  entry.connected = null;
   return entry;
 }
 
@@ -56,10 +73,14 @@ async function authenticateDevice(request, body = {}, context) {
     await touch(entry, context);
     return { deviceId: auth.deviceId, sender: entry };
   }
+  if (GUEST_ID.test(String(body.device ?? ''))) {
+    const guest = await verifyGuest(body.device, body.token);
+    return guest ? { deviceId: body.device, sender: guest } : null;
+  }
   const entry = await verifySender(body.device, body.token);
   if (!entry) return null;
   entry.type = entry.type || 'pager';
   return { deviceId: body.device, sender: entry };
 }
 
-module.exports = { TOKEN_TYPES, newToken, hashToken, bearer, verifyTokenDevice, authenticateDevice };
+module.exports = { TOKEN_TYPES, GUEST_ID, newToken, hashToken, bearer, verifyTokenDevice, verifyGuest, authenticateDevice };
