@@ -121,6 +121,24 @@ test('rows from before 73b: the circle it leaves counts as already welcomed', as
   assert.equal(env.iot.desired('pager-old1').lastMessage, undefined);
 });
 
+test('moving back without welcome: the pager gets the new circle\'s newest message', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-06T10:00:00Z') });
+  env.addDevice('pager-m3', { circleId: 'c-ooc', welcomed: 'c-ooc,c-two' });
+  env.iot.twins.get('pager-m3').desired.lastMessage = { id: '1-welcome', text: 'Schön, dass du da bist!', own: false };
+  env.t('State').put({ partitionKey: 'state', rowKey: 'latest-c-two', messageKey: '1765000000000-ab', text: 'Neu bei Zwei', from: 'pager-m3', sentAt: '2026-12-06T09:00:00Z' });
+  await move('pager-m3', 'c-two');
+  const last = env.iot.desired('pager-m3').lastMessage;
+  assert.deepEqual(last, { id: `${Date.parse('2026-12-06T10:00:00Z')}-1765000000000-ab`, text: 'Neu bei Zwei', own: true });
+  assert.deepEqual(env.iot.sentTo('pager-m3'), [], 'only the twin');
+});
+
+test('moving back into a circle without messages leaves the twin as it is', async () => {
+  env.addDevice('pager-m4', { circleId: 'c-ooc', welcomed: 'c-ooc,c-two' });
+  env.iot.twins.get('pager-m4').desired.lastMessage = { id: '1-x', text: 'alt', own: false };
+  await move('pager-m4', 'c-two');
+  assert.equal(env.iot.desired('pager-m4').lastMessage.text, 'alt');
+});
+
 test('moving into a circle without welcome text sets nothing', async () => {
   env.addDevice('pager-m2', { circleId: 'c-ooc' });
   await move('pager-m2', 'c-two');

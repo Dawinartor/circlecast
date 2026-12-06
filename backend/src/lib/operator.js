@@ -15,6 +15,7 @@ const { loadManifest } = require('./firmware');
 const { checkText, RULES, berlinParts, isQuiet, sentTodayCount, retentionCutoff } = require('./rules');
 const { runHealthChecks } = require('./health-checks');
 const iotUsage = require('./iot-usage');
+const { readLatest } = require('./latest');
 const CircleLayout = require('../web/shared/circle-layout');
 const {
   DEFAULT_CIRCLE, circleOf, getCircle, listCircles, saveCircle, appsAllowed, createCircle, deleteCircleRow,
@@ -208,11 +209,17 @@ async function deviceUpdate({ body, context }) {
     await dropListen(deviceId, patch.circleId);   // its new home it hears anyway
     device.circleId = patch.circleId;
     // A pager gets it like after pairing (claim.js): only in the twin, so it can't arrive twice
-    // (C2D and twin); the pager shows a message id only once.
-    if (type === 'pager' && welcome) {
-      const lastMessage = { id: `${Date.parse(welcomeAt)}-welcome`, text: target.welcomeText, own: false };
+    // (C2D and twin); the pager shows a message id only once. Without a welcome it gets the new
+    // circle's newest message instead, so it doesn't keep showing one of the old circle. A fresh
+    // id: the pager ignores ids older than the one it shows. No message in the new circle: it
+    // keeps what it shows (the firmware ignores "lastMessage": null).
+    const newest = !welcome && type === 'pager' ? await readLatest(patch.circleId, context) : null;
+    const fresh = newest && Date.parse(newest.sentAt) >= retentionCutoff();
+    const lastMessage = welcome ? { id: `${Date.parse(welcomeAt)}-welcome`, text: target.welcomeText, own: false }
+      : fresh ? { id: `${Date.now()}-${newest.rowKey}`, text: newest.text, own: newest.from === deviceId } : null;
+    if (type === 'pager' && lastMessage) {
       await registry.updateTwin(deviceId, { properties: { desired: { lastMessage } } }, '*')
-        .catch((err) => context.warn(`Welcome for ${deviceId} not set: ${err.message}`));
+        .catch((err) => context.warn(`Message for ${deviceId} after the move not set: ${err.message}`));
     }
   }
   if (listen !== undefined) {
