@@ -18,7 +18,7 @@ const { queryTwins, cached } = require('./twins');
 const { DEFAULT_CIRCLE, circleOf, getCircle } = require('./circles');
 const iotUsage = require('./iot-usage');
 const { mapLimit } = require('./concurrency');
-const { saveLatest } = require('./latest');
+const { saveLatest, saveChannelLatest } = require('./latest');
 const { allMemberships, listenersFor } = require('./memberships');
 const push = require('./push');
 const { decide, rankOf, hold, markShown } = require('./priority');
@@ -279,6 +279,35 @@ async function deliverToAll(payloadFor, context, { circleId = DEFAULT_CIRCLE, ex
   };
 }
 
+// A channel message (Patch 76) to the circle's own devices only: no listeners, no guests. Pagers
+// show the channel's tag and colour (the same field as another circle's, firmware v0.6.0 on), the
+// app gets the channel in the push. msg: its Messages row (source "channel", channelTag, ...).
+// Returns { delivered, recipients, held, dropped, twins, reachedIds }.
+async function sendChannelMessage(msg, channel, context, { devices } = {}) {
+  const circleId = circleOf(msg);
+  const rows = devices ?? (await deviceRows());
+  const members = rows.filter((d) => circleOf(d) === circleId && d.type !== 'guest');
+  const now = Date.now();
+  const id = `${now}-${msg.rowKey}`;
+  const mark = { tag: channel.tag, color: channel.color };
+  const message = { id, text: msg.text, own: false, circle: mark };
+  const { deliver, held, dropped } = await applyPriority(members.filter(isPager), msg, context, now);
+  const { reached, twins } = await sendToPagers(deliver.map((d) => d.rowKey), () => message, context, circleId);
+  await protect(deliver.filter((d) => reached.has(d.rowKey)), msg, context, now);
+  const apps = members.filter((d) => typeOf(d) === 'app');
+  const channelInfo = { id: channel.id, name: channel.name, ...mark };
+  const appsReached = await deliverApps(apps, () => ({ type: 'message', id, text: msg.text, own: false, circle: { name: channel.name, ...mark }, channel: channelInfo }), context);
+  await saveChannelLatest(circleId, {
+    messageKey: msg.rowKey, text: msg.text, sentAt: new Date(now).toISOString(),
+    channelId: channel.id, channelName: channel.name, channelTag: channel.tag, channelColor: channel.color,
+  }, context);
+  const pagers = members.filter(isPager);
+  return {
+    delivered: reached.size + appsReached.size, recipients: pagers.length + apps.length, held: held.length, dropped: dropped.length,
+    twins, reachedIds: members.map((d) => d.rowKey),
+  };
+}
+
 // Delivers a message a pager held back (lib/priority.js takeHeld) now that its protection is
 // over: an announcement again for its full time, a circle message like from the queue (with the
 // circle's tag and colour if the pager only reads along). Counts it as delivered on the message.
@@ -290,7 +319,9 @@ async function deliverHeld(device, held, context) {
   const all = msg.circleId === ALL_CIRCLES || msg.partitionKey === ALL_CIRCLES;
   const listener = !all && circleOf(device) !== circleOf(msg);
   const circle = listener ? (await getCircle(circleOf(msg))) ?? { tag: '', color: '' } : null;
-  const mark = circle ? { circle: { tag: circle.tag, color: circle.color } } : {};
+  // A channel message carries its channel's tag and colour (Patch 76)
+  const mark = msg.source === 'channel' ? { circle: { tag: msg.channelTag || '', color: msg.channelColor || '' } }
+    : circle ? { circle: { tag: circle.tag, color: circle.color } } : {};
   const bucket = all ? iotUsage.SYSTEM : circleOf(msg);
   const now = Date.now();
   let ok;
@@ -312,5 +343,5 @@ async function deliverHeld(device, held, context) {
 
 module.exports = {
   ALL_CIRCLES, TWIN_ONLY_FROM, INSTANT_SECONDS,
-  deliverTo, deliverToAll, deliverHeld, deviceRows, pairedDeviceIds, recipientsFor, storeLastMessage, sendCircleMessage, versionAtLeast,
+  deliverTo, deliverToAll, deliverHeld, sendChannelMessage, deviceRows, pairedDeviceIds, recipientsFor, storeLastMessage, sendCircleMessage, versionAtLeast,
 };

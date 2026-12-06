@@ -10,12 +10,14 @@
 // stays at least a minute on the display. Instant announcements don't go through here.
 //
 // Priority (lib/priority.js, Patch 75): each run first delivers what pagers held back once their
-// protection time is over; those pagers count as served for the run.
+// protection time is over; those pagers count as served for the run. After the circle messages
+// come the channel messages (lib/channel-publish.js, Patch 76), at most one per circle and run.
 const { beat } = require('./heartbeat');
 const { odata } = require('@azure/data-tables');
 const { table } = require('./clients');
 const { sendCircleMessage, recipientsFor, deviceRows, deliverHeld } = require('./delivery');
 const { takeHeld } = require('./priority');
+const { dispatchChannels } = require('./channel-publish');
 const { isQuiet, messageTime } = require('./rules');
 const { listCircles } = require('./circles');
 const { updateMessage } = require('./messages');
@@ -109,8 +111,31 @@ async function runDispatch(context) {
     context.error(`dispatch: held messages not readable: ${err.message}`);
   }
 
+  // Devices: read once per run, and only if something goes out
+  let devicesRead = null;
+  const getDevices = () => (devicesRead ??= deviceRows());
+
+  try {
+    sent += await dispatchQueued(circles, ids, served, getDevices, context);
+  } catch (err) {
+    context.error(`Dispatch failed: ${err.message}`);
+  }
+  // Channel messages (Patch 76) after the circle messages: a circle's own message goes first
+  try {
+    const channels = await dispatchChannels(served, getDevices, context);
+    if (channels) context.log(`dispatch: ${channels} channel message(s) sent`);
+    sent += channels;
+  } catch (err) {
+    context.error(`dispatch: channel messages failed: ${err.message}`);
+  }
+  // Duration in the workbook: a run must stay well below the minute until the next one
+  if (sent) context.log(`dispatch run: ${sent} circle(s) sent in ${Date.now() - started} ms`);
+}
+
+// The due queue messages of all circles. Returns how many circles sent one.
+async function dispatchQueued(circles, ids, served, getDevices, context) {
   const queued = await queuedByCircle(ids);
-  if (!queued.size) return;
+  if (!queued.size) return 0;
 
   // Due circles, the one whose message waited longest first (a deferred circle is first next run)
   const due = [];
@@ -124,16 +149,17 @@ async function runDispatch(context) {
       context.error(`Dispatch for circle ${circle.id} failed: ${err.message}`);
     }
   }
-  if (!due.length) return;
+  if (!due.length) return 0;
   due.sort((a, b) => waitedSince(a.due.next) - waitedSince(b.due.next));
 
   let devices;
   try {
-    devices = await deviceRows();   // once per run for every circle
+    devices = await getDevices();   // once per run for every circle
   } catch (err) {
     context.error(`Dispatch failed, devices not readable: ${err.message}`);   // everything stays queued
-    return;
+    return 0;
   }
+  let sent = 0;
   for (const { circle, due: d } of due) {
     try {
       if (served.size) {
@@ -154,8 +180,7 @@ async function runDispatch(context) {
       context.error(`Dispatch for circle ${circle.id} failed: ${err.message}`);
     }
   }
-  // Duration in the workbook: a run must stay well below the minute until the next one
-  if (sent) context.log(`dispatch run: ${sent} circle(s) sent in ${Date.now() - started} ms`);
+  return sent;
 }
 
 module.exports = { runDispatch, dispatchCircle };

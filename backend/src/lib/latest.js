@@ -25,7 +25,7 @@ async function readLatest(circleId, context) {
   if (row) return { rowKey: row.messageKey, text: row.text, from: row.from, sentAt: row.sentAt };
   let newest = null;
   for (const m of await listMessages({ circleIds: [circleId], status: 'sent' })) {
-    if (m.kind === 'instant') continue;
+    if (m.kind === 'instant' || m.source === 'channel') continue;   // channels have their own pointer
     if (!newest || String(m.sentAt) > String(newest.sentAt)) newest = m;
   }
   if (!newest) return null;
@@ -34,4 +34,20 @@ async function readLatest(circleId, context) {
   return value;
 }
 
-module.exports = { saveLatest, readLatest, keyOf };
+// The newest channel message of a circle (Patch 76), apart from the circle's own: only the
+// circle's own devices get channels, devices reading along must not. State "latest-ch-<circleId>"
+// { messageKey, text, sentAt, channelId, channelName, channelTag, channelColor }. Never throws.
+const channelKeyOf = (circleId) => `latest-ch-${circleId}`;
+async function saveChannelLatest(circleId, value, context) {
+  try {
+    await (await table('State')).upsertEntity({ partitionKey: 'state', rowKey: channelKeyOf(circleId), ...value }, 'Replace');
+  } catch (err) {
+    context?.warn?.(`Newest channel message of ${circleId} not kept: ${err.message}`);
+  }
+}
+async function readChannelLatest(circleId) {
+  const row = await getOrNull(await table('State'), 'state', channelKeyOf(circleId));
+  return row ? { rowKey: row.messageKey, text: row.text, sentAt: row.sentAt, channelId: row.channelId, channelName: row.channelName, channelTag: row.channelTag, channelColor: row.channelColor } : null;
+}
+
+module.exports = { saveLatest, readLatest, keyOf, saveChannelLatest, readChannelLatest, channelKeyOf };

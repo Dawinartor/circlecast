@@ -47,6 +47,7 @@ function fromRow(id, row, legacyQueue) {
     queueMode: pick('queueMode', (v) => QUEUE_MODES.includes(v), QUEUE_MODES.includes(legacyQueue?.mode) ? legacyQueue.mode : 'order'),
     gap: pick('gap', (v) => GAP_CHOICES.includes(v), GAP_CHOICES.includes(legacyQueue?.gap) ? legacyQueue.gap : RULES.gapMinutes),
     appsAllowed: row?.appsAllowed === true,
+    channelsAllowed: row?.channelsAllowed === true,   // the operator lets the circle have channels (Patch 76)
     tag: typeof row?.tag === 'string' ? row.tag : '',
     color: typeof row?.color === 'string' ? row.color : '',
     welcomeText: typeof row?.welcomeText === 'string' ? row.welcomeText : '',   // first message of a new device ('' = none, Patch 73)
@@ -121,6 +122,7 @@ function validate(patch, { maxLength = RULES.maxLength } = {}) {
     values.status = patch.status;
   }
   if (patch.appsAllowed !== undefined) values.appsAllowed = patch.appsAllowed === true;
+  if (patch.channelsAllowed !== undefined) values.channelsAllowed = patch.channelsAllowed === true;
   if (patch.name !== undefined) {
     const name = String(patch.name).trim();
     if (!name || name.length > 40) return { error: 'Der Name braucht 1 bis 40 Zeichen.' };
@@ -222,8 +224,8 @@ async function deleteCircleRow(id) {
 }
 
 // What makes the circle itself and survives "Circle zurücksetzen": name, tag and colour (set by
-// the operator), paused or not, the welcome text and the moderator link (mod-token.js)
-const IDENTITY = ['name', 'tag', 'color', 'status', 'welcomeText', 'createdAt', 'modTokenHash', 'modTokenAt'];
+// the operator), paused or not, the welcome text, whether channels are allowed and the moderator link (mod-token.js)
+const IDENTITY = ['name', 'tag', 'color', 'status', 'welcomeText', 'channelsAllowed', 'createdAt', 'modTokenHash', 'modTokenAt'];
 
 // Rules, queue settings and the app switch back to the defaults (used by "Circle zurücksetzen").
 // The identity stays; a row with nothing else left is deleted.

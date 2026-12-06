@@ -1,7 +1,7 @@
 // Service worker of the CircleCast app: keeps the app shell for offline starts and shows the
 // notifications. API answers are never cached.
 'use strict';
-const CACHE = 'circlecast-app-v4';
+const CACHE = 'circlecast-app-v5';
 const SHELL = [
   '/api/app/start', '/api/app/app.js', '/api/app/app.webmanifest',
   '/api/assets/circle-layout.js?v=7', '/api/assets/JetBrainsMono-SemiBold.woff2', '/api/assets/CircleCastEmoji.woff2',

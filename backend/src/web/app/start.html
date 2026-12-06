@@ -134,6 +134,15 @@ dl>div{display:contents}dl>div[hidden]{display:none}
     </div>
     <p class="sub" id="cdInfo" hidden></p>
   </div>
+  <div class="card" id="prioCard" hidden>
+    <h2>Was hat Vorrang?</h2>
+    <p class="sub">Kommen Nachrichten kurz nacheinander, bleibt die bevorzugte Art 30 Minuten oben.</p>
+    <div class="choice" role="radiogroup" aria-label="Vorrang">
+      <label><input type="radio" name="priority" value="circle">Circle</label>
+      <label><input type="radio" name="priority" value="channel">Kanal</label>
+    </div>
+    <p class="sub" id="prioMsg"></p>
+  </div>
   <div class="card">
     <h2>Geräteinfo</h2>
     <dl>

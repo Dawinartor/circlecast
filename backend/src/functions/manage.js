@@ -26,6 +26,13 @@
 //   POST /api/manage/circle-save      { maxLength?, maxPerDay?, maxWaiting?, appsAllowed? }  rules of the circle
 //   POST /api/manage/guest-revoke     { deviceId }  a guest link of the circle stops working
 //   POST /api/manage/countdown        { label, date }  countdown in the standby ("" and "" removes it, lib/countdown.js)
+//   POST /api/manage/channel-set      { channelId, perDay }  how many of a granted channel the circle gets a day
+// Channels (Patch 76, lib/operator.js):
+//   POST /api/manage/channel-create   { name, tag?, color? }  a manual channel
+//   POST /api/manage/channel-update   { channelId, name?, tag?, color?, status? }
+//   POST /api/manage/channel-delete   { channelId }  with its grants; its messages stay until they expire
+//   POST /api/manage/channel-grant    { circleId, channelId, maxPerDay }  0-10, 0 removes the grant
+//   POST /api/manage/channel-post     { channelId, text }  a message into a manual channel
 //   POST /api/manage/mod-link         a new moderator link for the circle (the old one stops working)
 //   POST /api/manage/cleanup          run the daily cleanup right away (defined in cleanup.js, for testing with curl)
 //   POST /api/manage/rollout          offer the current firmware release to all official pagers, tidy old offers

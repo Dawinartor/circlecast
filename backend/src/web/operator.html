@@ -70,6 +70,7 @@ th:last-child,td:last-child{padding-right:20px;text-align:right}
 .pill.amber{background:var(--amber-bg);color:var(--amber)}
 .pill.neutral{background:transparent;border:1px solid var(--line2);color:var(--soft)}
 .pill.all{background:var(--amber);color:var(--bg)}
+.meta.warn{color:var(--amber)}
 .tag{display:inline-block;font:600 12px/1.6 ui-monospace,monospace;padding:0 7px;border-radius:6px;border:1px solid var(--line2);color:var(--soft)}
 .swatch{width:12px;height:12px;border-radius:50%;display:inline-block;vertical-align:-1px;margin-right:8px;border:1px solid var(--line2)}
 button{font:600 14px system-ui,sans-serif;cursor:pointer;border-radius:8px;border:0;padding:10px 16px;min-height:40px;background:var(--teal);color:var(--bg)}
@@ -141,6 +142,7 @@ button.icon.danger:hover{color:var(--err);border-color:var(--err)}
   <nav role="tablist" id="nav" class="hidden">
     <button role="tab" data-tab="overview">Übersicht</button>
     <button role="tab" data-tab="circles">Circles</button>
+    <button role="tab" data-tab="channels">Kanäle</button>
     <button role="tab" data-tab="devices">Pager<span class="count hidden" id="tabDevices"></span></button>
     <button role="tab" data-tab="firmware">Firmware<span class="count hidden" id="tabFirmware"></span></button>
     <button role="tab" data-tab="system">System</button>
@@ -197,6 +199,23 @@ button.icon.danger:hover{color:var(--err);border-color:var(--err)}
     <div id="createMsg" class="msg hidden"></div>
   </div>
   <div class="stack" id="circleList"></div>
+</section>
+
+<!-- Channels (Patch 76): manual channels, grants per circle, IoT estimate -->
+<section class="panel stack hidden" id="panel-channels">
+  <h2>Kanäle <small id="channelsInfo"></small><span class="grow"></span><button class="small" id="newChannel">+ Kanal anlegen</button></h2>
+  <div class="meta" id="iotEstimate"></div>
+  <div class="card pad stack hidden" id="createChannelBox">
+    <b>Neuer Kanal</b>
+    <div class="edit" style="border:0;padding:0;margin:0">
+      <label class="field"><span>Name</span><input id="chName" maxlength="30" placeholder="z. B. Hinweise"></label>
+      <label class="field"><span>Kennung (höchstens <span class="tagMax">10</span> Zeichen, erscheint unten auf dem Pager)</span><input id="chTag" maxlength="20" placeholder="z. B. INFO"></label>
+      <div class="field">Farbe<div id="chColor"></div></div>
+    </div>
+    <div class="row"><button id="createChannel">Anlegen</button><button class="ghost" id="cancelChannel">Abbrechen</button></div>
+    <div id="createChannelMsg" class="msg hidden"></div>
+  </div>
+  <div class="stack" id="channelList"></div>
 </section>
 
 <!-- Pager -->
@@ -552,6 +571,7 @@ function circleCard(c, editing) {
   if (c.id === 'inner') top.append(el('span', 'pill neutral', 'Heimat-Circle'));
   top.append(el('span', 'pill' + (c.status === 'paused' ? ' amber' : ''), c.status === 'paused' ? 'Pausiert' : 'Aktiv'));
   if (c.appsAllowed) top.append(el('span', 'pill neutral', 'App & HA'));
+  if (c.channelsAllowed) top.append(el('span', 'pill neutral', 'Kanäle'));
   card.append(top);
   card.append(el('div', 'soft', c.online + ' von ' + c.devices + ' Geräten online' + (c.listeners ? ' · ' + c.listeners + ' lesen mit' : '') + (c.guests ? ' · ' + c.guests + (c.guests === 1 ? ' Gäste-Link' : ' Gäste-Links') : '') + ' · heute ' + c.sentToday + ' gesendet · ' + c.waiting + ' wartend · zuletzt ' + (c.lastActivity ? when(c.lastActivity) : '–')));
   card.append(el('div', 'meta', 'Regeln: ' + c.rules.maxPerDay + ' pro Tag, ' + c.rules.maxWaiting + ' wartend, max. ' + c.rules.maxLength + ' Zeichen · Moderator-Link: ' + (c.modLinkAt ? 'erstellt ' + when(c.modLinkAt) : 'noch keiner')));
@@ -592,17 +612,19 @@ function circleCard(c, editing) {
     if (c.color && color !== c.color) l3.append(el('span', 'meta', 'Die bisherige Farbe gibt es so nicht mehr, beim Speichern wird die nächstliegende genommen.'));
     const apps = el('input'); apps.type = 'checkbox'; apps.className = 'switch'; apps.checked = c.appsSwitch; apps.disabled = c.appsBySetting;
     const l4 = el('label', 'field', 'App und Home Assistant erlauben'); l4.append(apps);
+    const chAllowed = el('input'); chAllowed.type = 'checkbox'; chAllowed.className = 'switch'; chAllowed.checked = !!c.channelsAllowed;
+    const l6 = el('label', 'field', 'Kanäle erlauben'); l6.append(chAllowed);
     if (c.appsBySetting) l4.append(el('span', 'meta', 'Fest an über die App-Einstellung APPS_ALLOWED'));
     // First message of every newly paired device (Patch 73); empty: none
     const welcomeIn = el('textarea'); welcomeIn.value = c.welcomeText || ''; welcomeIn.rows = 2; welcomeIn.placeholder = 'keine';
     const l5 = el('label', 'field', 'Willkommensnachricht (höchstens ' + c.rules.maxLength + ' Zeichen)'); l5.append(welcomeIn);
     l5.append(el('span', 'meta', 'Bekommt nur ein frisch gekoppeltes Gerät als erste Nachricht. Nicht im Verlauf, zählt nicht aufs Tageslimit.'));
-    form.append(l1, l2, l3, l4, l5);
+    form.append(l1, l2, l3, l4, l6, l5);
     const save = el('button', null, 'Speichern');
     const msg = el('div', 'msg hidden');
     save.addEventListener('click', async () => {
       save.disabled = true;
-      const patch = { circleId: c.id, name: nameIn.value, tag: tagIn.value, color, welcomeText: welcomeIn.value };
+      const patch = { circleId: c.id, name: nameIn.value, tag: tagIn.value, color, welcomeText: welcomeIn.value, channelsAllowed: chAllowed.checked };
       if (!c.appsBySetting) patch.appsAllowed = apps.checked;
       const { res, body } = await api('circle-update', patch);
       save.disabled = false;
@@ -689,6 +711,128 @@ async function createCircle() {
   message('createMsg', '„' + body.circle.name + '“ ist angelegt. Jetzt Geräte hinzufügen oder einen Moderator-Link erstellen.', true);
   $('newName').value = ''; $('newTag').value = ''; newColor = '';
   setTimeout(() => { show('createBox', false); show('createMsg', false); }, 2500);
+  load();
+}
+
+// ---------- Channels (Patch 76) ----------
+let newChannelColor = '';
+const channelColors = (except) => new Map(data.channels.filter((x) => x.id !== except && x.color).map((x) => [x.color, x.name]));
+function renderChannels() {
+  const est = data.iotEstimate;
+  $('channelsInfo').textContent = data.channels.length ? data.channels.length + (data.channels.length === 1 ? ' Kanal' : ' Kanäle') : '';
+  $('iotEstimate').textContent = 'IoT Hub im ungünstigsten Fall: bis zu ' + est.daily + ' von ' + est.limit + ' Nachrichten am Tag' +
+    (est.daily > est.warn ? ' – knapp' : '') + '. Moderatoren können Kanäle nur aufdrehen, solange es unter ' + est.limit + ' bleibt.';
+  $('iotEstimate').className = est.daily > est.warn ? 'meta warn' : 'meta';
+  palette($('chColor'), newChannelColor, channelColors(null), (col) => { newChannelColor = col; });
+  const list = $('channelList');
+  const open = new Set([...list.querySelectorAll('[data-open]')].map((e) => e.dataset.open));
+  if (!data.channels.length) { list.replaceChildren(el('div', 'meta', 'Noch keine Kanäle. Ein Kanal bringt Nachrichten von außen in freigegebene Circles, erst mal Text, den du selbst schreibst.')); return; }
+  list.replaceChildren(...data.channels.map((ch) => channelCard(ch, open.has(ch.id))));
+}
+
+function channelCard(ch, editing) {
+  const card = el('div', 'card pad stack circle-card');
+  const top = el('div', 'top');
+  const name = el('b'); name.append(circleLabel(ch));
+  top.append(name, el('span', 'pill' + (ch.status === 'paused' ? ' amber' : ''), ch.status === 'paused' ? 'Pausiert' : 'Aktiv'), el('span', 'pill neutral', 'Text von dir'));
+  card.append(top);
+
+  // Grants: for every circle at most 0-10 a day; what the moderator chose and today's count
+  const grants = el('div', 'stack');
+  for (const c of data.circles) {
+    const g = ch.grants.find((x) => x.circleId === c.id);
+    const row = el('div', 'row');
+    const label = el('span', 'grow'); label.append(circleLabel(c));
+    if (!c.channelsAllowed) label.append(el('span', 'meta', ' · Kanäle im Circle aus'));
+    const max = el('input'); max.type = 'number'; max.min = 0; max.max = data.channelLimits.maxPerDay; max.value = g ? g.maxPerDay : 0;
+    max.style.width = '64px'; max.setAttribute('aria-label', 'Höchstens pro Tag für ' + c.name);
+    max.addEventListener('change', async () => {
+      max.disabled = true;
+      const { res, body } = await api('channel-grant', { circleId: c.id, channelId: ch.id, maxPerDay: Number(max.value) });
+      max.disabled = false;
+      toast(res.ok ? (Number(max.value) ? 'Freigegeben' : 'Freigabe entfernt') : body.error || 'Speichern fehlgeschlagen');
+      load();
+    });
+    const state = el('span', 'meta', g ? 'Moderator: ' + g.perDay + ' am Tag · heute ' + g.sentToday : 'nicht freigegeben');
+    row.append(label, state, el('span', 'meta', 'max.'), max);
+    grants.append(row);
+  }
+  card.append(el('div', 'meta', 'Höchstens pro Tag (0 = nicht freigegeben, bis ' + data.channelLimits.maxPerDay + '). Wie viele davon kommen, stellt der Moderator ein, höchstens ' + data.channelLimits.maxActive + ' Kanäle pro Circle.'), grants);
+
+  // A message into the channel: goes to every circle that has it active, at the next dispatch run
+  const post = el('div', 'stack');
+  const text = el('textarea'); text.rows = 2; text.placeholder = 'Nachricht in den Kanal';
+  const send = el('button', 'small', 'In den Kanal senden');
+  const msg = el('div', 'msg hidden');
+  send.addEventListener('click', async () => {
+    send.disabled = true;
+    const { res, body } = await api('channel-post', { channelId: ch.id, text: text.value });
+    send.disabled = false;
+    msg.classList.remove('hidden');
+    if (!res.ok) { msg.className = 'msg bad'; msg.textContent = body.error || 'Senden fehlgeschlagen.'; return; }
+    const queued = body.circles.filter((x) => x.queued).length;
+    msg.className = 'msg ' + (queued ? 'ok' : 'bad');
+    msg.textContent = queued ? 'Kommt beim nächsten Lauf in ' + queued + (queued === 1 ? ' Circle.' : ' Circles.') : 'Kein Circle bekommt sie gerade (nicht aktiv, Tageslimit erreicht oder Kanäle aus).';
+    if (queued) text.value = '';
+  });
+  if (ch.type === 'manual' && ch.status === 'active') { post.append(text, send, msg); card.append(post); }
+
+  const actions = el('div', 'actions');
+  const edit = el('button', 'small ghost', editing ? 'Schließen' : 'Bearbeiten');
+  edit.addEventListener('click', () => { card.toggleAttribute('data-open'); if (card.hasAttribute('data-open')) card.dataset.open = ch.id; renderChannels(); });
+  const pause = el('button', 'small ghost', ch.status === 'paused' ? 'Fortsetzen' : 'Pausieren');
+  pause.addEventListener('click', async () => {
+    pause.disabled = true;
+    const { res, body } = await api('channel-update', { channelId: ch.id, status: ch.status === 'paused' ? 'active' : 'paused' });
+    toast(res.ok ? (ch.status === 'paused' ? 'Läuft wieder' : 'Pausiert') : body.error || 'Fehlgeschlagen');
+    load();
+  });
+  const del = el('button', 'small ghost danger', 'Löschen');
+  del.addEventListener('click', async () => {
+    if (!confirm('„' + ch.name + '“ löschen? Alle Freigaben gehen mit, gesendete Nachrichten bleiben im Verlauf, bis sie ablaufen.')) return;
+    del.disabled = true;
+    const { res, body } = await api('channel-delete', { channelId: ch.id });
+    toast(res.ok ? 'Kanal gelöscht' : body.error || 'Löschen fehlgeschlagen');
+    load();
+  });
+  actions.append(edit, pause, del);
+  card.append(actions);
+
+  if (editing) {
+    card.dataset.open = ch.id;
+    const form = el('div', 'edit');
+    const nameIn = el('input'); nameIn.value = ch.name; nameIn.maxLength = 30;
+    const tagIn = el('input'); tagIn.value = ch.tag; tagIn.maxLength = 20; tagIn.placeholder = 'ohne';
+    const l1 = el('label', 'field', 'Name'); l1.append(nameIn);
+    const l2 = el('label', 'field', 'Kennung (höchstens ' + data.tagMax + ' Zeichen)'); l2.append(tagIn);
+    let color = snapColor(ch.color);
+    const pal = el('div');
+    palette(pal, color, channelColors(ch.id), (col) => { color = col; });
+    const l3 = el('div', 'field', 'Farbe'); l3.append(pal);
+    form.append(l1, l2, l3);
+    const save = el('button', null, 'Speichern');
+    const msg2 = el('div', 'msg hidden');
+    save.addEventListener('click', async () => {
+      save.disabled = true;
+      const { res, body } = await api('channel-update', { channelId: ch.id, name: nameIn.value, tag: tagIn.value, color });
+      save.disabled = false;
+      msg2.className = 'msg ' + (res.ok ? 'ok' : 'bad'); msg2.textContent = res.ok ? 'Gespeichert.' : body.error || 'Speichern fehlgeschlagen.';
+      if (res.ok) { card.removeAttribute('data-open'); toast('Gespeichert'); load(); }
+    });
+    card.append(form, save, msg2);
+  }
+  return card;
+}
+
+async function createChannel() {
+  $('createChannel').disabled = true;
+  const { res, body } = await api('channel-create', { name: $('chName').value, tag: $('chTag').value, color: newChannelColor });
+  $('createChannel').disabled = false;
+  show('createChannelMsg', true);
+  if (!res.ok) { message('createChannelMsg', body.error || 'Anlegen fehlgeschlagen.', false); return; }
+  message('createChannelMsg', '„' + body.channel.name + '“ ist angelegt. Jetzt für Circles freigeben.', true);
+  $('chName').value = ''; $('chTag').value = ''; newChannelColor = '';
+  setTimeout(() => { show('createChannelBox', false); show('createChannelMsg', false); }, 2500);
   load();
 }
 
@@ -951,7 +1095,7 @@ async function cleanup() {
 }
 
 // ---------- Tabs, loading ----------
-const TABS = ['overview', 'circles', 'devices', 'firmware', 'system'];
+const TABS = ['overview', 'circles', 'channels', 'devices', 'firmware', 'system'];
 function selectTab(name) {
   if (!TABS.includes(name)) name = 'overview';
   for (const t of TABS) show('panel-' + t, t === name);
@@ -970,6 +1114,7 @@ function render() {
   $('status').textContent = data.quietNow ? 'Nachtruhe bis ' + data.rules.quietUntil + ' Uhr' : '';
   renderOverview();
   renderCircles();
+  renderChannels();
   renderDevices();
   renderFirmware();
   renderSystem();
@@ -1013,6 +1158,9 @@ $('key').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('saveKey'
 $('newCircle').addEventListener('click', () => { show('createBox', true); $('newName').focus(); });
 $('cancelCreate').addEventListener('click', () => show('createBox', false));
 $('createCircle').addEventListener('click', createCircle);
+$('newChannel').addEventListener('click', () => { show('createChannelBox', true); $('chName').focus(); });
+$('cancelChannel').addEventListener('click', () => show('createChannelBox', false));
+$('createChannel').addEventListener('click', createChannel);
 $('pair').addEventListener('click', pair);
 $('pairCancel').addEventListener('click', () => { stopPin(); show('pairOpen', false); });
 $('rollout').addEventListener('click', rollout);

@@ -24,7 +24,9 @@ const { listMessages } = require('../lib/messages');
 const { retentionCutoff } = require('../lib/rules');
 const { removeDevice } = require('../lib/devices');
 const push = require('../lib/push');
-const { readLatest } = require('../lib/latest');
+const { readLatest, readChannelLatest } = require('../lib/latest');
+const { sourceOf } = require('../lib/messages');
+const { pickForDisplay } = require('../lib/priority');
 
 const NOT_IN_CIRCLE = { status: 401, jsonBody: { error: 'Dieses Gerät ist nicht mehr im Circle.' } };
 
@@ -46,9 +48,14 @@ async function circleField(circleId, home) {
 }
 
 async function shown(m, circleId, home, deviceId) {
+  // A channel message (Patch 76): the channel's tag and colour where the app shows a circle's
+  if (sourceOf(m) === 'channel') {
+    const channel = { id: m.channelId, name: m.channelName || '', tag: m.channelTag || '', color: m.channelColor || '' };
+    return { id: m.rowKey, text: m.text, own: false, at: m.sentAt, source: 'channel', circle: channel, channel };
+  }
   const circle = await circleField(circleId, home);
   // own: this device sent it (the app marks it like the pager's dot)
-  return { id: m.rowKey, text: m.text, own: m.from === deviceId, at: m.sentAt, ...(circle ? { circle } : {}) };
+  return { id: m.rowKey, text: m.text, own: m.from === deviceId, at: m.sentAt, source: sourceOf(m), ...(circle ? { circle } : {}) };
 }
 
 app.http('device-latest', {
@@ -62,7 +69,15 @@ app.http('device-latest', {
     // Home circle plus the circles it reads along in (Patch 72b); the newest of them wins
     const audience = await audienceCircles(auth.sender);
     const pointers = await Promise.all(audience.map(async (id) => ({ id, latest: await readLatest(id, context) })));
-    const newest = pointers.filter((p) => p.latest).sort((a, b) => String(b.latest.sentAt).localeCompare(String(a.latest.sentAt)))[0] ?? null;
+    const newestCircle = pointers.filter((p) => p.latest).sort((a, b) => String(b.latest.sentAt).localeCompare(String(a.latest.sentAt)))[0] ?? null;
+    // The home circle's newest channel message (Patch 76); which one shows follows the priority
+    const ch = await readChannelLatest(home);
+    const pick = pickForDisplay([
+      newestCircle && { sentAt: newestCircle.latest.sentAt, msg: { source: 'member' }, value: newestCircle },
+      ch && { sentAt: ch.sentAt, msg: { source: 'channel' }, value: { id: home, latest: { ...ch, source: 'channel' } } },
+    ], auth.sender);
+    const newest = pick?.value ?? null;
+    const newestAt = [newestCircle?.latest.sentAt, ch?.sentAt].filter(Boolean).sort().at(-1) ?? '';
     const announces = (await Promise.all(audience.map(announceFor))).filter(Boolean);
     const announce = announces.sort((a, b) => String(b.id).localeCompare(String(a.id)))[0] ?? null;
 
@@ -71,7 +86,7 @@ app.http('device-latest', {
     const homeCircle = await getCircle(home);
     // welcomeAt "" = moved into a circle it had been in before: no welcome again
     const joined = (auth.sender.welcomeAt !== undefined ? auth.sender.welcomeAt : auth.sender.createdAt) || '';
-    const welcome = Boolean(homeCircle?.welcomeText && joined) && !(newest && String(newest.latest.sentAt) > joined)
+    const welcome = Boolean(homeCircle?.welcomeText && joined) && !(newestAt && String(newestAt) > joined)
       ? { id: `welcome-${auth.deviceId}-${Date.parse(joined)}`, text: homeCircle.welcomeText, own: false, at: joined } : null;
 
     const etag = `"${welcome ? `welcome-${crypto.createHash('sha256').update(welcome.text).digest('hex').slice(0, 8)}` : newest?.latest.rowKey ?? '-'}|${announce?.id ?? '-'}"`;
@@ -90,7 +105,7 @@ app.http('device-latest', {
       const since = Date.parse(after);
       const cutoff = retentionCutoff();
       const sent = (await listMessages({ circleIds: audience, status: 'sent', rowKeyGe: cutoff }))
-        .filter((m) => m.kind !== 'instant' && m.sentAt);
+        .filter((m) => m.kind !== 'instant' && m.sentAt && (sourceOf(m) !== 'channel' || circleOf(m) === home));   // channels: home only
       const newer = Number.isFinite(since) && since >= cutoff ? sent.filter((m) => Date.parse(m.sentAt) > since) : sent;
       const items = newer.sort((a, b) => String(a.sentAt).localeCompare(String(b.sentAt))).slice(-MAX_ITEMS);
       jsonBody.items = await Promise.all(items.map((m) => shown(m, circleOf(m), home, auth.deviceId)));

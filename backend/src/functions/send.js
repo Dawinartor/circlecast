@@ -23,6 +23,7 @@ const { createMessage } = require('../lib/messages');
 const { audienceCircles } = require('../lib/memberships');
 const { countdownOf } = require('../lib/countdown');
 const { PRIORITIES, priorityOf } = require('../lib/priority');
+const { grantsFor } = require('../lib/channels');
 
 const BRIGHTNESS_MIN = 5;
 const BRIGHTNESS_DEFAULT = 60;   // same as the firmware
@@ -122,6 +123,8 @@ async function statusFor(deviceId, sender, { details = false } = {}) {
   }
   // The home circle's countdown for the standby while it runs (Patch 74), null: none
   status.countdown = countdownOf(circle);
+  // Whether the circle gets channel messages (Patch 76): then the page offers the priority choice
+  status.channelsActive = circle.channelsAllowed && (await grantsFor(circle.id)).some((g) => g.perDay > 0);
   if (sender.type !== 'pager') {
     // App and Home Assistant: no twin, no brightness; the standby choice stays on the phone
     status.settings = { quietFrom: RULES.quietFrom, quietUntil: RULES.quietUntil, priority: priorityOf(sender) };

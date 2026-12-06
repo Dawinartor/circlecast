@@ -174,6 +174,16 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
       </div>
     </div>
 
+    <div class="card hidden" id="prioCard">
+      <h2>Was hat Vorrang?</h2>
+      <div class="choice" role="radiogroup" aria-label="Vorrang">
+        <label><input type="radio" name="priority" value="circle">Circle</label>
+        <label><input type="radio" name="priority" value="channel">Kanal</label>
+      </div>
+      <p class="hint">Kommen Nachrichten kurz nacheinander, bleibt die bevorzugte Art 30 Minuten am Pager. Die andere wartet (Circle) oder fällt weg (Kanal).</p>
+      <p class="hint" id="prioMsg" aria-live="polite"></p>
+    </div>
+
     <div class="card">
       <h2>Geräteinfo</h2>
       <dl>
@@ -252,6 +262,9 @@ function renderStandby() {
     $('standbyBright').value = st.standby.brightness;
     $('standbyBrightValue').textContent = st.standby.brightness + ' %';
   }
+  // What takes the pager first (Patch 75/76): only once the circle gets channel messages
+  $('prioCard').classList.toggle('hidden', !state.channelsActive);
+  for (const r of document.querySelectorAll('input[name="priority"]')) r.checked = r.value === (state.settings.priority || 'circle');
   // Countdown of the circle (set by the moderator, Patch 74): only choosable while one runs
   const cd = state.countdown;
   $('cdPart').disabled = !cd && !$('cdPart').checked;
@@ -445,6 +458,15 @@ $('standbyPeek').addEventListener('click', async () => {
   }, 250);
   renderPeek();
 });
+
+for (const r of document.querySelectorAll('input[name="priority"]')) {
+  r.addEventListener('change', async () => {
+    $('prioMsg').textContent = 'Wird gespeichert …';
+    const { res, data } = await api('settings', { priority: r.value });
+    if (res.ok && state) state.settings.priority = data.priority;
+    $('prioMsg').textContent = res.ok ? 'Gespeichert' : data.error || 'Speichern fehlgeschlagen.';
+  });
+}
 
 $('text').addEventListener('input', render);
 $('send').addEventListener('click', async () => {

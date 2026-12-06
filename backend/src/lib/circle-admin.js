@@ -14,18 +14,21 @@ const crypto = require('node:crypto');
 const { table, registry, getOrNull } = require('./clients');
 const { listMessages, getMessage, createMessage, updateMessage, deleteMessage, sourceOf } = require('./messages');
 const { allMemberships, listenersFor } = require('./memberships');
-const { deliverToAll, sendCircleMessage, INSTANT_SECONDS } = require('./delivery');
+const { deliverToAll, sendCircleMessage, INSTANT_SECONDS, deviceRows } = require('./delivery');
 const { removeDevice, unpairDevices, onlineFromSeen } = require('./devices');
 const { loadManifest, firmwareInfo } = require('./firmware');
 const { queryTwins, cached } = require('./twins');
 const { checkText, RULES, berlinParts, isQuiet, sentTodayCount, retentionCutoff } = require('./rules');
 const queueLib = require('./queue');
 const { runHealthChecks } = require('./health-checks');
-const { DEFAULT_CIRCLE, circleOf, resetCircle, saveCircle, appsAllowed } = require('./circles');
+const { DEFAULT_CIRCLE, circleOf, resetCircle, saveCircle, appsAllowed, listCircles } = require('./circles');
 const CircleLayout = require('../web/shared/circle-layout');
 const { createPin, pinStatus } = require('./pins');
 const { listGuests, revokeGuest } = require('./guests');
 const { countdownOf, pushCountdown } = require('./countdown');
+const channelsLib = require('./channels');
+const { sentToday: channelSentToday } = require('./channel-publish');
+const iotBudget = require('./iot-budget');
 
 const { queueSettings, queuedMessages, parkedMessages, lastSent, lastSentKey, nextSlot, predictedOrder, schedule, sortKey, frontOrder, claimForSending, releaseClaim } = queueLib;
 
@@ -34,7 +37,8 @@ const ADMIN_SENDER = 'admin';           // "from" of messages written on the adm
 const ADMIN_LABEL = 'CircleCast';       // shown instead of a device ID
 const ALL_CIRCLES = '*';                // circleId of an operator message to every circle (Patch 70)
 const GUEST_LABEL = 'Gast';            // a guest link without a name (lib/guests.js)
-const senderOf = (m) => (m.from === ADMIN_SENDER ? ADMIN_LABEL : sourceOf(m) === 'guest' ? (m.guestLabel || GUEST_LABEL) : m.from);
+const senderOf = (m) => (m.from === ADMIN_SENDER ? ADMIN_LABEL : sourceOf(m) === 'guest' ? (m.guestLabel || GUEST_LABEL)
+  : sourceOf(m) === 'channel' ? (m.channelName || 'Kanal') : m.from);
 
 const isOperator = (c) => c.role === 'operator';
 // Who did it, for the log: "Admin" stays as before for the operator (log queries look for it)
@@ -96,6 +100,8 @@ async function recentHistory(circleId) {
       delivered: m.delivered ?? null,
       recipients: m.recipients ?? null,
       held: Number(m.held) || 0,   // own pagers that get it after a protection time (Patch 75)
+      dropped: Number(m.dropped) || 0,   // channel messages: pagers that skipped it for a higher-ranked one (Patch 76)
+      channel: sourceOf(m) === 'channel' ? { name: m.channelName || '', tag: m.channelTag || '', color: m.channelColor || '' } : null,
       instant: m.kind === 'instant',
       admin: m.from === ADMIN_SENDER,
       priority: m.kind === 'priority',
@@ -163,6 +169,10 @@ async function overview(c) {
       devices,
       listeners,
       guests: await listGuests(circle.id),   // guest send links that still work (Patch 73)
+      // Channels the operator granted this circle (Patch 76), with the moderator's choice
+      channelsAllowed: circle.channelsAllowed,
+      channels: circle.channelsAllowed ? await circleChannels(circle.id) : [],
+      channelsMaxActive: channelsLib.MAX_ACTIVE,
       release: manifest ? { version: manifest.version, createdAt: manifest.createdAt ?? null, chips: Object.keys(manifest.builds) } : null,
       queue: ordered.map((m, i) => ({ ...shown(m), eta: etas[i].eta })),
       parked: parked.map((m) => ({ ...shown(m), parkedUntil: m.parkedUntil || null })),
@@ -432,6 +442,43 @@ async function pairingStatus(c) {
   return status ? { jsonBody: status } : { status: 404, jsonBody: { error: 'PIN nicht gefunden.' } };
 }
 
+// ---------- Channels ----------
+
+// Granted channels of the circle: { id, name, tag, color, status, maxPerDay, perDay, sentToday }
+async function circleChannels(circleId) {
+  const list = [];
+  for (const g of await channelsLib.grantsFor(circleId)) {
+    const ch = await channelsLib.getChannel(g.channelId);
+    if (!ch) continue;
+    list.push({ id: ch.id, name: ch.name, tag: ch.tag, color: ch.color, status: ch.status, maxPerDay: g.maxPerDay, perDay: g.perDay, sentToday: await channelSentToday(circleId, ch.id) });
+  }
+  return list.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// { channelId, perDay }: how many of the channel's messages the circle gets a day (0 = off).
+// Refused if the IoT Hub could get more than its 8,000 messages a day (lib/iot-budget.js).
+async function channelSet(c) {
+  if (!c.circle.channelsAllowed) return { status: 403, jsonBody: { error: 'Kanäle sind für euren Circle nicht freigeschaltet.' } };
+  const channelId = String(c.body.channelId ?? '');
+  const perDay = Number(c.body.perDay);
+  const grant = await channelsLib.getGrant(c.circle.id, channelId);
+  if (!grant) return { status: 404, jsonBody: { error: 'Dieser Kanal ist für euren Circle nicht freigegeben.' } };
+  let estimate = null;
+  if (Number.isInteger(perDay) && perDay > grant.perDay) {
+    estimate = await iotBudget.estimateDaily({
+      circles: await listCircles(), devices: await deviceRows(), grants: await channelsLib.allGrants(),
+      override: { circleId: c.circle.id, channelId, perDay },
+    });
+    if (estimate > iotBudget.LIMIT) {
+      return { status: 400, jsonBody: { error: `Damit könnten an einem Tag bis zu ${estimate} IoT-Hub-Nachrichten anfallen, erlaubt sind ${iotBudget.LIMIT}. Bitte weniger wählen.` } };
+    }
+  }
+  const { grant: saved, error, status } = await channelsLib.setPerDay(c.circle.id, channelId, perDay);
+  if (error) return { status: status ?? 400, jsonBody: { error } };
+  c.context.log(`${who(c)} set channel ${channelId} to ${saved.perDay} a day`);
+  return { jsonBody: { ok: true, grant: saved, warning: estimate > iotBudget.WARN ? `Knapp: bis zu ${estimate} von ${iotBudget.LIMIT} IoT-Hub-Nachrichten am Tag möglich.` : null } };
+}
+
 // ---------- Countdown ----------
 
 // { label, date }: the circle's countdown in the standby; both empty removes it. The pagers of
@@ -581,6 +628,7 @@ const ACTIONS = {
   'circle-save': circleSave,
   'guest-revoke': guestRevoke,
   countdown: countdownSave,
+  'channel-set': channelSet,
 };
 
 module.exports = { ACTIONS, ADMIN_SENDER, firmwareRows, firmwareStates, INSTANT_SECONDS };

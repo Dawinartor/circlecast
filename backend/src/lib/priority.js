@@ -118,4 +118,17 @@ async function takeHeld(row, now = Date.now()) {
   return held;
 }
 
-module.exports = { PRIORITIES, DEFAULT_PRIORITY, protectMinutes, rankOf, decide, shownFields, parseHeld, better, markShown, hold, takeHeld, priorityOf };
+// The message an app or Home Assistant shows as "the latest" (Patch 76), like a pager would:
+// the newest, unless an older one of a higher rank arrived less than its protection time before.
+// cands: [{ sentAt, msg }] (msg: { source, kind }). Returns one of them or null.
+function pickForDisplay(cands, device) {
+  const list = cands.filter(Boolean).sort((a, b) => String(b.sentAt).localeCompare(String(a.sentAt)));
+  let pick = list[0] ?? null;
+  for (const c of list.slice(1)) {
+    const rank = rankOf(c.msg, device);
+    if (rank > rankOf(pick.msg, device) && Date.parse(pick.sentAt) < Date.parse(c.sentAt) + protectMinutes(rank) * 60_000) pick = c;
+  }
+  return pick;
+}
+
+module.exports = { pickForDisplay, PRIORITIES, DEFAULT_PRIORITY, protectMinutes, rankOf, decide, shownFields, parseHeld, better, markShown, hold, takeHeld, priorityOf };

@@ -66,7 +66,7 @@ test('latest: newest sent message of the own circle, ETag and 304', async () => 
   env.addMessage({ rowKey: '3000-c', from: 'pager-y', status: 'sent', sentAt: '2026-12-06T12:00:00Z', text: 'anderer Circle' });
   env.addMessage({ rowKey: '4000-d', from: 'pager-x', circleId: 'c-ooc', status: 'queued', text: 'wartet' });
   const res = await latest(dev.headers);
-  assert.deepEqual(res.jsonBody.message, { id: '2000-b', text: 'neu', own: true, at: '2026-12-06T11:00:00Z' });
+  assert.deepEqual(res.jsonBody.message, { id: '2000-b', text: 'neu', own: true, at: '2026-12-06T11:00:00Z', source: 'member' });
   assert.equal(res.jsonBody.announce, null);
   const again = await latest({ ...dev.headers, 'if-none-match': res.headers.ETag });
   assert.equal(again.status, 304);

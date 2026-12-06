@@ -17,6 +17,9 @@ const { runHealthChecks } = require('./health-checks');
 const iotUsage = require('./iot-usage');
 const { readLatest } = require('./latest');
 const { twinValue } = require('./countdown');
+const channelsLib = require('./channels');
+const { publish, sentToday: channelSentToday } = require('./channel-publish');
+const iotBudget = require('./iot-budget');
 const CircleLayout = require('../web/shared/circle-layout');
 const {
   DEFAULT_CIRCLE, circleOf, getCircle, listCircles, saveCircle, appsAllowed, createCircle, deleteCircleRow,
@@ -55,6 +58,7 @@ async function view({ query, context }) {
     runHealthChecks(context, { summary: false }),
   ]);
   const firmware = await firmwareStates({ fresh: query?.get?.('fresh') === '1', context });
+  const [channels, grants] = await Promise.all([channelsLib.listChannels(), channelsLib.allGrants()]);
   const today = berlinParts(new Date()).day;
 
   const rows = await allMemberships({ fresh: true });
@@ -112,13 +116,20 @@ async function view({ query, context }) {
       circles: circles.map((c) => ({
         id: c.id, name: c.name, tag: c.tag, color: c.color, status: c.status, createdAt: c.createdAt,
         appsAllowed: appsAllowed(c), appsSwitch: c.appsAllowed, appsBySetting: c.id === DEFAULT_CIRCLE && process.env.APPS_ALLOWED === 'true',
-        modLinkAt: c.modLinkAt, welcomeText: c.welcomeText, rules: { maxPerDay: c.maxPerDay, maxLength: c.maxLength, maxWaiting: c.maxWaiting },
+        modLinkAt: c.modLinkAt, welcomeText: c.welcomeText, channelsAllowed: c.channelsAllowed, rules: { maxPerDay: c.maxPerDay, maxLength: c.maxLength, maxWaiting: c.maxWaiting },
         ...stats.get(c.id),
         listeners: listenersFor(c.id, deviceRows, rows).length,
       })),
       devices,
       announcesToday: messages.filter((m) => m.kind === 'instant' && m.day === today).length,
       legacyMessages: await legacyCount(),   // rows left in the pre-72a partition "msg" (System)
+      // Channels (Patch 76): each with its grants per circle and today's messages
+      channels: await Promise.all(channels.map(async (ch) => ({
+        ...ch,
+        grants: await Promise.all(grants.filter((g) => g.channelId === ch.id).map(async (g) => ({ ...g, sentToday: await channelSentToday(g.circleId, ch.id) }))),
+      }))),
+      channelLimits: { maxPerDay: channelsLib.MAX_PER_DAY, maxActive: channelsLib.MAX_ACTIVE },
+      iotEstimate: { daily: await iotBudget.estimateDaily({ circles, devices: deviceRows, grants }), limit: iotBudget.LIMIT, warn: iotBudget.WARN },
     },
   };
 }
@@ -131,7 +142,7 @@ async function circleCreate({ body, context }) {
   return { jsonBody: { ok: true, circle } };
 }
 
-const UPDATE_KEYS = ['name', 'tag', 'color', 'status', 'appsAllowed', 'maxPerDay', 'maxLength', 'maxWaiting', 'welcomeText'];
+const UPDATE_KEYS = ['name', 'tag', 'color', 'status', 'appsAllowed', 'maxPerDay', 'maxLength', 'maxWaiting', 'welcomeText', 'channelsAllowed'];
 async function circleUpdate({ body, context }) {
   const circle = await getCircle(String(body.circleId ?? ''), { fresh: true });
   if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
@@ -160,6 +171,9 @@ async function circleDelete({ body, context }) {
   for (const p of (await allRows('Pairings', "PartitionKey eq 'pin'")).filter((p) => circleOf(p) === id)) await del('Pairings', 'pin', p.rowKey);
   for (const rk of [`lastSent-${id}`, `announce-${id}`, `latest-${id}`]) await del('State', 'state', rk);
   await removeCircleMemberships(id);   // nobody reads along in it any more
+  await channelsLib.removeCircleGrants(id);
+  await del('State', 'state', `channel-next-${id}`);
+  await del('State', 'state', `latest-ch-${id}`);
   await deleteCircleRow(id);
   context.log(`Admin deleted circle ${id} (${messages.length} message(s) from the history)`);
   return { jsonBody: { ok: true } };
@@ -267,7 +281,57 @@ async function announceAll({ body, context }) {
   return { jsonBody: { ok: true, delivered, recipients, held, seconds: INSTANT_SECONDS } };
 }
 
+// ---------- Channels (Patch 76) ----------
+
+async function channelCreate({ body, context }) {
+  const { channel, error } = await channelsLib.createChannel({ name: body.name, tag: body.tag ?? '', color: body.color ?? '' });
+  if (error) return { status: 400, jsonBody: { error } };
+  context.log(`Admin created channel ${channel.id}`);
+  return { jsonBody: { ok: true, channel } };
+}
+
+async function channelUpdate({ body, context }) {
+  const patch = Object.fromEntries(['name', 'tag', 'color', 'status'].filter((k) => body[k] !== undefined).map((k) => [k, body[k]]));
+  const { channel, error, status } = await channelsLib.updateChannel(String(body.channelId ?? ''), patch);
+  if (error) return { status: status ?? 400, jsonBody: { error } };
+  context.log(`Admin updated channel ${channel.id}: ${Object.keys(patch).join(', ')}`);
+  return { jsonBody: { ok: true, channel } };
+}
+
+async function channelDelete({ body, context }) {
+  const id = String(body.channelId ?? '');
+  if (!(await channelsLib.getChannel(id))) return { status: 404, jsonBody: { error: 'Diesen Kanal gibt es nicht.' } };
+  const grants = await channelsLib.deleteChannel(id);
+  context.log(`Admin deleted channel ${id} (${grants} grant(s))`);
+  return { jsonBody: { ok: true } };
+}
+
+// { circleId, channelId, maxPerDay }: what the circle may get at most (0 = no grant)
+async function channelGrant({ body, context }) {
+  const circle = await getCircle(String(body.circleId ?? ''), { fresh: true });
+  if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
+  const channel = await channelsLib.getChannel(String(body.channelId ?? ''));
+  if (!channel) return { status: 404, jsonBody: { error: 'Diesen Kanal gibt es nicht.' } };
+  const { grant, error } = await channelsLib.setGrant(circle.id, channel.id, body.maxPerDay);
+  if (error) return { status: 400, jsonBody: { error } };
+  context.log(`Admin set channel ${channel.id} for ${circle.id} to at most ${grant?.maxPerDay ?? 0} a day`);
+  return { jsonBody: { ok: true, grant } };
+}
+
+// { channelId, text }: a message into a manual channel; it goes to every circle that has it active
+async function channelPost({ body, context }) {
+  const channel = await channelsLib.getChannel(String(body.channelId ?? ''));
+  if (!channel) return { status: 404, jsonBody: { error: 'Diesen Kanal gibt es nicht.' } };
+  if (channel.type !== 'manual') return { status: 400, jsonBody: { error: 'In diesen Kanal schreibt seine Quelle, nicht du.' } };
+  if (channel.status !== 'active') return { status: 409, jsonBody: { error: 'Der Kanal ist pausiert.' } };
+  const { text, error } = checkText(body.text, { maxLength: RULES.maxLength });
+  if (error) return { status: 400, jsonBody: { error } };
+  const result = await publish(channel.id, { text }, context);
+  return { jsonBody: { ok: true, ...result } };
+}
+
 module.exports = {
-  OPERATOR_ACTIONS: { 'circle-create': circleCreate, 'circle-update': circleUpdate, 'circle-delete': circleDelete, 'device-update': deviceUpdate, 'announce-all': announceAll },
+  OPERATOR_ACTIONS: { 'circle-create': circleCreate, 'circle-update': circleUpdate, 'circle-delete': circleDelete, 'device-update': deviceUpdate, 'announce-all': announceAll,
+    'channel-create': channelCreate, 'channel-update': channelUpdate, 'channel-delete': channelDelete, 'channel-grant': channelGrant, 'channel-post': channelPost },
   view,
 };

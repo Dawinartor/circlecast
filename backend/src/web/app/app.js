@@ -304,6 +304,9 @@ async function renderSettings() {
   $('quietHours').textContent = !st ? '' : st.quietFrom === st.quietUntil ? 'Nachtruhe ist ausgeschaltet' : 'Nachtruhe ' + st.quietFrom + '–' + st.quietUntil + ' Uhr';
   const parts = read(STANDBY, ['logo', 'clock']);
   for (const c of document.querySelectorAll('input[name="standbyPart"]')) c.checked = parts.includes(c.value);
+  // What stays on top (Patch 75/76): only once the circle gets channel messages
+  $('prioCard').hidden = !(status && status.channelsActive);
+  for (const r of document.querySelectorAll('input[name="priority"]')) r.checked = r.value === ((status && status.settings && status.settings.priority) || 'circle');
   // The circle's countdown (Patch 74): only choosable while one runs
   const cd = status && status.countdown;
   $('cdPart').disabled = !cd && !$('cdPart').checked;
@@ -334,6 +337,19 @@ async function renderSettings() {
 for (const c of document.querySelectorAll('input[name="standbyPart"]')) {
   c.addEventListener('change', () => {
     write(STANDBY, [...document.querySelectorAll('input[name="standbyPart"]:checked')].map((x) => x.value));
+  });
+}
+for (const r of document.querySelectorAll('input[name="priority"]')) {
+  r.addEventListener('change', async () => {
+    $('prioMsg').textContent = 'Wird gespeichert …';
+    try {
+      const { res, data } = await call('settings', { body: { priority: r.value } });
+      if (res.ok && status && status.settings) status.settings.priority = data.priority;
+      $('prioMsg').textContent = res.ok ? 'Gespeichert' : (data && data.error) || 'Speichern fehlgeschlagen.';
+      if (res.ok) refresh();   // the newest message may be another one now
+    } catch (err) {
+      if (err.message !== 'gone') $('prioMsg').textContent = 'Keine Verbindung.';
+    }
   });
 }
 $('leave').addEventListener('click', async () => {

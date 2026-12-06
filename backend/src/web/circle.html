@@ -319,6 +319,12 @@ h1 .badge{font-size:12px;vertical-align:4px;margin-left:8px}
     <div class="meta">Erscheint in der Nachtruhe auf jedem Pager eures Circles, der auf seiner Sende-Seite „Countdown“ einschaltet (ab Firmware v0.7.0), und in der App. Nach dem Datum blendet er sich von selbst aus.</div>
   </div></div>
 
+  <!-- Channels (Patch 76): what the operator granted, how many a day the circle wants -->
+  <div id="channelsBox" class="hidden">
+  <h2>Kanäle <small id="channelsInfo"></small></h2>
+  <div class="card" id="channels"></div>
+  </div>
+
   <h2>App und Home Assistant</h2>
   <div class="card"><div class="row">
     <div class="grow"><div class="title">Beitreten ohne Pager erlauben</div>
@@ -671,6 +677,40 @@ async function saveRules() {
   load();
 }
 
+// ---------- Channels ----------
+function renderChannels() {
+  const list = data.channels || [];
+  show('channelsBox', data.channelsAllowed && list.length > 0);
+  const active = list.filter((c) => c.perDay > 0).length;
+  $('channelsInfo').textContent = active + ' von ' + data.channelsMaxActive + ' aktiv';
+  const box = $('channels');
+  // The page refreshes every minute: keep a field someone is typing in
+  if (box.contains(document.activeElement)) return;
+  box.replaceChildren();
+  for (const c of list) {
+    const row = el('div', 'row');
+    const main = el('div', 'grow');
+    const title = el('div', 'title', c.name);
+    if (c.tag) title.append(el('span', 'badge neutral', c.tag));
+    if (c.status === 'paused') title.append(el('span', 'badge amber', 'pausiert'));
+    main.append(title, el('div', 'meta', 'heute ' + c.sentToday + ' gesendet · höchstens ' + c.maxPerDay + ' am Tag möglich'));
+    const n = el('input');
+    n.type = 'number'; n.min = 0; n.max = c.maxPerDay; n.value = c.perDay; n.style.width = '64px';
+    n.setAttribute('aria-label', 'Nachrichten pro Tag von ' + c.name);
+    n.addEventListener('change', async () => {
+      n.disabled = true;
+      const { res, body } = await api('channel-set', { body: JSON.stringify({ channelId: c.id, perDay: Number(n.value) }) });
+      n.disabled = false;
+      if (!res.ok) alert(body.error || 'Speichern fehlgeschlagen.');
+      else toast(body.warning || (Number(n.value) ? Number(n.value) + ' pro Tag' : c.name + ' aus'));
+      n.blur();
+      load();
+    });
+    row.append(main, el('span', 'meta', 'pro Tag'), n);
+    box.append(row);
+  }
+}
+
 // ---------- Countdown ----------
 let cdShown = null;   // values last put into the fields; typing isn't overwritten by the refresh
 const cdEdited = () => cdShown && ($('cdLabel').value !== cdShown.label || $('cdDate').value !== cdShown.date);
@@ -797,10 +837,12 @@ function renderHistory() {
     let delivery = '';
     if (m.delivered != null) delivery = ' · an ' + m.delivered + (m.recipients != null ? '/' + m.recipients : '') + ' Pager';
     if (m.held) delivery += ' (' + m.held + ' später)';   // pagers within the protection of a higher-ranked message
+    if (m.dropped) delivery += ' (' + m.dropped + ' übersprungen)';   // channel message, a pager showed something more important
     const title = el('div', senderClass(m), m.sender);
     if (m.instant) title.append(el('span', 'badge amber', 'Durchsage'));   // same word as on the pager
     else if (m.admin) title.append(el('span', 'badge neutral', 'Verwaltung'));
     guestBadge(m, title);
+    if (m.channel) title.append(el('span', 'badge neutral', 'Kanal'));
     if (m.priority) title.append(el('span', 'badge amber', 'Vorgezogen'));
     main.append(title, el('div', 'text', m.text), el('div', 'meta', when(m.sentAt) + delivery));
     row.append(main);
@@ -855,6 +897,7 @@ function render() {
   renderHistory();
   renderGuests();
   renderCountdown();
+  renderChannels();
   updateBroadcastCount();
   const count = (id, n, text) => { $(id).textContent = text ?? n; $(id).classList.toggle('hidden', !n); };
   const own = ownDevices();
