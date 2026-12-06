@@ -8,6 +8,7 @@
 const crypto = require('node:crypto');
 const { table, registry, getOrNull } = require('./clients');
 const { listMessages, createMessage, updateMessage, deleteMessage, legacyCount } = require('./messages');
+const { ALL, allMemberships, listenOf, listenersFor, setListen, removeCircleMemberships, dropListen } = require('./memberships');
 const { deliverToAll, ALL_CIRCLES } = require('./delivery');
 const { onlineFromSeen } = require('./devices');
 const { loadManifest } = require('./firmware');
@@ -54,6 +55,7 @@ async function view({ query, context }) {
   const firmware = await firmwareStates({ fresh: query?.get?.('fresh') === '1', context });
   const today = berlinParts(new Date()).day;
 
+  const rows = await allMemberships({ fresh: true });
   const devices = [];
   for (const d of deviceRows) {
     const type = d.type || 'pager';
@@ -62,7 +64,7 @@ async function view({ query, context }) {
       deviceId: d.rowKey,
       type,
       circleId: circleOf(d),
-      allCircles: type === 'pager' && d.allCircles === true,
+      listen: await listenOf(d, rows),   // "*" or the circle IDs it reads along in (Patch 72b)
       createdAt: d.createdAt ?? null,
       connected: type === 'pager' ? state?.connected ?? null : onlineFromSeen(d),
       enabled: type === 'pager' ? state?.enabled ?? null : true,
@@ -105,6 +107,7 @@ async function view({ query, context }) {
         appsAllowed: appsAllowed(c), appsSwitch: c.appsAllowed, appsBySetting: c.id === DEFAULT_CIRCLE && process.env.APPS_ALLOWED === 'true',
         modLinkAt: c.modLinkAt, rules: { maxPerDay: c.maxPerDay, maxLength: c.maxLength, maxWaiting: c.maxWaiting },
         ...stats.get(c.id),
+        listeners: listenersFor(c.id, deviceRows, rows).length,
       })),
       devices,
       announcesToday: messages.filter((m) => m.kind === 'instant' && m.day === today).length,
@@ -147,12 +150,14 @@ async function circleDelete({ body, context }) {
   for (const m of messages) await deleteMessage(m);
   for (const p of (await allRows('Pairings', "PartitionKey eq 'pin'")).filter((p) => circleOf(p) === id)) await del('Pairings', 'pin', p.rowKey);
   for (const rk of [`lastSent-${id}`, `announce-${id}`, `latest-${id}`]) await del('State', 'state', rk);
+  await removeCircleMemberships(id);   // nobody reads along in it any more
   await deleteCircleRow(id);
   context.log(`Admin deleted circle ${id} (${messages.length} message(s) from the history)`);
   return { jsonBody: { ok: true } };
 }
 
-// { deviceId, circleId?, allCircles? }. Moving cancels what the device has waiting in the old circle.
+// { deviceId, circleId?, listen? }. Moving cancels what the device has waiting in the old circle.
+// listen: "*" (every circle, also future ones) or a list of circle IDs it reads along in.
 async function deviceUpdate({ body, context }) {
   const deviceId = String(body.deviceId ?? '');
   const devices = await table('Devices');
@@ -162,10 +167,11 @@ async function deviceUpdate({ body, context }) {
   const patch = {};
   let cancelled = 0;
 
-  if (body.allCircles !== undefined) {
+  // What it reads along in: listen "*" | [circleIds]; the old allCircles true/false still works
+  let listen = body.listen;
+  if (listen === undefined && body.allCircles !== undefined) {
     if (typeof body.allCircles !== 'boolean') return { status: 400, jsonBody: { error: 'Ungültiger Wert für allCircles.' } };
-    if (type !== 'pager') return { status: 400, jsonBody: { error: 'Alle Circles empfangen geht nur mit einem Pager.' } };
-    patch.allCircles = body.allCircles;
+    listen = body.allCircles ? ALL : [];
   }
   if (body.circleId !== undefined) {
     const circle = await getCircle(String(body.circleId), { fresh: true });
@@ -182,8 +188,17 @@ async function deviceUpdate({ body, context }) {
       patch.circleId = circle.id;
     }
   }
+  if (patch.circleId) {
+    await devices.updateEntity({ partitionKey: 'device', rowKey: deviceId, ...patch }, 'Merge');
+    await dropListen(deviceId, patch.circleId);   // its new home it hears anyway
+    device.circleId = patch.circleId;
+  }
+  if (listen !== undefined) {
+    const saved = await setListen(device, listen);
+    if (saved.error) return { status: 400, jsonBody: { error: saved.error } };
+    patch.listen = saved.listen;
+  }
   if (!Object.keys(patch).length) return { jsonBody: { ok: true, unchanged: true } };
-  await devices.updateEntity({ partitionKey: 'device', rowKey: deviceId, ...patch }, 'Merge');
   context.log(`Admin updated ${deviceId}: ${JSON.stringify(patch)}${cancelled ? `, cancelled ${cancelled} waiting message(s)` : ''}`);
   return { jsonBody: { ok: true, cancelled } };
 }

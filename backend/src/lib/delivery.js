@@ -6,8 +6,9 @@
 //          (they handle the twin change live): half the IoT Hub units (measured with Patch 62).
 //   app    Web Push (lib/push.js), not through IoT Hub; the app also fetches it when opened
 //   ha     nothing: Home Assistant fetches the newest message itself
-// Pagers with "allCircles" (the operator's own) also get the messages of every other circle,
-// as listeners: marked with that circle's tag and color, not counted in "delivered x/y".
+// Devices that read along in other circles (lib/memberships.js) get those circles' messages as
+// listeners: pagers marked with the circle's tag and colour, apps with the circle in the push,
+// Home Assistant fetches them. Listeners are not counted in "delivered x/y".
 const { Message } = require('azure-iothub/dist/common-core/message');
 const { table, registry, iotClient } = require('./clients');
 const { queryTwins, cached } = require('./twins');
@@ -15,6 +16,7 @@ const { DEFAULT_CIRCLE, circleOf, getCircle } = require('./circles');
 const iotUsage = require('./iot-usage');
 const { mapLimit } = require('./concurrency');
 const { saveLatest } = require('./latest');
+const { allMemberships, listenersFor } = require('./memberships');
 const push = require('./push');
 
 const TWIN_ONLY_FROM = '0.6.0';   // first firmware that shows "lastMessage" from a live twin change
@@ -88,14 +90,15 @@ async function pairedDeviceIds() {
   return (await deviceRows()).filter(isPager).map((d) => d.rowKey);
 }
 
-// Who gets a circle's messages: its own devices (members) and the pagers of other circles that
-// receive all circles (listeners). circleId "*" = every device, no listeners.
-async function recipientsFor(circleId) {
-  const rows = await deviceRows();
-  if (circleId === ALL_CIRCLES) return { members: rows, listeners: [] };
+// Who gets a circle's messages: its own devices (members) and the devices of other circles that
+// read along (listeners, lib/memberships.js: any type but guests). circleId "*" = every device,
+// no listeners. devices: the Devices rows if already read (dispatch reads them once per run).
+async function recipientsFor(circleId, { devices } = {}) {
+  const rows = devices ?? (await deviceRows());
+  if (circleId === ALL_CIRCLES) return { members: rows.filter((d) => d.type !== 'guest'), listeners: [] };
   return {
-    members: rows.filter((d) => circleOf(d) === circleId),
-    listeners: rows.filter((d) => isPager(d) && d.allCircles === true && circleOf(d) !== circleId),
+    members: rows.filter((d) => circleOf(d) === circleId && d.type !== 'guest'),
+    listeners: listenersFor(circleId, rows, await allMemberships()),
   };
 }
 
@@ -152,19 +155,21 @@ async function deliverApps(apps, payloadFor, context, { ttlSeconds } = {}) {
   return reached;
 }
 
-// Sends a circle message from the queue to the devices of its circle (and to the listeners).
-// Used by the timer and by the admin's "send now".
+// Sends a circle message from the queue to the devices of its circle and to the listeners.
+// Used by the timer and by the admin's "send now". devices: the Devices rows if already read.
 // delivered/recipients count only the circle's own pagers and apps, not listeners or Home Assistant.
-async function sendCircleMessage(msg, context) {
+// reachedIds: every device the message was meant for (members and listeners), for dispatch's
+// "one message per device and run".
+async function sendCircleMessage(msg, context, { devices } = {}) {
   const circleId = circleOf(msg);
-  const circle = (await getCircle(circleId)) ?? { tag: '', color: '' };
+  const circle = (await getCircle(circleId)) ?? { name: circleId, tag: '', color: '' };
   // "own" marks the message on the sender's pager, "id" lets the pager recognize a message it already shows.
   // The id starts with the send time, not the time the message was written: the pager ignores a message
   // whose id is older than the one it shows (late redelivery), and since messages can be moved, released
   // after being put aside or sent right away, the order of writing is no longer the order of sending.
   // The pager also counts the retention period from it, so a message put aside for weeks doesn't expire on arrival.
   const id = `${Date.now()}-${msg.rowKey}`;
-  const { members, listeners } = await recipientsFor(circleId);
+  const { members, listeners } = await recipientsFor(circleId, { devices });
   const listenerIds = new Set(listeners.map((d) => d.rowKey));
   // No sender name: the pager only marks its own messages (dot on top). Listeners also learn the circle.
   const messageFor = (deviceId) => ({
@@ -175,7 +180,7 @@ async function sendCircleMessage(msg, context) {
   });
 
   const memberPagers = members.filter(isPager).map((d) => d.rowKey);
-  const pagers = [...memberPagers, ...listenerIds];
+  const pagers = [...memberPagers, ...listeners.filter(isPager).map((d) => d.rowKey)];
   const twinOnly = await twinOnlyPagers(pagers, context);
   const viaC2D = pagers.filter((p) => !twinOnly.has(p));
   const { deliveredIds } = await deliverTo(viaC2D, (deviceId) => JSON.stringify(messageFor(deviceId)), context, { bucket: circleId });
@@ -183,41 +188,53 @@ async function sendCircleMessage(msg, context) {
   const storedIds = new Set();
   const twins = await storeLastMessage(pagers, messageFor, context, { bucket: circleId, storedIds });
 
-  const apps = members.filter((d) => typeOf(d) === 'app');
-  const appsReached = await deliverApps(apps, (deviceId) => ({ type: 'message', ...messageFor(deviceId) }), context);
+  // Apps: a push; for listeners with the circle's name (title "CircleCast · <tag>")
+  const memberApps = members.filter((d) => typeOf(d) === 'app');
+  const apps = [...memberApps, ...listeners.filter((d) => typeOf(d) === 'app')];
+  const appsReached = await deliverApps(apps, (deviceId) => ({ type: 'message', ...appCircle(messageFor(deviceId), circle, listenerIds.has(deviceId)) }), context);
 
   // The circle's newest message for app and Home Assistant (GET /api/device/latest)
   await saveLatest(circleId, { rowKey: msg.rowKey, text: msg.text, from: msg.from }, context);
 
   const reached = (p) => (twinOnly.has(p) ? storedIds.has(p) : deliveredIds.has(p));
-  const delivered = memberPagers.filter(reached).length + appsReached.size;
-  return { delivered, recipients: memberPagers.length + apps.length, twins, twinOnly: twinOnly.size, listeners: listenerIds.size };
+  const delivered = memberPagers.filter(reached).length + memberApps.filter((d) => appsReached.has(d.rowKey)).length;
+  return {
+    delivered, recipients: memberPagers.length + memberApps.length, twins, twinOnly: twinOnly.size, listeners: listenerIds.size,
+    reachedIds: [...members, ...listeners].map((d) => d.rowKey),
+  };
 }
 
+// The app also gets the circle's name for a listener's push
+const appCircle = (payload, circle, listener) => (listener ? { ...payload, circle: { name: circle.name, tag: circle.tag, color: circle.color } } : payload);
+
 // Sends a payload to the pagers of a circle (circleId "*" = all circles) and to its listeners,
-// e.g. an instant announcement. appPayload: also a push to the circle's apps (what they show).
-// delivered/recipients count only the circle's own pagers and apps.
+// e.g. an instant announcement. appPayload: also a push to the circle's apps (what they show),
+// listeners' apps with the circle. delivered/recipients count only the circle's own pagers and apps.
 async function deliverToAll(payloadFor, context, { circleId = DEFAULT_CIRCLE, expiresInMs, appPayload } = {}) {
   const { members, listeners } = await recipientsFor(circleId);
   const own = members.filter(isPager).map((d) => d.rowKey);
   const listenerIds = new Set(listeners.map((d) => d.rowKey));
-  const ids = [...own, ...listenerIds];
+  const ids = [...own, ...listeners.filter(isPager).map((d) => d.rowKey)];
   const bucket = circleId === ALL_CIRCLES ? iotUsage.SYSTEM : circleId;
-  // Listeners (operator pagers) also learn the circle, like with queued messages: tag and colour
-  const circle = listenerIds.size ? (await getCircle(circleId)) ?? { tag: '', color: '' } : null;
+  // Listeners also learn the circle, like with queued messages: tag and colour
+  const circle = listenerIds.size ? (await getCircle(circleId)) ?? { name: circleId, tag: '', color: '' } : null;
   const payload = (deviceId) => {
     const p = payloadFor(deviceId);
     if (!listenerIds.has(deviceId)) return p;
     try { return JSON.stringify({ ...JSON.parse(p), circle: { tag: circle.tag, color: circle.color } }); } catch { return p; }
   };
   const { deliveredIds } = await deliverTo(ids, payload, context, { expiresInMs, bucket });
-  const apps = appPayload ? members.filter((d) => typeOf(d) === 'app') : [];
+  const memberApps = appPayload ? members.filter((d) => typeOf(d) === 'app') : [];
+  const apps = appPayload ? [...memberApps, ...listeners.filter((d) => typeOf(d) === 'app')] : [];
   const ttlSeconds = expiresInMs ? Math.ceil(expiresInMs / 1000) : undefined;
-  const appsReached = await deliverApps(apps, () => appPayload, context, { ttlSeconds });
-  return { delivered: own.filter((p) => deliveredIds.has(p)).length + appsReached.size, recipients: own.length + apps.length };
+  const appsReached = await deliverApps(apps, (deviceId) => appCircle(appPayload, circle, listenerIds.has(deviceId)), context, { ttlSeconds });
+  return {
+    delivered: own.filter((p) => deliveredIds.has(p)).length + memberApps.filter((d) => appsReached.has(d.rowKey)).length,
+    recipients: own.length + memberApps.length,
+  };
 }
 
 module.exports = {
   ALL_CIRCLES, TWIN_ONLY_FROM,
-  deliverTo, deliverToAll, pairedDeviceIds, recipientsFor, storeLastMessage, sendCircleMessage, versionAtLeast,
+  deliverTo, deliverToAll, deviceRows, pairedDeviceIds, recipientsFor, storeLastMessage, sendCircleMessage, versionAtLeast,
 };

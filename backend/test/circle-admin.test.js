@@ -101,11 +101,12 @@ test('remove: device of another circle is "not found" for a moderator', async ()
   assert.ok(!env.iot.devices.has('pager-b1'));
 });
 
-test('overview shows the own devices, listeners only without ID for moderators', async () => {
-  env.addDevice('pager-op', { connected: true, allCircles: true });   // operator pager in inner, receives all
-  const { res } = await act('overview', { circleId: 'c-ooc', role: 'moderator' });
-  const devices = res.jsonBody.devices;
-  assert.deepEqual(devices.filter((d) => d.deviceId).map((d) => d.deviceId), ['pager-b1']);
-  assert.equal(devices.filter((d) => d.listener && !d.deviceId).length, 1);
-  assert.equal(res.jsonBody.health.status !== undefined, true);
+test('overview shows only the own devices; other circles\' listeners only as a number', async () => {
+  env.addDevice('pager-op', { connected: true, allCircles: true });   // operator pager in inner, old flag = listens everywhere
+  for (const role of ['moderator', 'operator']) {
+    const { res } = await act('overview', { circleId: 'c-ooc', role });
+    assert.deepEqual(res.jsonBody.devices.map((d) => d.deviceId), ['pager-b1']);
+    assert.equal(res.jsonBody.listeners, 1);
+  }
+  assert.equal((await act('overview', { circleId: 'inner', role: 'moderator' })).res.jsonBody.listeners, 0, 'not a listener of its own circle');
 });

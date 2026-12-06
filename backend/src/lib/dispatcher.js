@@ -3,35 +3,41 @@
 // since its last one has passed. Quiet hours are the same for all circles (and the runbook
 // pauses the timer meanwhile). Which message is next and how long the gap is comes from the
 // circle's queue settings (lib/queue.js, lib/circles.js).
-const { updateMessage } = require('./messages');
+//
+// At most one message per device and run (Patch 72b): if two circles are due in the same run
+// and share a device (one reads along in the other), the circle whose message waited longer
+// goes first and the other one waits for the next run (a minute later). So every message
+// stays at least a minute on the display. Instant announcements don't go through here.
 const { beat } = require('./heartbeat');
-const { sendCircleMessage } = require('./delivery');
-const { isQuiet } = require('./rules');
+const { sendCircleMessage, recipientsFor, deviceRows } = require('./delivery');
+const { isQuiet, messageTime } = require('./rules');
 const { listCircles } = require('./circles');
+const { updateMessage } = require('./messages');
 const {
   queuedByCircle, releaseDueParked, lastSent, saveLastSent, nextTurns, nextSlot, pickNext, claimForSending, releaseClaim,
 } = require('./queue');
 
-// Delivers the next message of one circle if it is due.
-// Returns "sent", "skipped" (it changed meanwhile, e.g. cancelled) or null (nothing due).
-async function dispatchCircle(circle, queue, context) {
+// The circle's next message if one is due now: { next, last, settings } or null
+async function dueMessage(circle, queue) {
   const settings = { mode: circle.queueMode, gap: circle.gap };
   const last = await lastSent(circle.id);
   if (Date.now() < nextSlot(last, settings)) return null;
-
   const next = pickNext(queue, settings, last.turns);
-  if (!next) return null;
+  return next ? { next, last, settings } : null;
+}
 
+// Delivers a due message. Returns { result: "sent" | "skipped", reachedIds }.
+async function sendDue(circle, { next, last, settings }, context, devices) {
   // Claim it before delivering (ETag): a cancel or "Jetzt senden" in the same moment wins
   if (!(await claimForSending(next))) {
     context.log(`dispatch skipped ${next.rowKey} (changed meanwhile)`);
-    return 'skipped';
+    return { result: 'skipped', reachedIds: [] };
   }
 
   // All devices of the circle, including the sender's (as confirmation), plus the listeners
   let result;
   try {
-    result = await sendCircleMessage(next, context);
+    result = await sendCircleMessage(next, context, { devices });
   } catch (err) {
     await releaseClaim(next);   // nothing went out: it waits again
     throw err;
@@ -44,8 +50,16 @@ async function dispatchCircle(circle, queue, context) {
 
   context.log(`Message from ${next.from} sent to ${delivered}/${recipients} pagers, twin updated on ${twins} ` +
     `(${settings.mode}, gap ${settings.gap} min, circle ${circle.id}, twin only ${twinOnly}, listeners ${listeners})`);
-  return 'sent';
+  return { result: 'sent', reachedIds: result.reachedIds };
 }
+
+// One circle on its own (tests, and the wrapper below). Returns "sent", "skipped" or null.
+async function dispatchCircle(circle, queue, context) {
+  const due = await dueMessage(circle, queue);
+  return due ? (await sendDue(circle, due, context)).result : null;
+}
+
+const waitedSince = (m) => Date.parse(m.createdAt) || messageTime(m.rowKey);
 
 async function runDispatch(context) {
   const started = Date.now();
@@ -58,12 +72,46 @@ async function runDispatch(context) {
 
   const queued = await queuedByCircle(ids);
   if (!queued.size) return;
-  let sent = 0;
+
+  // Due circles, the one whose message waited longest first (a deferred circle is first next run)
+  const due = [];
   for (const circle of circles) {
     const queue = queued.get(circle.id);
     if (!queue?.length || circle.status !== 'active') continue;
     try {
-      if ((await dispatchCircle(circle, queue, context)) === 'sent') sent++;
+      const d = await dueMessage(circle, queue);
+      if (d) due.push({ circle, due: d });
+    } catch (err) {
+      context.error(`Dispatch for circle ${circle.id} failed: ${err.message}`);
+    }
+  }
+  if (!due.length) return;
+  due.sort((a, b) => waitedSince(a.due.next) - waitedSince(b.due.next));
+
+  let devices;
+  try {
+    devices = await deviceRows();   // once per run for every circle
+  } catch (err) {
+    context.error(`Dispatch failed, devices not readable: ${err.message}`);   // everything stays queued
+    return;
+  }
+  const served = new Set();             // devices that got a message in this run
+  let sent = 0;
+  for (const { circle, due: d } of due) {
+    try {
+      if (served.size) {
+        const { members, listeners } = await recipientsFor(circle.id, { devices });
+        const overlap = [...members, ...listeners].filter((x) => served.has(x.rowKey)).length;
+        if (overlap) {
+          context.log(`dispatch deferred circle ${circle.id} (overlap ${overlap})`);
+          continue;   // no claim, no lastSent: the message stays queued for the next run
+        }
+      }
+      const { result, reachedIds } = await sendDue(circle, d, context, devices);
+      if (result === 'sent') {
+        sent++;
+        for (const id of reachedIds) served.add(id);
+      }
     } catch (err) {
       // One circle failing (e.g. IoT Hub busy) doesn't stop the others; its message stays queued
       context.error(`Dispatch for circle ${circle.id} failed: ${err.message}`);

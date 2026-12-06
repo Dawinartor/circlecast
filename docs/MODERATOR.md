@@ -18,7 +18,7 @@ The link works like a password for the circle: don't pass it on, don't show it i
 | Tab | Content |
 |---|---|
 | **Übersicht** (overview) | Whether CircleCast runs, how many devices are online, what is waiting, what came last, order, gap, rules. "Zu tun" lists what needs attention. |
-| **Pager** | Every device of the circle (pager, app with a phone icon, Home Assistant with a house icon): reset the daily limit, remove. **Pager hinzufügen** creates a PIN (valid for 15 minutes). "Betreiber liest mit" (operator reads along) is a pager of another circle that receives every circle; you can't remove it. |
+| **Pager** | Every device of the circle (pager, app with a phone icon, Home Assistant with a house icon): reset the daily limit, remove. **Pager hinzufügen** creates a PIN (valid for 15 minutes). "Liest mit: n Geräte aus anderen Circles" (n devices of other circles read along) counts devices the operator lets read along in your circle; they get your messages with your tag but don't send into your circle. Only the operator can change that. |
 | **Nachrichten** (messages) | A message to everyone (queued, put aside for later, or shown right away for 3 minutes), the queue with order and gap (gear), messages put aside, and the history. |
 | **Circle** | Change the daily limit, waiting messages per pager and the maximum length. The switch **Beitreten ohne Pager erlauben** (allow joining without a pager) makes the PIN work for the CircleCast app and Home Assistant too. In the **Gefahrenzone** (danger zone): remove every device or reset the circle (only this circle; its name and moderator link stay). |
 

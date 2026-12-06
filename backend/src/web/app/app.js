@@ -164,12 +164,13 @@ function drawPager() {
   const acked = read(ACK, null);
   let hint = '';
   if (announce) {
-    CircleLayout.render(canvas, { text: announce.text, kind: 'announce' });
+    CircleLayout.render(canvas, { text: announce.text, kind: 'announce', circle: announce.circle || null });
   } else if (isQuiet()) {
     drawStandby(canvas);
     hint = 'Nachtruhe – neue Nachrichten kommen danach';
   } else if (msg && msg.id !== acked) {
-    CircleLayout.render(canvas, { text: msg.text, kind: msg.own ? 'own' : 'message' });
+    // From a circle this app reads along in: tag and colour of that circle, like on the pager
+    CircleLayout.render(canvas, { text: msg.text, kind: msg.own ? 'own' : 'message', circle: msg.circle || null });
     hint = 'Tippen zum Quittieren';
   } else {
     drawLogo(blank(canvas), 120, 120, 200);
@@ -303,6 +304,9 @@ async function renderSettings() {
   const parts = read(STANDBY, ['logo', 'clock']);
   for (const c of document.querySelectorAll('input[name="standbyPart"]')) c.checked = parts.includes(c.value);
   $('infoCircle').textContent = (me && me.circle) || '';
+  const listens = status && status.device && status.device.listens;
+  $('infoListenRow').hidden = !(listens && listens.length);
+  $('infoListen').textContent = listens ? listens.map((c) => c.tag || c.name).join(', ') : '';
   $('infoId').textContent = me ? me.deviceId : '';
   const paired = status && status.device && status.device.pairedAt;
   $('infoPaired').textContent = paired ? new Date(paired).toLocaleDateString('de-DE', { timeZone: TZ }) : 'unbekannt';

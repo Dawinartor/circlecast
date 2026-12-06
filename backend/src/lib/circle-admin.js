@@ -6,13 +6,14 @@
 //   "operator"   David with the function key: any circle (body.circleId), firmware facts and
 //                full health checks in the overview, the two CircleCast circles as emojis
 //   "moderator"  the holder of a circle's moderator link: only this circle, everything else
-//                answers "not found", other circles' pagers that receive all circles appear
-//                only as { listener: true } without ID
+//                answers "not found". Devices of other circles that read along appear only as
+//                a number (listeners), for the operator as well (he manages them on his page)
 // Actions only for the operator (firmware rollout, cleanup, send link, moderator link) stay in
 // functions/manage.js.
 const crypto = require('node:crypto');
 const { table, registry, getOrNull } = require('./clients');
 const { listMessages, getMessage, createMessage, updateMessage, deleteMessage, sourceOf } = require('./messages');
+const { allMemberships, listenersFor } = require('./memberships');
 const { deliverToAll, sendCircleMessage } = require('./delivery');
 const { removeDevice, unpairDevices, onlineFromSeen } = require('./devices');
 const { loadManifest, firmwareInfo } = require('./firmware');
@@ -109,17 +110,10 @@ async function overview(c) {
   const devices = [];
   for (const d of rows) {
     const type = d.type || 'pager';
-    const own = mine(c, d);
-    // Pagers of other circles that receive every circle (operator pagers): they read along
-    const listener = !own && type === 'pager' && d.allCircles === true;
-    if (!own && !listener) continue;
+    if (!mine(c, d)) continue;
     const state = states.get(d.rowKey);
     // Pagers: IoT Hub. App and Home Assistant: when they last called (lib/devices.js)
     const connected = type === 'pager' ? state?.connected ?? null : onlineFromSeen(d);
-    if (listener && !operator) {
-      devices.push({ listener: true, type, connected });   // no ID: not the moderator's to manage
-      continue;
-    }
     devices.push({
       deviceId: d.rowKey,
       type,
@@ -128,11 +122,11 @@ async function overview(c) {
       enabled: type === 'pager' ? state?.enabled ?? null : true,
       sentToday: await sentTodayCount(d.rowKey),
       ...(operator ? { firmware: firmware.get(d.rowKey) ?? null } : {}),
-      ...(listener ? { listener: true, circleId: circleOf(d) } : {}),
     });
   }
-  // In pairing order, the ones reading along at the end
-  devices.sort((a, b) => (!!a.listener - !!b.listener) || String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')));
+  devices.sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')));   // pairing order
+  // Devices of other circles reading along (Patch 72b): only how many, no IDs, no types
+  const listeners = listenersFor(circle.id, rows, await allMemberships()).length;
 
   const settings = await queueSettings(circle.id);
   const queue = await queuedMessages(circle.id);
@@ -160,6 +154,7 @@ async function overview(c) {
       appsBySetting: circle.id === DEFAULT_CIRCLE && process.env.APPS_ALLOWED === 'true',
       queueOptions: { gapChoices: queueLib.GAP_CHOICES, guaranteeHours: queueLib.GUARANTEE_HOURS },
       devices,
+      listeners,
       release: manifest ? { version: manifest.version, createdAt: manifest.createdAt ?? null, chips: Object.keys(manifest.builds) } : null,
       queue: ordered.map((m, i) => ({ ...shown(m), eta: etas[i].eta })),
       parked: parked.map((m) => ({ ...shown(m), parkedUntil: m.parkedUntil || null })),

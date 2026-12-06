@@ -2,6 +2,7 @@
 // Wartung) and by the daily cleanup for pagers that have been offline for too long.
 const { table, registry, iotClient, getOrNull } = require('./clients');
 const { listMessages, updateMessage, WAITING } = require('./messages');
+const { removeDeviceMemberships } = require('./memberships');
 
 // Remote reset: asks online pagers to forget the circle (direct method "unpair", firmware
 // main.cpp). A pager answers, drops its IoT Hub credentials and stored message, keeps its
@@ -53,6 +54,9 @@ async function removeDevice(deviceId) {
   }
 
   // Cancel what it still has waiting. ETag: skip a message the timer is delivering right now.
+  // It stops reading along in other circles (Patch 72b)
+  await removeDeviceMemberships(deviceId);
+
   // Without a row (already gone): look in every partition
   const waiting = await listMessages({ circleIds: row ? [row.circleId || 'inner'] : null, status: WAITING, from: deviceId });
   let cancelled = 0;

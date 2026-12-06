@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/api/assets/manage.webmanifest">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
-<script src="/api/assets/circle-layout.js?v=5"></script>
+<script src="/api/assets/circle-layout.js?v=6"></script>
 <style>
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
 @font-face{font-family:"JetBrains Mono";font-weight:600;font-display:swap;src:url(/api/assets/JetBrainsMono-SemiBold.woff2) format("woff2")}
@@ -93,6 +93,10 @@ label.field{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(
 .picker .line{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .picker .chip{padding:5px 12px;min-height:0;font-size:13px;background:transparent;color:var(--soft);border:1px solid var(--line2);border-radius:99px}
 .picker .chip[aria-pressed="true"]{border-color:var(--fg);color:var(--fg)}
+.listen{display:flex;gap:6px;flex-wrap:wrap}
+.listen .chip{padding:3px 10px;min-height:0;font-size:12px;font-weight:600;background:transparent;color:var(--muted);border:1px solid var(--line2);border-radius:99px;opacity:.55}
+.listen .chip[aria-pressed="true"]{opacity:1;color:var(--c,var(--fg));border-color:var(--c,var(--fg))}
+.listen .chip:disabled{cursor:default}
 .picker .prev{display:inline-flex;align-items:center;gap:8px;font-weight:600}
 .picker .ring{width:26px;height:26px;border-radius:50%;border:3px solid var(--c);display:grid;place-items:center}
 .picker .ring::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
@@ -213,7 +217,7 @@ button.icon.danger:hover{color:var(--err);border-color:var(--err)}
   </div>
   <h2>Alle Geräte <small id="devicesInfo"></small></h2>
   <div class="card scroll"><table>
-    <thead><tr><th>Gerät</th><th>Circle</th><th>Alle Circles</th><th>Heute</th><th>Firmware</th><th></th></tr></thead>
+    <thead><tr><th>Gerät</th><th>Circle</th><th>Liest außerdem mit</th><th>Heute</th><th>Firmware</th><th></th></tr></thead>
     <tbody id="deviceList"></tbody>
   </table></div>
   <div class="meta">„Alle Circles empfangen“ macht einen Pager zum Betreiber-Pager: Er zeigt die Nachrichten aller Circles, die fremden ab Firmware v0.6.0 mit Farbe und Kennung des Circles. Senden kann er weiter nur in seinen Heimat-Circle. Wer umzieht, verliert seine wartenden Nachrichten.</div>
@@ -549,7 +553,7 @@ function circleCard(c, editing) {
   top.append(el('span', 'pill' + (c.status === 'paused' ? ' amber' : ''), c.status === 'paused' ? 'Pausiert' : 'Aktiv'));
   if (c.appsAllowed) top.append(el('span', 'pill neutral', 'App & HA'));
   card.append(top);
-  card.append(el('div', 'soft', c.online + ' von ' + c.devices + ' Geräten online · heute ' + c.sentToday + ' gesendet · ' + c.waiting + ' wartend · zuletzt ' + (c.lastActivity ? when(c.lastActivity) : '–')));
+  card.append(el('div', 'soft', c.online + ' von ' + c.devices + ' Geräten online' + (c.listeners ? ' · ' + c.listeners + ' lesen mit' : '') + ' · heute ' + c.sentToday + ' gesendet · ' + c.waiting + ' wartend · zuletzt ' + (c.lastActivity ? when(c.lastActivity) : '–')));
   card.append(el('div', 'meta', 'Regeln: ' + c.rules.maxPerDay + ' pro Tag, ' + c.rules.maxWaiting + ' wartend, max. ' + c.rules.maxLength + ' Zeichen · Moderator-Link: ' + (c.modLinkAt ? 'erstellt ' + when(c.modLinkAt) : 'noch keiner')));
 
   const actions = el('div', 'actions');
@@ -669,7 +673,8 @@ function renderDevices() {
     const c = circleById(d.circleId) || { rules: { maxPerDay: '?' } };
     const name = el('td'); const row = el('div', 'row'); row.style.flexWrap = 'nowrap';
     row.append(dotFor(d.connected), deviceTitle(d));
-    if (d.allCircles) row.append(el('span', 'pill all', 'ALLE'));
+    if (d.listen === '*') row.append(el('span', 'pill all', 'ALLE'));
+    else if (d.listen && d.listen.length) row.append(el('span', 'pill neutral', '+' + d.listen.length));
     if (d.enabled === false) row.append(el('span', 'pill amber', 'gesperrt'));
     name.append(row);
     // Home circle: moving cancels what the device has waiting
@@ -685,16 +690,7 @@ function renderDevices() {
     });
     circleTd.append(sel);
     const allTd = el('td');
-    if (d.type === 'pager') {
-      const sw = el('input'); sw.type = 'checkbox'; sw.className = 'switch'; sw.checked = d.allCircles; sw.title = 'Alle Circles empfangen';
-      sw.addEventListener('change', async () => {
-        sw.disabled = true;
-        const { res, body } = await api('device-update', { deviceId: d.deviceId, allCircles: sw.checked });
-        toast(res.ok ? (sw.checked ? d.deviceId + ' empfängt alle Circles' : d.deviceId + ' empfängt nur seinen Circle') : body.error || 'Fehlgeschlagen');
-        load();
-      });
-      allTd.append(sw);
-    } else allTd.append(el('span', 'meta', '–'));
+    allTd.append(listenChips(d));
     const today = el('td'); today.append(String(d.sentToday) + ' / ' + c.rules.maxPerDay);
     if (d.sentToday >= c.rules.maxPerDay) {
       const r = iconButton('reset', 'Tageslimit zurücksetzen', '', async (b) => {
@@ -712,6 +708,39 @@ function renderDevices() {
     tr.append(name, circleTd, allTd, today, fwTd, act);
     return tr;
   }));
+}
+
+// "Liest außerdem mit": one chip per other circle plus "Alle (auch künftige)". Saved at once.
+function listenChips(d) {
+  const box = el('div', 'listen');
+  const all = d.listen === '*';
+  const chosen = new Set(all ? [] : d.listen || []);
+  const save = async (listen, label) => {
+    box.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    const { res, body } = await api('device-update', { deviceId: d.deviceId, listen });
+    toast(res.ok ? label : body.error || 'Speichern fehlgeschlagen');
+    load();
+  };
+  const allChip = el('button', 'chip', 'Alle (auch künftige)');
+  allChip.setAttribute('aria-pressed', String(all));
+  allChip.addEventListener('click', () => save(all ? [] : '*', all ? d.deviceId + ' hört nur noch seinen Circle' : d.deviceId + ' liest in allen Circles mit'));
+  box.append(allChip);
+  for (const c of data.circles) {
+    if (c.id === d.circleId) continue;   // its home it hears anyway
+    const chip = el('button', 'chip', c.tag || c.name);
+    chip.title = c.name;
+    if (c.color) chip.style.setProperty('--c', c.color);
+    const on = all || chosen.has(c.id);
+    chip.setAttribute('aria-pressed', String(on));
+    chip.disabled = all;   // "Alle" covers every circle
+    chip.addEventListener('click', () => {
+      const next = new Set(chosen);
+      if (next.has(c.id)) next.delete(c.id); else next.add(c.id);
+      save([...next], next.has(c.id) ? d.deviceId + ' liest in „' + c.name + '“ mit' : d.deviceId + ' liest nicht mehr in „' + c.name + '“ mit');
+    });
+    box.append(chip);
+  }
+  return box;
 }
 
 async function removeDevice(d, button) {

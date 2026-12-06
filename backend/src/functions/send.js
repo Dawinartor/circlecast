@@ -18,6 +18,7 @@ const { authenticateDevice } = require('../lib/auth');
 const { queueSettings, queuedMessages, lastSent, predictedOrder } = require('../lib/queue');
 const { circleOf, getCircle } = require('../lib/circles');
 const { createMessage } = require('../lib/messages');
+const { audienceCircles } = require('../lib/memberships');
 
 const BRIGHTNESS_MIN = 5;
 const BRIGHTNESS_DEFAULT = 60;   // same as the firmware
@@ -112,7 +113,13 @@ async function statusFor(deviceId, sender, { details = false } = {}) {
   if (sender.type !== 'pager') {
     // App and Home Assistant: no twin, no brightness; the standby choice stays on the phone
     status.settings = { quietFrom: RULES.quietFrom, quietUntil: RULES.quietUntil };
-    Object.assign(status.device, { type: sender.type, pairedAt: sender.createdAt ?? null });
+    // Circles it reads along in (Patch 72b), shown in the app's device info
+    const listens = [];
+    for (const id of (await audienceCircles(sender)).slice(1)) {
+      const c = await getCircle(id);
+      if (c) listens.push({ name: c.name, tag: c.tag, color: c.color });
+    }
+    Object.assign(status.device, { type: sender.type, pairedAt: sender.createdAt ?? null, listens });
     return status;
   }
   const info = await deviceDetails(deviceId, sender);

@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/api/assets/mod.webmanifest">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
-<script src="/api/assets/circle-layout.js?v=5"></script>
+<script src="/api/assets/circle-layout.js?v=6"></script>
 <style>
 /* The CircleCast emojis (Twemoji and the two circles) in the text, instead of the system's own (only for these characters) */
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
@@ -498,16 +498,8 @@ function renderDevices() {
   const own = ownDevices();
   const online = own.filter((d) => d.connected).length;
   $('deviceCount').textContent = own.length ? online + ' von ' + own.length + ' online' : '';
-  if (!data.devices.length) { box.append(el('div', 'empty', 'Noch keine Pager gekoppelt.')); return; }
+  if (!data.devices.length) box.append(el('div', 'empty', 'Noch keine Pager gekoppelt.'));
   for (const d of data.devices) {
-    if (d.listener) {
-      const row = el('div', 'row device listener');
-      const main = el('div', 'grow');
-      main.append(el('div', 'title', 'Betreiber liest mit'), el('div', 'meta', 'Pager aus einem anderen Circle, der alle Circles empfängt'));
-      row.append(el('span', 'dot ' + (d.connected ? 'on' : d.connected === false ? 'off' : '')), main);
-      box.append(row);
-      continue;
-    }
     const row = el('div', 'row device');
     const dot = el('span', 'dot ' + (d.connected === null ? '' : d.connected ? 'on' : 'off'));
     dot.title = d.connected === null ? 'Status unbekannt' : d.connected ? 'online' : 'offline';
@@ -539,11 +531,20 @@ function renderDevices() {
     row.append(dot, main, icons);
     box.append(row);
   }
+  // Devices of other circles reading along: only how many (the operator sets it)
+  if (data.listeners > 0) {
+    const row = el('div', 'row device listener');
+    const main = el('div', 'grow');
+    main.append(el('div', 'title', 'Liest mit: ' + data.listeners + (data.listeners === 1 ? ' Gerät' : ' Geräte') + ' aus anderen Circles'),
+      el('div', 'meta', 'bekommen eure Nachrichten mit eurer Kennung, senden aber nicht in euren Circle'));
+    row.append(el('span', 'dot'), main);
+    box.append(row);
+  }
 }
 
 // ---------- Status ----------
 // The moderator only sees whether CircleCast runs; the details are the operator's
-const ownDevices = () => data.devices.filter((d) => !d.listener);
+const ownDevices = () => data.devices;
 function renderSystem() {
   const status = data.health && data.health.status;
   $('ovSystem').textContent = { ok: 'CircleCast läuft', degraded: 'Eingeschränkt', fail: 'Störung' }[status] || '–';

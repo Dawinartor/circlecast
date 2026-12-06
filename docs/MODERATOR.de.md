@@ -18,7 +18,7 @@ Der Link ist wie ein Passwort für den Circle: nicht weitergeben, nicht auf Scre
 | Tab | Inhalt |
 |---|---|
 | **Übersicht** | Läuft CircleCast, wie viele Geräte online sind, was wartet, was zuletzt kam, Reihenfolge, Abstand, Regeln. Unter „Zu tun“ steht, was Aufmerksamkeit braucht. |
-| **Pager** | Alle Geräte des Circles (Pager, App mit Handy-Symbol, Home Assistant mit Haus-Symbol): Tageslimit zurücksetzen, entfernen. **Pager hinzufügen** erzeugt eine PIN (15 Minuten gültig). „Betreiber liest mit“ ist ein Pager aus einem anderen Circle, der alle Circles empfängt; den kannst du nicht entfernen. |
+| **Pager** | Alle Geräte des Circles (Pager, App mit Handy-Symbol, Home Assistant mit Haus-Symbol): Tageslimit zurücksetzen, entfernen. **Pager hinzufügen** erzeugt eine PIN (15 Minuten gültig). „Liest mit: n Geräte aus anderen Circles“ zählt Geräte, die der Betreiber in deinem Circle mitlesen lässt; sie bekommen eure Nachrichten mit eurer Kennung, senden aber nicht in euren Circle. Ändern kann das nur der Betreiber. |
 | **Nachrichten** | Nachricht an alle (in die Warteschlange, für später vormerken oder 3 Minuten sofort anzeigen), die Warteschlange mit Reihenfolge und Abstand (Zahnrad), Vorgemerktes und der Verlauf. |
 | **Circle** | Tageslimit, wartende Nachrichten pro Pager und maximale Länge ändern. Der Schalter **Beitreten ohne Pager erlauben** lässt die PIN auch für die CircleCast-App und Home Assistant gelten. In der **Gefahrenzone**: alle Geräte entfernen oder den Circle zurücksetzen (nur dieser Circle; Name und Moderator-Link bleiben). |
 

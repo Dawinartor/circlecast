@@ -90,7 +90,7 @@ test('if the delivery fails, the message waits again', async () => {
   await runDispatch(ctx);
   devices.listEntities = list;
   assert.equal(env.message(`${NOON - 1000}-a`).status, 'queued');
-  assert.match(ctx.errors.join('\n'), /Dispatch for circle inner failed: storage down/);
+  assert.match(ctx.errors.join('\n'), /Dispatch failed, devices not readable: storage down/);
 });
 
 test('a paused circle sends nothing', async () => {

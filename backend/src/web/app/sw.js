@@ -1,10 +1,10 @@
 // Service worker of the CircleCast app: keeps the app shell for offline starts and shows the
 // notifications. API answers are never cached.
 'use strict';
-const CACHE = 'circlecast-app-v2';
+const CACHE = 'circlecast-app-v3';
 const SHELL = [
   '/api/app/start', '/api/app/app.js', '/api/app/app.webmanifest',
-  '/api/assets/circle-layout.js?v=5', '/api/assets/JetBrainsMono-SemiBold.woff2', '/api/assets/CircleCastEmoji.woff2',
+  '/api/assets/circle-layout.js?v=6', '/api/assets/JetBrainsMono-SemiBold.woff2', '/api/assets/CircleCastEmoji.woff2',
   '/api/assets/icon-192.png',
 ];
 
@@ -28,12 +28,14 @@ self.addEventListener('fetch', (ev) => {
   }).catch(() => caches.match(ev.request)));
 });
 
-// { type: "message", id, text, own } or { type: "announce", id, text, until }
+// { type: "message", id, text, own, circle? } or { type: "announce", id, text, until, circle? }
 self.addEventListener('push', (ev) => {
   let data = {};
   try { data = ev.data ? ev.data.json() : {}; } catch {}
   const announce = data.type === 'announce';
-  const title = announce ? 'Durchsage' : data.own ? 'Deine Nachricht ist raus' : 'CircleCast';
+  // A circle the app reads along in: its tag (or name) in the title
+  const from = data.circle ? ' · ' + (data.circle.tag || data.circle.name) : '';
+  const title = (announce ? 'Durchsage' : data.own ? 'Deine Nachricht ist raus' : 'CircleCast') + from;
   ev.waitUntil(Promise.all([
     self.registration.showNotification(title, {
       body: data.text || 'Neue Nachricht im Circle',

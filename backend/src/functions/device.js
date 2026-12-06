@@ -1,8 +1,10 @@
 // Devices without hardware (app, Home Assistant), signed in with "Authorization: Bearer
 // <deviceId>:<token>" (token from POST /api/claim, see lib/auth.js):
-//   GET  /api/device/latest   newest message of the circle and a running announcement.
+//   GET  /api/device/latest   newest message of the circle (and of the circles it reads along
+//                             in, those with "circle") and a running announcement.
 //                             ETag/If-None-Match: 304 without body while nothing changed, so
 //                             Home Assistant can ask every minute for almost nothing.
+//                             ?after=<at>: also "items", the messages sent since (max. 5).
 //   POST /api/device/leave    the device leaves the circle (row and token gone)
 //   GET  /api/device/push     { publicKey } for PushManager.subscribe (null: push not set up)
 //   POST /api/device/push     { subscription }  the app's Web Push subscription (only type "app")
@@ -12,19 +14,37 @@
 const { app } = require('@azure/functions');
 const { table, getOrNull } = require('../lib/clients');
 const { authenticateDevice } = require('../lib/auth');
-const { circleOf } = require('../lib/circles');
+const { circleOf, getCircle } = require('../lib/circles');
+const { audienceCircles } = require('../lib/memberships');
+const { listMessages } = require('../lib/messages');
+const { retentionCutoff } = require('../lib/rules');
 const { removeDevice } = require('../lib/devices');
 const push = require('../lib/push');
 const { readLatest } = require('../lib/latest');
 
 const NOT_IN_CIRCLE = { status: 401, jsonBody: { error: 'Dieses Gerät ist nicht mehr im Circle.' } };
 
+const MAX_ITEMS = 5;   // missed messages per call (?after=)
+
 // The circle's announcement while it is still shown on the pagers (State "announce-<circleId>",
-// written by POST /api/manage/instant), or null
+// written by the instant announcement), or null
 async function announceFor(circleId) {
   const row = await getOrNull(await table('State'), 'state', `announce-${circleId}`);
   if (!row || !(Date.parse(row.until) > Date.now())) return null;
-  return { id: row.id, text: row.text, until: row.until };
+  return { id: row.id, text: row.text, until: row.until, circleId };
+}
+
+// The circle of a message from a circle the device reads along in (null for its home)
+async function circleField(circleId, home) {
+  if (circleId === home) return null;
+  const c = await getCircle(circleId);
+  return c ? { id: c.id, name: c.name, tag: c.tag, color: c.color } : { id: circleId, name: circleId, tag: '', color: '' };
+}
+
+async function shown(m, circleId, home, deviceId) {
+  const circle = await circleField(circleId, home);
+  // own: this device sent it (the app marks it like the pager's dot)
+  return { id: m.rowKey, text: m.text, own: m.from === deviceId, at: m.sentAt, ...(circle ? { circle } : {}) };
 }
 
 app.http('device-latest', {
@@ -34,20 +54,36 @@ app.http('device-latest', {
   handler: async (request, context) => {
     const auth = await authenticateDevice(request, {}, context);
     if (!auth || auth.sender.type === 'pager') return NOT_IN_CIRCLE;
-    const circleId = circleOf(auth.sender);
-    // Newest message of the circle (queue or "send now", lib/latest.js); announcements apart
-    const [newest, announce] = await Promise.all([readLatest(circleId, context), announceFor(circleId)]);
-    const etag = `"${newest?.rowKey ?? '-'}|${announce?.id ?? '-'}"`;
+    const home = circleOf(auth.sender);
+    // Home circle plus the circles it reads along in (Patch 72b); the newest of them wins
+    const audience = await audienceCircles(auth.sender);
+    const pointers = await Promise.all(audience.map(async (id) => ({ id, latest: await readLatest(id, context) })));
+    const newest = pointers.filter((p) => p.latest).sort((a, b) => String(b.latest.sentAt).localeCompare(String(a.latest.sentAt)))[0] ?? null;
+    const announces = (await Promise.all(audience.map(announceFor))).filter(Boolean);
+    const announce = announces.sort((a, b) => String(b.id).localeCompare(String(a.id)))[0] ?? null;
+
+    const etag = `"${newest?.latest.rowKey ?? '-'}|${announce?.id ?? '-'}"`;
     const headers = { ETag: etag, 'Cache-Control': 'no-store' };
     if (request.headers.get('if-none-match') === etag) return { status: 304, headers };
-    return {
-      headers,
-      jsonBody: {
-        // own: this device sent it (the app marks it like the pager's dot)
-        message: newest ? { id: newest.rowKey, text: newest.text, own: newest.from === auth.deviceId, at: newest.sentAt } : null,
-        announce,
-      },
+
+    const jsonBody = {
+      message: newest ? await shown({ ...newest.latest, rowKey: newest.latest.rowKey }, newest.id, home, auth.deviceId) : null,
+      announce: announce ? { id: announce.id, text: announce.text, until: announce.until, ...(announce.circleId !== home ? { circle: await circleField(announce.circleId, home) } : {}) } : null,
     };
+
+    // ?after=<at of the last message seen>: the ones sent since, oldest first (Home Assistant
+    // fires one event each). Too old or not a time: the newest few.
+    const after = request.query?.get?.('after');
+    if (after !== null && after !== undefined) {
+      const since = Date.parse(after);
+      const cutoff = retentionCutoff();
+      const sent = (await listMessages({ circleIds: audience, status: 'sent', rowKeyGe: cutoff }))
+        .filter((m) => m.kind !== 'instant' && m.sentAt);
+      const newer = Number.isFinite(since) && since >= cutoff ? sent.filter((m) => Date.parse(m.sentAt) > since) : sent;
+      const items = newer.sort((a, b) => String(a.sentAt).localeCompare(String(b.sentAt))).slice(-MAX_ITEMS);
+      jsonBody.items = await Promise.all(items.map((m) => shown(m, circleOf(m), home, auth.deviceId)));
+    }
+    return { headers, jsonBody };
   },
 });
 

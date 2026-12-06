@@ -16,7 +16,8 @@
   const RADIUS = 116;            // display radius 120 minus margin
   const HEADER_Y = 30;           // own dot / "Durchsage" on top
   const OWN_DOT_R = 4;           // teal dot on the sender's own pager (firmware: showOwnMessage)
-  const COLORS = { text: '#ffffff', own: '#1d9e75', announce: '#ef9f27', error: '#ff0000' };
+  const COLORS = { text: '#ffffff', own: '#1d9e75', announce: '#ef9f27', error: '#ff0000', foreign: '#d3d3d3' };
+  const FOOTER_Y = 210;          // tag of another circle at the bottom (firmware: drawCircleTag)
   // Circle colours for operator pagers that receive every circle (logo, tag and ring in this colour,
   // Patch 71). 18 hues of equal lightness (OKLCH 0.72, so each is equally readable on black), none
   // near teal (own message) or amber (announcement), rounded to the display's RGB565, plus white.
@@ -183,9 +184,14 @@
   // Draws the pager screen on a canvas. kind: 'message' (other pagers) | 'own' (sender's pager,
   // dot on top) | 'announce'. fits is always the strict check, so the preview shows the error
   // whenever sending would be refused. admin: the admin page, where the two circles are allowed.
-  function render(canvas, { text = '', kind = 'message', admin = false } = {}) {
+  // circle { tag, color }: a message of another circle the device reads along in, drawn like
+  // firmware showCircleMessage: text moved up, tag at the bottom and a thin ring in its colour
+  // (no own dot). With an announcement: header, text in the middle, tag.
+  function render(canvas, { text = '', kind = 'message', admin = false, circle = null } = {}) {
     const strict = layout(text, true, { admin, footer: kind === 'announce' });
-    const result = kind === 'message' && strict.fits ? layout(text, false, { admin }) : strict;
+    const result = !strict.fits ? strict
+      : circle && kind !== 'announce' ? layout(text, false, { admin, footer: true })
+      : kind === 'message' ? layout(text, false, { admin }) : strict;
     const scale = canvas.width / 240;
     const ctx = canvas.getContext('2d');
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
@@ -211,7 +217,22 @@
       if (result.big) drawEmoji(ctx, result.big, 120 - EMOJI_PX.big / 2, 120 + result.yShift - EMOJI_PX.big / 2, EMOJI_PX.big);
       for (const l of result.lines) drawLine(ctx, l.text, l.y, FONTS[result.font]);
 
-      if (kind === 'own') {          // only marks the sender's own pager, no name
+      if (circle) {                  // another circle: its tag at the bottom, ring in its colour
+        const color = circle.color || COLORS.foreign;
+        if (circle.tag) {
+          ctx.fillStyle = color;
+          ctx.font = font(14);
+          ctx.fillText(circle.tag, 120, FOOTER_Y);
+        }
+        if (kind !== 'announce') {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(120, 120, 118, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      if (kind === 'own' && !circle) {   // only marks the sender's own pager, no name
         ctx.fillStyle = COLORS.own;
         ctx.beginPath();
         ctx.arc(120, HEADER_Y, OWN_DOT_R, 0, Math.PI * 2);
