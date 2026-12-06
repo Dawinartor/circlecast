@@ -16,7 +16,7 @@ let env;
 beforeEach(() => {
   env = setup();
   env.addCircle('c-ooc', { name: 'Only One Coffee', appsAllowed: true, welcomeText: 'Schön, dass du da bist!' });
-  env.addCircle('c-two', { name: 'Zwei' });
+  env.addCircle('c-two', { name: 'Zwei', appsAllowed: true });
 });
 
 // ---------- Welcome ----------
@@ -47,7 +47,7 @@ test('welcome: the app gets it from latest until the first real message', async 
   const headers = { authorization: `Bearer ${dev.deviceId}:${dev.token}` };
 
   const first = await latest(headers);
-  assert.deepEqual(first.jsonBody.message, { id: `welcome-${dev.deviceId}`, text: 'Schön, dass du da bist!', own: false, at: '2026-12-06T10:00:00.000Z' });
+  assert.deepEqual(first.jsonBody.message, { id: `welcome-${dev.deviceId}-${Date.parse('2026-12-06T10:00:00Z')}`, text: 'Schön, dass du da bist!', own: false, at: '2026-12-06T10:00:00.000Z' });
   assert.equal((await latest({ ...headers, 'if-none-match': first.headers.ETag })).status, 304);
 
   t.mock.timers.setTime(Date.parse('2026-12-06T11:00:00Z'));
@@ -72,6 +72,49 @@ test('welcome text: checked like a message, set on the operator page', async () 
   assert.equal((await saveCircle('c-two', { welcomeText: '' })).circle.welcomeText, '');
   const res = await call('manage-circle-update', { body: { circleId: 'c-two', welcomeText: 'Willkommen!' } });
   assert.equal(res.jsonBody.circle.welcomeText, 'Willkommen!');
+});
+
+// ---------- Welcome after moving to another circle (73b) ----------
+
+const move = (deviceId, circleId) => call('manage-device-update', { body: { deviceId, circleId } });
+
+test('moving a pager: welcome of the new circle once in the twin, not again for the same circle', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-06T10:00:00Z') });
+  env.addDevice('pager-m1', { circleId: 'c-two' });
+  await move('pager-m1', 'c-ooc');
+  const first = env.iot.desired('pager-m1').lastMessage;
+  assert.deepEqual(first, { id: `${Date.parse('2026-12-06T10:00:00Z')}-welcome`, text: 'Schön, dass du da bist!', own: false });
+  assert.deepEqual(env.iot.sentTo('pager-m1'), [], 'only the twin, no C2D on top');
+  assert.equal(env.iot.twinUpdates.filter((u) => u.deviceId === 'pager-m1').length, 1);
+
+  t.mock.timers.setTime(Date.parse('2026-12-06T10:05:00Z'));
+  assert.equal((await move('pager-m1', 'c-ooc')).jsonBody.unchanged, true);
+  assert.deepEqual(env.iot.desired('pager-m1').lastMessage, first, 'same circle: nothing new');
+  assert.equal(env.t('Messages').all().length, 0);
+});
+
+test('moving into a circle without welcome text sets nothing', async () => {
+  env.addDevice('pager-m2', { circleId: 'c-ooc' });
+  await move('pager-m2', 'c-two');
+  assert.equal(env.iot.desired('pager-m2').lastMessage, undefined);
+});
+
+test('moving an app: welcome with a new id, the same on every call, gone after a real message', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-06T10:00:00Z') });
+  const { pin } = await createPin('c-two');
+  const { jsonBody: dev } = await claim({ pin, type: 'app' });
+  const headers = { authorization: `Bearer ${dev.deviceId}:${dev.token}` };
+  assert.equal((await latest(headers)).jsonBody.message, null, 'c-two has no welcome text');
+
+  t.mock.timers.setTime(Date.parse('2026-12-06T12:00:00Z'));
+  await move(dev.deviceId, 'c-ooc');
+  const a = await latest(headers);
+  assert.equal(a.jsonBody.message.id, `welcome-${dev.deviceId}-${Date.parse('2026-12-06T12:00:00Z')}`);
+  assert.equal((await latest({ ...headers, 'if-none-match': a.headers.ETag })).status, 304, 'unchanged: no second time');
+
+  t.mock.timers.setTime(Date.parse('2026-12-06T13:00:00Z'));
+  env.t('State').put({ partitionKey: 'state', rowKey: 'latest-c-ooc', messageKey: '3000-c', text: 'echt', from: 'pager-x', sentAt: '2026-12-06T13:00:00Z' });
+  assert.equal((await latest(headers)).jsonBody.message.text, 'echt');
 });
 
 // ---------- Guest links ----------

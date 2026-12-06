@@ -5,8 +5,9 @@
 //                             ETag/If-None-Match: 304 without body while nothing changed, so
 //                             Home Assistant can ask every minute for almost nothing.
 //                             ?after=<at>: also "items", the messages sent since (max. 5).
-//                             A device paired after the newest message gets the circle's
-//                             welcome text instead (id "welcome-<deviceId>", Patch 73).
+//                             A device that joined its circle (paired or moved there) after the
+//                             newest message gets the circle's welcome text instead (Patch 73);
+//                             its id stays the same until the next move, so it is shown once.
 //   POST /api/device/leave    the device leaves the circle (row and token gone)
 //   GET  /api/device/push     { publicKey } for PushManager.subscribe (null: push not set up)
 //   POST /api/device/push     { subscription }  the app's Web Push subscription (only type "app")
@@ -65,11 +66,12 @@ app.http('device-latest', {
     const announces = (await Promise.all(audience.map(announceFor))).filter(Boolean);
     const announce = announces.sort((a, b) => String(b.id).localeCompare(String(a.id)))[0] ?? null;
 
-    // Welcome text of the home circle while nothing came after the pairing (claim.js)
+    // Welcome text of the home circle while nothing came after joining it (claim.js, or moved
+    // by the operator: welcomeAt, lib/operator.js)
     const homeCircle = await getCircle(home);
-    const paired = auth.sender.createdAt ?? '';
-    const welcome = homeCircle?.welcomeText && paired && !(newest && String(newest.latest.sentAt) > paired)
-      ? { id: `welcome-${auth.deviceId}`, text: homeCircle.welcomeText, own: false, at: paired } : null;
+    const joined = auth.sender.welcomeAt || auth.sender.createdAt || '';
+    const welcome = Boolean(homeCircle?.welcomeText && joined) && !(newest && String(newest.latest.sentAt) > joined)
+      ? { id: `welcome-${auth.deviceId}-${Date.parse(joined)}`, text: homeCircle.welcomeText, own: false, at: joined } : null;
 
     const etag = `"${welcome ? `welcome-${crypto.createHash('sha256').update(welcome.text).digest('hex').slice(0, 8)}` : newest?.latest.rowKey ?? '-'}|${announce?.id ?? '-'}"`;
     const headers = { ETag: etag, 'Cache-Control': 'no-store' };

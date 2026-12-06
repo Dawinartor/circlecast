@@ -196,9 +196,20 @@ async function deviceUpdate({ body, context }) {
     }
   }
   if (patch.circleId) {
-    await devices.updateEntity({ partitionKey: 'device', rowKey: deviceId, ...patch }, 'Merge');
+    // welcomeAt: when it joined its home circle; app / Home Assistant show the new circle's
+    // welcome text until a newer message comes (functions/device.js)
+    const welcomeAt = new Date().toISOString();
+    await devices.updateEntity({ partitionKey: 'device', rowKey: deviceId, ...patch, welcomeAt }, 'Merge');
     await dropListen(deviceId, patch.circleId);   // its new home it hears anyway
     device.circleId = patch.circleId;
+    // A pager gets the new circle's welcome text once, like after pairing (claim.js): only in the
+    // twin, so it can't arrive twice (C2D and twin); the pager shows a message id only once.
+    const target = await getCircle(patch.circleId);
+    if (type === 'pager' && target?.welcomeText) {
+      const lastMessage = { id: `${Date.parse(welcomeAt)}-welcome`, text: target.welcomeText, own: false };
+      await registry.updateTwin(deviceId, { properties: { desired: { lastMessage } } }, '*')
+        .catch((err) => context.warn(`Welcome for ${deviceId} not set: ${err.message}`));
+    }
   }
   if (listen !== undefined) {
     const saved = await setListen(device, listen);
