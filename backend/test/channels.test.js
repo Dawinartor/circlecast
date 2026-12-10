@@ -1,4 +1,4 @@
-// Patch 76/78: channels (grants, moderator choice, subscriptions, publish, dispatch, priority, latest)
+// Patch 76/78/78b: channels (the moderator's, subscriptions, publish, dispatch, priority, latest)
 const { setup, context, request, loadFunctions, src } = require('./helpers');
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
@@ -26,7 +26,7 @@ beforeEach(async (t) => {
   env.addDevice('pager-o2', { circleId: 'c-ooc', connected: true });
   env.addDevice('pager-t1', { circleId: 'c-two', connected: true });
   env.t('Memberships').put({ partitionKey: 'c-ooc', rowKey: 'pager-t1', role: 'listen' });   // t1 reads along in OOC
-  ch = (await channels.createChannel({ name: 'Hinweise', tag: 'INFO', color: '#10AEFF' })).channel;
+  ch = (await channels.createChannel('c-ooc', { name: 'Hinweise', tag: 'INFO', color: '#10AEFF' })).channel;
   subscribe(['pager-o1', 'pager-o2']);   // Patch 78: nothing arrives without
 });
 
@@ -45,46 +45,68 @@ async function mod(name, body, circleId = 'c-ooc') {
   const c = { circle: await getCircle(circleId, { fresh: true }), body, query: new URLSearchParams(), context: context(), role: 'moderator' };
   return ACTIONS[name](c);
 }
-async function activate(perDay = 2, max = Math.max(3, perDay), circleId = 'c-ooc') {
-  await op('channel-grant', { circleId, channelId: ch.id, maxPerDay: max });
-  return mod('channel-set', { channelId: ch.id, perDay }, circleId);
+async function activate(perDay = 2) {
+  return mod('channel-set', { channelId: ch.id, perDay });
+}
+// Another channel of the circle, on with perDay
+async function another(name, perDay = 3, extra = {}, circleId = 'c-ooc') {
+  const c = (await channels.createChannel(circleId, { name, ...extra })).channel;
+  if (perDay) await mod('channel-set', { channelId: c.id, perDay }, circleId);
+  return c;
 }
 
 // ---------- Limits and rights ----------
 
-test('operator grants 0-10, the moderator chooses up to that, lowering the grant lowers the choice', async () => {
-  assert.equal((await op('channel-grant', { circleId: 'c-ooc', channelId: ch.id, maxPerDay: 11 })).status, 400);
-  assert.equal((await activate(3, 3)).jsonBody.grant.perDay, 3);
-  assert.equal((await mod('channel-set', { channelId: ch.id, perDay: 4 })).status, 400, 'more than granted');
-  await op('channel-grant', { circleId: 'c-ooc', channelId: ch.id, maxPerDay: 1 });
-  assert.equal((await channels.getGrant('c-ooc', ch.id)).perDay, 1);
-  await op('channel-grant', { circleId: 'c-ooc', channelId: ch.id, maxPerDay: 0 });
-  assert.equal(await channels.getGrant('c-ooc', ch.id), null, 'grant removed: channel off');
+test('the moderator creates channels of the own circle and chooses 0-10 a day', async () => {
+  const res = await mod('channel-create', { name: 'Tagesschau', tag: 'TS', type: 'rss', source: 'https://www.tagesschau.de/xml/rss2/' });
+  assert.equal(res.jsonBody.ok, true);
+  assert.equal(res.jsonBody.channel.circleId, 'c-ooc');
+  assert.equal(res.jsonBody.channel.perDay, 3, 'on right away with 3 a day');
+  assert.equal((await mod('channel-create', { name: 'Aus', perDay: 0 })).jsonBody.channel.perDay, 0);
+  assert.equal((await activate(10)).jsonBody.perDay, 10);
+  assert.equal((await activate(11)).status, 400);
+  const ov = (await mod('overview', {})).jsonBody;
+  const byName = (a, b) => a[0].localeCompare(b[0]);
+  assert.deepEqual(ov.channels.map((c) => [c.name, c.type, c.perDay]).sort(byName), [['Aus', 'manual', 0], ['Hinweise', 'manual', 10], ['Tagesschau', 'rss', 3]]);
+  assert.equal(ov.channels.find((c) => c.type === 'rss').source, 'https://www.tagesschau.de/xml/rss2/');
 });
 
-test('at most 5 active channels per circle', async () => {
-  for (let i = 0; i < 5; i++) {
-    const c = (await channels.createChannel({ name: 'K' + i })).channel;
-    await op('channel-grant', { circleId: 'c-ooc', channelId: c.id, maxPerDay: 2 });
-    assert.equal((await mod('channel-set', { channelId: c.id, perDay: 1 })).jsonBody.ok, true);
-  }
-  await op('channel-grant', { circleId: 'c-ooc', channelId: ch.id, maxPerDay: 2 });
-  assert.match((await mod('channel-set', { channelId: ch.id, perDay: 1 })).jsonBody.error, /Höchstens 5 Kanäle/);
+test('at most 5 active and 10 channels per circle', async () => {
+  for (let i = 0; i < 5; i++) assert.equal((await mod('channel-create', { name: 'K' + i })).jsonBody.channel.perDay, 3);
+  const sixth = await mod('channel-create', { name: 'K5' });
+  assert.equal(sixth.jsonBody.channel.perDay, 0);
+  assert.match(sixth.jsonBody.warning, /Angelegt, aber aus: Höchstens 5 Kanäle/);
+  assert.match((await activate(1)).jsonBody.error, /Höchstens 5 Kanäle/);
+  for (let i = 6; i < 9; i++) await mod('channel-create', { name: 'K' + i, perDay: 0 });
+  assert.match((await mod('channel-create', { name: 'K9' })).jsonBody.error, /Höchstens 10 Kanäle/);
 });
 
-test('moderator: only granted channels of the own circle, only where channels are allowed', async () => {
-  assert.equal((await mod('channel-set', { channelId: ch.id, perDay: 1 })).status, 404, 'not granted');
-  await op('channel-grant', { circleId: 'c-two', channelId: ch.id, maxPerDay: 3 });
-  assert.equal((await mod('channel-set', { channelId: ch.id, perDay: 1 }, 'c-ooc')).status, 404, 'granted to another circle');
+test('moderator: only channels of the own circle, only where the operator allows channels', async () => {
+  const two = await another('Zwei-Kanal', 2, {}, 'c-two');
+  assert.equal((await mod('channel-set', { channelId: two.id, perDay: 1 })).status, 404, 'another circle\'s');
+  assert.equal((await mod('channel-update', { channelId: two.id, name: 'X' })).status, 404);
+  assert.equal((await mod('channel-delete', { channelId: two.id })).status, 404);
+  assert.equal((await mod('channel-post', { channelId: two.id, text: 'x' })).status, 404);
   await saveCircle('c-two', { channelsAllowed: false });
-  assert.equal((await mod('channel-set', { channelId: ch.id, perDay: 1 }, 'c-two')).status, 403);
-  assert.equal(typeof ACTIONS['channel-create'], 'undefined', 'moderators cannot create channels');
+  for (const [name, body] of [['channel-set', { channelId: two.id, perDay: 1 }], ['channel-create', { name: 'Y' }], ['channel-preview', { source: 'https://x.org' }]]) {
+    assert.equal((await mod(name, body, 'c-two')).status, 403, name);
+  }
+  assert.deepEqual(Object.keys(OPERATOR_ACTIONS).filter((k) => k.startsWith('channel')), [], 'the operator has no channel actions any more');
+});
+
+test('old channels (operator\'s, no circle) and grants go with the cleanup', async () => {
+  env.t('Channels').put({ partitionKey: 'channel', rowKey: 'ch-old001', name: 'Alt', status: 'active' });
+  env.t('ChannelGrants').put({ partitionKey: 'c-ooc', rowKey: 'ch-old001', maxPerDay: 3, perDay: 2 });
+  assert.deepEqual((await channels.listChannels()).map((c) => c.id), [ch.id], 'never listed');
+  assert.equal(await channels.getGrant('c-ooc', 'ch-old001'), null);
+  assert.equal(await channels.removeLegacy(), 2);
+  assert.equal(env.t('Channels').get('channel', 'ch-old001'), undefined);
+  assert.equal(env.t('Channels').get('channel', ch.id).name, 'Hinweise');
 });
 
 test('IoT estimate: turning a channel up past 8,000 a day is refused', async () => {
   for (let i = 0; i < 400; i++) env.addDevice(`pager-x${i}`, { circleId: 'c-ooc' });
   await saveCircle('c-ooc', { maxPerDay: 3 });
-  await op('channel-grant', { circleId: 'c-ooc', channelId: ch.id, maxPerDay: 10 });
   const res = await mod('channel-set', { channelId: ch.id, perDay: 10 });
   assert.equal(res.status, 400);
   assert.match(res.jsonBody.error, /IoT-Hub-Nachrichten/);
@@ -96,7 +118,7 @@ test('IoT estimate: turning a channel up past 8,000 a day is refused', async () 
 
 test('a channel message goes to the circle\'s own devices only, with the channel\'s tag and colour', async () => {
   await activate(2);
-  await op('channel-post', { channelId: ch.id, text: 'Heute Stromausfall' });
+  await mod('channel-post', { channelId: ch.id, text: 'Heute Stromausfall' });
   const ctx = context();
   await runDispatch(ctx);
   const sent = env.iot.sentTo('pager-o1');
@@ -128,9 +150,9 @@ test('nothing for a circle without channels, a paused circle or a paused channel
   await saveCircle('c-ooc', { channelsAllowed: true, status: 'paused' });
   assert.equal((await publish(ch.id, { text: 'x' }, context())).circles[0].queued, false);
   await saveCircle('c-ooc', { status: 'active' });
-  await op('channel-update', { channelId: ch.id, status: 'paused' });
+  await mod('channel-update', { channelId: ch.id, status: 'paused' });
   assert.equal((await publish(ch.id, { text: 'x' }, context())).circles[0].queued, false);
-  assert.equal((await op('channel-post', { channelId: ch.id, text: 'x' })).status, 409);
+  assert.equal((await mod('channel-post', { channelId: ch.id, text: 'x' })).status, 409);
 });
 
 test('two messages before a run: only the newer one goes out', async () => {
@@ -189,9 +211,7 @@ test('important: the channel message goes through a friend message\'s protection
   assert.deepEqual(env.iot.sentTo('pager-o1').map((p) => p.text), ['Freund 1', 'Kanal 1'], 'same rank as the circle');
   assert.ok(env.t('Devices').get('device', 'pager-o1').shownUntil.startsWith('2026-12-06T09:35'), 'protects 30 minutes');
   // An unimportant channel can't take the display within it
-  const other = (await channels.createChannel({ name: 'Sport', tag: 'SPO' })).channel;
-  await op('channel-grant', { circleId: 'c-ooc', channelId: other.id, maxPerDay: 3 });
-  await mod('channel-set', { channelId: other.id, perDay: 3 });
+  const other = await another('Sport', 3, { tag: 'SPO' });
   subscribe(['pager-o1'], false, other.id);
   t.mock.timers.setTime(at(10));
   await publish(other.id, { text: 'Tor!' }, context());
@@ -242,7 +262,7 @@ test('a run that served only non-subscribers does not hold the channel message b
 
 test('settings: subscribe, important, unsubscribe; only active channels, never guests', async () => {
   await activate(5);
-  const other = (await channels.createChannel({ name: 'Andere' })).channel;
+  const other = await another('Andere', 0, {}, 'c-two');
   const { pin } = await createPin('c-ooc');
   const { jsonBody: dev } = await handlers.get('claim')(request({ body: { pin, type: 'app' }, headers: { 'x-forwarded-for': '1.1.1.4' } }), context());
   const headers = { authorization: `Bearer ${dev.deviceId}:${dev.token}` };
@@ -316,9 +336,7 @@ test('app: latest shows the channel message with the channel, and keeps the frie
 
 test('app: latest and items only show subscribed channels; an important one stays on top like a circle message', async (t) => {
   await activate(5);
-  const sport = (await channels.createChannel({ name: 'Sport', tag: 'SPO' })).channel;
-  await op('channel-grant', { circleId: 'c-ooc', channelId: sport.id, maxPerDay: 3 });
-  await mod('channel-set', { channelId: sport.id, perDay: 3 });
+  const sport = await another('Sport', 3, { tag: 'SPO' });
   const { pin } = await createPin('c-ooc');
   const { jsonBody: dev } = await handlers.get('claim')(request({ body: { pin, type: 'app' }, headers: { 'x-forwarded-for': '1.1.1.5' } }), context());
   const headers = { authorization: `Bearer ${dev.deviceId}:${dev.token}` };
@@ -372,7 +390,7 @@ test('history: channel name as sender and the channel; moderator overview lists 
   const h = ov.history.find((m) => m.text === 'Hallo Kanal');
   assert.equal(h.sender, 'Hinweise');
   assert.deepEqual(h.channel, { name: 'Hinweise', tag: 'INFO', color: '#10AEFF' });
-  assert.deepEqual(ov.channels.map((c) => [c.name, c.perDay, c.maxPerDay, c.sentToday, c.subscribers]), [['Hinweise', 2, 3, 1, 2]]);
+  assert.deepEqual(ov.channels.map((c) => [c.name, c.perDay, c.maxPerDay, c.sentToday, c.subscribers]), [['Hinweise', 2, 10, 1, 2]]);
 });
 
 test('status: the channels once the circle gets channel messages', async () => {
@@ -386,17 +404,15 @@ test('status: the channels once the circle gets channel messages', async () => {
   assert.equal((await status()).settings.priority, undefined, 'the old choice is gone');
 });
 
-test('deleting a channel removes its grants, deleting a circle removes the circle\'s grants', async () => {
+test('deleting a channel, deleting a circle removes its channels and pointers', async () => {
   await activate(2);
-  await op('channel-grant', { circleId: 'c-two', channelId: ch.id, maxPerDay: 2 });
-  await op('channel-delete', { channelId: ch.id });
-  assert.equal((await channels.allGrants()).length, 0);
-  const other = (await channels.createChannel({ name: 'B' })).channel;
-  await op('channel-grant', { circleId: 'c-two', channelId: other.id, maxPerDay: 2 });
+  assert.equal((await mod('channel-delete', { channelId: ch.id })).jsonBody.ok, true);
+  assert.equal(await channels.getChannel(ch.id), null);
+  const other = await another('B', 2, {}, 'c-two');
   await env.t('Devices').deleteEntity('device', 'pager-t1');
   const state = env.t('State');
   for (const rk of [`latest-ch-c-two-${other.id}`, 'latest-ch-c-two', `latest-ch-c-two2-${other.id}`]) state.put({ partitionKey: 'state', rowKey: rk, sentAt: 'x' });
   assert.equal((await op('circle-delete', { circleId: 'c-two' })).jsonBody.ok, true);
-  assert.equal((await channels.allGrants()).length, 0);
+  assert.equal(await channels.getChannel(other.id), null);
   assert.deepEqual(state.all().filter((r) => r.rowKey.startsWith('latest-ch-')).map((r) => r.rowKey), [`latest-ch-c-two2-${other.id}`], 'pointers gone, not another circle\'s');
 });

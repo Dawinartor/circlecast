@@ -27,7 +27,8 @@ const { createPin, pinStatus } = require('./pins');
 const { listGuests, revokeGuest } = require('./guests');
 const { countdownOf, pushCountdown } = require('./countdown');
 const channelsLib = require('./channels');
-const { sentToday: channelSentToday } = require('./channel-publish');
+const { sentToday: channelSentToday, publish } = require('./channel-publish');
+const feeds = require('./feeds');
 const iotBudget = require('./iot-budget');
 
 const { queueSettings, queuedMessages, parkedMessages, lastSent, lastSentKey, nextSlot, predictedOrder, schedule, sortKey, frontOrder, claimForSending, releaseClaim } = queueLib;
@@ -169,10 +170,12 @@ async function overview(c) {
       devices,
       listeners,
       guests: await listGuests(circle.id),   // guest send links that still work (Patch 73)
-      // Channels the operator granted this circle (Patch 76), with the moderator's choice
+      // The circle's channels (Patch 76; since 78b the moderator creates them)
       channelsAllowed: circle.channelsAllowed,
       channels: circle.channelsAllowed ? await circleChannels(circle.id, rows) : [],
       channelsMaxActive: channelsLib.MAX_ACTIVE,
+      channelsMax: channelsLib.MAX_CHANNELS,
+      channelsMaxPerDay: channelsLib.MAX_PER_DAY,
       release: manifest ? { version: manifest.version, createdAt: manifest.createdAt ?? null, chips: Object.keys(manifest.builds) } : null,
       queue: ordered.map((m, i) => ({ ...shown(m), eta: etas[i].eta })),
       parked: parked.map((m) => ({ ...shown(m), parkedUntil: m.parkedUntil || null })),
@@ -444,41 +447,122 @@ async function pairingStatus(c) {
 
 // ---------- Channels ----------
 
-// Granted channels of the circle: { id, name, tag, color, status, maxPerDay, perDay, sentToday,
-// subscribers }. subscribers (Patch 78): how many of the circle's devices get it, never which.
+// The circle's channels (Patch 78b: its moderator runs them): { id, name, tag, color, type, status,
+// perDay, maxPerDay, sentToday, subscribers, source, rules, feed }. subscribers (Patch 78): how
+// many of the circle's devices get it, never which. feed: last fetch, "Fehler" after 3 failures.
 async function circleChannels(circleId, rows = []) {
   const list = [];
-  for (const g of await channelsLib.grantsFor(circleId)) {
-    const ch = await channelsLib.getChannel(g.channelId);
-    if (!ch) continue;
-    list.push({ id: ch.id, name: ch.name, tag: ch.tag, color: ch.color, status: ch.status, maxPerDay: g.maxPerDay, perDay: g.perDay, sentToday: await channelSentToday(circleId, ch.id),
-      subscribers: subscribersOf(rows, circleId, ch.id).length });
+  for (const ch of await channelsLib.listChannels({ circleId })) {
+    list.push({
+      id: ch.id, name: ch.name, tag: ch.tag, color: ch.color, type: ch.type, status: ch.status,
+      perDay: ch.perDay, maxPerDay: channelsLib.MAX_PER_DAY,
+      sentToday: await channelSentToday(circleId, ch.id),
+      subscribers: subscribersOf(rows, circleId, ch.id).length,
+      ...(ch.type === 'rss' ? { source: ch.source, rules: ch.rules, feed: await feeds.feedStatus(ch.id) } : {}),
+    });
   }
-  return list.sort((a, b) => a.name.localeCompare(b.name));
+  return list;
 }
 
-// { channelId, perDay }: how many of the channel's messages the circle gets a day (0 = off).
-// Refused if the IoT Hub could get more than its 8,000 messages a day (lib/iot-budget.js).
-async function channelSet(c) {
-  if (!c.circle.channelsAllowed) return { status: 403, jsonBody: { error: 'Kanäle sind für euren Circle nicht freigeschaltet.' } };
-  const channelId = String(c.body.channelId ?? '');
-  const perDay = Number(c.body.perDay);
-  const grant = await channelsLib.getGrant(c.circle.id, channelId);
-  if (!grant) return { status: 404, jsonBody: { error: 'Dieser Kanal ist für euren Circle nicht freigegeben.' } };
-  let estimate = null;
-  if (Number.isInteger(perDay) && perDay > grant.perDay) {
-    estimate = await iotBudget.estimateDaily({
-      circles: await listCircles(), devices: await deviceRows(), grants: await channelsLib.allGrants(),
-      override: { circleId: c.circle.id, channelId, perDay },
-    });
-    if (estimate > iotBudget.LIMIT) {
-      return { status: 400, jsonBody: { error: `Damit könnten an einem Tag bis zu ${estimate} IoT-Hub-Nachrichten anfallen, erlaubt sind ${iotBudget.LIMIT}. Bitte weniger wählen.` } };
-    }
+const CHANNELS_OFF = { status: 403, jsonBody: { error: 'Kanäle sind für euren Circle nicht freigeschaltet.' } };
+const NO_CHANNEL = { status: 404, jsonBody: { error: 'Diesen Kanal gibt es in eurem Circle nicht.' } };
+
+// The channel of the request if it belongs to the circle, else an answer
+async function ownChannel(c) {
+  if (!c.circle.channelsAllowed) return { answer: CHANNELS_OFF };
+  const ch = await channelsLib.getChannel(String(c.body.channelId ?? ''));
+  return ch && ch.circleId === c.circle.id ? { channel: ch } : { answer: NO_CHANNEL };
+}
+
+// How many a day the circle may still turn a channel up to: refused if the IoT Hub could get more
+// than its 8,000 messages a day (lib/iot-budget.js). Returns { estimate } or { answer }.
+async function checkIot(c, channelId, perDay, current) {
+  if (!Number.isInteger(perDay) || perDay <= current) return { estimate: null };
+  const estimate = await iotBudget.estimateDaily({
+    circles: await listCircles(), devices: await deviceRows(), grants: await channelsLib.allGrants(),
+    override: { circleId: c.circle.id, channelId, perDay },
+  });
+  if (estimate > iotBudget.LIMIT) {
+    return { answer: { status: 400, jsonBody: { error: `Damit könnten an einem Tag bis zu ${estimate} IoT-Hub-Nachrichten anfallen, erlaubt sind ${iotBudget.LIMIT}. Bitte weniger wählen.` } } };
   }
-  const { grant: saved, error, status } = await channelsLib.setPerDay(c.circle.id, channelId, perDay);
+  return { estimate };
+}
+const iotWarning = (estimate) => (estimate > iotBudget.WARN ? `Knapp: bis zu ${estimate} von ${iotBudget.LIMIT} IoT-Hub-Nachrichten am Tag möglich.` : null);
+
+// { channelId, perDay }: how many of the channel's messages the circle gets a day (0 = off)
+async function channelSet(c) {
+  const { channel, answer } = await ownChannel(c);
+  if (answer) return answer;
+  const perDay = Number(c.body.perDay);
+  const iot = await checkIot(c, channel.id, perDay, channel.perDay);
+  if (iot.answer) return iot.answer;
+  const { grant: saved, error, status } = await channelsLib.setPerDay(c.circle.id, channel.id, perDay);
   if (error) return { status: status ?? 400, jsonBody: { error } };
-  c.context.log(`${who(c)} set channel ${channelId} to ${saved.perDay} a day`);
-  return { jsonBody: { ok: true, grant: saved, warning: estimate > iotBudget.WARN ? `Knapp: bis zu ${estimate} von ${iotBudget.LIMIT} IoT-Hub-Nachrichten am Tag möglich.` : null } };
+  c.context.log(`${who(c)} set channel ${channel.id} to ${saved.perDay} a day`);
+  return { jsonBody: { ok: true, perDay: saved.perDay, warning: iotWarning(iot.estimate) } };
+}
+
+// { name, tag?, color?, type: "manual" | "rss", source?, rules?, perDay? }: a new channel of the
+// circle. perDay (default 3) is set like channel-set; if that is refused, the channel stays off
+// and the answer says why ("warning").
+async function channelCreate(c) {
+  if (!c.circle.channelsAllowed) return CHANNELS_OFF;
+  const b = c.body;
+  const type = b.type === 'rss' ? 'rss' : 'manual';
+  const { channel, error } = await channelsLib.createChannel(c.circle.id, {
+    name: b.name, tag: b.tag ?? '', color: b.color ?? '', type,
+    ...(type === 'rss' ? { source: b.source ?? '', rules: b.rules ?? {} } : {}),
+  });
+  if (error) return { status: 400, jsonBody: { error } };
+  c.context.log(`${who(c)} created channel ${channel.id} (${type}) in ${c.circle.id}`);
+  const perDay = b.perDay === undefined ? 3 : Number(b.perDay);
+  if (perDay === 0) return { jsonBody: { ok: true, channel } };
+  const set = await channelSet({ ...c, body: { channelId: channel.id, perDay } });
+  return { jsonBody: { ok: true, channel: await channelsLib.getChannel(channel.id), warning: set.jsonBody.ok ? set.jsonBody.warning : `Angelegt, aber aus: ${set.jsonBody.error}` } };
+}
+
+// { channelId, name?, tag?, color?, status?, source?, rules? }
+async function channelUpdate(c) {
+  const { channel, answer } = await ownChannel(c);
+  if (answer) return answer;
+  const patch = Object.fromEntries(['name', 'tag', 'color', 'status', 'source', 'rules'].filter((k) => c.body[k] !== undefined).map((k) => [k, c.body[k]]));
+  const { channel: saved, error, status } = await channelsLib.updateChannel(channel.id, patch);
+  if (error) return { status: status ?? 400, jsonBody: { error } };
+  c.context.log(`${who(c)} updated channel ${channel.id}: ${Object.keys(patch).join(', ')}`);
+  return { jsonBody: { ok: true, channel: saved } };
+}
+
+// { channelId }: its messages stay in the history until they expire
+async function channelDelete(c) {
+  const { channel, answer } = await ownChannel(c);
+  if (answer) return answer;
+  await channelsLib.deleteChannel(channel.id);
+  c.context.log(`${who(c)} deleted channel ${channel.id}`);
+  return { jsonBody: { ok: true } };
+}
+
+// { channelId, text }: a message into a text channel, out with the next dispatch run
+async function channelPost(c) {
+  const { channel, answer } = await ownChannel(c);
+  if (answer) return answer;
+  if (channel.type !== 'manual') return { status: 400, jsonBody: { error: 'In diesen Kanal schreibt sein Feed, nicht du.' } };
+  if (channel.status !== 'active') return { status: 409, jsonBody: { error: 'Der Kanal ist pausiert.' } };
+  const { text, error } = checkText(c.body.text, { maxLength: RULES.maxLength });
+  if (error) return { status: 400, jsonBody: { error } };
+  const result = await publish(channel.id, { text }, c.context);
+  return { jsonBody: { ok: true, queued: result.circles.some((x) => x.queued), reason: result.circles[0]?.reason ?? null } };
+}
+
+// { source, rules }: the newest 5 entries of a feed as the pager would show them, before saving
+async function channelPreview(c) {
+  if (!c.circle.channelsAllowed) return CHANNELS_OFF;
+  const { values, error } = channelsLib.validateSource(c.body.source, c.body.rules);
+  if (error) return { status: 400, jsonBody: { error } };
+  try {
+    return { jsonBody: { ok: true, entries: await feeds.previewFeed(values.source, values.rules) } };
+  } catch (err) {
+    return { status: 400, jsonBody: { error: `Feed nicht lesbar (${err.message}).` } };
+  }
 }
 
 // ---------- Countdown ----------
@@ -630,7 +714,8 @@ const ACTIONS = {
   'circle-save': circleSave,
   'guest-revoke': guestRevoke,
   countdown: countdownSave,
-  'channel-set': channelSet,
+  'channel-set': channelSet, 'channel-create': channelCreate, 'channel-update': channelUpdate, 'channel-delete': channelDelete,
+  'channel-post': channelPost, 'channel-preview': channelPreview,
 };
 
 module.exports = { ACTIONS, ADMIN_SENDER, firmwareRows, firmwareStates, INSTANT_SECONDS };

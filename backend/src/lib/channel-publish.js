@@ -1,8 +1,8 @@
 // Getting channel messages to the circles (Patch 76).
 //
-// publish(channelId, { text }) is called by a source (manual: the operator's text, Patch 77: a
-// feed). For every circle that has the channel active (grant with perDay > 0, channels allowed,
-// circle and channel active, today's count below perDay) it becomes that circle's candidate,
+// publish(channelId, { text }) is called by a source (manual: text written into it, Patch 77: a
+// feed). If the channel's circle may get it (perDay > 0, channels allowed, circle and channel
+// active, today's count below perDay, Patch 78b: one circle per channel) it becomes its candidate,
 // State "channel-next-<circleId>"; a newer one replaces it. So a circle gets at most one channel
 // message per dispatch run, and one that comes in during the quiet hours waits for the first run
 // after them (dispatch doesn't run then).
@@ -14,7 +14,7 @@
 const crypto = require('node:crypto');
 const { table, getOrNull } = require('./clients');
 const { getCircle } = require('./circles');
-const { getChannel, getGrant, allGrants } = require('./channels');
+const { getChannel, getGrant } = require('./channels');
 const { createMessage, updateMessage, listMessages } = require('./messages');
 const { berlinParts } = require('./rules');
 const { sendChannelMessage, subscribersOf } = require('./delivery');
@@ -45,7 +45,7 @@ async function publish(channelId, { text }, context) {
   const result = { circles: [] };
   if (!channel) return result;
   const state = await table('State');
-  for (const grant of (await allGrants()).filter((g) => g.channelId === channel.id && g.perDay > 0)) {
+  for (const grant of [await getGrant(channel.circleId, channel.id)].filter(Boolean)) {
     const circle = await getCircle(grant.circleId);
     const check = await allowed(circle, channel, grant);
     if (!check.ok) {

@@ -6,7 +6,7 @@
 // failures (in a row), lastError, lastRunAt, lastOkAt. 3 failures in a row: "Fehler" on the page.
 // Logs never contain titles or texts.
 const { table, getOrNull } = require('../clients');
-const { listChannels, allGrants } = require('../channels');
+const { listChannels } = require('../channels');
 const { publish } = require('../channel-publish');
 const { isQuiet } = require('../rules');
 const { fetchFeed } = require('./fetch');
@@ -89,9 +89,7 @@ async function checkFeed(channel, context, now = new Date()) {
 async function runFeeds(context, { force = false } = {}) {
   if (isQuiet() && !force) return { checked: 0 };
   const started = Date.now();
-  const grants = await allGrants();
-  const wanted = (await listChannels()).filter((c) => c.type === 'rss' && c.status === 'active' && c.source &&
-    grants.some((g) => g.channelId === c.id && g.perDay > 0));
+  const wanted = (await listChannels()).filter((c) => c.type === 'rss' && c.status === 'active' && c.source && c.perDay > 0);
   const result = { checked: 0, seeded: 0, published: 0, nothing: 0, unchanged: 0, failed: 0 };
   for (const channel of wanted) {
     result[await checkFeed(channel, context)]++;

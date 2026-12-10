@@ -10,6 +10,7 @@
 //             only make each twin read cost more (old standby "show", installed OTA offer) go
 // Logs only counts, never message texts: Application Insights keeps logs for 90 days.
 // POST /api/manage/cleanup (function key) runs it right away, e.g. for testing.
+const { removeLegacy } = require('../lib/channels');
 const { app } = require('@azure/functions');
 const { odata } = require('@azure/data-tables');
 const { table, registry, deleteWhere } = require('../lib/clients');
@@ -153,6 +154,9 @@ async function runCleanup(context) {
   const moved = await step('Messages (move)', () => moveLegacyWaiting(), context);
   const pointers = await step('State (latest)', () => deleteOldLatest(), context);
   if (moved || pointers) context.log(`Cleanup moved ${moved ?? 'failed'} waiting message(s) from the old partition, deleted ${pointers ?? 'failed'} newest-message pointer(s)`);
+  // Patch 78b: channels from before (the operator's, no circle) and their grants
+  const legacyChannels = await step('Channels (old)', () => removeLegacy(), context);
+  if (legacyChannels) context.log(`Cleanup deleted ${legacyChannels} old channel row(s)`);
   const n = (v) => (v == null ? 'failed' : v);
   context.log(
     `Cleanup done (retention ${RULES.retentionDays} days): deleted Devices ${n(result.devices)}, Pairings ${n(result.pairings)}, ` +

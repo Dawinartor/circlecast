@@ -9,7 +9,8 @@ const { condense } = require(src('lib/feeds/condense'));
 const { fetchFeed, setFetchForTests } = require(src('lib/feeds/fetch'));
 const feeds = require(src('lib/feeds'));
 const channels = require(src('lib/channels'));
-const { OPERATOR_ACTIONS } = require(src('lib/operator'));
+const { ACTIONS } = require(src('lib/circle-admin'));
+const { getCircle } = require(src('lib/circles'));
 const CircleLayout = require(src('web/shared/circle-layout'));
 
 const fixture = (name) => fs.readFileSync(path.join(__dirname, 'fixtures', 'feeds', name), 'utf8');
@@ -65,6 +66,10 @@ test('fetch: only https, also after a redirect; 304 -> not modified', async () =
   await assert.rejects(fetchFeed('http://example.org/feed'), /only https/);
   setFetchForTests(async (url) => (url.endsWith('/old') ? response(301, '', { location: 'http://example.org/feed' }) : response(200, 'x')));
   await assert.rejects(fetchFeed('https://example.org/old'), /only https/);
+  // Patch 78b: nothing local or private, also not after a redirect
+  await assert.rejects(fetchFeed('https://127.0.0.1/feed'), /local address/);
+  setFetchForTests(async (url) => (url.endsWith('/old') ? response(301, '', { location: 'https://10.0.0.5/feed' }) : response(200, 'x')));
+  await assert.rejects(fetchFeed('https://example.org/old'), /local address/);
   setFetchForTests(async (url) => (url.endsWith('/old') ? response(302, '', { location: '/new' }) : response(200, '<rss/>', { etag: '"e1"' })));
   const ok = await fetchFeed('https://example.org/old');
   assert.equal(ok.body, '<rss/>');
@@ -93,10 +98,14 @@ beforeEach(async (t) => {
   env = setup();
   env.addCircle('c-ooc', { name: 'Only One Coffee', channelsAllowed: true });
   env.addDevice('pager-o1', { circleId: 'c-ooc', connected: true });
-  ch = (await channels.createChannel({ name: 'News', tag: 'NEWS', type: 'rss', source: 'https://example.org/feed', rules: { stripPrefixes: ['Eilmeldung:'] } })).channel;
-  await channels.setGrant('c-ooc', ch.id, 3);
+  ch = (await channels.createChannel('c-ooc', { name: 'News', tag: 'NEWS', type: 'rss', source: 'https://example.org/feed', rules: { stripPrefixes: ['Eilmeldung:'] } })).channel;
   await channels.setPerDay('c-ooc', ch.id, 3);
 });
+
+// An action of the circle's moderator page (lib/circle-admin.js)
+async function mod(name, body) {
+  return ACTIONS[name]({ circle: await getCircle('c-ooc', { fresh: true }), body, query: new URLSearchParams(), context: context(), role: 'moderator' });
+}
 
 const next = () => env.t('State').get('state', 'channel-next-c-ooc');
 
@@ -121,7 +130,7 @@ test('first run only takes note, the second publishes only the newest of the new
   assert.ok(ctx.logs.some((l) => l.startsWith('Feeds run:')) && !ctx.logs.some((l) => l.includes('Rekord')), 'no titles in the logs');
 });
 
-test('no fetch in the quiet hours or without an active grant', async (t) => {
+test('no fetch in the quiet hours or while the channel is off', async (t) => {
   let calls = 0;
   setFetchForTests(async () => { calls++; return response(200, fixture('rss.xml')); });
   t.mock.timers.setTime(Date.parse('2026-12-06T22:30:00Z'));
@@ -132,12 +141,11 @@ test('no fetch in the quiet hours or without an active grant', async (t) => {
   assert.equal(calls, 0);
 });
 
-test('3 failures in a row: status "error" on the operator page, a success resets it', async () => {
+test('3 failures in a row: status "error" on the moderator page, a success resets it', async () => {
   setFetchForTests(async () => response(500, 'kaputt'));
   for (let i = 0; i < 3; i++) await feeds.runFeeds(context());
   assert.equal((await feeds.feedStatus(ch.id)).state, 'error');
-  const view = await require(src('lib/operator')).view({ query: null, context: context() });
-  assert.equal(view.jsonBody.channels[0].feed.state, 'error');
+  assert.equal((await mod('overview', {})).jsonBody.channels[0].feed.state, 'error');
   setFetchForTests(async () => response(200, fixture('atom.xml')));
   await feeds.runFeeds(context());
   assert.equal((await feeds.feedStatus(ch.id)).state, 'ok');
@@ -151,18 +159,21 @@ test('a new feed address starts over (first fetch only takes note again)', async
   assert.equal((await feeds.readState(ch.id)).seeded, false);
 });
 
-test('channels: rss needs an https address, rules are limited', async () => {
-  assert.match((await channels.createChannel({ name: 'X', type: 'rss', source: 'http://x.org' })).error, /https/);
-  assert.match((await channels.createChannel({ name: 'X', type: 'rss' })).error, /https/);
-  assert.match((await channels.createChannel({ name: 'X', type: 'rss', source: 'https://x.org', rules: { include: Array(11).fill('a') } })).error, /Höchstens 10/);
-  assert.equal((await OPERATOR_ACTIONS['channel-post']({ body: { channelId: ch.id, text: 'Hallo' }, context: context() })).status, 400, 'no writing into a feed');
+test('channels: rss needs a public https address, rules are limited', async () => {
+  assert.match((await channels.createChannel('c-ooc', { name: 'X', type: 'rss', source: 'http://x.org' })).error, /https/);
+  assert.match((await channels.createChannel('c-ooc', { name: 'X', type: 'rss' })).error, /https/);
+  assert.match((await channels.createChannel('c-ooc', { name: 'X', type: 'rss', source: 'https://x.org', rules: { include: Array(11).fill('a') } })).error, /Höchstens 10/);
+  for (const source of ['https://localhost/feed', 'https://192.168.1.10/rss', 'https://169.254.169.254/x', 'https://[::1]/x']) {
+    assert.match((await channels.createChannel('c-ooc', { name: 'X', type: 'rss', source })).error, /öffentliche/, source);
+  }
+  assert.equal((await mod('channel-post', { channelId: ch.id, text: 'Hallo' })).status, 400, 'no writing into a feed');
 });
 
 test('preview: the newest 5 entries condensed with the rules, errors as text', async () => {
   setFetchForTests(async () => response(200, fixture('rss.xml')));
-  const res = await OPERATOR_ACTIONS['channel-preview']({ body: { source: 'https://example.org/feed', rules: { stripPrefixes: ['Eilmeldung:'] } } });
+  const res = await mod('channel-preview', { source: 'https://example.org/feed', rules: { stripPrefixes: ['Eilmeldung:'] } });
   assert.deepEqual(res.jsonBody.entries.map((e) => e.text), ['Neuer Rekord beim Stadtlauf', 'Wetter & Verkehr: Glätte am Morgen', 'Ältere Meldung']);
   setFetchForTests(async () => response(404, ''));
-  assert.match((await OPERATOR_ACTIONS['channel-preview']({ body: { source: 'https://example.org/feed' } })).jsonBody.error, /Feed nicht lesbar \(HTTP 404\)/);
-  assert.equal((await OPERATOR_ACTIONS['channel-preview']({ body: { source: 'ftp://x' } })).status, 400);
+  assert.match((await mod('channel-preview', { source: 'https://example.org/feed' })).jsonBody.error, /Feed nicht lesbar \(HTTP 404\)/);
+  assert.equal((await mod('channel-preview', { source: 'ftp://x' })).status, 400);
 });

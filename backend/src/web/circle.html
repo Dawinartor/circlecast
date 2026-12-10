@@ -156,6 +156,26 @@ button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px
 h1 .badge{font-size:12px;vertical-align:4px;margin-left:8px}
 .field{display:grid;grid-template-columns:1fr 96px;gap:12px;align-items:center;font-size:14px}
 .field input{text-align:center;padding:9px 8px}
+/* Channels (Patch 78b): the moderator's own feeds and text channels */
+.newch{margin-top:10px}
+.chform{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-top:1px solid var(--line)}
+.chform label.l{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted)}
+.chform select{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:16px system-ui,sans-serif}
+.chform textarea{height:60px}
+.chform .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chtag{display:inline-block;font:600 12px "JetBrains Mono",ui-monospace,monospace;padding:1px 7px;border-radius:6px;border:1px solid currentColor;margin-left:6px}
+.picker{display:flex;flex-direction:column;gap:8px}
+.picker .hue{-webkit-appearance:none;appearance:none;width:100%;height:18px;border-radius:9px;padding:0;border:1px solid var(--line);cursor:pointer}
+.picker .hue::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:var(--sel,#000);border:3px solid var(--fg);box-shadow:0 0 0 2px var(--bg)}
+.picker .hue::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--sel,#000);border:3px solid var(--fg)}
+.picker .hue.off{opacity:.35}
+.picker .line{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--muted)}
+.picker .line button[aria-pressed="true"]{border-color:var(--fg);color:var(--fg)}
+.feedprev{display:flex;flex-wrap:wrap;gap:10px}
+.feedprev figure{margin:0;width:130px;font-size:12px;color:var(--muted)}
+.feedprev canvas{width:130px;height:130px;display:block}
+.chpost{display:flex;gap:8px;align-items:flex-end}
+.chpost textarea{height:48px}
 .switch{appearance:none;-webkit-appearance:none;width:46px;height:28px;border-radius:99px;background:var(--line);position:relative;flex:none;cursor:pointer;align-self:center;transition:background .15s}
 .switch::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--fg);transition:transform .15s}
 .switch:checked{background:var(--teal)}.switch:checked::after{transform:translateX(18px)}
@@ -319,10 +339,12 @@ h1 .badge{font-size:12px;vertical-align:4px;margin-left:8px}
     <div class="meta">Erscheint in der Nachtruhe auf jedem Pager eures Circles, der auf seiner Sende-Seite „Countdown“ einschaltet (ab Firmware v0.7.0), und in der App. Nach dem Datum blendet er sich von selbst aus.</div>
   </div></div>
 
-  <!-- Channels (Patch 76): what the operator granted, how many a day the circle wants -->
+  <!-- Channels (Patch 76/78b): the circle's own, run here once the operator allows them -->
   <div id="channelsBox" class="hidden">
   <h2>Kanäle <small id="channelsInfo"></small></h2>
   <div class="card" id="channels"></div>
+  <div class="card hidden" id="newChannelBox"><div class="form" id="newChannelForm"></div></div>
+  <button class="ghost newch" id="newChannel">+ Kanal anlegen</button>
   </div>
 
   <h2>App und Home Assistant</h2>
@@ -677,23 +699,129 @@ async function saveRules() {
   load();
 }
 
-// ---------- Channels ----------
+// ---------- Channels (Patch 76/77; since 78b the circle's own, run here) ----------
+// Colour picker: a hue slider over the circle colours (as the display shows them) and "none"
+function colorPicker(current, onPick) {
+  const list = CircleLayout.CIRCLE_COLORS.filter((p) => p.hue !== null);
+  const box = el('div', 'picker');
+  const slider = el('input', 'hue');
+  slider.type = 'range'; slider.min = 0; slider.max = list.length - 1; slider.step = 1;
+  slider.setAttribute('aria-label', 'Farbton');
+  slider.style.background = 'linear-gradient(90deg,' + list.map((p, i) => p.color + ' ' + (i / (list.length - 1) * 100).toFixed(1) + '%').join(',') + ')';
+  const line = el('div', 'line');
+  const name = el('span');
+  const none = el('button', 'ghost', 'Keine'); none.type = 'button';
+  function set(color) {
+    const idx = list.findIndex((p) => p.color === color);
+    slider.value = idx >= 0 ? idx : 0;
+    slider.classList.toggle('off', idx < 0);
+    slider.style.setProperty('--sel', idx >= 0 ? color : '#000');
+    name.textContent = idx >= 0 ? list[idx].name : 'ohne Farbe';
+    name.style.color = idx >= 0 ? color : '';
+    none.setAttribute('aria-pressed', String(idx < 0));
+  }
+  slider.addEventListener('input', () => { const c = list[Number(slider.value)].color; set(c); onPick(c); });
+  none.addEventListener('click', () => { set(''); onPick(''); });
+  set(current || '');
+  line.append(name, el('span', 'grow'), none);
+  box.append(slider, line);
+  return box;
+}
+
+const FEED_RULES = [
+  ['stripPrefixes', 'Am Anfang entfernen', 'z. B. Eilmeldung:'],
+  ['stripSuffixes', 'Am Ende entfernen', 'z. B. | tagesschau.de'],
+  ['include', 'Nur mit diesen Wörtern', 'leer = alle'],
+  ['exclude', 'Nie mit diesen Wörtern', 'z. B. Werbung'],
+];
+function labeled(text, input) { const l = el('label', 'l', text); l.append(input); return l; }
+
+// The fields of a channel (new or to edit): name, tag, colour; a feed also its address, rules and
+// preview as the pager shows it. Returns { box, read }.
+function channelFields(ch) {
+  const box = el('div', 'chform');
+  const nameIn = el('input'); nameIn.maxLength = 30; nameIn.value = ch ? ch.name : ''; nameIn.placeholder = 'z. B. Tagesschau';
+  const tagIn = el('input'); tagIn.maxLength = 20; tagIn.value = ch ? ch.tag : ''; tagIn.placeholder = 'z. B. NEWS';
+  let color = ch ? ch.color : '';
+  const two = el('div', 'two');
+  two.append(labeled('Name', nameIn), labeled('Kennung (höchstens ' + CircleLayout.TAG_MAX + ' Zeichen)', tagIn));
+  const type = el('select');
+  for (const [v, t] of [['rss', 'RSS- oder Atom-Feed'], ['manual', 'Text, den ihr schreibt']]) { const o = el('option', null, t); o.value = v; type.append(o); }
+  box.append(two, labeled('Farbe', colorPicker(color, (c) => { color = c; })));
+  if (!ch) box.append(labeled('Art', type));
+  const feed = el('div', 'chform'); feed.style.padding = '0'; feed.style.borderTop = '0';
+  const url = el('input'); url.type = 'url'; url.placeholder = 'https://…/feed.xml'; url.value = ch && ch.source ? ch.source : '';
+  const areas = {};
+  const rules = el('div', 'two');
+  for (const [key, label, hint] of FEED_RULES) {
+    const t = el('textarea'); t.placeholder = hint + ' (eins pro Zeile)';
+    t.value = ch && ch.rules ? (ch.rules[key] || []).join('\n') : '';
+    rules.append(labeled(label, t));
+    areas[key] = t;
+  }
+  const readFeed = () => ({ source: url.value.trim(), rules: Object.fromEntries(FEED_RULES.map(([k]) => [k, areas[k].value.split('\n').map((x) => x.trim()).filter(Boolean)])) });
+  const btn = el('button', 'ghost', 'Vorschau'); btn.type = 'button';
+  const out = el('div');
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    out.replaceChildren(el('div', 'meta', 'Feed wird gelesen …'));
+    const { res, body } = await api('channel-preview', { body: JSON.stringify(readFeed()) });
+    btn.disabled = false;
+    if (!res.ok) { out.replaceChildren(el('div', 'msg bad', body.error || 'Vorschau fehlgeschlagen.')); return; }
+    const row = el('div', 'feedprev');
+    for (const e of body.entries) {
+      const fig = el('figure');
+      if (e.text) {
+        const c = el('canvas'); c.width = c.height = 260;
+        CircleLayout.render(c, { text: e.text, kind: 'message', circle: { tag: tagIn.value, color } });
+        fig.append(c);
+      } else {
+        fig.append(el('div', 'meta', 'fällt durch die Regeln weg'));
+      }
+      fig.append(el('figcaption', null, e.title));
+      row.append(fig);
+    }
+    out.replaceChildren(el('div', 'meta', 'Die neuesten Einträge, so wie der Pager sie zeigt.'), row);
+  });
+  feed.append(labeled('Feed-Adresse (https)', url), rules, btn, out);
+  const isFeed = () => (ch ? ch.type === 'rss' : type.value === 'rss');
+  const showFeed = () => feed.classList.toggle('hidden', !isFeed());
+  type.addEventListener('change', showFeed);
+  showFeed();
+  box.append(feed);
+  const read = () => ({ name: nameIn.value, tag: tagIn.value, color, ...(ch ? {} : { type: type.value }), ...(isFeed() ? readFeed() : {}) });
+  return { box, read };
+}
+
+const channelOpen = new Set();   // channels whose edit form is open (kept over the refresh)
+function feedLine(c) {
+  if (c.type !== 'rss') return '';
+  const f = c.feed || {};
+  if (f.state === 'new') return ' · Feed noch nicht gelesen';
+  return ' · Feed gelesen ' + (f.lastOkAt ? new Date(f.lastOkAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' }) : '–') +
+    (f.failures ? ' · ' + f.failures + '× fehlgeschlagen (' + f.lastError + ')' : '');
+}
+
 function renderChannels() {
   const list = data.channels || [];
-  show('channelsBox', data.channelsAllowed && list.length > 0);
+  show('channelsBox', !!data.channelsAllowed);
   const active = list.filter((c) => c.perDay > 0).length;
-  $('channelsInfo').textContent = active + ' von ' + data.channelsMaxActive + ' aktiv';
+  $('channelsInfo').textContent = list.length ? active + ' von ' + data.channelsMaxActive + ' aktiv' : '';
+  show('newChannel', list.length < (data.channelsMax || 10));
   const box = $('channels');
   // The page refreshes every minute: keep a field someone is typing in
-  if (box.contains(document.activeElement)) return;
+  if (box.contains(document.activeElement) && document.activeElement !== document.body) return;
+  box.classList.toggle('hidden', !list.length);
   box.replaceChildren();
   for (const c of list) {
     const row = el('div', 'row');
     const main = el('div', 'grow');
     const title = el('div', 'title', c.name);
-    if (c.tag) title.append(el('span', 'badge neutral', c.tag));
+    if (c.tag) { const t = el('span', 'chtag', c.tag); if (c.color) t.style.color = c.color; title.append(t); }
+    title.append(el('span', 'badge neutral', c.type === 'rss' ? 'Feed' : 'Text'));
     if (c.status === 'paused') title.append(el('span', 'badge amber', 'pausiert'));
-    main.append(title, el('div', 'meta', 'heute ' + c.sentToday + ' gesendet · höchstens ' + c.maxPerDay + ' am Tag möglich · ' + (c.subscribers === 1 ? '1 Abo' : (c.subscribers || 0) + ' Abos')));
+    if (c.feed && c.feed.state === 'error') title.append(el('span', 'badge amber', 'Fehler'));
+    main.append(title, el('div', 'meta', 'heute ' + c.sentToday + ' gesendet · ' + (c.subscribers === 1 ? '1 Abo' : (c.subscribers || 0) + ' Abos') + feedLine(c)));
     const n = el('input');
     n.type = 'number'; n.min = 0; n.max = c.maxPerDay; n.value = c.perDay; n.style.width = '64px';
     n.setAttribute('aria-label', 'Nachrichten pro Tag von ' + c.name);
@@ -706,10 +834,93 @@ function renderChannels() {
       n.blur();
       load();
     });
-    row.append(main, el('span', 'meta', 'pro Tag'), n);
+    const perDay = el('div', 'meta', 'pro Tag');
+    perDay.append(document.createElement('br'), n);
+    const actions = el('div', 'actions');
+    const edit = el('button', 'ghost', channelOpen.has(c.id) ? 'Schließen' : 'Bearbeiten');
+    edit.addEventListener('click', () => { if (!channelOpen.delete(c.id)) channelOpen.add(c.id); renderChannels(); });
+    const pause = el('button', 'ghost', c.status === 'paused' ? 'Fortsetzen' : 'Pausieren');
+    pause.addEventListener('click', async () => {
+      pause.disabled = true;
+      const { res, body } = await api('channel-update', { body: JSON.stringify({ channelId: c.id, status: c.status === 'paused' ? 'active' : 'paused' }) });
+      toast(res.ok ? (c.status === 'paused' ? 'Läuft wieder' : 'Pausiert') : body.error || 'Fehlgeschlagen');
+      load();
+    });
+    const del = el('button', 'ghost danger', 'Löschen');
+    del.addEventListener('click', async () => {
+      if (!confirm('„' + c.name + '“ löschen? Gesendete Nachrichten bleiben im Verlauf, bis sie ablaufen.')) return;
+      del.disabled = true;
+      const { res, body } = await api('channel-delete', { body: JSON.stringify({ channelId: c.id }) });
+      toast(res.ok ? 'Kanal gelöscht' : body.error || 'Löschen fehlgeschlagen');
+      channelOpen.delete(c.id);
+      load();
+    });
+    actions.append(edit, pause, del);
+    row.append(main, perDay, actions);
     box.append(row);
+
+    // A text channel: write into it; out with the next run to everyone who subscribed
+    if (c.type === 'manual' && c.status === 'active' && c.perDay > 0) {
+      const post = el('div', 'chform');
+      const line = el('div', 'chpost');
+      const text = el('textarea'); text.placeholder = 'Nachricht in „' + c.name + '“';
+      const send = el('button', null, 'Senden');
+      line.append(text, send);
+      const msg = el('div', 'meta');
+      send.addEventListener('click', async () => {
+        send.disabled = true;
+        const { res, body } = await api('channel-post', { body: JSON.stringify({ channelId: c.id, text: text.value }) });
+        send.disabled = false;
+        if (!res.ok) { msg.textContent = body.error || 'Senden fehlgeschlagen.'; return; }
+        text.value = '';
+        msg.textContent = body.queued ? 'Kommt beim nächsten Lauf an alle, die den Kanal abonniert haben.' : 'Geht gerade nicht raus (Tageslimit erreicht oder Circle pausiert).';
+      });
+      post.append(line, msg);
+      box.append(post);
+    }
+
+    if (channelOpen.has(c.id)) {
+      const f = channelFields(c);
+      const save = el('button', null, 'Speichern');
+      const msg = el('div', 'msg hidden');
+      save.addEventListener('click', async () => {
+        save.disabled = true;
+        const { res, body } = await api('channel-update', { body: JSON.stringify({ channelId: c.id, ...f.read() }) });
+        save.disabled = false;
+        msg.className = 'msg ' + (res.ok ? 'ok' : 'bad');
+        msg.textContent = res.ok ? 'Gespeichert.' : body.error || 'Speichern fehlgeschlagen.';
+        if (res.ok) { channelOpen.delete(c.id); toast('Gespeichert'); load(); }
+      });
+      f.box.append(save, msg);
+      box.append(f.box);
+    }
   }
 }
+
+// New channel: on right away with 3 a day (the number can be changed in the list)
+let newChannel = null;
+$('newChannel').addEventListener('click', () => {
+  newChannel = channelFields(null);
+  const create = el('button', null, 'Anlegen');
+  const cancel = el('button', 'ghost', 'Abbrechen');
+  const msg = el('div', 'msg hidden');
+  const line = el('div', 'chpost'); line.append(create, cancel);
+  newChannel.box.append(line, msg);
+  cancel.addEventListener('click', () => { show('newChannelBox', false); show('newChannel', true); });
+  create.addEventListener('click', async () => {
+    create.disabled = true;
+    const { res, body } = await api('channel-create', { body: JSON.stringify(newChannel.read()) });
+    create.disabled = false;
+    if (!res.ok) { msg.className = 'msg bad'; msg.textContent = body.error || 'Anlegen fehlgeschlagen.'; return; }
+    toast(body.warning || '„' + body.channel.name + '“ angelegt, 3 pro Tag');
+    show('newChannelBox', false);
+    load();
+  });
+  $('newChannelForm').replaceChildren(newChannel.box);
+  newChannel.box.style.borderTop = '0';
+  show('newChannelBox', true);
+  show('newChannel', false);
+});
 
 // ---------- Countdown ----------
 let cdShown = null;   // values last put into the fields; typing isn't overwritten by the refresh

@@ -26,14 +26,14 @@
 //   POST /api/manage/circle-save      { maxLength?, maxPerDay?, maxWaiting?, appsAllowed? }  rules of the circle
 //   POST /api/manage/guest-revoke     { deviceId }  a guest link of the circle stops working
 //   POST /api/manage/countdown        { label, date }  countdown in the standby ("" and "" removes it, lib/countdown.js)
-//   POST /api/manage/channel-set      { channelId, perDay }  how many of a granted channel the circle gets a day
-// Channels (Patch 76, lib/operator.js):
-//   POST /api/manage/channel-create   { name, tag?, color? }  a manual channel
-//   POST /api/manage/channel-update   { channelId, name?, tag?, color?, status? }
-//   POST /api/manage/channel-delete   { channelId }  with its grants; its messages stay until they expire
-//   POST /api/manage/channel-grant    { circleId, channelId, maxPerDay }  0-10, 0 removes the grant
-//   POST /api/manage/channel-post     { channelId, text }  a message into a manual channel
-//   POST /api/manage/channel-preview  { source, rules }  newest 5 entries of a feed as the pager would show them (Patch 77)
+//   POST /api/manage/channel-set      { channelId, perDay }  how many of the circle's channel a day (0-10, at most 5 active)
+// Channels of the circle (Patch 76/77; since 78b the circle's moderator runs them, the operator only
+// allows them per circle with circle-update channelsAllowed):
+//   POST /api/manage/channel-create   { name, tag?, color?, type: "manual" | "rss", source?, rules?, perDay? }
+//   POST /api/manage/channel-update   { channelId, name?, tag?, color?, status?, source?, rules? }
+//   POST /api/manage/channel-delete   { channelId }  its messages stay until they expire
+//   POST /api/manage/channel-post     { channelId, text }  a message into a text channel
+//   POST /api/manage/channel-preview  { source, rules }  newest 5 entries of a feed as the pager would show them
 //   POST /api/manage/feeds-run        fetch the feeds right away (defined in feeds.js)
 //   POST /api/manage/mod-link         a new moderator link for the circle (the old one stops working)
 //   POST /api/manage/cleanup          run the daily cleanup right away (defined in cleanup.js, for testing with curl)

@@ -13,10 +13,25 @@ function setFetchForTests(fn) {
   fetchImpl = fn ?? ((...args) => fetch(...args));
 }
 
+// Since Patch 78b moderators enter feed addresses: nothing local or private (also after redirects).
+// Only the address as written; a public name that resolves to a private address still passes.
+function privateHost(host) {
+  const h = host.replace(/^\[|\]$/g, '').toLowerCase();
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal')) return true;
+  const v4 = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+  }
+  if (h.includes(':')) return h === '::1' || h === '::' || /^f[cd]/.test(h) || /^fe[89ab]/.test(h) || h.startsWith('::ffff:');
+  return false;
+}
+
 function httpsUrl(url) {
   let u;
   try { u = new URL(url); } catch { throw new Error('invalid address'); }
   if (u.protocol !== 'https:') throw new Error('only https');
+  if (privateHost(u.hostname)) throw new Error('local address');
   return u;
 }
 
@@ -76,4 +91,5 @@ async function fetchFeed(url, { etag, lastModified } = {}, { timeoutMs = TIMEOUT
   }
 }
 
-module.exports = { fetchFeed, setFetchForTests, MAX_BYTES };
+module.exports = {
+  privateHost, fetchFeed, setFetchForTests, MAX_BYTES };

@@ -1,5 +1,5 @@
-// Which channels a device gets (Patch 78). The operator grants a channel to a circle, the
-// moderator turns it on (lib/channels.js), and every device of the circle decides itself:
+// Which channels a device gets (Patch 78). The operator allows channels for a circle, its
+// moderator runs them (lib/channels.js, Patch 78b), and every device of the circle decides itself:
 // subscribed or not (nothing until it subscribes), and whether the channel is important.
 // An important channel counts like the circle's own messages on the display (rank 2, 30 minutes
 // protection), an unimportant one gives way (rank 1, lib/priority.js).
