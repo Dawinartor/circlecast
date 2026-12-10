@@ -456,8 +456,10 @@ void offerCatchUp(const PagerMessage& m) {
 }
 
 // Reads a circle message object (cloud-to-device message or twin "lastMessage"):
-//   {"id":"…","text":"…","own":true|false,"showSeconds":n,"circle":{"tag":"TIC","color":"#RRGGBB"}}
-// "circle" only comes on pagers that receive all circles, for messages of other circles.
+//   {"id":"…","text":"…","own":true|false,"showSeconds":n,"circle":{"tag":"TIC","color":"#RRGGBB"},
+//    "channel":{"tag":"NEWS","color":"#RRGGBB","type":"rss"}}
+// "circle" comes on pagers that receive all circles, for messages of other circles, and with a
+// channel message for firmware before v0.8.0; "channel" (Patch 79) wins over it.
 // false = no text, not a message.
 bool readMessage(JsonVariantConst v, PagerMessage& m) {
   if (!v["text"].is<const char*>()) return false;
@@ -465,13 +467,33 @@ bool readMessage(JsonVariantConst v, PagerMessage& m) {
   m.text        = v["text"].as<String>();
   m.own         = v["own"] | false;
   m.showSeconds = v["showSeconds"] | 0;
-  JsonVariantConst c = v["circle"];
+  JsonVariantConst ch = v["channel"];
+  JsonVariantConst c = ch.is<JsonObjectConst>() ? ch : v["circle"];
   m.circle = CircleMark();
   if (c.is<JsonObjectConst>()) {
     m.circle.foreign = true;
+    m.circle.channel = ch.is<JsonObjectConst>();
     m.circle.tag     = c["tag"] | "";
     m.circle.color   = parseCircleColor(c["color"] | "");
   }
+  return true;
+}
+
+// "lastMessage": {"id":"…","clear":true} (Patch 79): moved into a circle without messages.
+// The stored message goes and the logo comes back, unless the stored one is newer than the
+// marker (then it came after the move). Returns true if it was such a marker.
+bool applyClear(JsonVariantConst v) {
+  if (!(v["clear"] | false)) return false;
+  PagerMessage marker;
+  marker.id = v["id"] | "";
+  PagerMessage stored;
+  if (!loadLastMessage(stored)) return true;                       // nothing shown anyway
+  if (stored.id.length() && isOlder(marker, stored)) return true;  // a newer message is shown
+  clearLastMessage();
+  messageWaiting = false;
+  Serial.printf("Twin: cleared (%s)\n", marker.id.c_str());
+  // An overlay or the standby is on screen: the logo shows when it ends (nothing stored)
+  if (!overlayShown() && !standbyActive && !logoIsIdle()) logoAck();
   return true;
 }
 
@@ -603,11 +625,13 @@ void tickOta() {
 // IoT Hub units); otherwise the same message also arrives as a cloud-to-device message and
 // handleMessage() drops the second one by its ID. The cleanup removes an expired message with
 // "lastMessage": null, which is ignored (the pager drops it itself after the retention period).
+// {"clear":true} (Patch 79): moved into a circle without messages, see applyClear.
 void onDesiredPatch(const String& body) {
   JsonDocument doc;
   if (deserializeJson(doc, body) != DeserializationError::Ok) return;
   applyDesiredSettings(doc.as<JsonVariantConst>());
   offerOta(doc["ota"]);
+  if (applyClear(doc["lastMessage"])) return;
   PagerMessage m;
   if (!readMessage(doc["lastMessage"], m)) return;
   m.showSeconds = 0;   // announcements never come through the twin
@@ -627,6 +651,7 @@ void onTwinResponse(const char* topic, const String& body) {
   if (deserializeJson(doc, body) != DeserializationError::Ok) return;
   applyDesiredSettings(doc["desired"]);
   offerOta(doc["desired"]["ota"]);
+  if (applyClear(doc["desired"]["lastMessage"])) return;
   PagerMessage m;
   if (!readMessage(doc["desired"]["lastMessage"], m)) return;
   m.showSeconds = 0;

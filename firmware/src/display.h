@@ -60,7 +60,7 @@ void showStatus(const String& text);                  // grey status line, 14 px
 void showInfo(const String& text);                    // white hint, 14 px ('\n' = new line)
 void showError(const PagerError& e, const String& detail = "");   // "Fehler Exx" in red, message, hint (see errors.h)
 void showSetupQr(const String& qrText);               // QR code for the setup access point
-void showCircleMessage(const String& text, bool own = false, const CircleMark& circle = CircleMark());   // circle message; own = sent by this pager (teal dot on top); another circle: its tag at the bottom and a thin ring in its colour
+void showCircleMessage(const String& text, bool own = false, const CircleMark& circle = CircleMark());   // circle message; own = sent by this pager (teal dot on top); another circle: its tag at the bottom and a thin ring in its colour; a channel (v0.8.0): feed symbol and tag, no ring
 void showSendQr(const String& url);
 void showQueued();                                    // confirmation after sending from the QR
 void showAnnouncement(const String& text, const CircleMark& circle = CircleMark());   // instant announcement: amber header and countdown ring; another circle: its tag at the bottom

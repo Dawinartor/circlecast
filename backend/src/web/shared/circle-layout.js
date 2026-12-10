@@ -18,6 +18,9 @@
   const OWN_DOT_R = 4;           // teal dot on the sender's own pager (firmware: showOwnMessage)
   const COLORS = { text: '#ffffff', own: '#1d9e75', announce: '#ef9f27', error: '#ff0000', foreign: '#d3d3d3' };
   const FOOTER_Y = 210;          // tag of another circle at the bottom (firmware: drawCircleTag)
+  // Feed symbol before a channel's tag (Patch 79, firmware v0.8.0: drawChannelTag): a dot and two
+  // quarter rings around the bottom-left corner of a 12 px box, 5 px gap to the tag
+  const FEED_ICON = { size: 12, gap: 5, dot: { x: 2.5, y: 9.5, r: 2 }, arcs: [[5, 7], [9, 11]] };
   // Circle colours for operator pagers that receive every circle (logo, tag and ring in this colour,
   // Patch 71). 18 hues of equal lightness (OKLCH 0.72, so each is equally readable on black), none
   // near teal (own message) or amber (announcement), rounded to the display's RGB565, plus white.
@@ -187,10 +190,13 @@
   // circle { tag, color }: a message of another circle the device reads along in, drawn like
   // firmware showCircleMessage: text moved up, tag at the bottom and a thin ring in its colour
   // (no own dot). With an announcement: header, text in the middle, tag.
-  function render(canvas, { text = '', kind = 'message', admin = false, circle = null } = {}) {
+  // channel { tag, color } (Patch 79): a channel message, the same place for the text, at the
+  // bottom the feed symbol and the tag in the channel's colour, no ring.
+  function render(canvas, { text = '', kind = 'message', admin = false, circle = null, channel = null } = {}) {
+    if (channel) circle = null;
     const strict = layout(text, true, { admin, footer: kind === 'announce' });
     const result = !strict.fits ? strict
-      : circle && kind !== 'announce' ? layout(text, false, { admin, footer: true })
+      : (circle || channel) && kind !== 'announce' ? layout(text, false, { admin, footer: true })
       : kind === 'message' ? layout(text, false, { admin }) : strict;
     const scale = canvas.width / 240;
     const ctx = canvas.getContext('2d');
@@ -232,7 +238,8 @@
           ctx.stroke();
         }
       }
-      if (kind === 'own' && !circle) {   // only marks the sender's own pager, no name
+      if (channel) drawChannelTag(ctx, channel, font(14));
+      if (kind === 'own' && !circle && !channel) {   // only marks the sender's own pager, no name
         ctx.fillStyle = COLORS.own;
         ctx.beginPath();
         ctx.arc(120, HEADER_Y, OWN_DOT_R, 0, Math.PI * 2);
@@ -251,6 +258,33 @@
     }
     ctx.restore();
     return { ...result, fits: strict.fits };
+  }
+
+  // Feed symbol and tag, centred together on the footer line (firmware: drawChannelTag)
+  function drawChannelTag(ctx, channel, font) {
+    const color = channel.color || COLORS.foreign;
+    ctx.font = font;
+    const tag = String(channel.tag || '');
+    const tagW = tag ? ctx.measureText(tag).width : 0;
+    const width = FEED_ICON.size + (tag ? FEED_ICON.gap + tagW : 0);
+    const x = Math.round(120 - width / 2);
+    const top = FOOTER_Y - FEED_ICON.size / 2;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x + FEED_ICON.dot.x, top + FEED_ICON.dot.y, FEED_ICON.dot.r, 0, Math.PI * 2);
+    ctx.fill();
+    for (const [r0, r1] of FEED_ICON.arcs) {
+      ctx.beginPath();
+      ctx.arc(x, top + FEED_ICON.size, r1, -Math.PI / 2, 0);
+      ctx.arc(x, top + FEED_ICON.size, r0, 0, -Math.PI / 2, true);
+      ctx.closePath();
+      ctx.fill();
+    }
+    if (tag) {
+      ctx.textAlign = 'left';
+      ctx.fillText(tag, x + FEED_ICON.size + FEED_ICON.gap, FOOTER_Y);
+      ctx.textAlign = 'center';
+    }
   }
 
   // ---------- Emoji pictures (browser only) ----------
@@ -420,5 +454,5 @@
   }
 
   return { STANDBY_LAYOUT, COUNTDOWN_LABEL_MAX, COUNTDOWN_MAX_DAYS, standbyLayout, daysUntil, countdownText,
-    EMOJIS, CIRCLE_COLORS, TAG_MAX, emojisFor, normalize, length, unsupported, emojiOnly, layout, fits, render, setAssetBase, loadEmojis, emojiPicker };
+    EMOJIS, CIRCLE_COLORS, TAG_MAX, FEED_ICON, emojisFor, normalize, length, unsupported, emojiOnly, layout, fits, render, setAssetBase, loadEmojis, emojiPicker };
 });

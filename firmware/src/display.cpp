@@ -1,4 +1,5 @@
 #include "display.h"
+#include "feed_icon.h"
 #include "logo.h"
 #include "emoji.h"
 #include <vector>
@@ -226,6 +227,25 @@ static void drawCircleTag(const CircleMark& c) {
   tft.drawString(c.tag, 120, 210);
 }
 
+// A channel message (Patch 79): feed symbol and tag centred together on the same line, in the
+// channel's colour (lib/display_logic/feed_icon.h, same as circle-layout.js drawChannelTag)
+static void drawChannelTag(const CircleMark& c) {
+  const uint16_t color = circleColor(c);
+  tft.loadFont(JetBrainsMono14);
+  const int tagW = c.tag.length() ? tft.textWidth(c.tag) : 0;
+  const int x = feed_icon::startX(tagW);
+  const int top = 210 - feed_icon::SIZE / 2;
+  const int bottom = top + feed_icon::SIZE;
+  tft.fillSmoothCircle(x + feed_icon::DOT_X, top + feed_icon::DOT_Y, feed_icon::DOT_R, color);
+  tft.fillArc(x, bottom, feed_icon::ARC1_IN, feed_icon::ARC1_OUT, -90, 0, color);
+  tft.fillArc(x, bottom, feed_icon::ARC2_IN, feed_icon::ARC2_OUT, -90, 0, color);
+  if (!tagW) return;
+  tft.setTextDatum(ML_DATUM);
+  tft.setTextColor(color, TFT_BLACK);
+  tft.drawString(c.tag, x + feed_icon::SIZE + feed_icon::GAP, 210);
+  tft.setTextDatum(MC_DATUM);
+}
+
 // Circle message. Pagers have no names: the sender's own pager marks the message with a teal
 // dot on top (text leaves room for it), every other pager uses the whole circle for the text.
 // Same layout as layout() in backend/src/web/shared/circle-layout.js.
@@ -235,6 +255,10 @@ void showCircleMessage(const String& text, bool own, const CircleMark& circle) {
            || drawFitted(text, TFT_WHITE, JetBrainsMono14, 7, -12);
     if (!ok) {
       showError(Err::MESSAGE_TOO_LONG, String(text.length()) + " Bytes");
+      return;
+    }
+    if (circle.channel) {                 // channel: feed symbol and tag, no ring
+      drawChannelTag(circle);
       return;
     }
     drawCircleTag(circle);

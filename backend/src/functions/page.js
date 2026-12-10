@@ -16,7 +16,7 @@ const PAGE = `<!doctype html>
 <meta name="apple-mobile-web-app-title" content="CircleCast">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
-<script src="/api/assets/circle-layout.js?v=7"></script>
+<script src="/api/assets/circle-layout.js?v=8"></script>
 <style>
 /* The CircleCast emojis (Twemoji) in the text, instead of the phone's own (only for these characters) */
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}

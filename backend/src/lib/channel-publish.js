@@ -95,7 +95,7 @@ async function dispatchChannels(served, getDevices, context) {
       const msg = await createMessage({
         rowKey: `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`,
         from: senderOf(channel.id), circleId, text: row.text, status: 'sent', source: 'channel',
-        channelId: channel.id, channelName: channel.name, channelTag: channel.tag, channelColor: channel.color,
+        channelId: channel.id, channelName: channel.name, channelTag: channel.tag, channelColor: channel.color, channelType: channel.type,
         day: berlinParts(now).day, createdAt: row.at || now.toISOString(), sentAt: now.toISOString(),
       });
       const result = await sendChannelMessage(msg, channel, context, { devices });

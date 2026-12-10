@@ -98,7 +98,7 @@ test('moving back and forth: the welcome of each circle only once, ever', async 
   await saveCircle('c-two', { welcomeText: 'Willkommen bei Zwei' });
   const { pin, deviceId } = await createPin('c-ooc');
   await claim({ pin, type: 'pager' });                   // welcome of c-ooc at pairing
-  const twinWrites = () => env.iot.twinUpdates.filter((u) => u.deviceId === deviceId && u.patch.properties.desired.lastMessage).length;
+  const twinWrites = () => env.iot.twinUpdates.filter((u) => u.deviceId === deviceId && String(u.patch.properties.desired.lastMessage?.id).endsWith('-welcome')).length;
   assert.equal(twinWrites(), 1);
 
   t.mock.timers.setTime(Date.parse('2026-12-06T10:01:00Z'));
@@ -118,7 +118,7 @@ test('rows from before 73b: the circle it leaves counts as already welcomed', as
   env.addDevice('pager-old1', { circleId: 'c-ooc' });   // no "welcomed"
   await move('pager-old1', 'c-two');
   await move('pager-old1', 'c-ooc');
-  assert.equal(env.iot.desired('pager-old1').lastMessage, undefined);
+  assert.equal(env.iot.desired('pager-old1').lastMessage.clear, true, 'no welcome, no message: the logo (Patch 79)');
 });
 
 test('moving back without welcome: the pager gets the new circle\'s newest message', async (t) => {
@@ -132,17 +132,19 @@ test('moving back without welcome: the pager gets the new circle\'s newest messa
   assert.deepEqual(env.iot.sentTo('pager-m3'), [], 'only the twin');
 });
 
-test('moving back into a circle without messages leaves the twin as it is', async () => {
+test('moving back into a circle without messages: "clear", the old message goes from the twin (Patch 79)', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-06T10:00:00Z') });
   env.addDevice('pager-m4', { circleId: 'c-ooc', welcomed: 'c-ooc,c-two' });
-  env.iot.twins.get('pager-m4').desired.lastMessage = { id: '1-x', text: 'alt', own: false };
+  env.iot.twins.get('pager-m4').desired.lastMessage = { id: '1-x', text: 'alt', own: false, circle: { tag: 'OOC', color: '#FF699C' } };
   await move('pager-m4', 'c-two');
-  assert.equal(env.iot.desired('pager-m4').lastMessage.text, 'alt');
+  assert.deepEqual(env.iot.desired('pager-m4').lastMessage, { id: `${Date.parse('2026-12-06T10:00:00Z')}-clear`, clear: true }, 'text and mark removed too');
 });
 
-test('moving into a circle without welcome text sets nothing', async () => {
+test('moving into a circle without welcome text and messages: "clear"', async () => {
   env.addDevice('pager-m2', { circleId: 'c-ooc' });
   await move('pager-m2', 'c-two');
-  assert.equal(env.iot.desired('pager-m2').lastMessage, undefined);
+  assert.equal(env.iot.desired('pager-m2').lastMessage.clear, true);
+  assert.equal(env.iot.desired('pager-m2').lastMessage.text, undefined);
 });
 
 test('moving an app: welcome with a new id, the same on every call, gone after a real message', async (t) => {

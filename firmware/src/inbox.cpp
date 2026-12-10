@@ -18,6 +18,7 @@ bool loadLastMessage(PagerMessage& msg) {
     msg.circle.foreign = prefs.getBool("cfor", false);
     msg.circle.tag     = prefs.getString("ctag", "");
     msg.circle.color   = prefs.getUInt("ccol", 0);
+    msg.circle.channel = prefs.getBool("cch", false);
   }
   prefs.end();
   return found;
@@ -35,6 +36,7 @@ void saveLastMessage(const PagerMessage& msg) {
   prefs.putBool("cfor", msg.circle.foreign);
   prefs.putString("ctag", msg.circle.tag);
   prefs.putUInt("ccol", msg.circle.color);
+  prefs.putBool("cch", msg.circle.channel);
   // Send time for the retention period: from the ID, or the receive time for plain text
   time_t now = time(nullptr);
   uint32_t at = messageTime(msg);

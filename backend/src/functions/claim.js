@@ -9,6 +9,7 @@
 // in the twin, shown when it first connects); app and Home Assistant get it from
 // GET /api/device/latest until the circle has a newer message. Not in Messages: no history,
 // doesn't count against any limit.
+const { twinMessage } = require('../lib/twin-message');
 const { app } = require('@azure/functions');
 const { table, registry, getOrNull } = require('../lib/clients');
 const { RULES, quietTwin } = require('../lib/rules');
@@ -116,7 +117,7 @@ app.http('claim', {
     // Tell the new pager how long to keep a message and when the quiet hours are.
     // The daily cleanup keeps both in sync later. With a welcome text, it is the pager's first message.
     const desired = { retentionDays: RULES.retentionDays, quiet: quietTwin() };
-    if (circle.welcomeText) desired.lastMessage = { id: `${Date.now()}-welcome`, text: circle.welcomeText, own: false };
+    if (circle.welcomeText) desired.lastMessage = twinMessage({ id: `${Date.now()}-welcome`, text: circle.welcomeText, own: false });
     if (circle.countdownDate) desired.countdown = twinValue(circle);   // the circle's countdown for the standby (Patch 74)
     await registry.updateTwin(deviceId, { properties: { desired } }, '*')
         .catch((err) => context.warn(`retentionDays/quiet${circle.welcomeText ? '/welcome' : ''} not set for ${deviceId}: ${err.message}`));

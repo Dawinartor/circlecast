@@ -176,7 +176,7 @@ function drawPager() {
   } else if (msg) {
     // From a circle this app reads along in: tag and colour of that circle, like on the pager.
     // No acknowledging since Patch 74: it stays until the next one, like on the pager.
-    CircleLayout.render(canvas, { text: msg.text, kind: msg.own ? 'own' : 'message', circle: msg.circle || null });
+    CircleLayout.render(canvas, { text: msg.text, kind: msg.own ? 'own' : 'message', circle: msg.circle || null, channel: msg.channel || null });
   } else {
     drawLogo(blank(canvas), 120, 120, 200);
   }

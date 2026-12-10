@@ -23,6 +23,7 @@ const { allMemberships, listenersFor } = require('./memberships');
 const push = require('./push');
 const { decide, rankOf, hold, markShown } = require('./priority');
 const { isSubscribed } = require('./channel-subs');
+const { twinMessage } = require('./twin-message');
 const { getMessage, updateMessage } = require('./messages');
 
 const TWIN_ONLY_FROM = '0.6.0';   // first firmware that shows "lastMessage" from a live twin change
@@ -118,7 +119,7 @@ async function storeLastMessage(deviceIds, messageFor, context, { bucket, stored
   let units = 0;
   await mapLimit(deviceIds, PARALLEL, async (deviceId) => {
     try {
-      const patch = { properties: { desired: { lastMessage: messageFor(deviceId) } } };
+      const patch = { properties: { desired: { lastMessage: twinMessage(messageFor(deviceId)) } } };
       await registry.updateTwin(deviceId, patch, '*');
       storedIds.add(deviceId);
       units += iotUsage.unitsFor(Buffer.byteLength(JSON.stringify(patch)));
@@ -280,12 +281,17 @@ async function deliverToAll(payloadFor, context, { circleId = DEFAULT_CIRCLE, ex
   };
 }
 
+// The marks of a channel message for a pager: "channel" for firmware v0.8.0 on (feed symbol, no
+// ring), "circle" for older firmware, which ignores "channel" (Patch 79)
+const channelMarks = (ch) => ({ circle: { tag: ch.tag || '', color: ch.color || '' }, channel: { tag: ch.tag || '', color: ch.color || '', type: ch.type || 'manual' } });
+
 // The circle's own devices that subscribed to the channel (Patch 78)
 const subscribersOf = (rows, circleId, channelId) => rows.filter((d) => circleOf(d) === circleId && d.type !== 'guest' && isSubscribed(d, channelId));
 
 // A channel message (Patch 76) to the circle's own devices that subscribed to the channel
-// (Patch 78): no listeners, no guests. Pagers show the channel's tag and colour (the same field
-// as another circle's, firmware v0.6.0 on), the app gets the channel in the push.
+// (Patch 78): no listeners, no guests. Pagers get "channel" { tag, color, type } and show the
+// feed symbol before the tag (firmware v0.8.0, Patch 79); older ones read "circle" and show it
+// like another circle's message. The app gets the channel in the push.
 // msg: its Messages row (source "channel", channelId, channelTag, ...).
 // Returns { delivered, recipients, held, dropped, twins, reachedIds }.
 async function sendChannelMessage(msg, channel, context, { devices } = {}) {
@@ -295,7 +301,7 @@ async function sendChannelMessage(msg, channel, context, { devices } = {}) {
   const now = Date.now();
   const id = `${now}-${msg.rowKey}`;
   const mark = { tag: channel.tag, color: channel.color };
-  const message = { id, text: msg.text, own: false, circle: mark };
+  const message = { id, text: msg.text, own: false, ...channelMarks(channel) };
   const { deliver, held, dropped } = await applyPriority(members.filter(isPager), msg, context, now);
   const { reached, twins } = await sendToPagers(deliver.map((d) => d.rowKey), () => message, context, circleId);
   await protect(deliver.filter((d) => reached.has(d.rowKey)), msg, context, now);
@@ -324,8 +330,8 @@ async function deliverHeld(device, held, context) {
   const all = msg.circleId === ALL_CIRCLES || msg.partitionKey === ALL_CIRCLES;
   const listener = !all && circleOf(device) !== circleOf(msg);
   const circle = listener ? (await getCircle(circleOf(msg))) ?? { tag: '', color: '' } : null;
-  // A channel message carries its channel's tag and colour (Patch 76)
-  const mark = msg.source === 'channel' ? { circle: { tag: msg.channelTag || '', color: msg.channelColor || '' } }
+  // A channel message carries its channel's tag and colour (Patch 76, "channel" from Patch 79)
+  const mark = msg.source === 'channel' ? channelMarks({ tag: msg.channelTag || '', color: msg.channelColor || '', type: msg.channelType || '' })
     : circle ? { circle: { tag: circle.tag, color: circle.color } } : {};
   const bucket = all ? iotUsage.SYSTEM : circleOf(msg);
   const now = Date.now();

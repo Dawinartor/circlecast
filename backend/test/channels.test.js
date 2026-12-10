@@ -133,6 +133,23 @@ test('a channel message goes to the circle\'s own devices only, with the channel
   assert.ok(ctx.logs.some((l) => l.includes('1 channel message(s) sent')));
 });
 
+test('pager payload: "channel" for v0.8.0 and "circle" for older firmware; the next friend message clears both in the twin', async (t) => {
+  await activate(2);
+  await mod('channel-post', { channelId: ch.id, text: 'Kanal' });
+  await runDispatch(context());
+  const sent = env.iot.sentTo('pager-o1').at(-1);
+  assert.deepEqual(sent.channel, { tag: 'INFO', color: '#10AEFF', type: 'manual' });
+  assert.deepEqual(sent.circle, { tag: 'INFO', color: '#10AEFF' });
+  assert.deepEqual(env.iot.desired('pager-o1').lastMessage.channel, sent.channel);
+  t.mock.timers.setTime(at(70));
+  env.addMessage({ rowKey: `${at(70)}-f`, from: 'pager-o2', circleId: 'c-ooc', text: 'Freund' });
+  await runDispatch(context());
+  const last = env.iot.desired('pager-o1').lastMessage;
+  assert.equal(last.text, 'Freund');
+  assert.equal(last.channel, undefined, 'merged twin: the channel is gone');
+  assert.equal(last.circle, undefined);
+});
+
 test('daily count: the third of perDay 2 is not published', async () => {
   await activate(2);
   for (const [i, text] of ['Eins', 'Zwei', 'Drei'].entries()) {

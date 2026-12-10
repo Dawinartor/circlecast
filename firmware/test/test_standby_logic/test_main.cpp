@@ -1,11 +1,12 @@
-// Native tests for the standby logic (pio test -e native): countdown days and value line, and
-// the layout table generated from circle-layout.js.
+// Native tests for the standby logic (pio test -e native): countdown days and value line, the
+// layout table generated from circle-layout.js, and the feed symbol of channel messages (v0.8.0).
 #include <unity.h>
 #include <cstring>
 #include <initializer_list>
 
 #include "countdown.h"
 #include "standby_layout.h"
+#include "feed_icon.h"
 
 void setUp() {}
 void tearDown() {}
@@ -89,6 +90,20 @@ void test_layout_rows() {
   }
 }
 
+void test_feed_icon_centred_with_its_tag() {
+  // Symbol alone: 12 px around the centre
+  TEST_ASSERT_EQUAL_INT(12, feed_icon::width(0));
+  TEST_ASSERT_EQUAL_INT(114, feed_icon::startX(0));
+  // "NEWS" in the 14 px font (8.4 px a character, 34 px): 12 + 5 + 34 = 51, odd widths round
+  // like Math.round in circle-layout.js
+  TEST_ASSERT_EQUAL_INT(51, feed_icon::width(34));
+  TEST_ASSERT_EQUAL_INT(95, feed_icon::startX(34));
+  // Tag of 10 characters still inside the circle at the footer line (y = 210: 79 px each side)
+  const int w = feed_icon::width(84);
+  TEST_ASSERT_TRUE(feed_icon::startX(84) >= 120 - 79);
+  TEST_ASSERT_TRUE(feed_icon::startX(84) + w <= 120 + 79);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_same_day_is_today);
@@ -99,5 +114,6 @@ int main(int, char**) {
   RUN_TEST(test_invalid_dates);
   RUN_TEST(test_value_text);
   RUN_TEST(test_layout_rows);
+  RUN_TEST(test_feed_icon_centred_with_its_tag);
   return UNITY_END();
 }

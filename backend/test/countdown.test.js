@@ -163,3 +163,14 @@ test('firmware layout header is generated from the same table', () => {
     assert.equal(Number(m[5]), row.clockFont ?? 0);
   }
 });
+
+// Patch 79: the feed symbol of channel messages is the same on the pages and the pager
+test('feed symbol: circle-layout.js FEED_ICON matches firmware/lib/display_logic/feed_icon.h', () => {
+  const header = fs.readFileSync(path.join(__dirname, '..', '..', 'firmware', 'lib', 'display_logic', 'feed_icon.h'), 'utf8');
+  const num = (name) => Number(new RegExp(`\\b${name}\\s*=\\s*([\\d.]+)f?\\b`).exec(header)?.[1]);
+  const icon = CircleLayout.FEED_ICON;
+  assert.equal(num('SIZE'), icon.size);
+  assert.equal(num('GAP'), icon.gap);
+  assert.deepEqual([num('DOT_X'), num('DOT_Y'), num('DOT_R')], [icon.dot.x, icon.dot.y, icon.dot.r]);
+  assert.deepEqual([[num('ARC1_IN'), num('ARC1_OUT')], [num('ARC2_IN'), num('ARC2_OUT')]], icon.arcs);
+});
