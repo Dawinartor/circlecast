@@ -81,6 +81,11 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 .choice label:has(input:disabled){opacity:.45;cursor:default}
 .choice.mono label{font-family:ui-monospace,monospace}
 .choice.small label{font-size:13px;padding:10px 2px;white-space:nowrap}
+.chan{margin-top:12px}
+.chan+.chan{border-top:1px solid var(--line);padding-top:12px}
+.chan-head{display:flex;align-items:center;gap:8px;font-size:15px}
+.chan-tag{font-family:"JetBrains Mono",ui-monospace,monospace;font-weight:600;font-size:12px;padding:2px 7px;border-radius:6px;border:1px solid currentColor}
+.chan-type{color:var(--muted);font-size:13px;margin-left:auto}
 .label{margin:14px 0 0;color:var(--muted);font-size:13px}
 .card.corner{position:relative}
 .card.corner .fold{padding-right:44px}
@@ -174,14 +179,11 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
       </div>
     </div>
 
-    <div class="card hidden" id="prioCard">
-      <h2>Was hat Vorrang?</h2>
-      <div class="choice" role="radiogroup" aria-label="Vorrang">
-        <label><input type="radio" name="priority" value="circle">Circle</label>
-        <label><input type="radio" name="priority" value="channel">Kanal</label>
-      </div>
-      <p class="hint">Kommen Nachrichten kurz nacheinander, bleibt die bevorzugte Art 30 Minuten am Pager. Die andere wartet (Circle) oder fällt weg (Kanal).</p>
-      <p class="hint" id="prioMsg" aria-live="polite"></p>
+    <div class="card hidden" id="chanCard">
+      <h2>Kanäle</h2>
+      <div id="chanList"></div>
+      <p class="hint">Wichtige Kanäle bleiben wie Circle-Nachrichten 30 Minuten am Pager, die anderen fallen dann weg.</p>
+      <p class="hint" id="chanMsg" aria-live="polite"></p>
     </div>
 
     <div class="card">
@@ -262,9 +264,8 @@ function renderStandby() {
     $('standbyBright').value = st.standby.brightness;
     $('standbyBrightValue').textContent = st.standby.brightness + ' %';
   }
-  // What takes the pager first (Patch 75/76): only once the circle gets channel messages
-  $('prioCard').classList.toggle('hidden', !state.channelsActive);
-  for (const r of document.querySelectorAll('input[name="priority"]')) r.checked = r.value === (state.settings.priority || 'circle');
+  // The circle's channels to subscribe to (Patch 78): only once the circle has some
+  renderChannels();
   // Countdown of the circle (set by the moderator, Patch 74): only choosable while one runs
   const cd = state.countdown;
   $('cdPart').disabled = !cd && !$('cdPart').checked;
@@ -459,13 +460,64 @@ $('standbyPeek').addEventListener('click', async () => {
   renderPeek();
 });
 
-for (const r of document.querySelectorAll('input[name="priority"]')) {
-  r.addEventListener('change', async () => {
-    $('prioMsg').textContent = 'Wird gespeichert …';
-    const { res, data } = await api('settings', { priority: r.value });
-    if (res.ok && state) state.settings.priority = data.priority;
-    $('prioMsg').textContent = res.ok ? 'Gespeichert' : data.error || 'Speichern fehlgeschlagen.';
-  });
+// ---------- Channels (Patch 78) ----------
+// One row per channel the circle turned on: subscribed, and if so important
+let savingChannel = false;
+function renderChannels() {
+  const list = (state && state.channels) || [];
+  $('chanCard').classList.toggle('hidden', !list.length);
+  if (savingChannel) return;
+  const box = $('chanList');
+  box.replaceChildren();
+  for (const c of list) {
+    const row = document.createElement('div');
+    row.className = 'chan';
+    const head = document.createElement('div');
+    head.className = 'chan-head';
+    if (c.tag) {
+      const tag = document.createElement('span');
+      tag.className = 'chan-tag';
+      tag.textContent = c.tag;
+      if (c.color) tag.style.color = c.color;
+      head.append(tag);
+    }
+    const name = document.createElement('span');
+    name.textContent = c.name;
+    const type = document.createElement('span');
+    type.className = 'chan-type';
+    type.textContent = c.type === 'rss' ? 'Feed' : 'Text';
+    head.append(name, type);
+    const choice = document.createElement('div');
+    choice.className = 'choice';
+    choice.setAttribute('role', 'group');
+    choice.setAttribute('aria-label', c.name);
+    const box1 = toggle('Abonniert', c.subscribed);
+    const box2 = toggle('Wichtig', c.important);
+    box2.input.disabled = !c.subscribed;
+    const save = () => saveChannel(c, box1.input.checked, box1.input.checked && box2.input.checked);
+    box1.input.addEventListener('change', () => { box2.input.disabled = !box1.input.checked; if (!box1.input.checked) box2.input.checked = false; save(); });
+    box2.input.addEventListener('change', save);
+    choice.append(box1.label, box2.label);
+    row.append(head, choice);
+    box.append(row);
+  }
+}
+function toggle(text, checked) {
+  const label = document.createElement('label');
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.checked = Boolean(checked);
+  label.append(input, text);
+  return { label, input };
+}
+async function saveChannel(c, subscribed, important) {
+  savingChannel = true;
+  $('chanMsg').textContent = 'Wird gespeichert …';
+  const { res, data } = await api('settings', { channels: { [c.id]: { subscribed, important } } });
+  savingChannel = false;
+  if (res.ok && state) state.channels = data.channels;
+  $('chanMsg').textContent = res.ok ? 'Gespeichert' : data.error || 'Speichern fehlgeschlagen.';
+  renderChannels();
 }
 
 $('text').addEventListener('input', render);

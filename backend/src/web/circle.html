@@ -693,7 +693,7 @@ function renderChannels() {
     const title = el('div', 'title', c.name);
     if (c.tag) title.append(el('span', 'badge neutral', c.tag));
     if (c.status === 'paused') title.append(el('span', 'badge amber', 'pausiert'));
-    main.append(title, el('div', 'meta', 'heute ' + c.sentToday + ' gesendet · höchstens ' + c.maxPerDay + ' am Tag möglich'));
+    main.append(title, el('div', 'meta', 'heute ' + c.sentToday + ' gesendet · höchstens ' + c.maxPerDay + ' am Tag möglich · ' + (c.subscribers === 1 ? '1 Abo' : (c.subscribers || 0) + ' Abos')));
     const n = el('input');
     n.type = 'number'; n.min = 0; n.max = c.maxPerDay; n.value = c.perDay; n.style.width = '64px';
     n.setAttribute('aria-label', 'Nachrichten pro Tag von ' + c.name);

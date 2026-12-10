@@ -15,7 +15,7 @@ const { loadManifest } = require('./firmware');
 const { checkText, RULES, berlinParts, isQuiet, sentTodayCount, retentionCutoff } = require('./rules');
 const { runHealthChecks } = require('./health-checks');
 const iotUsage = require('./iot-usage');
-const { readLatest } = require('./latest');
+const { readLatest, deleteChannelLatest } = require('./latest');
 const { twinValue } = require('./countdown');
 const channelsLib = require('./channels');
 const { publish, sentToday: channelSentToday } = require('./channel-publish');
@@ -175,7 +175,7 @@ async function circleDelete({ body, context }) {
   await removeCircleMemberships(id);   // nobody reads along in it any more
   await channelsLib.removeCircleGrants(id);
   await del('State', 'state', `channel-next-${id}`);
-  await del('State', 'state', `latest-ch-${id}`);
+  await deleteChannelLatest(id);
   await deleteCircleRow(id);
   context.log(`Admin deleted circle ${id} (${messages.length} message(s) from the history)`);
   return { jsonBody: { ok: true } };

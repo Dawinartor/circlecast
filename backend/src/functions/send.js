@@ -4,7 +4,8 @@
 //   POST /api/brightness  { device, token, percent }   -> backlight of this pager (5-100 %)
 //   POST /api/standby     { device, token, parts, clock, date, brightness } -> what this pager shows during the quiet hours
 //   POST /api/standby/preview { device, token }        -> shows that standby on this pager for 15 s
-//   POST /api/settings    { device, token, priority }  -> what takes the display first: "circle" or "channel" (lib/priority.js)
+//   POST /api/settings    { device, token, channels: { <channelId>: { subscribed, important } } }
+//                         -> the device's channel subscriptions (Patch 78, lib/channel-subs.js)
 // Delivery does not happen here but in the timer in dispatch.js.
 // status and send also take an app or Home Assistant device: header "Authorization: Bearer
 // <deviceId>:<token>" instead of device/token in the body (lib/auth.js). Brightness and standby
@@ -22,8 +23,8 @@ const { circleOf, getCircle } = require('../lib/circles');
 const { createMessage } = require('../lib/messages');
 const { audienceCircles } = require('../lib/memberships');
 const { countdownOf } = require('../lib/countdown');
-const { PRIORITIES, priorityOf } = require('../lib/priority');
-const { grantsFor } = require('../lib/channels');
+const { activeChannelsFor } = require('../lib/channels');
+const { subsOf, withChoice } = require('../lib/channel-subs');
 
 const BRIGHTNESS_MIN = 5;
 const BRIGHTNESS_DEFAULT = 60;   // same as the firmware
@@ -97,6 +98,12 @@ async function saveSetting(deviceId, values, context) {
 // details: also settings and device info (deviceDetails). Without, "device" only carries the
 // online state, which costs nothing (identity registry).
 // The pager's circle (sender = its row in Devices): its rules and its queue apply.
+// [{ id, name, tag, color, type, subscribed, important }] of the device's home circle
+async function channelsOf(circle, sender) {
+  const subs = subsOf(sender);
+  return (await activeChannelsFor(circle)).map((c) => ({ ...c, subscribed: Object.hasOwn(subs, c.id), important: Boolean(subs[c.id]?.important) }));
+}
+
 async function statusFor(deviceId, sender, { details = false } = {}) {
   const circle = await getCircle(circleOf(sender));
   const queue = await queuedMessages(circle.id);
@@ -123,11 +130,13 @@ async function statusFor(deviceId, sender, { details = false } = {}) {
   }
   // The home circle's countdown for the standby while it runs (Patch 74), null: none
   status.countdown = countdownOf(circle);
-  // Whether the circle gets channel messages (Patch 76): then the page offers the priority choice
-  status.channelsActive = circle.channelsAllowed && (await grantsFor(circle.id)).some((g) => g.perDay > 0);
+  // The channels the device can subscribe to, with its choice (Patch 78); the pages show the card
+  // only if there are some
+  status.channels = await channelsOf(circle, sender);
+  status.channelsActive = status.channels.length > 0;
   if (sender.type !== 'pager') {
     // App and Home Assistant: no twin, no brightness; the standby choice stays on the phone
-    status.settings = { quietFrom: RULES.quietFrom, quietUntil: RULES.quietUntil, priority: priorityOf(sender) };
+    status.settings = { quietFrom: RULES.quietFrom, quietUntil: RULES.quietUntil };
     // Circles it reads along in (Patch 72b), shown in the app's device info
     const listens = [];
     for (const id of (await audienceCircles(sender)).slice(1)) {
@@ -144,7 +153,6 @@ async function statusFor(deviceId, sender, { details = false } = {}) {
     standby: info.standby,
     quietFrom: RULES.quietFrom,
     quietUntil: RULES.quietUntil,
-    priority: priorityOf(sender),   // Patch 75; the choice appears on the pages with the channels (Patch 76)
   };
   Object.assign(status.device, {
     pairedAt: sender.createdAt ?? null,
@@ -240,9 +248,10 @@ app.http('send', {
   },
 });
 
-// What takes the display first when both come close together (lib/priority.js): messages of the
-// circle or of channels (Patch 76). Every device type but guests; stored in Devices only, the
-// backend decides (nothing goes to the pager).
+// The device's channel subscriptions (Patch 78): which of the channels its circle has turned on
+// it gets, and which of them are important (lib/channel-subs.js). Every device type but guests;
+// stored in Devices only, the backend decides (nothing goes to the pager). Only the channels
+// named in the body change. Home Assistant up to 0.3.0 still sends "priority": accepted, no effect.
 app.http('settings', {
   methods: ['POST'],
   authLevel: 'anonymous',
@@ -251,10 +260,24 @@ app.http('settings', {
     const { body, sender, forbidden } = await readSender(request, context);
     if (!sender) return forbidden;
     if (sender.type === 'guest') return { status: 400, jsonBody: { error: 'Diese Einstellung gibt es für Gäste nicht.' } };
-    if (!PRIORITIES.includes(body.priority)) return { status: 400, jsonBody: { error: 'Ungültige Auswahl für den Vorrang.' } };
-    await (await table('Devices')).updateEntity({ partitionKey: 'device', rowKey: body.device, priority: body.priority }, 'Merge');
-    context.log(`Priority of ${body.device} set to ${body.priority}`);
-    return { jsonBody: { ok: true, priority: body.priority } };
+    const choice = body.channels;
+    if (choice === undefined && body.priority !== undefined) return { jsonBody: { ok: true } };
+    if (!choice || typeof choice !== 'object' || Array.isArray(choice) || !Object.keys(choice).length) {
+      return { status: 400, jsonBody: { error: 'Keine Kanäle angegeben.' } };
+    }
+    const circle = await getCircle(circleOf(sender));
+    const active = new Set((await activeChannelsFor(circle)).map((c) => c.id));
+    let subs = subsOf(sender);
+    for (const [id, v] of Object.entries(choice)) {
+      if (!active.has(id)) return { status: 400, jsonBody: { error: 'Diesen Kanal gibt es in eurem Circle nicht.' } };
+      if (!v || typeof v !== 'object' || typeof v.subscribed !== 'boolean' || (v.important !== undefined && typeof v.important !== 'boolean')) {
+        return { status: 400, jsonBody: { error: 'Ungültige Auswahl für den Kanal.' } };
+      }
+      subs = withChoice(subs, id, v);
+    }
+    await (await table('Devices')).updateEntity({ partitionKey: 'device', rowKey: body.device, channelSubs: JSON.stringify(subs) }, 'Merge');
+    context.log(`Channels of ${body.device}: ${Object.entries(subs).map(([id, v]) => id + (v.important ? '!' : '')).join(', ') || 'none'}`);
+    return { jsonBody: { ok: true, channels: await channelsOf(circle, { ...sender, channelSubs: JSON.stringify(subs) }) } };
   },
 });
 

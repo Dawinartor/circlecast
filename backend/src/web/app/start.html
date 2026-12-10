@@ -57,6 +57,11 @@ textarea{width:100%;height:110px;padding:12px;border-radius:12px;border:1px soli
 .choice input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
 .choice label:has(input:checked){border-color:var(--teal);color:var(--teal-fg);font-weight:600;background:var(--teal-bg)}
 .choice label:has(input:disabled){opacity:.45;cursor:default}
+.chan{margin-top:12px}
+.chan+.chan{border-top:1px solid var(--line);padding-top:12px}
+.chan-head{display:flex;align-items:center;gap:8px;font-size:15px}
+.chan-tag{font-family:"JetBrains Mono",ui-monospace,monospace;font-weight:600;font-size:12px;padding:2px 7px;border-radius:6px;border:1px solid currentColor}
+.chan-type{color:var(--muted);font-size:13px;margin-left:auto}
 dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:14px}
 dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 dl>div{display:contents}dl>div[hidden]{display:none}
@@ -134,14 +139,11 @@ dl>div{display:contents}dl>div[hidden]{display:none}
     </div>
     <p class="sub" id="cdInfo" hidden></p>
   </div>
-  <div class="card" id="prioCard" hidden>
-    <h2>Was hat Vorrang?</h2>
-    <p class="sub">Kommen Nachrichten kurz nacheinander, bleibt die bevorzugte Art 30 Minuten oben.</p>
-    <div class="choice" role="radiogroup" aria-label="Vorrang">
-      <label><input type="radio" name="priority" value="circle">Circle</label>
-      <label><input type="radio" name="priority" value="channel">Kanal</label>
-    </div>
-    <p class="sub" id="prioMsg"></p>
+  <div class="card" id="chanCard" hidden>
+    <h2>Kanäle</h2>
+    <div id="chanList"></div>
+    <p class="sub">Wichtige Kanäle bleiben wie Circle-Nachrichten 30 Minuten oben, die anderen werden dann übersprungen.</p>
+    <p class="sub" id="chanMsg"></p>
   </div>
   <div class="card">
     <h2>Geräteinfo</h2>

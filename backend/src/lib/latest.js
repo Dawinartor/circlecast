@@ -4,6 +4,7 @@
 // so this is one point read instead of a query over the circle's messages.
 // Announcements are kept apart ("announce-<circleId>"). Deleted with "Circle zurücksetzen" and
 // the circle; the daily cleanup removes it once the message is past the retention period.
+const { odata } = require('@azure/data-tables');
 const { table, getOrNull } = require('./clients');
 const { listMessages } = require('./messages');
 
@@ -34,20 +35,34 @@ async function readLatest(circleId, context) {
   return value;
 }
 
-// The newest channel message of a circle (Patch 76), apart from the circle's own: only the
-// circle's own devices get channels, devices reading along must not. State "latest-ch-<circleId>"
+// The newest message of each channel in a circle (Patch 76, per channel since Patch 78: a device
+// only shows the channels it subscribed to), apart from the circle's own: only the circle's own
+// devices get channels, devices reading along must not. State "latest-ch-<circleId>-<channelId>"
 // { messageKey, text, sentAt, channelId, channelName, channelTag, channelColor }. Never throws.
-const channelKeyOf = (circleId) => `latest-ch-${circleId}`;
+const channelKeyOf = (circleId, channelId) => `latest-ch-${circleId}-${channelId}`;
 async function saveChannelLatest(circleId, value, context) {
   try {
-    await (await table('State')).upsertEntity({ partitionKey: 'state', rowKey: channelKeyOf(circleId), ...value }, 'Replace');
+    await (await table('State')).upsertEntity({ partitionKey: 'state', rowKey: channelKeyOf(circleId, value.channelId), ...value }, 'Replace');
   } catch (err) {
-    context?.warn?.(`Newest channel message of ${circleId} not kept: ${err.message}`);
+    context?.warn?.(`Newest message of channel ${value.channelId} in ${circleId} not kept: ${err.message}`);
   }
 }
-async function readChannelLatest(circleId) {
-  const row = await getOrNull(await table('State'), 'state', channelKeyOf(circleId));
+async function readChannelLatest(circleId, channelId) {
+  const row = await getOrNull(await table('State'), 'state', channelKeyOf(circleId, channelId));
   return row ? { rowKey: row.messageKey, text: row.text, sentAt: row.sentAt, channelId: row.channelId, channelName: row.channelName, channelTag: row.channelTag, channelColor: row.channelColor } : null;
 }
 
-module.exports = { saveLatest, readLatest, keyOf, saveChannelLatest, readChannelLatest, channelKeyOf };
+// Every channel pointer of a circle (also the one per circle from Patch 76), e.g. when the circle goes
+async function deleteChannelLatest(circleId) {
+  const state = await table('State');
+  const prefix = `latest-ch-${circleId}`;
+  const rows = [];
+  const filter = odata`PartitionKey eq 'state' and RowKey ge ${prefix} and RowKey le ${prefix + '-~'}`;
+  for await (const r of state.listEntities({ queryOptions: { filter } })) {
+    const rest = r.rowKey.slice(prefix.length);
+    if (rest === '' || /^-ch-[0-9a-f]+$/.test(rest)) rows.push(r);   // not a circle whose ID only starts the same
+  }
+  for (const r of rows) await state.deleteEntity('state', r.rowKey).catch((err) => { if (err.statusCode !== 404) throw err; });
+}
+
+module.exports = { saveLatest, readLatest, keyOf, saveChannelLatest, readChannelLatest, deleteChannelLatest, channelKeyOf };

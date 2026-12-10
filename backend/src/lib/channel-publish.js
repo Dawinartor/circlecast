@@ -8,16 +8,16 @@
 // after them (dispatch doesn't run then).
 //
 // dispatchChannels() runs in every dispatch run after the circle messages: each candidate is
-// delivered unless one of the circle's devices already got something in this run (it waits for
+// delivered unless one of its subscribers in the circle already got something in this run (it waits for
 // the next one). Only then it becomes a message of the circle (Messages, source "channel",
 // status "sent", in the history for 14 days) and counts against the day.
 const crypto = require('node:crypto');
 const { table, getOrNull } = require('./clients');
-const { getCircle, circleOf } = require('./circles');
+const { getCircle } = require('./circles');
 const { getChannel, getGrant, allGrants } = require('./channels');
 const { createMessage, updateMessage, listMessages } = require('./messages');
 const { berlinParts } = require('./rules');
-const { sendChannelMessage } = require('./delivery');
+const { sendChannelMessage, subscribersOf } = require('./delivery');
 
 const NEXT = 'channel-next-';
 const senderOf = (channelId) => `channel-${channelId}`;   // "from" of a channel message (never a device ID)
@@ -79,8 +79,8 @@ async function dispatchChannels(served, getDevices, context) {
         continue;
       }
       const devices = await getDevices();
-      const home = devices.filter((d) => circleOf(d) === circleId && d.type !== 'guest');
-      if (home.some((d) => served.has(d.rowKey))) {
+      // Only its subscribers count (Patch 78): the others get nothing of it anyway
+      if (subscribersOf(devices, circleId, channel.id).some((d) => served.has(d.rowKey))) {
         context.log(`dispatch deferred channel message of circle ${circleId}`);
         continue;
       }

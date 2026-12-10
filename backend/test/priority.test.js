@@ -21,17 +21,19 @@ const circleMsg = { source: 'member' };
 const guestMsg = { source: 'guest' };
 const channelMsg = { source: 'channel' };
 
-test('rankOf: announcements 4/3, the preferred kind 2, the other 1', () => {
-  const circleFirst = {};
-  const channelFirst = { priority: 'channel' };
-  assert.equal(priority.rankOf(opAnn, circleFirst), 4);
-  assert.equal(priority.rankOf(modAnn, channelFirst), 3);
-  assert.equal(priority.rankOf({ kind: 'instant' }, circleFirst), 3, 'old announcement without "by"');
-  assert.equal(priority.rankOf(circleMsg, circleFirst), 2);
-  assert.equal(priority.rankOf(guestMsg, circleFirst), 2, 'guests belong to the circle');
-  assert.equal(priority.rankOf(channelMsg, circleFirst), 1);
-  assert.equal(priority.rankOf(circleMsg, channelFirst), 1);
-  assert.equal(priority.rankOf(channelMsg, channelFirst), 2);
+test('rankOf: announcements 4/3, circle 2, channels 2 if important, else 1 (Patch 78)', () => {
+  const plain = {};
+  const subs = { channelSubs: JSON.stringify({ 'ch-aaaaaa': { important: true }, 'ch-bbbbbb': { important: false } }) };
+  assert.equal(priority.rankOf(opAnn, plain), 4);
+  assert.equal(priority.rankOf(modAnn, subs), 3);
+  assert.equal(priority.rankOf({ kind: 'instant' }, plain), 3, 'old announcement without "by"');
+  assert.equal(priority.rankOf(circleMsg, plain), 2);
+  assert.equal(priority.rankOf(circleMsg, subs), 2, 'a circle message is never below a channel');
+  assert.equal(priority.rankOf(guestMsg, plain), 2, 'guests belong to the circle');
+  assert.equal(priority.rankOf(channelMsg, plain), 1);
+  assert.equal(priority.rankOf({ source: 'channel', channelId: 'ch-aaaaaa' }, subs), 2, 'important');
+  assert.equal(priority.rankOf({ source: 'channel', channelId: 'ch-bbbbbb' }, subs), 1, 'not important');
+  assert.equal(priority.rankOf({ source: 'channel', channelId: 'ch-aaaaaa' }, { priority: 'channel' }), 1, 'the old setting counts no more');
 });
 
 test('protection times: 60/30/30/0 minutes, from the app settings', (t) => {
@@ -56,9 +58,9 @@ test('decide: every rank against every shown rank, inside and outside the protec
   assert.equal(priority.decide(device, circleMsg, at(60) - 1), 'hold');
   assert.equal(priority.decide(device, circleMsg, at(60)), 'deliver', 'exactly at shownUntil');
   assert.equal(priority.decide({}, channelMsg, at(0)), 'deliver', 'nothing shown yet');
-  // With "channel" first, a circle message is the other kind: held, never dropped
-  const channelFirst = { priority: 'channel', shownRank: 2, shownUntil: new Date(at(30)).toISOString() };
-  assert.equal(priority.decide(channelFirst, circleMsg, at(10)), 'hold');
+  // An important channel on the display: a circle message of the same rank goes through
+  const important = { shownRank: 2, shownUntil: new Date(at(30)).toISOString() };
+  assert.equal(priority.decide(important, circleMsg, at(10)), 'deliver');
 });
 
 test('held place: higher rank wins, on the same rank the newer one', () => {
@@ -228,18 +230,4 @@ test('history shows how many pagers get it later', async (t) => {
   const c = { circle: await getCircle('inner'), body: {}, query: new URLSearchParams(), context: context(), role: 'moderator' };
   const h = (await ACTIONS.overview(c)).jsonBody.history.find((m) => m.text === 'Kaffee?');
   assert.equal(h.held, 2);
-});
-
-// ---------- Setting ----------
-
-test('settings: the device sets its own priority, wrong values and guests refused', async () => {
-  const token = sendToken(env.iot.devices.get('pager-a1').authentication.symmetricKey.primaryKey);
-  const set = (body) => handlers.get('settings')(request({ body }), context());
-  assert.equal((await set({ device: 'pager-a1', token, priority: 'channel' })).jsonBody.priority, 'channel');
-  assert.equal(row('pager-a1').priority, 'channel');
-  assert.equal(row('pager-a2').priority, undefined, 'only the own device');
-  assert.equal((await set({ device: 'pager-a1', token, priority: 'alles' })).status, 400);
-  assert.equal((await set({ device: 'pager-a1', token: 'x'.repeat(16), priority: 'circle' })).status, 403);
-  const status = await handlers.get('status')(request({ body: { device: 'pager-a1', token, details: true } }), context());
-  assert.equal(status.jsonBody.settings.priority, 'channel');
 });

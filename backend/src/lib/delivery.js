@@ -22,6 +22,7 @@ const { saveLatest, saveChannelLatest } = require('./latest');
 const { allMemberships, listenersFor } = require('./memberships');
 const push = require('./push');
 const { decide, rankOf, hold, markShown } = require('./priority');
+const { isSubscribed } = require('./channel-subs');
 const { getMessage, updateMessage } = require('./messages');
 
 const TWIN_ONLY_FROM = '0.6.0';   // first firmware that shows "lastMessage" from a live twin change
@@ -279,14 +280,18 @@ async function deliverToAll(payloadFor, context, { circleId = DEFAULT_CIRCLE, ex
   };
 }
 
-// A channel message (Patch 76) to the circle's own devices only: no listeners, no guests. Pagers
-// show the channel's tag and colour (the same field as another circle's, firmware v0.6.0 on), the
-// app gets the channel in the push. msg: its Messages row (source "channel", channelTag, ...).
+// The circle's own devices that subscribed to the channel (Patch 78)
+const subscribersOf = (rows, circleId, channelId) => rows.filter((d) => circleOf(d) === circleId && d.type !== 'guest' && isSubscribed(d, channelId));
+
+// A channel message (Patch 76) to the circle's own devices that subscribed to the channel
+// (Patch 78): no listeners, no guests. Pagers show the channel's tag and colour (the same field
+// as another circle's, firmware v0.6.0 on), the app gets the channel in the push.
+// msg: its Messages row (source "channel", channelId, channelTag, ...).
 // Returns { delivered, recipients, held, dropped, twins, reachedIds }.
 async function sendChannelMessage(msg, channel, context, { devices } = {}) {
   const circleId = circleOf(msg);
   const rows = devices ?? (await deviceRows());
-  const members = rows.filter((d) => circleOf(d) === circleId && d.type !== 'guest');
+  const members = subscribersOf(rows, circleId, channel.id);
   const now = Date.now();
   const id = `${now}-${msg.rowKey}`;
   const mark = { tag: channel.tag, color: channel.color };
@@ -342,6 +347,7 @@ async function deliverHeld(device, held, context) {
 }
 
 module.exports = {
+  subscribersOf,
   ALL_CIRCLES, TWIN_ONLY_FROM, INSTANT_SECONDS,
   deliverTo, deliverToAll, deliverHeld, sendChannelMessage, deviceRows, pairedDeviceIds, recipientsFor, storeLastMessage, sendCircleMessage, versionAtLeast,
 };

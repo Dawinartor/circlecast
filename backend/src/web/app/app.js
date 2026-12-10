@@ -304,9 +304,8 @@ async function renderSettings() {
   $('quietHours').textContent = !st ? '' : st.quietFrom === st.quietUntil ? 'Nachtruhe ist ausgeschaltet' : 'Nachtruhe ' + st.quietFrom + '–' + st.quietUntil + ' Uhr';
   const parts = read(STANDBY, ['logo', 'clock']);
   for (const c of document.querySelectorAll('input[name="standbyPart"]')) c.checked = parts.includes(c.value);
-  // What stays on top (Patch 75/76): only once the circle gets channel messages
-  $('prioCard').hidden = !(status && status.channelsActive);
-  for (const r of document.querySelectorAll('input[name="priority"]')) r.checked = r.value === ((status && status.settings && status.settings.priority) || 'circle');
+  // The circle's channels to subscribe to (Patch 78): only once the circle has some
+  renderChannels();
   // The circle's countdown (Patch 74): only choosable while one runs
   const cd = status && status.countdown;
   $('cdPart').disabled = !cd && !$('cdPart').checked;
@@ -339,18 +338,70 @@ for (const c of document.querySelectorAll('input[name="standbyPart"]')) {
     write(STANDBY, [...document.querySelectorAll('input[name="standbyPart"]:checked')].map((x) => x.value));
   });
 }
-for (const r of document.querySelectorAll('input[name="priority"]')) {
-  r.addEventListener('change', async () => {
-    $('prioMsg').textContent = 'Wird gespeichert …';
-    try {
-      const { res, data } = await call('settings', { body: { priority: r.value } });
-      if (res.ok && status && status.settings) status.settings.priority = data.priority;
-      $('prioMsg').textContent = res.ok ? 'Gespeichert' : (data && data.error) || 'Speichern fehlgeschlagen.';
-      if (res.ok) refresh();   // the newest message may be another one now
-    } catch (err) {
-      if (err.message !== 'gone') $('prioMsg').textContent = 'Keine Verbindung.';
+// ---------- Channels (Patch 78) ----------
+// One row per channel the circle turned on: subscribed, and if so important
+let savingChannel = false;
+function renderChannels() {
+  const list = (status && status.channels) || [];
+  $('chanCard').hidden = !list.length;
+  if (savingChannel) return;
+  const box = $('chanList');
+  box.replaceChildren();
+  for (const c of list) {
+    const row = document.createElement('div');
+    row.className = 'chan';
+    const head = document.createElement('div');
+    head.className = 'chan-head';
+    if (c.tag) {
+      const tag = document.createElement('span');
+      tag.className = 'chan-tag';
+      tag.textContent = c.tag;
+      if (c.color) tag.style.color = c.color;
+      head.append(tag);
     }
-  });
+    const name = document.createElement('span');
+    name.textContent = c.name;
+    const type = document.createElement('span');
+    type.className = 'chan-type';
+    type.textContent = c.type === 'rss' ? 'Feed' : 'Text';
+    head.append(name, type);
+    const choice = document.createElement('div');
+    choice.className = 'choice';
+    choice.setAttribute('role', 'group');
+    choice.setAttribute('aria-label', c.name);
+    const sub = toggle('Abonniert', c.subscribed);
+    const imp = toggle('Wichtig', c.important);
+    imp.input.disabled = !c.subscribed;
+    const save = () => saveChannel(c, sub.input.checked, sub.input.checked && imp.input.checked);
+    sub.input.addEventListener('change', () => { imp.input.disabled = !sub.input.checked; if (!sub.input.checked) imp.input.checked = false; save(); });
+    imp.input.addEventListener('change', save);
+    choice.append(sub.label, imp.label);
+    row.append(head, choice);
+    box.append(row);
+  }
+}
+function toggle(text, checked) {
+  const label = document.createElement('label');
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.checked = Boolean(checked);
+  label.append(input, text);
+  return { label, input };
+}
+async function saveChannel(c, subscribed, important) {
+  savingChannel = true;
+  $('chanMsg').textContent = 'Wird gespeichert …';
+  try {
+    const { res, data } = await call('settings', { body: { channels: { [c.id]: { subscribed, important } } } });
+    if (res.ok && status) status.channels = data.channels;
+    $('chanMsg').textContent = res.ok ? 'Gespeichert' : (data && data.error) || 'Speichern fehlgeschlagen.';
+    if (res.ok) refresh();   // the newest message may be another one now
+  } catch (err) {
+    if (err.message !== 'gone') $('chanMsg').textContent = 'Keine Verbindung.';
+  } finally {
+    savingChannel = false;
+    renderChannels();
+  }
 }
 $('leave').addEventListener('click', async () => {
   if (!confirm('Circle verlassen? Für einen neuen Beitritt brauchst du wieder eine PIN.')) return;

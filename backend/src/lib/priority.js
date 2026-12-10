@@ -3,8 +3,9 @@
 // Ranks (concept: claude/ideen-kanaele.md)
 //   4  announcement of the operator
 //   3  announcement of a moderator
-//   2  the kind of message the device prefers (Devices.priority "circle", the default, or "channel")
-//   1  the other kind ("circle" = everything from the circle's queue, "channel" from Patch 76 on)
+//   2  a message of the circle (queue, guests) and a channel the device marked as important
+//   1  a channel the device subscribed to without marking it important (Patch 78,
+//      lib/channel-subs.js; until then Devices.priority chose between circle and channels)
 // A message keeps the display for a protection time: rank 4 60 min, 3 30 min, 2 30 min, 1 none
 // (app settings PROTECT_OPERATOR_MIN, PROTECT_MOD_MIN, PROTECT_PRIORITY_MIN). Within it, only a
 // message of the same or a higher rank gets through; a lower one is held back (one place per
@@ -12,11 +13,9 @@
 // once the time is over. Channel messages are dropped for that device instead of held.
 //
 // Only pagers: app and Home Assistant show a list and get everything at once.
-// Devices fields: priority, shownRank, shownUntil, heldMessage (JSON { circleId, rowKey, rank }).
+// Devices fields: shownRank, shownUntil, heldMessage (JSON { circleId, rowKey, rank }).
 const { table, getOrNull } = require('./clients');
-
-const PRIORITIES = ['circle', 'channel'];
-const DEFAULT_PRIORITY = 'circle';
+const { isImportant } = require('./channel-subs');
 
 function minutes(name, fallback) {
   const v = Number(process.env[name]);
@@ -33,12 +32,12 @@ function protectMinutes(rank) {
 
 const isAnnouncement = (msg) => msg.kind === 'instant';
 const kindOf = (msg) => (msg.source === 'channel' ? 'channel' : 'circle');
-const priorityOf = (device) => (PRIORITIES.includes(device?.priority) ? device.priority : DEFAULT_PRIORITY);
 
 // Rank of a message for this device. Announcements without "by" (before Patch 72a) count as the moderator's.
 function rankOf(msg, device) {
   if (isAnnouncement(msg)) return msg.by === 'operator' ? 4 : 3;
-  return kindOf(msg) === priorityOf(device) ? 2 : 1;
+  if (kindOf(msg) === 'channel') return isImportant(device, msg.channelId) ? 2 : 1;
+  return 2;
 }
 
 // "deliver", "hold" or "drop" for a pager. now: ms.
@@ -120,7 +119,7 @@ async function takeHeld(row, now = Date.now()) {
 
 // The message an app or Home Assistant shows as "the latest" (Patch 76), like a pager would:
 // the newest, unless an older one of a higher rank arrived less than its protection time before.
-// cands: [{ sentAt, msg }] (msg: { source, kind }). Returns one of them or null.
+// cands: [{ sentAt, msg }] (msg: { source, kind, channelId }). Returns one of them or null.
 function pickForDisplay(cands, device) {
   const list = cands.filter(Boolean).sort((a, b) => String(b.sentAt).localeCompare(String(a.sentAt)));
   let pick = list[0] ?? null;
@@ -131,4 +130,4 @@ function pickForDisplay(cands, device) {
   return pick;
 }
 
-module.exports = { pickForDisplay, PRIORITIES, DEFAULT_PRIORITY, protectMinutes, rankOf, decide, shownFields, parseHeld, better, markShown, hold, takeHeld, priorityOf };
+module.exports = { pickForDisplay, protectMinutes, rankOf, decide, shownFields, parseHeld, better, markShown, hold, takeHeld };

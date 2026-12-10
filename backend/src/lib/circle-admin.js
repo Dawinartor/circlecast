@@ -14,7 +14,7 @@ const crypto = require('node:crypto');
 const { table, registry, getOrNull } = require('./clients');
 const { listMessages, getMessage, createMessage, updateMessage, deleteMessage, sourceOf } = require('./messages');
 const { allMemberships, listenersFor } = require('./memberships');
-const { deliverToAll, sendCircleMessage, INSTANT_SECONDS, deviceRows } = require('./delivery');
+const { deliverToAll, sendCircleMessage, INSTANT_SECONDS, deviceRows, subscribersOf } = require('./delivery');
 const { removeDevice, unpairDevices, onlineFromSeen } = require('./devices');
 const { loadManifest, firmwareInfo } = require('./firmware');
 const { queryTwins, cached } = require('./twins');
@@ -171,7 +171,7 @@ async function overview(c) {
       guests: await listGuests(circle.id),   // guest send links that still work (Patch 73)
       // Channels the operator granted this circle (Patch 76), with the moderator's choice
       channelsAllowed: circle.channelsAllowed,
-      channels: circle.channelsAllowed ? await circleChannels(circle.id) : [],
+      channels: circle.channelsAllowed ? await circleChannels(circle.id, rows) : [],
       channelsMaxActive: channelsLib.MAX_ACTIVE,
       release: manifest ? { version: manifest.version, createdAt: manifest.createdAt ?? null, chips: Object.keys(manifest.builds) } : null,
       queue: ordered.map((m, i) => ({ ...shown(m), eta: etas[i].eta })),
@@ -444,13 +444,15 @@ async function pairingStatus(c) {
 
 // ---------- Channels ----------
 
-// Granted channels of the circle: { id, name, tag, color, status, maxPerDay, perDay, sentToday }
-async function circleChannels(circleId) {
+// Granted channels of the circle: { id, name, tag, color, status, maxPerDay, perDay, sentToday,
+// subscribers }. subscribers (Patch 78): how many of the circle's devices get it, never which.
+async function circleChannels(circleId, rows = []) {
   const list = [];
   for (const g of await channelsLib.grantsFor(circleId)) {
     const ch = await channelsLib.getChannel(g.channelId);
     if (!ch) continue;
-    list.push({ id: ch.id, name: ch.name, tag: ch.tag, color: ch.color, status: ch.status, maxPerDay: g.maxPerDay, perDay: g.perDay, sentToday: await channelSentToday(circleId, ch.id) });
+    list.push({ id: ch.id, name: ch.name, tag: ch.tag, color: ch.color, status: ch.status, maxPerDay: g.maxPerDay, perDay: g.perDay, sentToday: await channelSentToday(circleId, ch.id),
+      subscribers: subscribersOf(rows, circleId, ch.id).length });
   }
   return list.sort((a, b) => a.name.localeCompare(b.name));
 }

@@ -203,6 +203,19 @@ async function setPerDay(circleId, channelId, perDay) {
   return { grant: { ...grant, perDay: n } };
 }
 
+// The channels a device of the circle can subscribe to (Patch 78): granted, turned on by the
+// moderator (perDay > 0), channels allowed for the circle. Paused channels too, so a device's
+// choice doesn't vanish while the operator pauses one. [{ id, name, tag, color, type }]
+async function activeChannelsFor(circle) {
+  if (!circle?.channelsAllowed) return [];
+  const list = [];
+  for (const g of (await grantsFor(circle.id)).filter((x) => x.perDay > 0)) {
+    const ch = await getChannel(g.channelId);
+    if (ch) list.push({ id: ch.id, name: ch.name, tag: ch.tag, color: ch.color, type: ch.type });
+  }
+  return list;
+}
+
 async function removeCircleGrants(circleId) {
   const grants = await table('ChannelGrants');
   for (const g of await grantsFor(circleId)) await grants.deleteEntity(circleId, g.channelId).catch((err) => { if (err.statusCode !== 404) throw err; });
@@ -211,5 +224,5 @@ async function removeCircleGrants(circleId) {
 module.exports = {
   MAX_PER_DAY, MAX_ACTIVE, TYPES, RULE_KEYS, parseRules, validateSource,
   listChannels, getChannel, createChannel, updateChannel, deleteChannel,
-  allGrants, grantsFor, getGrant, setGrant, setPerDay, removeCircleGrants,
+  allGrants, grantsFor, getGrant, setGrant, setPerDay, removeCircleGrants, activeChannelsFor,
 };
