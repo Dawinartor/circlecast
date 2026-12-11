@@ -147,6 +147,13 @@ button.icon:disabled{opacity:.3}
 dialog{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:0;width:min(92vw,380px)}
 dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog input{color-scheme:dark}
+.iconpick{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.iconpick button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px;min-height:0;background:transparent;border:1px solid var(--line);border-radius:10px;color:var(--muted);font-size:11px;font-weight:500}
+.iconpick button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.iconpick button[aria-checked="true"]{border-color:var(--teal);color:var(--fg)}
+.nick{font-weight:600;font-family:system-ui,sans-serif;margin-right:6px}
+.nick+.devid{font-size:12px;color:var(--muted)}
+
 .tag{display:inline-block;font:600 12px/1.6 ui-monospace,monospace;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--soft);cursor:pointer;vertical-align:middle}
 .tag:active{border-color:var(--fg)}
 button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px;font-weight:400;text-decoration:underline;cursor:pointer}
@@ -383,6 +390,19 @@ h1 .badge{font-size:12px;vertical-align:4px;margin-left:8px}
 </div>
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
+<!-- Nickname and icon of a device (Patch 81): only for this list -->
+<dialog id="labelDialog">
+  <form method="dialog" class="form">
+    <b>Gerät benennen</b>
+    <div class="meta" id="labelId"></div>
+    <label class="meta" for="labelName">Nickname</label>
+    <input id="labelName" maxlength="24" autocomplete="off" placeholder="z. B. Küche">
+    <div class="meta">Symbol</div>
+    <div class="iconpick" id="labelIcons" role="radiogroup" aria-label="Symbol"></div>
+    <button id="labelSave" value="save">Speichern</button>
+    <button class="ghost wide" value="cancel">Abbrechen</button>
+  </form>
+</dialog>
 <dialog id="parkDialog">
   <form method="dialog" class="form">
     <b id="parkTitle">Nachricht vormerken</b>
@@ -510,8 +530,13 @@ const ICONS = {
   park: ['M12 3a9 9 0 1 0 0.01 0z', 'M12 7v5l3 2'],   // clock: "for later"
   release: ['M8 5l11 7-11 7z'],
   sendNow: ['M21 3L3 10.5l7 3 3 7.5z', 'M10 13.5L21 3'],
-  app: ['M7 3h10v18H7z', 'M11 18h2'],                          // phone: the CircleCast app
+  phone: ['M7 3h10v18H7z', 'M11 18h2'],                        // Smartphone (the app on a phone)
+  laptop: ['M5 6h14v9H5z', 'M3 18h18'],                        // Laptop (the app in a browser)
+  tablet: ['M5 3h14v18H5z', 'M11 18h2'],                       // Tablet
+  pager: ['M12 3.5a8.5 8.5 0 1 0 .01 0z', 'M12 9a3 3 0 1 0 .01 0z'],   // round pager
+  edit: ['M4 20h4L19 9l-4-4L4 16z', 'M13.5 6.5l4 4'],          // pencil: nickname and icon
   ha: ['M4 11l8-7 8 7', 'M6 9.5V20h12V9.5', 'M10 20v-5h4v5'],   // house: Home Assistant
+  app: ['M7 3h10v18H7z', 'M11 18h2'],                          // phone: the CircleCast app
 };
 const KIND_LABELS = { app: 'App', ha: 'Home Assistant' };
 $('queueGear').append(svgIcon('gear'));
@@ -547,15 +572,8 @@ function renderDevices() {
     const dot = el('span', 'dot ' + (d.connected === null ? '' : d.connected ? 'on' : 'off'));
     dot.title = d.connected === null ? 'Status unbekannt' : d.connected ? 'online' : 'offline';
     const main = el('div', 'grow');
-    const title = el('div', 'title id');
-    if (KIND_LABELS[d.type]) {
-      // Pagers have no icon; the app and Home Assistant are marked
-      const kind = el('span', 'kind');
-      kind.title = KIND_LABELS[d.type];
-      kind.append(svgIcon(d.type));
-      title.append(kind);
-    }
-    title.append(d.deviceId);
+    const title = el('div', 'title');
+    title.append(deviceName(d));   // icon, nickname and ID (Patch 81)
     if (d.sentToday >= data.rules.maxPerDay) {
       // The badge itself resets the limit: no extra button that only sometimes exists
       const limit = el('button', 'badge action', 'Tageslimit erreicht');
@@ -569,6 +587,7 @@ function renderDevices() {
 
     const icons = el('div', 'icons');
     icons.append(
+      iconButton('edit', 'Benennen', '', () => openLabelDialog(d)),
       iconButton('remove', 'Entfernen', 'danger', (b) => removeDevice(d, b)),
     );
     row.append(dot, main, icons);
@@ -584,6 +603,50 @@ function renderDevices() {
     box.append(row);
   }
 }
+
+// ---------- Nickname and icon (Patch 81): only in the device lists of operator and moderator ----------
+const DEVICE_ICONS = { phone: 'Smartphone', laptop: 'Laptop', tablet: 'Tablet', ha: 'Home Assistant', pager: 'Pager' };
+const iconOf = (d) => (DEVICE_ICONS[d.icon] ? d.icon : d.type === 'app' ? 'phone' : d.type === 'ha' ? 'ha' : 'pager');
+// Icon, nickname (if any) and the device ID
+function deviceName(d) {
+  const t = el('span');
+  const k = el('span', 'kind');
+  k.title = DEVICE_ICONS[iconOf(d)];
+  k.append(svgIcon(iconOf(d)));
+  t.append(k);
+  if (d.nickname) t.append(el('span', 'nick', d.nickname), el('span', 'id devid', d.deviceId));
+  else t.append(el('span', 'id', d.deviceId));
+  return t;
+}
+function openLabelDialog(d) {
+  const dialog = $('labelDialog');
+  $('labelId').textContent = d.deviceId;
+  $('labelName').value = d.nickname || '';
+  let icon = iconOf(d);
+  const box = $('labelIcons');
+  const paint = () => box.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.icon === icon)));
+  box.replaceChildren(...Object.entries(DEVICE_ICONS).map(([key, label]) => {
+    const b = el('button');
+    b.type = 'button';
+    b.dataset.icon = key;
+    b.setAttribute('role', 'radio');
+    b.append(svgIcon(key), label === 'Home Assistant' ? 'HA' : label);
+    b.title = label;
+    b.addEventListener('click', () => { icon = key; paint(); });
+    return b;
+  }));
+  paint();
+  dialog.onclose = async () => {
+    if (dialog.returnValue !== 'save') return;
+    const { res, body } = await saveLabel(d, { nickname: $('labelName').value, icon });
+    toast(res.ok ? 'Gespeichert' : body.error || 'Speichern fehlgeschlagen');
+    if (res.ok) load();
+  };
+  dialog.returnValue = '';
+  dialog.showModal();
+  $('labelName').focus();
+}
+const saveLabel = (d, patch) => api('device-label', { body: JSON.stringify({ deviceId: d.deviceId, ...patch }) });
 
 // ---------- Status ----------
 // The moderator only sees whether CircleCast runs; the details are the operator's

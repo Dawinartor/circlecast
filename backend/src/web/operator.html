@@ -113,6 +113,17 @@ label.field{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(
 .attn a{color:var(--fg)}
 .kind svg,.icon svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .kind{display:inline-flex;vertical-align:-3px;margin-right:6px;color:var(--muted)}
+dialog{background:var(--card);color:var(--fg);border:1px solid var(--line2);border-radius:14px;padding:0;width:min(92vw,380px)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog .form{padding:16px;display:flex;flex-direction:column;gap:10px}
+button.wide{width:100%}
+.iconpick{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.iconpick button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px;min-height:0;background:transparent;border:1px solid var(--line2);border-radius:10px;color:var(--muted);font-size:11px;font-weight:500}
+.iconpick button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.iconpick button[aria-checked="true"]{border-color:var(--amber);color:var(--fg)}
+.nick{font-weight:600;font-family:system-ui,sans-serif;margin-right:6px}
+.nick+.devid{font-size:12px;color:var(--muted)}
+
 button.icon{width:32px;height:32px;min-height:0;padding:0;display:inline-grid;place-items:center;background:transparent;border:1px solid var(--line2);color:var(--soft)}
 button.icon:hover{color:var(--fg);border-color:var(--fg)}
 button.icon.danger:hover{color:var(--err);border-color:var(--err)}
@@ -274,6 +285,20 @@ button.icon.danger:hover{color:var(--err);border-color:var(--err)}
 </main>
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
+<!-- Nickname and icon of a device (Patch 81): only for this list -->
+<dialog id="labelDialog">
+  <form method="dialog" class="form">
+    <b>Gerät benennen</b>
+    <div class="meta" id="labelId"></div>
+    <label class="meta" for="labelName">Nickname</label>
+    <input id="labelName" maxlength="24" autocomplete="off" placeholder="z. B. Küche">
+    <div class="meta">Symbol</div>
+    <div class="iconpick" id="labelIcons" role="radiogroup" aria-label="Symbol"></div>
+    <button id="labelSave" value="save">Speichern</button>
+    <button class="ghost wide" value="cancel">Abbrechen</button>
+  </form>
+</dialog>
+
 <script>
 const KEY_STORE = 'circlecast-admin-key';   // same key as the old admin page; the moderator page reads it for "Moderieren"
 const TZ = 'Europe/Berlin';
@@ -318,6 +343,11 @@ const ICONS = {
   copy: ['M9 9h10v10H9z', 'M15 9V5H5v10h4'],
   app: ['M7 3h10v18H7z', 'M11 18h2'],
   ha: ['M4 11l8-7 8 7', 'M6 9.5V20h12V9.5', 'M10 20v-5h4v5'],
+  phone: ['M7 3h10v18H7z', 'M11 18h2'],                        // Smartphone (the app on a phone)
+  laptop: ['M5 6h14v9H5z', 'M3 18h18'],                        // Laptop (the app in a browser)
+  tablet: ['M5 3h14v18H5z', 'M11 18h2'],                       // Tablet
+  pager: ['M12 3.5a8.5 8.5 0 1 0 .01 0z', 'M12 9a3 3 0 1 0 .01 0z'],   // round pager
+  edit: ['M4 20h4L19 9l-4-4L4 16z', 'M13.5 6.5l4 4'],          // pencil: nickname and icon
 };
 const KIND_LABELS = { app: 'App', ha: 'Home Assistant' };
 function svgIcon(name) {
@@ -333,6 +363,50 @@ function iconButton(name, label, cls, onClick) {
   b.addEventListener('click', () => onClick(b));
   return b;
 }
+
+// ---------- Nickname and icon (Patch 81): only in the device lists of operator and moderator ----------
+const DEVICE_ICONS = { phone: 'Smartphone', laptop: 'Laptop', tablet: 'Tablet', ha: 'Home Assistant', pager: 'Pager' };
+const iconOf = (d) => (DEVICE_ICONS[d.icon] ? d.icon : d.type === 'app' ? 'phone' : d.type === 'ha' ? 'ha' : 'pager');
+// Icon, nickname (if any) and the device ID
+function deviceName(d) {
+  const t = el('span');
+  const k = el('span', 'kind');
+  k.title = DEVICE_ICONS[iconOf(d)];
+  k.append(svgIcon(iconOf(d)));
+  t.append(k);
+  if (d.nickname) t.append(el('span', 'nick', d.nickname), el('span', 'id devid', d.deviceId));
+  else t.append(el('span', 'id', d.deviceId));
+  return t;
+}
+function openLabelDialog(d) {
+  const dialog = $('labelDialog');
+  $('labelId').textContent = d.deviceId;
+  $('labelName').value = d.nickname || '';
+  let icon = iconOf(d);
+  const box = $('labelIcons');
+  const paint = () => box.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.icon === icon)));
+  box.replaceChildren(...Object.entries(DEVICE_ICONS).map(([key, label]) => {
+    const b = el('button');
+    b.type = 'button';
+    b.dataset.icon = key;
+    b.setAttribute('role', 'radio');
+    b.append(svgIcon(key), label === 'Home Assistant' ? 'HA' : label);
+    b.title = label;
+    b.addEventListener('click', () => { icon = key; paint(); });
+    return b;
+  }));
+  paint();
+  dialog.onclose = async () => {
+    if (dialog.returnValue !== 'save') return;
+    const { res, body } = await saveLabel(d, { nickname: $('labelName').value, icon });
+    toast(res.ok ? 'Gespeichert' : body.error || 'Speichern fehlgeschlagen');
+    if (res.ok) load();
+  };
+  dialog.returnValue = '';
+  dialog.showModal();
+  $('labelName').focus();
+}
+const saveLabel = (d, patch) => api('device-label', { circleId: d.circleId, deviceId: d.deviceId, ...patch });
 
 // ---------- Helpers on the data ----------
 const circleById = (id) => data.circles.find((c) => c.id === id);
@@ -717,7 +791,7 @@ function renderDevices() {
     const tr = el('tr');
     const c = circleById(d.circleId) || { rules: { maxPerDay: '?' } };
     const name = el('td'); const row = el('div', 'row'); row.style.flexWrap = 'nowrap';
-    row.append(dotFor(d.connected), deviceTitle(d));
+    row.append(dotFor(d.connected), deviceName(d));   // the device list: icon, nickname and ID (Patch 81)
     if (d.listen === '*') row.append(el('span', 'pill all', 'ALLE'));
     else if (d.listen && d.listen.length) row.append(el('span', 'pill neutral', '+' + d.listen.length));
     if (d.enabled === false) row.append(el('span', 'pill amber', 'gesperrt'));
@@ -749,7 +823,9 @@ function renderDevices() {
     const fwTd = el('td', 'meta', d.firmware && d.firmware.version ? d.firmware.version : st.kind === 'none' ? '–' : '?');
     if (st.badge) { fwTd.append(' '); fwTd.append(el('span', 'pill ' + st.cls, st.badge)); }
     const act = el('td');
-    act.append(iconButton('remove', 'Entfernen', 'danger', (b) => removeDevice(d, b)));
+    const actRow = el('div', 'row'); actRow.style.flexWrap = 'nowrap'; actRow.style.gap = '6px';
+    actRow.append(iconButton('edit', 'Benennen', '', () => openLabelDialog(d)), iconButton('remove', 'Entfernen', 'danger', (b) => removeDevice(d, b)));
+    act.append(actRow);
     tr.append(name, circleTd, allTd, today, fwTd, act);
     return tr;
   }));

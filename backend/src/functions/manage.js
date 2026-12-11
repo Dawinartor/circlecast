@@ -20,6 +20,7 @@
 //   POST /api/manage/instant          { text }    show an announcement on all pagers right now, for 3 minutes
 //   POST /api/manage/reset-limit      { deviceId }  give a pager its full daily limit again
 //   POST /api/manage/remove           { deviceId }  remove a pager from the circle (remote reset, IoT Hub + table)
+//   POST /api/manage/device-label     { deviceId, nickname?, icon? }  nickname and icon in the device lists only (Patch 81)
 //   POST /api/manage/reset            { scope: "pagers" | "circle", confirm }  remove all pagers, or reset the whole circle
 //   POST /api/manage/pairing          a PIN for "Pager hinzufügen" (same as POST /api/pairing)
 //   POST /api/manage/pairing-status   { pin }  used yet? (same as GET /api/pairing/{pin})

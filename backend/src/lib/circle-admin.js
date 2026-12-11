@@ -129,6 +129,7 @@ async function overview(c) {
       deviceId: d.rowKey,
       type,
       createdAt: d.createdAt,
+      ...labelOf(d),   // nickname and icon (Patch 81)
       connected,
       enabled: type === 'pager' ? state?.enabled ?? null : true,
       sentToday: await sentTodayCount(d.rowKey),
@@ -402,6 +403,38 @@ async function resetLimit(c) {
   );
   c.context.log(`${who(c)} reset the daily limit of ${device.rowKey}`);
   return { jsonBody: { ok: true } };
+}
+
+// Nickname and icon of a device (Patch 81), only for the device lists of the operator and the
+// moderator page: never on the display, the send page or in the app. One value, both can set it.
+const NICKNAME_MAX = 24;
+const DEVICE_ICONS = ['phone', 'laptop', 'tablet', 'ha', 'pager'];
+const defaultIcon = (type) => ({ app: 'phone', ha: 'ha' })[type] || 'pager';
+const labelOf = (d) => ({
+  nickname: d.nickname || '',
+  icon: DEVICE_ICONS.includes(d.icon) ? d.icon : defaultIcon(d.type || 'pager'),
+});
+
+// { deviceId, nickname?, icon? }: "" removes the nickname, the icon "" goes back to the default
+async function deviceLabel(c) {
+  const device = await ownDevice(c);
+  if (!device) return NO_DEVICE;
+  const patch = {};
+  if (c.body.nickname !== undefined) {
+    const nickname = String(c.body.nickname ?? '').replace(/\s+/g, ' ').trim();
+    if ([...nickname].length > NICKNAME_MAX) return { status: 400, jsonBody: { error: `Der Nickname hat höchstens ${NICKNAME_MAX} Zeichen.` } };
+    if (/[\u0000-\u001f\u007f]/.test(nickname)) return { status: 400, jsonBody: { error: 'Der Nickname enthält ungültige Zeichen.' } };
+    patch.nickname = nickname;
+  }
+  if (c.body.icon !== undefined) {
+    const icon = String(c.body.icon ?? '');
+    if (icon && !DEVICE_ICONS.includes(icon)) return { status: 400, jsonBody: { error: 'Dieses Symbol gibt es nicht.' } };
+    patch.icon = icon;
+  }
+  if (!Object.keys(patch).length) return { status: 400, jsonBody: { error: 'Nichts zu speichern.' } };
+  await (await table('Devices')).updateEntity({ partitionKey: 'device', rowKey: device.rowKey, ...patch }, 'Merge');
+  c.context.log(`${who(c)} set ${Object.keys(patch).join(' and ')} of ${device.rowKey}`);
+  return { jsonBody: { ok: true, ...labelOf({ ...device, ...patch }) } };
 }
 
 // Removes a device from the circle, e.g. before a pager is given away (see lib/devices.js)
@@ -707,6 +740,7 @@ const ACTIONS = {
   park,
   unpark,
   'reset-limit': resetLimit,
+  'device-label': deviceLabel,
   remove,
   reset,
   pairing,
@@ -718,4 +752,5 @@ const ACTIONS = {
   'channel-post': channelPost, 'channel-preview': channelPreview,
 };
 
-module.exports = { ACTIONS, ADMIN_SENDER, firmwareRows, firmwareStates, INSTANT_SECONDS };
+module.exports = {
+  labelOf, DEVICE_ICONS, NICKNAME_MAX, ACTIONS, ADMIN_SENDER, firmwareRows, firmwareStates, INSTANT_SECONDS };

@@ -24,7 +24,7 @@ const CircleLayout = require('../web/shared/circle-layout');
 const {
   DEFAULT_CIRCLE, circleOf, getCircle, listCircles, saveCircle, appsAllowed, createCircle, deleteCircleRow,
 } = require('./circles');
-const { ADMIN_SENDER, INSTANT_SECONDS, firmwareStates } = require('./circle-admin');
+const { ADMIN_SENDER, INSTANT_SECONDS, firmwareStates, labelOf } = require('./circle-admin');
 
 const IOT_DAILY = 8000;     // IoT Hub free tier: messages per UTC day
 const IOT_WARN = 0.75;      // the operator page warns from here
@@ -74,6 +74,7 @@ async function view({ query, context }) {
       circleId: circleOf(d),
       listen: await listenOf(d, rows),   // "*" or the circle IDs it reads along in (Patch 72b)
       createdAt: d.createdAt ?? null,
+      ...labelOf(d),   // nickname and icon (Patch 81), set here or on the moderator page
       connected: type === 'pager' ? state?.connected ?? null : onlineFromSeen(d),
       enabled: type === 'pager' ? state?.enabled ?? null : true,
       sentToday: await sentTodayCount(d.rowKey),
