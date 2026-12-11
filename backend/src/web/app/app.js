@@ -155,7 +155,12 @@ function drawStandby(canvas) {
   };
   const muted = '#9a978e';
   if (row.clock) line(now.toLocaleTimeString('de-DE', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }), row.clock, row.clockFont === 48 ? 40 : 28, '#fff');
-  if (row.date) line(now.toLocaleDateString('de-DE', { timeZone: TZ, day: '2-digit', month: '2-digit' }) + '.', row.date, 18, row.clock || row.value ? muted : '#fff');
+  // Day, month and year as "11.12.2026", built from the parts: browsers differ in the trailing dot
+  if (row.date) {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('de-DE', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric' })
+      .formatToParts(now).map((x) => [x.type, x.value]));
+    line(p.day + '.' + p.month + '.' + p.year, row.date, 18, row.clock || row.value ? muted : '#fff');
+  }
   if (row.value) {
     line(value, row.value, 18, '#fff');
     line(cd.label, row.label, 13, muted);

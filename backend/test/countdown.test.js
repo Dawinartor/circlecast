@@ -100,6 +100,7 @@ test('send page: status carries the running countdown, the standby takes "countd
   const token = sendToken(env.iot.devices.get('pager-o1').authentication.symmetricKey.primaryKey);
   const status = await handlers.get('status')(request({ body: { device: 'pager-o1', token, details: true } }), context());
   assert.deepEqual(status.jsonBody.countdown, { label: 'Silvester', date: '2026-12-31', days: 25 });
+  assert.equal(status.jsonBody.device.circle, 'Only One Coffee', 'Geräteinfo shows the circle (Patch 83)');
   const standby = await handlers.get('standby')(request({ body: { device: 'pager-o1', token, parts: ['countdown', 'logo'], clock: '24h', date: 'short', brightness: 20 } }), context());
   assert.deepEqual(standby.jsonBody.standby.parts, ['logo', 'countdown']);
   assert.deepEqual(env.iot.desired('pager-o1').standby.parts, ['logo', 'countdown']);

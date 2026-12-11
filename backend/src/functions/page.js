@@ -190,6 +190,7 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
       <h2>Geräteinfo</h2>
       <dl>
         <dt>Status</dt><dd id="infoState"></dd>
+        <dt>Circle</dt><dd id="infoCircle"></dd>
         <dt>Geräte-ID</dt><dd id="infoId" class="mono"></dd>
         <dt>WLAN</dt><dd id="infoWifi"></dd>
         <dt>Firmware</dt><dd id="infoFirmware"></dd>
@@ -322,6 +323,7 @@ function renderSettings() {
   $('infoFirmware').textContent = d.firmware || 'noch unbekannt';
   $('infoPaired').textContent = d.pairedAt ? date(d.pairedAt) : 'unbekannt';
   $('infoId').textContent = d.deviceId;
+  $('infoCircle').textContent = d.circle || 'unbekannt';
 }
 
 const guest = () => state && state.device.type === 'guest';

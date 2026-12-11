@@ -155,6 +155,7 @@ async function statusFor(deviceId, sender, { details = false } = {}) {
     quietUntil: RULES.quietUntil,
   };
   Object.assign(status.device, {
+    circle: circle.name,   // the home circle's name for "Geräteinfo" (Patch 83)
     pairedAt: sender.createdAt ?? null,
     wifi: info.wifi,
     firmware: info.firmware,
