@@ -151,6 +151,14 @@ dialog input{color-scheme:dark}
 .iconpick button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px;min-height:0;background:transparent;border:1px solid var(--line);border-radius:10px;color:var(--muted);font-size:11px;font-weight:500}
 .iconpick button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .iconpick button[aria-checked="true"]{border-color:var(--teal);color:var(--fg)}
+.devitem+.devitem,.devitem+.row{border-top:1px solid var(--line)}
+.devitem .row.device{border-top:0;cursor:pointer;align-items:center}
+.devitem .dot{margin-top:0}
+.devitem .chev{display:inline-flex;flex:none}
+.devitem .chev svg{width:18px;height:18px;fill:none;stroke:var(--muted);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+.devitem[data-unfolded] .chev svg{transform:rotate(180deg)}
+.devitem .devbody{display:none;border-top:0;padding-top:0;padding-left:34px;align-items:center}
+.devitem[data-unfolded] .devbody{display:flex}
 .nick{font-weight:600;font-family:system-ui,sans-serif;margin-right:6px}
 .nick+.devid{font-size:12px;color:var(--muted)}
 
@@ -393,7 +401,7 @@ h1 .badge{font-size:12px;vertical-align:4px;margin-left:8px}
 <!-- Nickname and icon of a device (Patch 81): only for this list -->
 <dialog id="labelDialog">
   <form method="dialog" class="form">
-    <b>Gerät benennen</b>
+    <b>Gerät bearbeiten</b>
     <div class="meta" id="labelId"></div>
     <label class="meta" for="labelName">Nickname</label>
     <input id="labelName" maxlength="24" autocomplete="off" placeholder="z. B. Küche">
@@ -535,6 +543,7 @@ const ICONS = {
   tablet: ['M5 3h14v18H5z', 'M11 18h2'],                       // Tablet
   pager: ['M12 3.5a8.5 8.5 0 1 0 .01 0z', 'M12 9a3 3 0 1 0 .01 0z'],   // round pager
   edit: ['M4 20h4L19 9l-4-4L4 16z', 'M13.5 6.5l4 4'],          // pencil: nickname and icon
+  chevron: ['M6 9l6 6 6-6'],
   ha: ['M4 11l8-7 8 7', 'M6 9.5V20h12V9.5', 'M10 20v-5h4v5'],   // house: Home Assistant
   app: ['M7 3h10v18H7z', 'M11 18h2'],                          // phone: the CircleCast app
 };
@@ -560,6 +569,15 @@ function iconButton(name, label, cls, onClick) {
   return b;
 }
 
+// Which device lines are open (kept in this browser)
+const DEV_OPEN = 'circlecast-mod-devices-open';
+function devOpen() { try { return new Set(JSON.parse(localStorage.getItem(DEV_OPEN) || '[]')); } catch { return new Set(); } }
+function setDevOpen(id, on) {
+  const set = devOpen();
+  if (on) set.add(id); else set.delete(id);
+  try { localStorage.setItem(DEV_OPEN, JSON.stringify([...set])); } catch {}
+}
+
 function renderDevices() {
   const box = $('devices');
   box.replaceChildren();
@@ -567,8 +585,13 @@ function renderDevices() {
   const online = own.filter((d) => d.connected).length;
   $('deviceCount').textContent = own.length ? online + ' von ' + own.length + ' online' : '';
   if (!data.devices.length) box.append(el('div', 'empty', 'Noch keine Pager gekoppelt.'));
+  const open = devOpen();
   for (const d of data.devices) {
+    // Patch 82: one line per device; opened it shows today's count and the actions
+    const item = el('div', 'devitem');
     const row = el('div', 'row device');
+    row.setAttribute('role', 'button');
+    row.tabIndex = 0;
     const dot = el('span', 'dot ' + (d.connected === null ? '' : d.connected ? 'on' : 'off'));
     dot.title = d.connected === null ? 'Status unbekannt' : d.connected ? 'online' : 'offline';
     const main = el('div', 'grow');
@@ -583,15 +606,23 @@ function renderDevices() {
       title.append(limit);
     }
     if (d.enabled === false) title.append(el('span', 'badge amber', 'gesperrt'));
-    main.append(title, el('div', 'meta', 'heute ' + d.sentToday + ' von ' + data.rules.maxPerDay + ' gesendet'));
+    main.append(title);
+    const chev = el('span', 'chev'); chev.append(svgIcon('chevron'));
+    row.append(dot, main, chev);
 
+    const body = el('div', 'row devbody');
     const icons = el('div', 'icons');
     icons.append(
-      iconButton('edit', 'Benennen', '', () => openLabelDialog(d)),
+      iconButton('edit', 'Bearbeiten', '', () => openLabelDialog(d)),
       iconButton('remove', 'Entfernen', 'danger', (b) => removeDevice(d, b)),
     );
-    row.append(dot, main, icons);
-    box.append(row);
+    body.append(el('div', 'grow meta', 'heute ' + d.sentToday + ' von ' + data.rules.maxPerDay + ' gesendet'), icons);
+    item.toggleAttribute('data-unfolded', open.has(d.deviceId));
+    const toggle = () => { const on = !item.hasAttribute('data-unfolded'); item.toggleAttribute('data-unfolded', on); setDevOpen(d.deviceId, on); };
+    row.addEventListener('click', (e) => { if (!e.target.closest('button')) toggle(); });
+    row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+    item.append(row, body);
+    box.append(item);
   }
   // Devices of other circles reading along: only how many (the operator sets it)
   if (data.listeners > 0) {
@@ -636,11 +667,19 @@ function openLabelDialog(d) {
     return b;
   }));
   paint();
+  // The operator page also edits which circles a pager reads along in (Patch 82)
+  const extra = typeof listenEditor === 'function' ? listenEditor(d) : null;
+  if (extra) $('labelListen').replaceChildren(...extra.parts);
   dialog.onclose = async () => {
     if (dialog.returnValue !== 'save') return;
     const { res, body } = await saveLabel(d, { nickname: $('labelName').value, icon });
-    toast(res.ok ? 'Gespeichert' : body.error || 'Speichern fehlgeschlagen');
-    if (res.ok) load();
+    let error = res.ok ? null : body.error || 'Speichern fehlgeschlagen';
+    if (!error && extra && extra.changed()) {
+      const saved = await api('device-update', { deviceId: d.deviceId, listen: extra.value() });
+      if (!saved.res.ok) error = saved.body.error || 'Mitlesen nicht gespeichert';
+    }
+    toast(error || 'Gespeichert');
+    load();
   };
   dialog.returnValue = '';
   dialog.showModal();

@@ -102,6 +102,18 @@ label.field{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(
 .picker .ring{width:26px;height:26px;border-radius:50%;border:3px solid var(--c);display:grid;place-items:center}
 .picker .ring::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
 .circle-card .top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+/* Patch 82: circles with their devices, folded to one line until opened */
+.circle-card{gap:0;padding:0}
+.fold-head{display:flex;gap:10px;align-items:center;padding:14px 20px;cursor:pointer;user-select:none}
+.fold-head .chev svg{width:18px;height:18px;fill:none;stroke:var(--muted);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+[data-unfolded] > .fold-head .chev svg{transform:rotate(180deg)}
+.fold-body{display:none;padding:0 20px 16px;flex-direction:column;gap:12px}
+[data-unfolded] > .fold-body{display:flex}
+.devs{border:1px solid var(--line2);border-radius:10px;overflow:hidden}
+.dev > .fold-head{padding:10px 14px;gap:8px}
+.dev + .dev{border-top:1px solid var(--line2)}
+.dev > .fold-body{padding:0 14px 12px 40px;gap:8px}
+.devs .empty{padding:12px 14px}
 .circle-card .top b{font-size:16px}
 .actions{display:flex;gap:8px;flex-wrap:wrap}
 .edit{border-top:1px solid var(--line);margin-top:4px;padding-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
@@ -152,8 +164,7 @@ button.icon.danger:hover{color:var(--err);border-color:var(--err)}
   </div>
   <nav role="tablist" id="nav" class="hidden">
     <button role="tab" data-tab="overview">Übersicht</button>
-    <button role="tab" data-tab="circles">Circles</button>
-    <button role="tab" data-tab="devices">Pager<span class="count hidden" id="tabDevices"></span></button>
+    <button role="tab" data-tab="circles">Circles<span class="count hidden" id="tabCircles"></span></button>
     <button role="tab" data-tab="firmware">Firmware<span class="count hidden" id="tabFirmware"></span></button>
     <button role="tab" data-tab="system">System</button>
   </nav>
@@ -179,7 +190,7 @@ button.icon.danger:hover{color:var(--err);border-color:var(--err)}
   <div id="attention"></div>
   <div class="grid4">
     <button class="card kpi" data-goto="circles"><div class="meta">Circles</div><div class="big" id="kCircles"></div><div class="meta" id="kCirclesSub"></div></button>
-    <button class="card kpi" data-goto="devices"><div class="meta">Geräte online</div><div class="big" id="kOnline"></div><div class="meta" id="kOnlineSub"></div></button>
+    <button class="card kpi" data-goto="circles"><div class="meta">Geräte online</div><div class="big" id="kOnline"></div><div class="meta" id="kOnlineSub"></div></button>
     <div class="card kpi"><div class="meta">Nachrichten heute</div><div class="big" id="kToday"></div><div class="meta" id="kTodaySub"></div></div>
     <button class="card kpi" data-goto="firmware"><div class="meta">Firmware</div><div class="big" id="kFirmware"></div><div class="meta" id="kFirmwareSub"></div></button>
   </div>
@@ -208,14 +219,9 @@ button.icon.danger:hover{color:var(--err);border-color:var(--err)}
     <div class="row"><button id="createCircle">Anlegen</button><button class="ghost" id="cancelCreate">Abbrechen</button></div>
     <div id="createMsg" class="msg hidden"></div>
   </div>
-  <div class="stack" id="circleList"></div>
-  <div class="meta" id="iotEstimate"></div>
-</section>
-
-<!-- Pager -->
-<section class="panel stack hidden" id="panel-devices">
-  <h2 id="pairHead">Gerät hinzufügen</h2>
-  <div class="card pad stack">
+<!-- Pairing (Patch 82: opened from a circle's "Gerät koppeln") -->
+  <div class="card pad stack hidden" id="pairBox">
+    <div class="row"><b>Gerät hinzufügen</b><span class="grow"></span><button class="small ghost" id="pairClose">Schließen</button></div>
     <div class="row">
       <label class="field">In den Circle<select id="pairCircle"></select></label>
       <button id="pair" style="align-self:flex-end">PIN erzeugen</button>
@@ -228,12 +234,8 @@ button.icon.danger:hover{color:var(--err);border-color:var(--err)}
     <div id="pairDone" class="msg ok hidden"></div>
     <div id="pairError" class="msg bad hidden"></div>
   </div>
-  <h2>Alle Geräte <small id="devicesInfo"></small></h2>
-  <div class="card scroll"><table>
-    <thead><tr><th>Gerät</th><th>Circle</th><th>Liest außerdem mit</th><th>Heute</th><th>Firmware</th><th></th></tr></thead>
-    <tbody id="deviceList"></tbody>
-  </table></div>
-  <div class="meta">„Alle Circles empfangen“ macht einen Pager zum Betreiber-Pager: Er zeigt die Nachrichten aller Circles, die fremden ab Firmware v0.6.0 mit Farbe und Kennung des Circles. Senden kann er weiter nur in seinen Heimat-Circle. Wer umzieht, verliert seine wartenden Nachrichten.</div>
+  <div class="stack" id="circleList"></div>
+  <div class="meta" id="iotEstimate"></div>
 </section>
 
 <!-- Firmware -->
@@ -288,12 +290,13 @@ button.icon.danger:hover{color:var(--err);border-color:var(--err)}
 <!-- Nickname and icon of a device (Patch 81): only for this list -->
 <dialog id="labelDialog">
   <form method="dialog" class="form">
-    <b>Gerät benennen</b>
+    <b>Gerät bearbeiten</b>
     <div class="meta" id="labelId"></div>
     <label class="meta" for="labelName">Nickname</label>
     <input id="labelName" maxlength="24" autocomplete="off" placeholder="z. B. Küche">
     <div class="meta">Symbol</div>
     <div class="iconpick" id="labelIcons" role="radiogroup" aria-label="Symbol"></div>
+    <div id="labelListen" class="stack" style="gap:8px"></div>
     <button id="labelSave" value="save">Speichern</button>
     <button class="ghost wide" value="cancel">Abbrechen</button>
   </form>
@@ -348,6 +351,7 @@ const ICONS = {
   tablet: ['M5 3h14v18H5z', 'M11 18h2'],                       // Tablet
   pager: ['M12 3.5a8.5 8.5 0 1 0 .01 0z', 'M12 9a3 3 0 1 0 .01 0z'],   // round pager
   edit: ['M4 20h4L19 9l-4-4L4 16z', 'M13.5 6.5l4 4'],          // pencil: nickname and icon
+  chevron: ['M6 9l6 6 6-6'],
 };
 const KIND_LABELS = { app: 'App', ha: 'Home Assistant' };
 function svgIcon(name) {
@@ -396,11 +400,19 @@ function openLabelDialog(d) {
     return b;
   }));
   paint();
+  // The operator page also edits which circles a pager reads along in (Patch 82)
+  const extra = typeof listenEditor === 'function' ? listenEditor(d) : null;
+  if (extra) $('labelListen').replaceChildren(...extra.parts);
   dialog.onclose = async () => {
     if (dialog.returnValue !== 'save') return;
     const { res, body } = await saveLabel(d, { nickname: $('labelName').value, icon });
-    toast(res.ok ? 'Gespeichert' : body.error || 'Speichern fehlgeschlagen');
-    if (res.ok) load();
+    let error = res.ok ? null : body.error || 'Speichern fehlgeschlagen';
+    if (!error && extra && extra.changed()) {
+      const saved = await api('device-update', { deviceId: d.deviceId, listen: extra.value() });
+      if (!saved.res.ok) error = saved.body.error || 'Mitlesen nicht gespeichert';
+    }
+    toast(error || 'Gespeichert');
+    load();
   };
   dialog.returnValue = '';
   dialog.showModal();
@@ -522,7 +534,7 @@ function renderOverview() {
   if (iot.total >= iot.warnAt) items.push(['IoT Hub: ' + num(iot.total) + ' von ' + num(iot.limit) + ' Nachrichten heute', null]);
   for (const d of data.devices) {
     if (firmwareState(d).kind === 'failed') items.push([d.deviceId + ': Update fehlgeschlagen', 'firmware']);
-    if (d.enabled === false) items.push([d.deviceId + ' ist im IoT Hub gesperrt', 'devices']);
+    if (d.enabled === false) items.push([d.deviceId + ' ist im IoT Hub gesperrt', 'circles']);
   }
   if (data.release && rollout && !items.some(([, t]) => t === 'firmware')) items.push([rollout + ' Pager warten auf „Update verteilen“', 'firmware']);
   const inner = circleById('inner');
@@ -624,19 +636,56 @@ function renderCircles() {
   list.replaceChildren(...data.circles.map((c) => circleCard(c, open.has(c.id))));
 }
 
+// ---------- Folding (Patch 82): circles and devices one line each until opened ----------
+const FOLD_KEY = 'circlecast-operator-open';
+function unfolded() { try { return new Set(JSON.parse(localStorage.getItem(FOLD_KEY) || '[]')); } catch { return new Set(); } }
+function setUnfolded(id, on) {
+  const set = unfolded();
+  if (on) set.add(id); else set.delete(id);
+  try { localStorage.setItem(FOLD_KEY, JSON.stringify([...set])); } catch {}
+}
+// A line that opens and closes its body; right: what only shows when something is up
+function foldable(cls, id, headParts, right) {
+  const box = el('div', cls);
+  const head = el('div', 'fold-head');
+  head.setAttribute('role', 'button');
+  head.tabIndex = 0;
+  const body = el('div', 'fold-body');
+  const toggle = () => {
+    const on = !box.hasAttribute('data-unfolded');
+    box.toggleAttribute('data-unfolded', on);
+    head.setAttribute('aria-expanded', String(on));
+    setUnfolded(id, on);
+  };
+  head.addEventListener('click', (e) => { if (!e.target.closest('button,select,input,a')) toggle(); });
+  head.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+  const chev = el('span', 'chev'); chev.append(svgIcon('chevron'));
+  head.append(...headParts, el('span', 'grow'), ...right, chev);
+  const on = unfolded().has(id);
+  box.toggleAttribute('data-unfolded', on);
+  head.setAttribute('aria-expanded', String(on));
+  box.append(head, body);
+  return { box, body };
+}
+
 function circleCard(c, editing) {
-  const card = el('div', 'card pad stack circle-card');
-  const top = el('div', 'top');
+  const devices = data.devices.filter((d) => d.circleId === c.id);
   const name = el('b'); name.append(circleLabel(c));
-  top.append(name);
-  if (c.id === 'inner') top.append(el('span', 'pill neutral', 'Heimat-Circle'));
-  top.append(el('span', 'pill' + (c.status === 'paused' ? ' amber' : ''), c.status === 'paused' ? 'Pausiert' : 'Aktiv'));
-  if (c.appsAllowed) top.append(el('span', 'pill neutral', 'App & HA'));
-  // Channels (Patch 78b): the moderator runs them, the operator only allows them
-  if (c.channelsAllowed) top.append(el('span', 'pill neutral', 'Kanäle ' + c.channels.active + '/' + c.channels.total));
-  card.append(top);
-  card.append(el('div', 'soft', c.online + ' von ' + c.devices + ' Geräten online' + (c.listeners ? ' · ' + c.listeners + ' lesen mit' : '') + (c.guests ? ' · ' + c.guests + (c.guests === 1 ? ' Gäste-Link' : ' Gäste-Links') : '') + ' · heute ' + c.sentToday + ' gesendet · ' + c.waiting + ' wartend · zuletzt ' + (c.lastActivity ? when(c.lastActivity) : '–')));
-  card.append(el('div', 'meta', 'Regeln: ' + c.rules.maxPerDay + ' pro Tag, ' + c.rules.maxWaiting + ' wartend, max. ' + c.rules.maxLength + ' Zeichen · Moderator-Link: ' + (c.modLinkAt ? 'erstellt ' + when(c.modLinkAt) : 'noch keiner')));
+  // Folded: only what needs attention, then how many are online
+  const right = [];
+  if (c.status === 'paused') right.push(el('span', 'pill amber', 'Pausiert'));
+  const updates = devices.filter(needsRollout).length;
+  if (updates) right.push(el('span', 'pill amber', updates === 1 ? '1 Update' : updates + ' Updates'));
+  const locked = devices.filter((d) => d.enabled === false).length;
+  if (locked) right.push(el('span', 'pill amber', locked + ' gesperrt'));
+  right.push(el('span', 'meta', c.devices ? c.online + '/' + c.devices + ' online' : 'keine Geräte'));
+  const { box: card, body } = foldable('card stack circle-card', 'c:' + c.id, [name], right);
+  if (editing) card.toggleAttribute('data-unfolded', true);
+  const facts = [c.id === 'inner' ? 'Heimat-Circle' : null, c.status === 'paused' ? 'pausiert' : 'aktiv', c.appsAllowed ? 'App und HA erlaubt' : null,
+    // Channels (Patch 78b): the moderator runs them, the operator only allows them
+    c.channelsAllowed ? 'Kanäle ' + c.channels.active + '/' + c.channels.total : null].filter(Boolean).join(' · ');
+  body.append(el('div', 'soft', c.online + ' von ' + c.devices + ' Geräten online' + (c.listeners ? ' · ' + c.listeners + ' lesen mit' : '') + (c.guests ? ' · ' + c.guests + (c.guests === 1 ? ' Gäste-Link' : ' Gäste-Links') : '') + ' · heute ' + c.sentToday + ' gesendet · ' + c.waiting + ' wartend · zuletzt ' + (c.lastActivity ? when(c.lastActivity) : '–')));
+  body.append(el('div', 'meta', facts + ' · Regeln: ' + c.rules.maxPerDay + ' pro Tag, ' + c.rules.maxWaiting + ' wartend, max. ' + c.rules.maxLength + ' Zeichen · Moderator-Link: ' + (c.modLinkAt ? 'erstellt ' + when(c.modLinkAt) : 'noch keiner')));
 
   const actions = el('div', 'actions');
   const mod = el('button', 'small', 'Moderieren');
@@ -649,7 +698,9 @@ function circleCard(c, editing) {
   pause.addEventListener('click', () => setPaused(c, pause));
   const guest = el('button', 'small ghost', 'Gäste-Link');
   guest.addEventListener('click', () => guestForm(c, card));
-  actions.append(mod, edit, link, guest, pause);
+  const add = el('button', 'small ghost', 'Gerät koppeln');
+  add.addEventListener('click', () => openPair(c.id));
+  actions.append(mod, edit, link, guest, add, pause);
   if (c.id !== 'inner') {
     const del = el('button', 'small ghost danger', 'Löschen');
     del.disabled = c.devices > 0 || c.waiting > 0;
@@ -657,8 +708,8 @@ function circleCard(c, editing) {
     del.addEventListener('click', () => deleteCircle(c, del));
     actions.append(del);
   }
-  card.append(actions);
-  card.append(el('div', 'linkbox hidden'));
+  body.append(actions);
+  body.append(el('div', 'linkbox hidden'));
 
   if (editing) {
     card.dataset.open = c.id;
@@ -693,9 +744,57 @@ function circleCard(c, editing) {
       msg.className = 'msg ' + (res.ok ? 'ok' : 'bad'); msg.textContent = res.ok ? 'Gespeichert.' : body.error || 'Speichern fehlgeschlagen.';
       if (res.ok) { card.removeAttribute('data-open'); toast('Gespeichert'); load(); }
     });
-    card.append(form, save, msg);
+    body.append(form, save, msg);
   }
+  // Its devices (Patch 82, until then the tab "Pager")
+  const list = el('div', 'devs');
+  if (!devices.length) list.append(el('div', 'meta empty', 'Noch keine Geräte.'));
+  for (const d of devices) list.append(deviceItem(d, c));
+  body.append(list);
   return card;
+}
+
+// One device: folded its name and what needs attention, open everything else
+function deviceItem(d, c) {
+  const right = [];
+  if (d.listen === '*') right.push(el('span', 'pill all', 'ALLE'));
+  else if (d.listen && d.listen.length) right.push(el('span', 'pill neutral', '+' + d.listen.length));
+  if (d.enabled === false) right.push(el('span', 'pill amber', 'gesperrt'));
+  if (d.sentToday >= c.rules.maxPerDay) right.push(el('span', 'pill amber', 'Limit'));
+  const st = firmwareState(d);
+  if (st.kind === 'failed' || st.kind === 'pending') right.push(el('span', 'pill ' + st.cls, st.badge));
+  const { box, body } = foldable('dev', 'd:' + d.deviceId, [dotFor(d.connected), deviceName(d)], right);
+
+  // Home circle: moving cancels what the device has waiting
+  const sel = el('select');
+  for (const x of data.circles) { const o = el('option', null, x.name); o.value = x.id; sel.append(o); }
+  sel.value = d.circleId;
+  sel.addEventListener('change', async () => {
+    if (!confirm(d.deviceId + ' in „' + circleName(sel.value) + '“ umziehen?\n\nWartende Nachrichten des Geräts werden gelöscht.')) { sel.value = d.circleId; return; }
+    sel.disabled = true;
+    const { res, body: b } = await api('device-update', { deviceId: d.deviceId, circleId: sel.value });
+    toast(res.ok ? 'Umgezogen' + (b.cancelled ? ', ' + b.cancelled + ' wartende Nachricht(en) gelöscht' : '') : b.error || 'Umziehen fehlgeschlagen');
+    load();
+  });
+  const move = el('label', 'field', 'Circle'); move.append(sel);
+  const facts = el('div', 'meta', 'heute ' + d.sentToday + ' / ' + c.rules.maxPerDay +
+    (d.type === 'pager' ? ' · Firmware ' + (d.firmware && d.firmware.version ? d.firmware.version : '?') : '') +
+    (d.listen === '*' ? ' · liest alle Circles mit' : d.listen && d.listen.length ? ' · liest mit: ' + d.listen.map((id) => circleName(id)).join(', ') : ''));
+  const actions = el('div', 'row');
+  actions.style.gap = '6px';
+  if (d.sentToday >= c.rules.maxPerDay) {
+    actions.append(iconButton('reset', 'Tageslimit zurücksetzen', '', async (b) => {
+      b.disabled = true;
+      const { res, body: x } = await api('reset-limit', { circleId: d.circleId, deviceId: d.deviceId });
+      toast(res.ok ? 'Tageslimit zurückgesetzt' : x.error || 'Fehlgeschlagen'); load();
+    }));
+  }
+  actions.append(iconButton('edit', 'Bearbeiten', '', () => openLabelDialog(d)), iconButton('remove', 'Entfernen', 'danger', (b) => removeDevice(d, b)));
+  const line = el('div', 'row'); line.style.alignItems = 'flex-end';
+  move.style.minWidth = '200px';
+  line.append(move, el('span', 'grow'), actions);
+  body.append(line, facts);
+  return box;
 }
 
 async function modLink(c, card, button) {
@@ -777,91 +876,54 @@ async function createCircle() {
 }
 
 // ---------- Pager (all devices) ----------
+// The pairing box's circle choice (Patch 82: the device list is in the circles)
 function renderDevices() {
   const sel = $('pairCircle');
   const chosen = sel.value;
   sel.replaceChildren(...data.circles.map((c) => { const o = el('option', null, c.name + (c.status === 'paused' ? ' (pausiert)' : '')); o.value = c.id; return o; }));
   if (chosen && circleById(chosen)) sel.value = chosen;
-
-  const online = data.devices.filter((d) => d.connected).length;
-  $('devicesInfo').textContent = online + ' von ' + data.devices.length + ' online';
-  const tbody = $('deviceList');
-  if (!data.devices.length) { const tr = el('tr'); const td = el('td', 'meta', 'Noch keine Geräte.'); td.colSpan = 6; tr.append(td); tbody.replaceChildren(tr); return; }
-  tbody.replaceChildren(...data.devices.map((d) => {
-    const tr = el('tr');
-    const c = circleById(d.circleId) || { rules: { maxPerDay: '?' } };
-    const name = el('td'); const row = el('div', 'row'); row.style.flexWrap = 'nowrap';
-    row.append(dotFor(d.connected), deviceName(d));   // the device list: icon, nickname and ID (Patch 81)
-    if (d.listen === '*') row.append(el('span', 'pill all', 'ALLE'));
-    else if (d.listen && d.listen.length) row.append(el('span', 'pill neutral', '+' + d.listen.length));
-    if (d.enabled === false) row.append(el('span', 'pill amber', 'gesperrt'));
-    name.append(row);
-    // Home circle: moving cancels what the device has waiting
-    const circleTd = el('td'); const sel = el('select');
-    for (const x of data.circles) { const o = el('option', null, x.name); o.value = x.id; sel.append(o); }
-    sel.value = d.circleId;
-    sel.addEventListener('change', async () => {
-      if (!confirm(d.deviceId + ' in „' + circleName(sel.value) + '“ umziehen?\n\nWartende Nachrichten des Geräts werden gelöscht.')) { sel.value = d.circleId; return; }
-      sel.disabled = true;
-      const { res, body } = await api('device-update', { deviceId: d.deviceId, circleId: sel.value });
-      toast(res.ok ? 'Umgezogen' + (body.cancelled ? ', ' + body.cancelled + ' wartende Nachricht(en) gelöscht' : '') : body.error || 'Umziehen fehlgeschlagen');
-      load();
-    });
-    circleTd.append(sel);
-    const allTd = el('td');
-    allTd.append(listenChips(d));
-    const today = el('td'); today.append(String(d.sentToday) + ' / ' + c.rules.maxPerDay);
-    if (d.sentToday >= c.rules.maxPerDay) {
-      const r = iconButton('reset', 'Tageslimit zurücksetzen', '', async (b) => {
-        b.disabled = true;
-        const { res, body } = await api('reset-limit', { circleId: d.circleId, deviceId: d.deviceId });
-        toast(res.ok ? 'Tageslimit zurückgesetzt' : body.error || 'Fehlgeschlagen'); load();
-      });
-      r.style.marginLeft = '8px'; today.append(r);
-    }
-    const st = firmwareState(d);
-    const fwTd = el('td', 'meta', d.firmware && d.firmware.version ? d.firmware.version : st.kind === 'none' ? '–' : '?');
-    if (st.badge) { fwTd.append(' '); fwTd.append(el('span', 'pill ' + st.cls, st.badge)); }
-    const act = el('td');
-    const actRow = el('div', 'row'); actRow.style.flexWrap = 'nowrap'; actRow.style.gap = '6px';
-    actRow.append(iconButton('edit', 'Benennen', '', () => openLabelDialog(d)), iconButton('remove', 'Entfernen', 'danger', (b) => removeDevice(d, b)));
-    act.append(actRow);
-    tr.append(name, circleTd, allTd, today, fwTd, act);
-    return tr;
-  }));
+}
+// "Gerät koppeln" of a circle: the box above the list, with that circle and a PIN at once
+function openPair(circleId) {
+  show('pairBox', true);
+  $('pairCircle').value = circleId;
+  $('pairBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  pair();
 }
 
-// "Liest außerdem mit": one chip per other circle plus "Alle (auch künftige)". Saved at once.
-function listenChips(d) {
+// "Liest außerdem mit" in the edit dialog (Patch 82): one chip per other circle plus "Alle (auch
+// künftige)". Only for operator pagers for now; saved with the dialog (device-update listen).
+function listenEditor(d) {
+  const start = d.listen === '*' ? '*' : [...(d.listen || [])].sort();
+  let all = start === '*';
+  const chosen = new Set(all ? [] : start);
   const box = el('div', 'listen');
-  const all = d.listen === '*';
-  const chosen = new Set(all ? [] : d.listen || []);
-  const save = async (listen, label) => {
-    box.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-    const { res, body } = await api('device-update', { deviceId: d.deviceId, listen });
-    toast(res.ok ? label : body.error || 'Speichern fehlgeschlagen');
-    load();
+  const paint = () => {
+    box.replaceChildren();
+    const allChip = el('button', 'chip', 'Alle (auch künftige)');
+    allChip.type = 'button';
+    allChip.setAttribute('aria-pressed', String(all));
+    allChip.addEventListener('click', () => { all = !all; paint(); });
+    box.append(allChip);
+    for (const c of data.circles) {
+      if (c.id === d.circleId) continue;   // its home it hears anyway
+      const chip = el('button', 'chip', c.tag || c.name);
+      chip.type = 'button';
+      chip.title = c.name;
+      if (c.color) chip.style.setProperty('--c', c.color);
+      chip.setAttribute('aria-pressed', String(all || chosen.has(c.id)));
+      chip.disabled = all;   // "Alle" covers every circle
+      chip.addEventListener('click', () => { if (!chosen.delete(c.id)) chosen.add(c.id); paint(); });
+      box.append(chip);
+    }
   };
-  const allChip = el('button', 'chip', 'Alle (auch künftige)');
-  allChip.setAttribute('aria-pressed', String(all));
-  allChip.addEventListener('click', () => save(all ? [] : '*', all ? d.deviceId + ' hört nur noch seinen Circle' : d.deviceId + ' liest in allen Circles mit'));
-  box.append(allChip);
-  for (const c of data.circles) {
-    if (c.id === d.circleId) continue;   // its home it hears anyway
-    const chip = el('button', 'chip', c.tag || c.name);
-    chip.title = c.name;
-    if (c.color) chip.style.setProperty('--c', c.color);
-    const on = all || chosen.has(c.id);
-    chip.setAttribute('aria-pressed', String(on));
-    chip.disabled = all;   // "Alle" covers every circle
-    chip.addEventListener('click', () => {
-      const next = new Set(chosen);
-      if (next.has(c.id)) next.delete(c.id); else next.add(c.id);
-      save([...next], next.has(c.id) ? d.deviceId + ' liest in „' + c.name + '“ mit' : d.deviceId + ' liest nicht mehr in „' + c.name + '“ mit');
-    });
-    box.append(chip);
-  }
-  return box;
+  paint();
+  const value = () => (all ? '*' : [...chosen].sort());
+  return {
+    parts: [el('div', 'meta', 'Liest außerdem mit'), box],
+    value,
+    changed: () => JSON.stringify(value()) !== JSON.stringify(start),
+  };
 }
 
 async function removeDevice(d, button) {
@@ -1037,7 +1099,7 @@ async function cleanup() {
 }
 
 // ---------- Tabs, loading ----------
-const TABS = ['overview', 'circles', 'devices', 'firmware', 'system'];
+const TABS = ['overview', 'circles', 'firmware', 'system'];
 function selectTab(name) {
   if (!TABS.includes(name)) name = 'overview';
   for (const t of TABS) show('panel-' + t, t === name);
@@ -1061,7 +1123,7 @@ function render() {
   renderSystem();
   const count = (id, n) => { $(id).textContent = n; show(id, !!n); };
   count('tabFirmware', data.devices.filter(needsRollout).length);
-  count('tabDevices', data.devices.filter((d) => d.enabled === false).length);
+  count('tabCircles', data.devices.filter((d) => d.enabled === false).length);
 }
 
 async function load() {
@@ -1100,7 +1162,8 @@ $('newCircle').addEventListener('click', () => { show('createBox', true); $('new
 $('cancelCreate').addEventListener('click', () => show('createBox', false));
 $('createCircle').addEventListener('click', createCircle);
 $('pair').addEventListener('click', pair);
-$('pairCancel').addEventListener('click', () => { stopPin(); show('pairOpen', false); });
+$('pairCancel').addEventListener('click', () => { stopPin(); show('pairOpen', false); show('pairBox', false); });
+$('pairClose').addEventListener('click', () => { stopPin(); show('pairOpen', false); show('pairDone', false); show('pairError', false); show('pairBox', false); });
 $('rollout').addEventListener('click', rollout);
 $('devHide').addEventListener('click', () => { setDev(false); toast('Entwickler-Werkzeuge ausgeblendet'); });
 $('announceText').addEventListener('input', updateAnnounce);
@@ -1112,7 +1175,7 @@ CircleLayout.emojiPicker($('announceText'), updateAnnounce, { admin: true });
 if (document.fonts) document.fonts.ready.then(updateAnnounce);
 
 // Old admin page links (#circle, #messages, #maintenance) land in the closest tab
-const OLD = { circle: 'devices', messages: 'overview', maintenance: 'firmware' };
+const OLD = { circle: 'circles', devices: 'circles', messages: 'overview', maintenance: 'firmware' };
 selectTab(OLD[location.hash.slice(1)] || location.hash.slice(1));
 key = readKey();
 if (key) load(); else show('login', true);
