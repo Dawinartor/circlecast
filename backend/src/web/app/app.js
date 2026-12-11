@@ -374,8 +374,9 @@ function renderChannels() {
     choice.className = 'choice';
     choice.setAttribute('role', 'group');
     choice.setAttribute('aria-label', c.name);
-    const sub = toggle('Abonniert', c.subscribed);
-    const imp = toggle('Wichtig', c.important);
+    // Not subscribed: "Abonnieren"; subscribed: green "Abonniert". Important: amber.
+    const sub = toggle('Abonniert', 'Abonnieren', c.subscribed);
+    const imp = toggle('Wichtig', 'Wichtig', c.important, 'imp');
     imp.input.disabled = !c.subscribed;
     const save = () => saveChannel(c, sub.input.checked, sub.input.checked && imp.input.checked);
     sub.input.addEventListener('change', () => { imp.input.disabled = !sub.input.checked; if (!sub.input.checked) imp.input.checked = false; save(); });
@@ -385,21 +386,25 @@ function renderChannels() {
     box.append(row);
   }
 }
-function toggle(text, checked) {
+// A switch as a button: its text says what it is (on) or what a tap does (off)
+function toggle(onText, offText, checked, cls) {
   const label = document.createElement('label');
+  if (cls) label.className = cls;
   const input = document.createElement('input');
   input.type = 'checkbox';
   input.checked = Boolean(checked);
+  const text = document.createTextNode(checked ? onText : offText);
+  input.addEventListener('change', () => { text.textContent = input.checked ? onText : offText; });
   label.append(input, text);
   return { label, input };
 }
 async function saveChannel(c, subscribed, important) {
   savingChannel = true;
-  $('chanMsg').textContent = 'Wird gespeichert …';
+  $('chanMsg').textContent = '';   // the button shows the new state; only a failure gets a line
   try {
     const { res, data } = await call('settings', { body: { channels: { [c.id]: { subscribed, important } } } });
     if (res.ok && status) status.channels = data.channels;
-    $('chanMsg').textContent = res.ok ? 'Gespeichert' : (data && data.error) || 'Speichern fehlgeschlagen.';
+    if (!res.ok) $('chanMsg').textContent = (data && data.error) || 'Speichern fehlgeschlagen.';
     if (res.ok) refresh();   // the newest message may be another one now
   } catch (err) {
     if (err.message !== 'gone') $('chanMsg').textContent = 'Keine Verbindung.';

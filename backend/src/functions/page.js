@@ -21,7 +21,7 @@ const PAGE = `<!doctype html>
 /* The CircleCast emojis (Twemoji) in the text, instead of the phone's own (only for these characters) */
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
 @font-face{font-family:"JetBrains Mono";font-weight:600;font-display:swap;src:url(/api/assets/JetBrainsMono-SemiBold.woff2) format("woff2")}
-:root{color-scheme:light dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#9a978e;--soft:#c8c5bc;--card:#1a1a19;--line:#2c2c2a;--teal:#1d9e75;--teal-fg:#3fbf93;--teal-bg:#0f3b2e;--err:#e24b4a;--err-bg:#3a1515}
+:root{color-scheme:light dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#9a978e;--soft:#c8c5bc;--card:#1a1a19;--line:#2c2c2a;--teal:#1d9e75;--teal-fg:#3fbf93;--teal-bg:#0f3b2e;--amber:#ef9f27;--err:#e24b4a;--err-bg:#3a1515}
 @media (prefers-color-scheme:light){:root{--bg:#f6f5f2;--fg:#1f1f1d;--muted:#6b6962;--soft:#4a4843;--card:#fff;--line:#e2e0d8;--teal-fg:#13795a;--teal-bg:#e1f5ee;--err-bg:#fcebeb}}
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);line-height:1.45}
@@ -78,6 +78,7 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 .choice label{flex:1;position:relative;text-align:center;padding:10px 4px;border:1px solid var(--line);border-radius:10px;font-size:14px;cursor:pointer;color:var(--soft)}
 .choice input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
 .choice label:has(input:checked){border-color:var(--teal);color:var(--teal-fg);font-weight:600;background:var(--teal-bg)}
+.choice label.imp:has(input:checked){border-color:var(--amber);color:var(--amber);background:#3b2a0c}
 .choice label:has(input:disabled){opacity:.45;cursor:default}
 .choice.mono label{font-family:ui-monospace,monospace}
 .choice.small label{font-size:13px;padding:10px 2px;white-space:nowrap}
@@ -182,7 +183,7 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
     <div class="card hidden" id="chanCard">
       <h2>Kanäle</h2>
       <div id="chanList"></div>
-      <p class="hint">Wichtige Kanäle bleiben wie Circle-Nachrichten 30 Minuten am Pager, die anderen fallen dann weg.</p>
+      <p class="hint">Wichtig: bleibt wie eine Circle-Nachricht 30 Minuten am Pager.</p>
       <p class="hint" id="chanMsg" aria-live="polite"></p>
     </div>
 
@@ -493,8 +494,9 @@ function renderChannels() {
     choice.className = 'choice';
     choice.setAttribute('role', 'group');
     choice.setAttribute('aria-label', c.name);
-    const box1 = toggle('Abonniert', c.subscribed);
-    const box2 = toggle('Wichtig', c.important);
+    // Not subscribed: "Abonnieren"; subscribed: green "Abonniert". Important: amber.
+    const box1 = toggle('Abonniert', 'Abonnieren', c.subscribed);
+    const box2 = toggle('Wichtig', 'Wichtig', c.important, 'imp');
     box2.input.disabled = !c.subscribed;
     const save = () => saveChannel(c, box1.input.checked, box1.input.checked && box2.input.checked);
     box1.input.addEventListener('change', () => { box2.input.disabled = !box1.input.checked; if (!box1.input.checked) box2.input.checked = false; save(); });
@@ -504,21 +506,26 @@ function renderChannels() {
     box.append(row);
   }
 }
-function toggle(text, checked) {
+// A switch as a button: its text says what it is (on) or what a tap does (off)
+function toggle(onText, offText, checked, cls) {
   const label = document.createElement('label');
+  if (cls) label.className = cls;
   const input = document.createElement('input');
   input.type = 'checkbox';
   input.checked = Boolean(checked);
+  const text = document.createTextNode(checked ? onText : offText);
+  input.addEventListener('change', () => { text.textContent = input.checked ? onText : offText; });
   label.append(input, text);
   return { label, input };
 }
+// The button shows the new state at once; only a failure gets a line
 async function saveChannel(c, subscribed, important) {
   savingChannel = true;
-  $('chanMsg').textContent = 'Wird gespeichert …';
+  $('chanMsg').textContent = '';
   const { res, data } = await api('settings', { channels: { [c.id]: { subscribed, important } } });
   savingChannel = false;
   if (res.ok && state) state.channels = data.channels;
-  $('chanMsg').textContent = res.ok ? 'Gespeichert' : data.error || 'Speichern fehlgeschlagen.';
+  if (!res.ok) $('chanMsg').textContent = data.error || 'Speichern fehlgeschlagen.';
   renderChannels();
 }
 
