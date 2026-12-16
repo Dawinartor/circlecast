@@ -188,17 +188,38 @@ function drawPager() {
   $('pagerHint').textContent = hint;
   if (status) {
     $('today').textContent = 'Heute ' + status.sentToday + ' von ' + status.rules.maxPerDay + ' gesendet';
-    const w = $('waiting');
-    w.replaceChildren();
-    if (status.waiting) {
-      const card = document.createElement('div');
-      card.className = 'card mine';
-      const quote = document.createElement('span');
-      quote.className = 'quote';
-      quote.textContent = '„' + status.waiting.text + '“';
-      card.append('Deine Nachricht wartet: ', quote);
-      w.append(card);
+    renderWaiting();
+  }
+}
+
+// Every waiting message of this device with its place in the queue (Patch 85, like the send
+// page: the place shows on a tap, none when the circle draws by chance)
+let placeShown = false;
+function renderWaiting() {
+  const w = $('waiting');
+  w.replaceChildren();
+  const list = (status && (status.waitingList || (status.waiting ? [status.waiting] : []))) || [];
+  for (const m of list) {
+    const card = document.createElement('div');
+    card.className = 'card mine';
+    const head = document.createElement('div');
+    head.className = 'head';
+    const title = document.createElement('b');
+    title.textContent = 'Deine Nachricht wartet';
+    head.append(title);
+    if (m.position) {
+      const place = document.createElement('button');
+      place.className = 'place';
+      place.textContent = placeShown ? 'Auf Platz ' + m.position : 'Platz anzeigen';
+      place.setAttribute('aria-pressed', String(placeShown));
+      place.addEventListener('click', () => { placeShown = !placeShown; renderWaiting(); });
+      head.append(place);
     }
+    const quote = document.createElement('span');
+    quote.className = 'quote';
+    quote.textContent = '„' + m.text + '“';
+    card.append(head, quote);
+    w.append(card);
   }
 }
 

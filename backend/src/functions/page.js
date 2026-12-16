@@ -231,20 +231,24 @@ const date = (iso) => new Date(iso).toLocaleDateString('de-DE', { timeZone: 'Eur
 function renderQueue() {
   const q = $('queue');
   q.replaceChildren();
-  if (state.waiting) {
-    const card = el('div', 'card mine');
-    const head = el('div', 'head');
-    const title = el('b', 'line');
-    title.append(el('span', 'dot'), 'Deine Nachricht wartet');
-    head.append(title);
-    if (state.waiting.position) {   // none when the circle draws by chance
-      const place = el('button', 'place', placeShown ? 'Auf Platz ' + state.waiting.position : 'Platz anzeigen');
-      place.setAttribute('aria-pressed', String(placeShown));
-      place.addEventListener('click', () => { placeShown = !placeShown; renderQueue(); });
-      head.append(place);
+  // Every waiting message with its own place (Patch 85); older backends only send "waiting"
+  const list = state.waitingList || (state.waiting ? [state.waiting] : []);
+  if (list.length) {
+    for (const w of list) {
+      const card = el('div', 'card mine');
+      const head = el('div', 'head');
+      const title = el('b', 'line');
+      title.append(el('span', 'dot'), 'Deine Nachricht wartet');
+      head.append(title);
+      if (w.position) {   // none when the circle draws by chance
+        const place = el('button', 'place', placeShown ? 'Auf Platz ' + w.position : 'Platz anzeigen');
+        place.setAttribute('aria-pressed', String(placeShown));
+        place.addEventListener('click', () => { placeShown = !placeShown; renderQueue(); });
+        head.append(place);
+      }
+      card.append(head, el('span', 'quote', '„' + w.text + '“'));
+      q.append(card);
     }
-    card.append(head, el('span', 'quote', '„' + state.waiting.text + '“'));
-    q.append(card);
     return;
   }
   const n = state.queueLength;

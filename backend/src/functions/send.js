@@ -111,13 +111,16 @@ async function statusFor(deviceId, sender, { details = false } = {}) {
   // Place in line as it will go out; in random mode there is none
   const ordered = predictedOrder(queue, settings, (await lastSent(circle.id)).turns);
   const sentToday = await sentTodayCount(deviceId);
-  const mine = (ordered ?? queue).find((m) => m.from === deviceId);   // this pager's next message
+  // Every waiting message of this device with its place (Patch 85: until then only the first)
+  const mine = (ordered ?? queue).filter((m) => m.from === deviceId)
+    .map((m) => ({ position: ordered ? ordered.indexOf(m) + 1 : null, text: m.text }));
   const status = {
     rules: { maxLength: circle.maxLength, maxPerDay: circle.maxPerDay, maxWaiting: circle.maxWaiting },
     sentToday,
     remainingToday: Math.max(0, circle.maxPerDay - sentToday),
     // No place in line when the circle draws by chance
-    waiting: mine ? { position: ordered ? ordered.indexOf(mine) + 1 : null, text: mine.text } : null,
+    waiting: mine[0] ?? null,   // the next one (Home Assistant reads this)
+    waitingList: mine,          // all of them, in the order they go out
     waitingCount: queue.filter((m) => m.from === deviceId).length,
     queueLength: queue.length,
     device: { deviceId, connected: sender.connected ?? null },
