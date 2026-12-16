@@ -143,6 +143,8 @@ button.icon.danger:hover{color:var(--err);border-color:var(--err)}
 .switch::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--fg);transition:transform .15s}
 .switch:checked{background:var(--amber)}.switch:checked::after{transform:translateX(18px)}
 .switch:disabled{opacity:.4;cursor:default}
+.addon-circle{display:flex;align-items:center;gap:12px;padding:10px 14px}
+.addon-circle + .addon-circle{border-top:1px solid var(--line2)}
 .pin{display:flex;gap:6px;font:600 28px ui-monospace,monospace}
 .pin span{width:40px;height:52px;border-radius:8px;border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;background:var(--bg)}
 .pin span.gap{width:6px;border:0;background:none}
@@ -166,6 +168,7 @@ button.icon.danger:hover{color:var(--err);border-color:var(--err)}
     <button role="tab" data-tab="overview">Übersicht</button>
     <button role="tab" data-tab="circles">Circles<span class="count hidden" id="tabCircles"></span></button>
     <button role="tab" data-tab="firmware">Firmware<span class="count hidden" id="tabFirmware"></span></button>
+    <button role="tab" data-tab="addons">Add-Ons</button>
     <button role="tab" data-tab="system">System</button>
   </nav>
 </div></header>
@@ -253,6 +256,12 @@ button.icon.danger:hover{color:var(--err);border-color:var(--err)}
     <h2>Entwickler <small><button class="link" id="devHide">ausblenden</button></small></h2>
     <div class="card pad stack"><div class="meta">Sende-Link eines Pagers, z. B. um ihn jemandem zu schicken. Wer den Link hat, kann als dieser Pager senden, bis du ihn entfernst.</div><div id="devDevices" class="stack"></div></div>
   </div>
+</section>
+
+<!-- Add-Ons (Patch 86): functions for the whole platform, then allowed per circle -->
+<section class="panel stack hidden" id="panel-addons">
+  <h2>Add-Ons <small>erst für alle einschalten, dann pro Circle freigeben</small></h2>
+  <div class="stack" id="addonList"></div>
 </section>
 
 <!-- System -->
@@ -700,7 +709,9 @@ function circleCard(c, editing) {
   guest.addEventListener('click', () => guestForm(c, card));
   const add = el('button', 'small ghost', 'Gerät koppeln');
   add.addEventListener('click', () => openPair(c.id));
-  actions.append(mod, edit, link, guest, add, pause);
+  actions.append(mod, edit, link);
+  if (c.guestsAllowed) actions.append(guest);   // add-on (Patch 86)
+  actions.append(add, pause);
   if (c.id !== 'inner') {
     const del = el('button', 'small ghost danger', 'Löschen');
     del.disabled = c.devices > 0 || c.waiting > 0;
@@ -725,19 +736,17 @@ function circleCard(c, editing) {
     if (c.color && color !== c.color) l3.append(el('span', 'meta', 'Die bisherige Farbe gibt es so nicht mehr, beim Speichern wird die nächstliegende genommen.'));
     const apps = el('input'); apps.type = 'checkbox'; apps.className = 'switch'; apps.checked = c.appsSwitch; apps.disabled = c.appsBySetting;
     const l4 = el('label', 'field', 'App und Home Assistant erlauben'); l4.append(apps);
-    const chAllowed = el('input'); chAllowed.type = 'checkbox'; chAllowed.className = 'switch'; chAllowed.checked = !!c.channelsAllowed;
-    const l6 = el('label', 'field', 'Kanäle erlauben'); l6.append(chAllowed);
     if (c.appsBySetting) l4.append(el('span', 'meta', 'Fest an über die App-Einstellung APPS_ALLOWED'));
     // First message of every newly paired device (Patch 73); empty: none
     const welcomeIn = el('textarea'); welcomeIn.value = c.welcomeText || ''; welcomeIn.rows = 2; welcomeIn.placeholder = 'keine';
     const l5 = el('label', 'field', 'Willkommensnachricht (höchstens ' + c.rules.maxLength + ' Zeichen)'); l5.append(welcomeIn);
     l5.append(el('span', 'meta', 'Bekommt nur ein frisch gekoppeltes Gerät als erste Nachricht. Nicht im Verlauf, zählt nicht aufs Tageslimit.'));
-    form.append(l1, l2, l3, l4, l6, l5);
+    form.append(l1, l2, l3, l4, l5);
     const save = el('button', null, 'Speichern');
     const msg = el('div', 'msg hidden');
     save.addEventListener('click', async () => {
       save.disabled = true;
-      const patch = { circleId: c.id, name: nameIn.value, tag: tagIn.value, color, welcomeText: welcomeIn.value, channelsAllowed: chAllowed.checked };
+      const patch = { circleId: c.id, name: nameIn.value, tag: tagIn.value, color, welcomeText: welcomeIn.value };
       if (!c.appsBySetting) patch.appsAllowed = apps.checked;
       const { res, body } = await api('circle-update', patch);
       save.disabled = false;
@@ -1098,8 +1107,77 @@ async function cleanup() {
   message('cleanupMsg', 'Gelöscht: ' + n(body.messages) + ' Nachrichten, ' + n(body.pairings) + ' PINs, ' + n(body.devices) + ' Geräte, ' + n(body.throttle) + ' Zähler.', true);
 }
 
+// ---------- Add-Ons (Patch 86) ----------
+// Each add-on: one switch for the whole platform; while it is on, one switch per circle.
+// Off only rests it: what the circles have stays and is back once it is on again.
+const ADDONS = [
+  {
+    key: 'channels', name: 'Kanäle', granted: 'channelsGranted', field: 'channelsAllowed',
+    text: 'Nachrichten aus Feeds und Text-Kanälen. Der Moderator legt sie für seinen Circle an, jedes Gerät abonniert selbst.',
+    off: 'Aus: Nichts wird abgerufen oder gesendet, Kanäle und Abos verschwinden von allen Seiten. Alles bleibt gespeichert.',
+    confirm: 'Kanäle für alle Circles ausschalten?\n\nFeeds werden nicht mehr abgerufen, Kanäle und Abos verschwinden von Moderator-Seite, Sende-Seite, App und Home Assistant. Alles bleibt gespeichert und ist beim Einschalten wieder da.',
+    fact: (c) => (c.channels && c.channels.total ? c.channels.active + ' von ' + c.channels.total + ' Kanälen aktiv' : 'noch keine Kanäle'),
+  },
+  {
+    key: 'guests', name: 'Gäste-Links', granted: 'guestsGranted', field: 'guestsAllowed',
+    text: 'Sendelinks für Leute ohne Gerät, 1 bis 3 Tage gültig. Erstellt nur der Betreiber, der Moderator kann sie widerrufen.',
+    off: 'Aus: Neue Gäste-Links lassen sich nicht erstellen, vorhandene senden nicht mehr. Sie laufen weiter ab und gelten beim Einschalten wieder.',
+    confirm: 'Gäste-Links für alle Circles ausschalten?\n\nVorhandene Links senden nicht mehr, bis du sie wieder einschaltest. Was schon wartet, wird noch zugestellt.',
+    fact: (c) => (c.guests ? c.guests + (c.guests === 1 ? ' Link gültig' : ' Links gültig') : 'keine Links'),
+  },
+];
+
+function switchInput(checked, onChange) {
+  const s = el('input'); s.type = 'checkbox'; s.className = 'switch'; s.checked = checked;
+  s.addEventListener('change', () => onChange(s));
+  return s;
+}
+
+function renderAddons() {
+  const list = $('addonList');
+  list.replaceChildren();
+  for (const a of ADDONS) {
+    const on = !!(data.addons && data.addons[a.key]);
+    const card = el('div', 'card');
+    const head = el('div', 'row pad');
+    const text = el('div', 'grow stack'); text.style.gap = '4px';
+    text.append(el('b', null, a.name), el('div', 'meta', a.text));
+    const global = switchInput(on, async (s) => {
+      if (!s.checked && !confirm(a.confirm)) { s.checked = true; return; }
+      s.disabled = true;
+      const { res, body } = await api('addon-set', { addon: a.key, on: s.checked });
+      toast(res.ok ? a.name + (s.checked ? ' eingeschaltet' : ' ausgeschaltet') : body.error || 'Fehlgeschlagen');
+      load();
+    });
+    global.setAttribute('aria-label', a.name + ' für alle');
+    head.append(text, global);
+    card.append(head);
+    const body = el('div', 'pad'); body.style.paddingTop = '0';
+    if (!on) body.append(el('div', 'meta', a.off));
+    else {
+      const rows = el('div', 'devs');
+      for (const c of data.circles) {
+        const row = el('div', 'addon-circle');
+        const name = el('div', 'grow'); name.append(circleLabel(c));
+        const sw = switchInput(!!c[a.granted], async (s) => {
+          s.disabled = true;
+          const { res, body: b } = await api('circle-update', { circleId: c.id, [a.field]: s.checked });
+          toast(res.ok ? a.name + ' für „' + c.name + '“ ' + (s.checked ? 'freigegeben' : 'gesperrt') : b.error || 'Fehlgeschlagen');
+          load();
+        });
+        sw.setAttribute('aria-label', a.name + ' für ' + c.name);
+        row.append(name, el('span', 'meta', c[a.granted] ? a.fact(c) : 'nicht freigegeben'), sw);
+        rows.append(row);
+      }
+      body.append(rows);
+    }
+    card.append(body);
+    list.append(card);
+  }
+}
+
 // ---------- Tabs, loading ----------
-const TABS = ['overview', 'circles', 'firmware', 'system'];
+const TABS = ['overview', 'circles', 'firmware', 'addons', 'system'];
 function selectTab(name) {
   if (!TABS.includes(name)) name = 'overview';
   for (const t of TABS) show('panel-' + t, t === name);
@@ -1120,6 +1198,7 @@ function render() {
   renderCircles();
   renderDevices();
   renderFirmware();
+  renderAddons();
   renderSystem();
   const count = (id, n) => { $(id).textContent = n; show(id, !!n); };
   count('tabFirmware', data.devices.filter(needsRollout).length);

@@ -3,6 +3,7 @@
 //   circle-create / circle-update / circle-delete
 //   device-update   move a device to another circle, "receive every circle" for pagers
 //   announce-all    an announcement on every device of every circle, right now, 3 minutes
+//   addon-set       turn an add-on on or off for the whole platform (lib/addons.js, Patch 86)
 // Managing one circle (queue, pagers, rules) stays in lib/circle-admin.js; the operator page
 // opens the moderator page for that with the function key ("Moderieren").
 const crypto = require('node:crypto');
@@ -20,9 +21,10 @@ const { readLatest, deleteChannelLatest } = require('./latest');
 const { twinValue } = require('./countdown');
 const channelsLib = require('./channels');
 const iotBudget = require('./iot-budget');
+const addons = require('./addons');
 const CircleLayout = require('../web/shared/circle-layout');
 const {
-  DEFAULT_CIRCLE, circleOf, getCircle, listCircles, saveCircle, appsAllowed, createCircle, deleteCircleRow,
+  DEFAULT_CIRCLE, circleOf, getCircle, listCircles, saveCircle, appsAllowed, createCircle, deleteCircleRow, clearCache: clearCircleCache,
 } = require('./circles');
 const { ADMIN_SENDER, INSTANT_SECONDS, firmwareStates, labelOf } = require('./circle-admin');
 
@@ -115,10 +117,13 @@ async function view({ query, context }) {
       iot: { day: iotUsage.utcDay(), total, byBucket: usage, limit: IOT_DAILY, warnAt: Math.round(IOT_DAILY * IOT_WARN) },
       palette: CircleLayout.CIRCLE_COLORS,   // the colours a circle can have (hue slider and white)
       tagMax: CircleLayout.TAG_MAX,
+      addons: await addons.getAddons(),   // platform switches of the tab "Add-Ons" (Patch 86)
       circles: circles.map((c) => ({
         id: c.id, name: c.name, tag: c.tag, color: c.color, status: c.status, createdAt: c.createdAt,
         appsAllowed: appsAllowed(c), appsSwitch: c.appsAllowed, appsBySetting: c.id === DEFAULT_CIRCLE && process.env.APPS_ALLOWED === 'true',
-        modLinkAt: c.modLinkAt, welcomeText: c.welcomeText, channelsAllowed: c.channelsAllowed,
+        modLinkAt: c.modLinkAt, welcomeText: c.welcomeText,
+        // Add-ons (Patch 86): ...Allowed = what applies, ...Granted = the circle's own switch
+        channelsAllowed: c.channelsAllowed, channelsGranted: c.channelsGranted, guestsAllowed: c.guestsAllowed, guestsGranted: c.guestsGranted,
         // The circle's channels (Patch 78b: the moderator runs them): how many, how many active
         channels: { total: channels.filter((ch) => ch.circleId === c.id).length, active: channels.filter((ch) => ch.circleId === c.id && ch.perDay > 0).length }, rules: { maxPerDay: c.maxPerDay, maxLength: c.maxLength, maxWaiting: c.maxWaiting },
         ...stats.get(c.id),
@@ -140,7 +145,7 @@ async function circleCreate({ body, context }) {
   return { jsonBody: { ok: true, circle } };
 }
 
-const UPDATE_KEYS = ['name', 'tag', 'color', 'status', 'appsAllowed', 'maxPerDay', 'maxLength', 'maxWaiting', 'welcomeText', 'channelsAllowed'];
+const UPDATE_KEYS = ['name', 'tag', 'color', 'status', 'appsAllowed', 'maxPerDay', 'maxLength', 'maxWaiting', 'welcomeText', 'channelsAllowed', 'guestsAllowed'];
 async function circleUpdate({ body, context }) {
   const circle = await getCircle(String(body.circleId ?? ''), { fresh: true });
   if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
@@ -281,7 +286,20 @@ async function announceAll({ body, context }) {
   return { jsonBody: { ok: true, delivered, recipients, held, seconds: INSTANT_SECONDS } };
 }
 
+// { addon: "channels" | "guests", on }: for every circle at once. Off only rests it: what the
+// circles have (channels, subscriptions, guest links) stays and works again once it is back on.
+async function addonSet({ body, context }) {
+  const { addons: now, error } = await addons.setAddon(String(body.addon ?? ''), body.on);
+  if (error) return { status: 400, jsonBody: { error } };
+  clearCircleCache();   // the circles carry what applies (lib/circles.js)
+  context.log(`Admin turned add-on ${body.addon} ${body.on ? 'on' : 'off'}`);
+  return { jsonBody: { ok: true, addons: now } };
+}
+
 module.exports = {
-  OPERATOR_ACTIONS: { 'circle-create': circleCreate, 'circle-update': circleUpdate, 'circle-delete': circleDelete, 'device-update': deviceUpdate, 'announce-all': announceAll },
+  OPERATOR_ACTIONS: {
+    'circle-create': circleCreate, 'circle-update': circleUpdate, 'circle-delete': circleDelete, 'device-update': deviceUpdate,
+    'announce-all': announceAll, 'addon-set': addonSet,
+  },
   view,
 };

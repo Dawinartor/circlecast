@@ -10,6 +10,7 @@
 // they are saved again.
 const { table, getOrNull } = require('./clients');
 const { RULES, checkText } = require('./rules');
+const { getAddons } = require('./addons');
 const CircleLayout = require('../web/shared/circle-layout');
 const crypto = require('node:crypto');
 
@@ -33,8 +34,13 @@ const circleOf = (entity) => entity?.circleId || DEFAULT_CIRCLE;
 
 const isInt = (v) => Number.isInteger(v);
 
-// Builds the circle from its row (may be null) plus the defaults
-function fromRow(id, row, legacyQueue) {
+// Add-ons as they are without any setting (lib/addons.js): everything on
+const ADDONS_ON = { channels: true, guests: true };
+
+// Builds the circle from its row (may be null) plus the defaults.
+// addons: the platform switches (lib/addons.js); channelsAllowed/guestsAllowed are what applies
+// (platform and circle), channelsGranted/guestsGranted only the circle's own switch (operator page).
+function fromRow(id, row, legacyQueue, addons = ADDONS_ON) {
   const pick = (key, ok, fallback) => (ok(row?.[key]) ? row[key] : fallback);
   const inRange = (key) => (v) => isInt(v) && v >= LIMITS[key][0] && v <= LIMITS[key][1];
   return {
@@ -47,7 +53,11 @@ function fromRow(id, row, legacyQueue) {
     queueMode: pick('queueMode', (v) => QUEUE_MODES.includes(v), QUEUE_MODES.includes(legacyQueue?.mode) ? legacyQueue.mode : 'order'),
     gap: pick('gap', (v) => GAP_CHOICES.includes(v), GAP_CHOICES.includes(legacyQueue?.gap) ? legacyQueue.gap : RULES.gapMinutes),
     appsAllowed: row?.appsAllowed === true,
-    channelsAllowed: row?.channelsAllowed === true,   // the operator lets the circle have channels (Patch 76)
+    channelsGranted: row?.channelsAllowed === true,   // the operator lets the circle have channels (Patch 76)
+    channelsAllowed: row?.channelsAllowed === true && addons.channels,   // ... and channels are on at all (Patch 86)
+    // Guest links (Patch 73): circles from before Patch 86 keep them, new ones start without (createCircle)
+    guestsGranted: row?.guestsAllowed !== false,
+    guestsAllowed: row?.guestsAllowed !== false && addons.guests,
     tag: typeof row?.tag === 'string' ? row.tag : '',
     color: typeof row?.color === 'string' ? row.color : '',
     welcomeText: typeof row?.welcomeText === 'string' ? row.welcomeText : '',   // first message of a new device ('' = none, Patch 73)
@@ -69,7 +79,7 @@ async function readCircle(id) {
   const row = await getOrNull(await table('Circles'), 'circle', id);
   if (!row && id !== DEFAULT_CIRCLE) return null;
   const legacy = id === DEFAULT_CIRCLE && !(row && QUEUE_MODES.includes(row.queueMode)) ? await legacyQueueSettings() : null;
-  return fromRow(id, row, legacy);
+  return fromRow(id, row, legacy, await getAddons());
 }
 
 // The circle, or null if it doesn't exist. The default circle always exists.
@@ -88,9 +98,10 @@ async function listCircles() {
   const rows = [];
   for await (const row of circles.listEntities({ queryOptions: { filter: "PartitionKey eq 'circle'" } })) rows.push(row);
   const list = [];
+  const addons = await getAddons();
   for (const row of rows) {
     const legacy = row.rowKey === DEFAULT_CIRCLE && !QUEUE_MODES.includes(row.queueMode) ? await legacyQueueSettings() : null;
-    list.push(fromRow(row.rowKey, row, legacy));
+    list.push(fromRow(row.rowKey, row, legacy, addons));
   }
   if (!list.some((c) => c.id === DEFAULT_CIRCLE)) list.push(await readCircle(DEFAULT_CIRCLE));
   for (const c of list) cache.set(c.id, { value: c, at: Date.now() });
@@ -123,6 +134,7 @@ function validate(patch, { maxLength = RULES.maxLength } = {}) {
   }
   if (patch.appsAllowed !== undefined) values.appsAllowed = patch.appsAllowed === true;
   if (patch.channelsAllowed !== undefined) values.channelsAllowed = patch.channelsAllowed === true;
+  if (patch.guestsAllowed !== undefined) values.guestsAllowed = patch.guestsAllowed === true;
   if (patch.name !== undefined) {
     const name = String(patch.name).trim();
     if (!name || name.length > 40) return { error: 'Der Name braucht 1 bis 40 Zeichen.' };
@@ -206,7 +218,8 @@ async function createCircle(patch) {
   for (let i = 0; i < 5; i++) {
     const id = `c-${crypto.randomBytes(3).toString('hex')}`;
     if (await getOrNull(circles, 'circle', id)) continue;
-    await circles.createEntity({ partitionKey: 'circle', rowKey: id, ...values, createdAt: new Date().toISOString() });
+    // Add-ons start off in a new circle (Patch 86): the operator allows them on the tab "Add-Ons"
+    await circles.createEntity({ partitionKey: 'circle', rowKey: id, guestsAllowed: false, ...values, createdAt: new Date().toISOString() });
     return { circle: await getCircle(id, { fresh: true }) };
   }
   throw new Error('No free circle ID');
@@ -224,8 +237,8 @@ async function deleteCircleRow(id) {
 }
 
 // What makes the circle itself and survives "Circle zurücksetzen": name, tag and colour (set by
-// the operator), paused or not, the welcome text, whether channels are allowed and the moderator link (mod-token.js)
-const IDENTITY = ['name', 'tag', 'color', 'status', 'welcomeText', 'channelsAllowed', 'createdAt', 'modTokenHash', 'modTokenAt'];
+// the operator), paused or not, the welcome text, which add-ons are allowed and the moderator link (mod-token.js)
+const IDENTITY = ['name', 'tag', 'color', 'status', 'welcomeText', 'channelsAllowed', 'guestsAllowed', 'createdAt', 'modTokenHash', 'modTokenAt'];
 
 // Rules, queue settings and the app switch back to the defaults (used by "Circle zurücksetzen").
 // The identity stays; a row with nothing else left is deleted.

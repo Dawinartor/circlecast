@@ -41,6 +41,7 @@ function loadFunctions(...files) {
 const clients = require(src('lib/clients'));
 const circles = require(src('lib/circles'));
 const messages = require(src('lib/messages'));
+const addons = require(src('lib/addons'));
 
 // Fresh, empty tables and IoT Hub for one test
 function setup() {
@@ -49,6 +50,7 @@ function setup() {
   clients.setClientsForTests({ table: async (name) => tables.table(name), registry: iot.registry, iotClient: () => iot.client() });
   circles.clearCache();
   messages.clearCache();
+  addons.clearCache();
   const t = (name) => tables.table(name);
   return {
     tables, iot, t,

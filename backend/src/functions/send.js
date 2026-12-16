@@ -188,6 +188,10 @@ async function readSender(request, context) {
       : GUEST_ID.test(String(body.device ?? '')) ? GUEST_EXPIRED : FORBIDDEN;
     return { body, sender: null, forbidden };
   }
+  // Guest links rest while the add-on is off for the platform or the circle (Patch 86)
+  if (auth.sender.type === 'guest' && !(await getCircle(circleOf(auth.sender)))?.guestsAllowed) {
+    return { body, sender: null, forbidden: GUESTS_OFF };
+  }
   body.device = auth.deviceId;
   return { body, sender: auth.sender };
 }
@@ -197,6 +201,8 @@ const FORBIDDEN = { status: 403, jsonBody: { error: 'Dieser Sende-Link ist ungü
 const NOT_IN_CIRCLE = { status: 401, jsonBody: { error: 'Dieses Gerät ist nicht mehr im Circle.' } };
 // Guest link past its time, revoked or wrong
 const GUEST_EXPIRED = { status: 401, jsonBody: { error: 'Dieser Link ist abgelaufen.' } };
+// Guest links turned off (operator page, Add-Ons): the link works again once they are back on
+const GUESTS_OFF = { status: 403, jsonBody: { error: 'Gäste-Links sind gerade ausgeschaltet.' } };
 const PAGER_ONLY = { status: 400, jsonBody: { error: 'Diese Einstellung gibt es nur für Pager.' } };
 
 app.http('status', {

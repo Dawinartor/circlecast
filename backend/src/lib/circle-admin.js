@@ -170,7 +170,9 @@ async function overview(c) {
       queueOptions: { gapChoices: queueLib.GAP_CHOICES, guaranteeHours: queueLib.GUARANTEE_HOURS },
       devices,
       listeners,
-      guests: await listGuests(circle.id),   // guest send links that still work (Patch 73)
+      // Guest send links that still work (Patch 73), only while the add-on is on (Patch 86)
+      guestsAllowed: circle.guestsAllowed,
+      guests: circle.guestsAllowed ? await listGuests(circle.id) : [],
       // The circle's channels (Patch 76; since 78b the moderator creates them)
       channelsAllowed: circle.channelsAllowed,
       channels: circle.channelsAllowed ? await circleChannels(circle.id, rows) : [],

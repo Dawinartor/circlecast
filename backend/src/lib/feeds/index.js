@@ -9,6 +9,8 @@ const { table, getOrNull } = require('../clients');
 const { listChannels } = require('../channels');
 const { publish } = require('../channel-publish');
 const { isQuiet } = require('../rules');
+const { getCircle } = require('../circles');
+const { getAddons } = require('../addons');
 const { fetchFeed } = require('./fetch');
 const { parseFeed } = require('./parse');
 const { condense } = require('./condense');
@@ -88,8 +90,15 @@ async function checkFeed(channel, context, now = new Date()) {
 // One run of the timer
 async function runFeeds(context, { force = false } = {}) {
   if (isQuiet() && !force) return { checked: 0 };
+  // Channels off for the platform (Patch 86): no fetching at all, also when forced
+  if (!(await getAddons()).channels) return { checked: 0, off: true };
   const started = Date.now();
-  const wanted = (await listChannels()).filter((c) => c.type === 'rss' && c.status === 'active' && c.source && c.perDay > 0);
+  const wanted = [];
+  for (const c of await listChannels()) {
+    if (c.type !== 'rss' || c.status !== 'active' || !c.source || !(c.perDay > 0)) continue;
+    if (!(await getCircle(c.circleId))?.channelsAllowed) continue;   // its circle may not have channels (now)
+    wanted.push(c);
+  }
   const result = { checked: 0, seeded: 0, published: 0, nothing: 0, unchanged: 0, failed: 0 };
   for (const channel of wanted) {
     result[await checkFeed(channel, context)]++;

@@ -370,8 +370,10 @@ h1 .badge{font-size:12px;vertical-align:4px;margin-left:8px}
   </div></div>
 
   <!-- Guest send links (Patch 73): the operator creates them, moderator and operator revoke -->
+  <div id="guestsBox">
   <h2>Gäste-Links <small id="guestInfo"></small></h2>
   <div class="card" id="guests"></div>
+  </div>
 
   <!-- Gefahrenzone: only this circle (POST /api/mod/reset), folded like the rest -->
   <h2 class="danger-head"><button class="foldbtn" data-fold="danger" aria-expanded="false"><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>Gefahrenzone</button></h2>
@@ -1171,6 +1173,7 @@ function renderHistory() {
 function renderGuests() {
   const box = $('guests');
   box.replaceChildren();
+  show('guestsBox', data.guestsAllowed !== false);   // add-on, the operator turns it on (Patch 86)
   const guests = data.guests || [];
   $('guestInfo').textContent = guests.length ? String(guests.length) : '';
   if (!guests.length) { box.append(el('div', 'empty', 'Keine Gäste-Links. Die erstellt der Betreiber.')); return; }

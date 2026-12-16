@@ -2,7 +2,9 @@
 //   GET  /api/manage                  operator page (web/operator.html, static, no data without the key)
 //   GET  /api/manage/operator         everything across circles for that page (lib/operator.js; ?fresh=1: firmware facts read again)
 //   POST /api/manage/circle-create    { name, tag?, color? }  a new circle
-//   POST /api/manage/circle-update    { circleId, name?, tag?, color?, status?, appsAllowed?, maxPerDay?, maxLength?, maxWaiting?, welcomeText? }
+//   POST /api/manage/circle-update    { circleId, name?, tag?, color?, status?, appsAllowed?, maxPerDay?, maxLength?, maxWaiting?, welcomeText?,
+//                                     channelsAllowed?, guestsAllowed? }
+//   POST /api/manage/addon-set        { addon: "channels" | "guests", on }  an add-on for the whole platform (Patch 86)
 //   POST /api/manage/circle-delete    { circleId }  only an empty circle, never "inner"
 //   POST /api/manage/device-update    { deviceId, circleId?, allCircles? }  move a device, "receive every circle"
 //   POST /api/manage/announce-all     { text }  announcement on every device of every circle, 3 minutes
@@ -134,6 +136,7 @@ app.http('manage-guest-create', {
     const body = await request.json().catch(() => ({}));
     const circle = await circleFor(request, body);
     if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
+    if (!circle.guestsAllowed) return { status: 403, jsonBody: { error: 'Gäste-Links sind für diesen Circle ausgeschaltet (Add-Ons).' } };
     const { guest, token, error } = await createGuest(circle.id, { label: body.label, days: body.days });
     if (error) return { status: 400, jsonBody: { error } };
     const origin = new URL(request.url).origin;
