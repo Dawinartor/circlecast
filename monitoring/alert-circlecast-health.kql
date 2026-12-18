@@ -7,7 +7,13 @@
 // Exceptions and errors count only with an OperationName (inside one of our functions). The host
 // logs errors without one when a deploy restarts the worker ("The request stream was aborted",
 // "Exception encountered while listening to EventStream"); those fired the rule on 04.12.2026.
+// Requests the client aborted (result code 499, "A task was canceled.") are left out as well:
+// the host logs them as an exception plus an error line although nothing is wrong in the backend
+// (e.g. the app is closed while /api/app/start is still running); that fired the rule on 18.12.2026.
 let JetztBerlin = datetime_utc_to_local(now(), "Europe/Berlin");
+let Abgebrochen = AppRequests
+    | where TimeGenerated > ago(2h) and ResultCode == "499"         // client closed the connection
+    | distinct OperationId;
 let Aufraeumen = AppTraces
     | where TimeGenerated > ago(2d)
     | where Message startswith "Cleanup done"
@@ -18,11 +24,13 @@ let Aufraeumen = AppTraces
                             strcat("Letzter Lauf: ", format_datetime(datetime_utc_to_local(Letzter, "Europe/Berlin"), "dd.MM. HH:mm")));
 let Exceptions = AppExceptions
     | where TimeGenerated > ago(1h) and isnotempty(OperationName)   // only from our functions, not from the host
+    | where OperationId !in (Abgebrochen)
     | summarize Anzahl = count(), Beispiel = take_any(OuterMessage)
     | where Anzahl > 0
     | project Problem = "Exceptions im Backend", Details = strcat(Anzahl, "x, z. B.: ", Beispiel);
 let Fehler = AppTraces
     | where TimeGenerated > ago(1h) and SeverityLevel >= 3 and isnotempty(OperationName)
+    | where OperationId !in (Abgebrochen)
     | summarize Anzahl = count(), Beispiel = take_any(Message)
     | where Anzahl > 0
     | project Problem = "Fehler im Log", Details = strcat(Anzahl, "x, z. B.: ", Beispiel);
