@@ -82,13 +82,20 @@ async function refresh({ details = false } = {}) {
       call('status', { body: details || !status ? { details: true } : {} }),
       call('device/latest', { method: 'GET', headers: etag ? { 'If-None-Match': etag } : {} }),
     ]);
-    if (s.res.ok) status = { ...(status || {}), ...s.data, settings: s.data.settings || (status && status.settings) };
+    // Without details the answer has a short device ({ deviceId, connected }): keep what the
+    // last answer with details brought (joinedAt, listens, …), else the device info says
+    // "unbekannt" after the first refresh (fixed in Patch 80)
+    if (s.res.ok) {
+      const before = status || {};
+      status = { ...before, ...s.data, settings: s.data.settings || before.settings, device: { ...(before.device || {}), ...(s.data.device || {}) } };
+    }
     if (l.res.status === 200) { latest = l.data; etag = l.res.headers.get('ETag'); }
   } catch (err) {
     if (err.message === 'gone') return;
   }
   if (view === 'home') drawPager();
   if (view === 'send') renderSend();
+  if (view === 'settings') renderInfo();
 }
 
 // ---------- The round display ----------
@@ -325,6 +332,27 @@ $('send').addEventListener('click', async () => {
 });
 
 // ---------- Settings ----------
+const day = (iso) => new Date(iso).toLocaleDateString('de-DE', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric' });
+
+// Card "Geräteinfo": home circle with "Im Circle seit", the circles it reads along in with
+// their date (Patch 80), device ID
+function renderInfo() {
+  const d = (status && status.device) || {};
+  $('infoCircle').textContent = d.circle || (me && me.circle) || '';
+  const joined = d.joinedAt || d.pairedAt;
+  $('infoPaired').textContent = joined ? day(joined) : 'unbekannt';
+  const listens = d.listens || [];
+  $('infoListenRow').hidden = !listens.length;
+  const list = $('infoListen');
+  list.textContent = '';
+  for (const c of listens) {
+    const row = document.createElement('div');
+    row.textContent = (c.name || c.tag) + (c.since ? ' · seit ' + day(c.since) : '');
+    list.append(row);
+  }
+  $('infoId').textContent = me ? me.deviceId : '';
+}
+
 async function renderSettings() {
   const st = status && status.settings;
   $('quietHours').textContent = !st ? '' : st.quietFrom === st.quietUntil ? 'Nachtruhe ist ausgeschaltet' : 'Nachtruhe ' + st.quietFrom + '–' + st.quietUntil + ' Uhr';
@@ -337,13 +365,7 @@ async function renderSettings() {
   $('cdPart').disabled = !cd && !$('cdPart').checked;
   $('cdInfo').textContent = cd ? cd.label + ' · ' + CircleLayout.countdownText(cd.days) : '';
   $('cdInfo').hidden = !cd;
-  $('infoCircle').textContent = (me && me.circle) || '';
-  const listens = status && status.device && status.device.listens;
-  $('infoListenRow').hidden = !(listens && listens.length);
-  $('infoListen').textContent = listens ? listens.map((c) => c.tag || c.name).join(', ') : '';
-  $('infoId').textContent = me ? me.deviceId : '';
-  const paired = status && status.device && status.device.pairedAt;
-  $('infoPaired').textContent = paired ? new Date(paired).toLocaleDateString('de-DE', { timeZone: TZ }) : 'unbekannt';
+  renderInfo();
 
   let state = 'Dieses Handy kann keine Mitteilungen bekommen. Neue Nachrichten siehst du beim Öffnen.';
   let offer = false;

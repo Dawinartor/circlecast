@@ -206,6 +206,8 @@ test('guest: sending lands in the queue as source guest with its label; status h
   const status = await call('status', { body: { device: g.deviceId, token: g.token, details: true } });
   assert.equal(status.jsonBody.device.type, 'guest');
   assert.equal(status.jsonBody.settings, undefined);
+  assert.equal(status.jsonBody.device.joinedAt, undefined, 'no "Im Circle seit" for guests (Patch 80)');
+  assert.equal(status.jsonBody.device.listens, undefined);
   assert.equal((await call('brightness', { body: { device: g.deviceId, token: g.token, percent: 50 } })).status, 400);
 });
 

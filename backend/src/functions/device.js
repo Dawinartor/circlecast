@@ -9,11 +9,15 @@
 //                             newest message gets the circle's welcome text instead (Patch 73);
 //                             once per circle, and its id stays the same until the next move.
 //   POST /api/device/leave    the device leaves the circle (row and token gone)
+//   POST /api/device/iot      only Home Assistant (Patch 80): its own IoT Hub identity, created on
+//                             the first call -> { host, deviceId, key }. Home Assistant keeps an
+//                             MQTT connection with it and fetches "latest" when its twin's desired
+//                             "nudge" changes, instead of asking every minute.
 //   GET  /api/device/push     { publicKey } for PushManager.subscribe (null: push not set up)
 //   POST /api/device/push     { subscription }  the app's Web Push subscription (only type "app")
 //   DELETE /api/device/push   no more notifications
 // Sending and the daily limit go through POST /api/send and /api/status like a pager's send page.
-// No IoT Hub involved: none of this counts against its 8,000 messages a day.
+// None of these calls count against IoT Hub's 8,000 messages a day; a nudge counts 1 per message.
 const crypto = require('node:crypto');
 const { app } = require('@azure/functions');
 const { table, getOrNull } = require('../lib/clients');
@@ -22,7 +26,8 @@ const { circleOf, getCircle } = require('../lib/circles');
 const { audienceCircles } = require('../lib/memberships');
 const { listMessages } = require('../lib/messages');
 const { retentionCutoff } = require('../lib/rules');
-const { removeDevice } = require('../lib/devices');
+const { removeDevice, createOrGetDevice } = require('../lib/devices');
+const { registry } = require('../lib/clients');
 const push = require('../lib/push');
 const { readLatest, readChannelLatest } = require('../lib/latest');
 const { sourceOf } = require('../lib/messages');
@@ -130,6 +135,33 @@ app.http('device-leave', {
     const cancelled = await removeDevice(auth.deviceId);
     context.log(`${auth.deviceId} left the circle, cancelled ${cancelled} queued message(s)`);
     return { jsonBody: { ok: true } };
+  },
+});
+
+app.http('device-iot', {
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  route: 'device/iot',
+  handler: async (request, context) => {
+    const auth = await authenticateDevice(request, {}, context);
+    if (!auth || auth.sender.type === 'pager') return NOT_IN_CIRCLE;
+    if (auth.sender.type !== 'ha') return { status: 400, jsonBody: { error: 'Nur für Home Assistant.' } };
+    let device;
+    try {
+      device = await createOrGetDevice(auth.deviceId);
+    } catch (err) {
+      context.error(`IoT Hub identity for ${auth.deviceId} not created: ${err.message}`);
+      return { status: 503, jsonBody: { error: 'Verbindung zu CircleCast konnte nicht eingerichtet werden. Bitte später erneut versuchen.' } };
+    }
+    if (auth.sender.iot !== true) {
+      await (await table('Devices')).updateEntity({ partitionKey: 'device', rowKey: auth.deviceId, iot: true }, 'Merge');
+      // A first nudge value, so a later change is a change (and Home Assistant sees the property)
+      await registry.updateTwin(auth.deviceId, { properties: { desired: { nudge: `${Date.now()}-link` } } }, '*')
+        .catch((err) => context.warn(`First nudge for ${auth.deviceId} not set: ${err.message}`));
+      context.log(`${auth.deviceId} linked to IoT Hub`);
+    }
+    // Never logged: whoever has the key can connect as this device
+    return { jsonBody: { host: process.env.IOTHUB_HOST, deviceId: auth.deviceId, key: device.authentication.symmetricKey.primaryKey } };
   },
 });
 

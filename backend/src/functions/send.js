@@ -21,7 +21,8 @@ const { authenticateDevice, GUEST_ID } = require('../lib/auth');
 const { queueSettings, queuedMessages, lastSent, predictedOrder } = require('../lib/queue');
 const { circleOf, getCircle } = require('../lib/circles');
 const { createMessage } = require('../lib/messages');
-const { audienceCircles } = require('../lib/memberships');
+const { ALL, listenOf, listenSince } = require('../lib/memberships');
+const { joinedAtOf } = require('../lib/joined');
 const { countdownOf } = require('../lib/countdown');
 const { activeChannelsFor } = require('../lib/channels');
 const { subsOf, withChoice } = require('../lib/channel-subs');
@@ -104,6 +105,20 @@ async function channelsOf(circle, sender) {
   return (await activeChannelsFor(circle)).map((c) => ({ ...c, subscribed: Object.hasOwn(subs, c.id), important: Boolean(subs[c.id]?.important) }));
 }
 
+// The circles a device reads along in, [{ id, name, tag, color, since }]. "*" (every circle,
+// also future ones) is one entry "Alle Circles" instead of a list that grows with every circle.
+async function listensOf(sender) {
+  const listen = await listenOf(sender);
+  const since = await listenSince(sender);
+  if (listen === ALL) return [{ id: ALL, name: 'Alle Circles', tag: '', color: '', since: since[ALL] ?? null }];
+  const list = [];
+  for (const id of listen) {
+    const c = await getCircle(id);
+    if (c && id !== circleOf(sender)) list.push({ id, name: c.name, tag: c.tag, color: c.color, since: since[id] ?? null });
+  }
+  return list;
+}
+
 async function statusFor(deviceId, sender, { details = false } = {}) {
   const circle = await getCircle(circleOf(sender));
   const queue = await queuedMessages(circle.id);
@@ -140,13 +155,10 @@ async function statusFor(deviceId, sender, { details = false } = {}) {
   if (sender.type !== 'pager') {
     // App and Home Assistant: no twin, no brightness; the standby choice stays on the phone
     status.settings = { quietFrom: RULES.quietFrom, quietUntil: RULES.quietUntil };
-    // Circles it reads along in (Patch 72b), shown in the app's device info
-    const listens = [];
-    for (const id of (await audienceCircles(sender)).slice(1)) {
-      const c = await getCircle(id);
-      if (c) listens.push({ name: c.name, tag: c.tag, color: c.color });
-    }
-    Object.assign(status.device, { type: sender.type, pairedAt: sender.createdAt ?? null, listens });
+    // Since when it is in its home circle and which circles it reads along in, each with the
+    // date (Patch 72b, dates since Patch 80): the app's device info, attributes in Home Assistant
+    const joinedAt = joinedAtOf(sender);
+    Object.assign(status.device, { type: sender.type, circle: circle.name, joinedAt, pairedAt: joinedAt, listens: await listensOf(sender) });
     return status;
   }
   const info = await deviceDetails(deviceId, sender);
@@ -159,7 +171,9 @@ async function statusFor(deviceId, sender, { details = false } = {}) {
   };
   Object.assign(status.device, {
     circle: circle.name,   // the home circle's name for "Geräteinfo" (Patch 83)
-    pairedAt: sender.createdAt ?? null,
+    // "Im Circle seit": the same source as for the app and Home Assistant (lib/joined.js)
+    joinedAt: joinedAtOf(sender),
+    pairedAt: joinedAtOf(sender),   // name the page used until Patch 80
     wifi: info.wifi,
     firmware: info.firmware,
     firmwareBuilt: info.firmwareBuilt,

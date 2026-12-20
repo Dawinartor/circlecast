@@ -15,7 +15,7 @@ const { table, registry, getOrNull } = require('./clients');
 const { listMessages, getMessage, createMessage, updateMessage, deleteMessage, sourceOf } = require('./messages');
 const { allMemberships, listenersFor } = require('./memberships');
 const { deliverToAll, sendCircleMessage, INSTANT_SECONDS, deviceRows, subscribersOf } = require('./delivery');
-const { removeDevice, unpairDevices, onlineFromSeen } = require('./devices');
+const { removeDevice, unpairDevices, onlineFromSeen, hasHubState } = require('./devices');
 const { loadManifest, firmwareInfo } = require('./firmware');
 const { queryTwins, cached } = require('./twins');
 const { checkText, RULES, berlinParts, isQuiet, sentTodayCount, retentionCutoff } = require('./rules');
@@ -124,7 +124,7 @@ async function overview(c) {
     if (!mine(c, d) || type === 'guest') continue;   // guest links are listed on their own
     const state = states.get(d.rowKey);
     // Pagers: IoT Hub. App and Home Assistant: when they last called (lib/devices.js)
-    const connected = type === 'pager' ? state?.connected ?? null : onlineFromSeen(d);
+    const connected = hasHubState(d) ? state?.connected ?? null : onlineFromSeen(d);
     devices.push({
       deviceId: d.rowKey,
       type,
@@ -287,17 +287,18 @@ async function instant(c) {
   const payload = JSON.stringify({ id: rowKey, text, own: false, showSeconds: INSTANT_SECONDS });
   const until = new Date(now.getTime() + INSTANT_SECONDS * 1000).toISOString();
   const by = isOperator(c) ? 'operator' : 'moderator';   // the operator's announcement ranks first (lib/priority.js)
+  // For app and Home Assistant, which fetch it (GET /api/device/latest) while it is shown.
+  // Before the delivery: Home Assistant fetches it right when it is nudged (Patch 80).
+  await (await table('State')).upsertEntity(
+    { partitionKey: 'state', rowKey: `announce-${circleId}`, id: rowKey, text, until, by },
+    'Replace'
+  ).catch((err) => c.context.warn(`Announcement not kept for app and Home Assistant: ${err.message}`));
+
   // Pagers within a higher protection (e.g. the operator's announcement) get it later (Patch 75)
   const { delivered, recipients, held } = await deliverToAll(() => payload, c.context, {
     circleId, expiresInMs: INSTANT_SECONDS * 1000, appPayload: { type: 'announce', id: rowKey, text, until },
     msg: { rowKey, kind: 'instant', by, circleId },
   });
-
-  // For app and Home Assistant, which fetch it (GET /api/device/latest) while it is shown
-  await (await table('State')).upsertEntity(
-    { partitionKey: 'state', rowKey: `announce-${circleId}`, id: rowKey, text, until, by },
-    'Replace'
-  ).catch((err) => c.context.warn(`Announcement not kept for devices without IoT Hub: ${err.message}`));
 
   // Kept in the history, but does not touch lastSent: the queue keeps its own rhythm
   await createMessage({

@@ -23,11 +23,11 @@ let cache = null;          // { rows, at }
 
 const clearCache = () => { cache = null; };
 
-// Every row of the table: [{ circleId, deviceId, role }]
+// Every row of the table: [{ circleId, deviceId, role, since }] (since: createdAt of the row)
 async function allMemberships({ fresh = false } = {}) {
   if (!fresh && cache && Date.now() - cache.at < CACHE_MS) return cache.rows;
   const rows = [];
-  for await (const r of (await table('Memberships')).listEntities()) rows.push({ circleId: r.partitionKey, deviceId: r.rowKey, role: r.role || ROLE });
+  for await (const r of (await table('Memberships')).listEntities()) rows.push({ circleId: r.partitionKey, deviceId: r.rowKey, role: r.role || ROLE, since: r.createdAt ?? null });
   cache = { rows, at: Date.now() };
   return rows;
 }
@@ -41,6 +41,16 @@ async function listenOf(device, rows) {
   if (mine.some((r) => r.circleId === ALL)) return ALL;
   if (!mine.length && legacyAll(device)) return ALL;
   return mine.map((r) => r.circleId);
+}
+
+// Since when a device reads along, per circle ID (or "*"): { <circleId>: ISO | null }.
+// The old allCircles flag has no row and so no date.
+async function listenSince(device, rows) {
+  const since = {};
+  for (const r of rows ?? (await allMemberships())) {
+    if (r.deviceId === device.rowKey && r.role === ROLE) since[r.circleId] = r.since ?? null;
+  }
+  return since;
 }
 
 // Devices (of the given rows) that read along in circleId: rows for that circle, "*" rows and
@@ -115,6 +125,6 @@ const removeCircleMemberships = (circleId) => deleteRows(odata`PartitionKey eq $
 const dropListen = (deviceId, circleId) => deleteRows(odata`PartitionKey eq ${String(circleId)} and RowKey eq ${String(deviceId)}`);
 
 module.exports = {
-  ALL, ROLE, clearCache, allMemberships, listenOf, listenersFor, audienceCircles, setListen,
+  ALL, ROLE, clearCache, allMemberships, listenOf, listenSince, listenersFor, audienceCircles, setListen,
   removeDeviceMemberships, removeCircleMemberships, dropListen,
 };

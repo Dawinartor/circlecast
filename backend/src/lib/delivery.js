@@ -5,10 +5,13 @@
 //          With TWIN_ONLY=true pagers from firmware v0.6.0 on get it only through the twin
 //          (they handle the twin change live): half the IoT Hub units (measured with Patch 62).
 //   app    Web Push (lib/push.js), not through IoT Hub; the app also fetches it when opened
-//   ha     nothing: Home Assistant fetches the newest message itself
+//   ha     a nudge in its device twin (desired "nudge", Patch 80): Home Assistant keeps an MQTT
+//          connection to IoT Hub and fetches GET /api/device/latest right when it changes, like
+//          the app after a push it gets every message at once (no priority, no held messages).
+//          Home Assistant not linked yet (integration before 0.5.0) still asks every minute.
 // Devices that read along in other circles (lib/memberships.js) get those circles' messages as
 // listeners: pagers marked with the circle's tag and colour, apps with the circle in the push,
-// Home Assistant fetches them. Listeners are not counted in "delivered x/y".
+// Home Assistant gets the nudge. Listeners are not counted in "delivered x/y".
 // Pagers only get a message that may replace the one on their display (lib/priority.js, Patch 75):
 // one of a lower rank within the protection time is held back and delivered by dispatch later
 // (deliverHeld), counted as "held" on the message.
@@ -25,6 +28,7 @@ const { decide, rankOf, hold, markShown } = require('./priority');
 const { isSubscribed } = require('./channel-subs');
 const { twinMessage } = require('./twin-message');
 const { getMessage, updateMessage } = require('./messages');
+const { isLinkedHa } = require('./devices');
 
 const TWIN_ONLY_FROM = '0.6.0';   // first firmware that shows "lastMessage" from a live twin change
 const PARALLEL = 10;              // deliveries at the same time (IoT Hub, twins, Web Push)
@@ -163,6 +167,28 @@ async function deliverApps(apps, payloadFor, context, { ttlSeconds } = {}) {
   return reached;
 }
 
+// Home Assistant linked to IoT Hub (Patch 80): a new value in the desired property "nudge" of
+// its twin. Home Assistant hears it at once over MQTT and asks GET /api/device/latest (which has
+// the message, the announcement and what it missed). A string, so a twin patch replaces it whole.
+// rows: Devices rows (others than linked Home Assistant are skipped). Returns the IDs reached.
+async function nudgeHa(rows, context, { bucket } = {}) {
+  const reached = new Set();
+  const ha = rows.filter(isLinkedHa);
+  if (!ha.length) return reached;
+  const nudge = `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+  const patch = { properties: { desired: { nudge } } };
+  await mapLimit(ha, PARALLEL, async (d) => {
+    try {
+      await registry.updateTwin(d.rowKey, patch, '*');
+      reached.add(d.rowKey);
+    } catch (err) {
+      context.warn(`Home Assistant ${d.rowKey} not nudged: ${err.message}`);
+    }
+  });
+  await iotUsage.count(bucket, reached.size * iotUsage.unitsFor(Buffer.byteLength(JSON.stringify(patch))), context);
+  return reached;
+}
+
 // Priority (lib/priority.js): which of these pager rows get the message now. Held ones go into
 // their device's held place, dropped ones get nothing. Returns { deliver, held, dropped } (rows).
 async function applyPriority(pagerRows, msg, context, now = Date.now()) {
@@ -231,12 +257,16 @@ async function sendCircleMessage(msg, context, { devices } = {}) {
   const apps = [...memberApps, ...listeners.filter((d) => typeOf(d) === 'app')];
   const appsReached = await deliverApps(apps, (deviceId) => ({ type: 'message', ...appCircle(messageFor(deviceId), circle, listenerIds.has(deviceId)) }), context);
 
-  // The circle's newest message for app and Home Assistant (GET /api/device/latest)
+  // The circle's newest message for app and Home Assistant (GET /api/device/latest), then the
+  // nudge so Home Assistant fetches it (after saving, or it would find the one before)
   await saveLatest(circleId, { rowKey: msg.rowKey, text: msg.text, from: msg.from }, context);
+  const memberHa = members.filter(isLinkedHa);
+  const haReached = await nudgeHa([...members, ...listeners], context, { bucket: circleId });
 
-  const delivered = memberPagers.filter((p) => reachedPagers.has(p)).length + memberApps.filter((d) => appsReached.has(d.rowKey)).length;
+  const delivered = memberPagers.filter((p) => reachedPagers.has(p)).length + memberApps.filter((d) => appsReached.has(d.rowKey)).length
+    + memberHa.filter((d) => haReached.has(d.rowKey)).length;
   return {
-    delivered, recipients: memberPagers.length + memberApps.length, twins, twinOnly, listeners: listenerIds.size,
+    delivered, recipients: memberPagers.length + memberApps.length + memberHa.length, twins, twinOnly, listeners: listenerIds.size,
     held: held.filter((d) => memberIds.has(d.rowKey)).length,       // own pagers that get it later
     dropped: dropped.filter((d) => memberIds.has(d.rowKey)).length,
     reachedIds: [...members, ...listeners].map((d) => d.rowKey),
@@ -251,6 +281,8 @@ const appCircle = (payload, circle, listener) => (listener ? { ...payload, circl
 // listeners' apps with the circle. delivered/recipients count only the circle's own pagers and apps.
 // msg: the message ({ rowKey, kind, by, circleId }) for the priority on the pagers (Patch 75):
 // pagers within a higher protection hold it, dispatch delivers it later (deliverHeld).
+// With appPayload also a nudge to linked Home Assistant (Patch 80): keep the announcement in
+// State "announce-<circleId>" before calling this, so Home Assistant finds it.
 async function deliverToAll(payloadFor, context, { circleId = DEFAULT_CIRCLE, expiresInMs, appPayload, msg } = {}) {
   const { members, listeners } = await recipientsFor(circleId);
   const own = members.filter(isPager).map((d) => d.rowKey);
@@ -274,9 +306,13 @@ async function deliverToAll(payloadFor, context, { circleId = DEFAULT_CIRCLE, ex
   const apps = appPayload ? [...memberApps, ...listeners.filter((d) => typeOf(d) === 'app')] : [];
   const ttlSeconds = expiresInMs ? Math.ceil(expiresInMs / 1000) : undefined;
   const appsReached = await deliverApps(apps, (deviceId) => appCircle(appPayload, circle, listenerIds.has(deviceId)), context, { ttlSeconds });
+  // Home Assistant fetches it (the caller keeps it in State "announce-<circleId>" before this)
+  const memberHa = appPayload ? members.filter(isLinkedHa) : [];
+  const haReached = appPayload ? await nudgeHa([...members, ...listeners], context, { bucket }) : new Set();
   return {
-    delivered: own.filter((p) => deliveredIds.has(p)).length + memberApps.filter((d) => appsReached.has(d.rowKey)).length,
-    recipients: own.length + memberApps.length,
+    delivered: own.filter((p) => deliveredIds.has(p)).length + memberApps.filter((d) => appsReached.has(d.rowKey)).length
+      + memberHa.filter((d) => haReached.has(d.rowKey)).length,
+    recipients: own.length + memberApps.length + memberHa.length,
     held: held.filter((d) => ownIds.has(d.rowKey)).length,
   };
 }
@@ -312,9 +348,11 @@ async function sendChannelMessage(msg, channel, context, { devices } = {}) {
     messageKey: msg.rowKey, text: msg.text, sentAt: new Date(now).toISOString(),
     channelId: channel.id, channelName: channel.name, channelTag: channel.tag, channelColor: channel.color,
   }, context);
+  const haReached = await nudgeHa(members, context, { bucket: circleId });
   const pagers = members.filter(isPager);
   return {
-    delivered: reached.size + appsReached.size, recipients: pagers.length + apps.length, held: held.length, dropped: dropped.length,
+    delivered: reached.size + appsReached.size + haReached.size, recipients: pagers.length + apps.length + members.filter(isLinkedHa).length,
+    held: held.length, dropped: dropped.length,
     twins, reachedIds: members.map((d) => d.rowKey),
   };
 }
@@ -352,8 +390,15 @@ async function deliverHeld(device, held, context) {
   return true;
 }
 
+// Every linked Home Assistant of a circle and its listeners ("*": of every circle), e.g. after
+// an announcement was kept for them or a device moved. Returns the IDs reached.
+async function nudgeCircle(circleId, context) {
+  const { members, listeners } = await recipientsFor(circleId);
+  return nudgeHa([...members, ...listeners], context, { bucket: circleId === ALL_CIRCLES ? iotUsage.SYSTEM : circleId });
+}
+
 module.exports = {
-  subscribersOf,
+  subscribersOf, nudgeHa, nudgeCircle,
   ALL_CIRCLES, TWIN_ONLY_FROM, INSTANT_SECONDS,
   deliverTo, deliverToAll, deliverHeld, sendChannelMessage, deviceRows, pairedDeviceIds, recipientsFor, storeLastMessage, sendCircleMessage, versionAtLeast,
 };

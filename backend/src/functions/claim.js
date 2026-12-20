@@ -2,9 +2,10 @@
 // Body: { "pin": "482913", "type": "pager" | "app" | "ha" }   (type: pagers before v0.6.0 send none)
 // Exchanges a valid PIN once for the device credentials. The device ID is "<type>-<suffix of the PIN>".
 //   pager     created in IoT Hub now, answers with its connection string
-//   app / ha  only a row in Devices (no IoT Hub), answers with a token for
+//   app / ha  a row in Devices, answers with a token for
 //             "Authorization: Bearer <deviceId>:<token>" (lib/auth.js); only if the circle allows
-//             apps (circle.appsAllowed, for the default circle also the app setting APPS_ALLOWED=true)
+//             apps (circle.appsAllowed, for the default circle also the app setting APPS_ALLOWED=true).
+//             Home Assistant then links up to IoT Hub itself (POST /api/device/iot, Patch 80).
 // Welcome text of the circle (Patch 73): a new pager gets it as its stored message ("lastMessage"
 // in the twin, shown when it first connects); app and Home Assistant get it from
 // GET /api/device/latest until the circle has a newer message. Not in Messages: no history,
@@ -17,18 +18,7 @@ const { DEFAULT_CIRCLE, getCircle, appsAllowed } = require('../lib/circles');
 const { TOKEN_TYPES, newToken, hashToken } = require('../lib/auth');
 const throttle = require('../lib/throttle');
 const { twinValue } = require('../lib/countdown');   // wrong PINs: 10 a minute per address, 100 overall
-
-// Create the device. If it already exists (e.g. on a retry), just read it.
-async function createOrGetDevice(deviceId) {
-  try {
-    const { responseBody } = await registry.create({ deviceId, status: 'enabled' });
-    return responseBody;
-  } catch (err) {
-    if (err.name !== 'DeviceAlreadyExistsError') throw err;
-    const { responseBody } = await registry.get(deviceId);
-    return responseBody;
-  }
-}
+const { createOrGetDevice } = require('../lib/devices');
 
 app.http('claim', {
   methods: ['POST'],
@@ -81,7 +71,7 @@ app.http('claim', {
       const token = newToken();
       const now = new Date().toISOString();
       try {
-        await devices.upsertEntity({ partitionKey: 'device', rowKey: deviceId, type, circleId, welcomed: circleId, tokenHash: hashToken(token), createdAt: now, lastSeen: now }, 'Replace');
+        await devices.upsertEntity({ partitionKey: 'device', rowKey: deviceId, type, circleId, welcomed: circleId, tokenHash: hashToken(token), createdAt: now, joinedAt: now, lastSeen: now }, 'Replace');
       } catch (err) {
         await pairings.updateEntity({ partitionKey: 'pin', rowKey: pin, used: false }, 'Merge', { etag: claimed.etag }).catch(() => {});
         context.error(`Could not create ${type} device ${deviceId}: ${err.message}`);
@@ -105,13 +95,15 @@ app.http('claim', {
       return { status: 503, jsonBody: { error: 'Gerät konnte nicht angelegt werden. Bitte gleich erneut versuchen.' } };
     }
 
+    const pairedAt = new Date().toISOString();
     await devices.upsertEntity({
       partitionKey: 'device',
       rowKey: deviceId,
       type: 'pager',
       circleId,   // the circle of the PIN
       welcomed: circleId,   // circles it has been in: the welcome text comes once per circle (lib/operator.js)
-      createdAt: new Date().toISOString(),
+      createdAt: pairedAt,
+      joinedAt: pairedAt,   // "Im Circle seit" (lib/joined.js); a move sets it again
     });
 
     // Tell the new pager how long to keep a message and when the quiet hours are.

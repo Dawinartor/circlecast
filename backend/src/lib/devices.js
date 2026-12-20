@@ -4,6 +4,25 @@ const { table, registry, iotClient, getOrNull } = require('./clients');
 const { listMessages, updateMessage, WAITING } = require('./messages');
 const { removeDeviceMemberships } = require('./memberships');
 
+// Creates the device in IoT Hub. If it already exists (e.g. on a retry), just reads it.
+// Pagers at pairing (claim.js), Home Assistant when it links up (POST /api/device/iot, Patch 80).
+async function createOrGetDevice(deviceId) {
+  try {
+    const { responseBody } = await registry.create({ deviceId, status: 'enabled' });
+    return responseBody;
+  } catch (err) {
+    if (err.name !== 'DeviceAlreadyExistsError') throw err;
+    const { responseBody } = await registry.get(deviceId);
+    return responseBody;
+  }
+}
+
+// Home Assistant with its own IoT Hub identity (Patch 80): gets a nudge in its twin instead of
+// asking every minute; its online state comes from IoT Hub like a pager's
+const isLinkedHa = (d) => d?.type === 'ha' && d.iot === true;
+// Devices whose online state IoT Hub knows
+const hasHubState = (d) => (d?.type || 'pager') === 'pager' || isLinkedHa(d);
+
 // Remote reset: asks online pagers to forget the circle (direct method "unpair", firmware
 // main.cpp). A pager answers, drops its IoT Hub credentials and stored message, keeps its
 // Wi-Fi and restarts into the setup portal with the QR code, ready for a new PIN.
@@ -31,8 +50,10 @@ async function unpairDevices(deviceIds, context) {
   return confirmed;
 }
 
-// Works for every device type: app and Home Assistant devices only have the table row (their
-// token is gone with it); the IoT Hub delete then finds nothing, which is fine.
+// Works for every device type: app devices only have the table row (their token is gone with
+// it); the IoT Hub delete then finds nothing, which is fine. Home Assistant linked to IoT Hub
+// (Patch 80) loses its identity too: its MQTT connection is refused, it asks the server and
+// learns from the 401 that it was removed (sign-in again in Home Assistant).
 // - deletes the device in IoT Hub, so its key (and anything derived from it) stops working:
 //   MQTT is refused and the send link fails, because verifySender looks the device up there
 // - deletes the row in Devices, so dispatch and the delivery count skip it
@@ -82,4 +103,4 @@ function onlineFromSeen(entry, now = Date.now()) {
   return now - seen < limit;
 }
 
-module.exports = { removeDevice, unpairDevices, onlineFromSeen };
+module.exports = { removeDevice, unpairDevices, onlineFromSeen, createOrGetDevice, isLinkedHa, hasHubState };

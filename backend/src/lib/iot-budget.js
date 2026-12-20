@@ -3,6 +3,7 @@
 //   circle messages  every circle's daily limit x pagers that get them (own and reading along)
 //   channels         active perDay x the circle's own pagers
 //   base             a few units per pager and day (connect, twin, reports)
+// Home Assistant linked to IoT Hub (Patch 80) counts like a pager: one nudge per message.
 const { circleOf } = require('./circles');
 const { allMemberships, listenersFor } = require('./memberships');
 
@@ -10,7 +11,7 @@ const LIMIT = 8000;
 const WARN = 7500;
 const BASE_PER_PAGER = 5;
 
-const isPager = (d) => (d.type || 'pager') === 'pager';
+const isPager = (d) => (d.type || 'pager') === 'pager' || (d.type === 'ha' && d.iot === true);
 const units = () => (process.env.TWIN_ONLY === 'true' ? 1 : 2);
 
 // circles: listCircles(); devices: Devices rows; grants: allGrants(). override: { circleId, channelId, perDay }

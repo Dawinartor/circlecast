@@ -10,8 +10,8 @@ const crypto = require('node:crypto');
 const { table, registry, getOrNull } = require('./clients');
 const { listMessages, createMessage, updateMessage, deleteMessage, legacyCount } = require('./messages');
 const { ALL, allMemberships, listenOf, listenersFor, setListen, removeCircleMemberships, dropListen } = require('./memberships');
-const { deliverToAll, ALL_CIRCLES } = require('./delivery');
-const { onlineFromSeen } = require('./devices');
+const { deliverToAll, nudgeHa, ALL_CIRCLES } = require('./delivery');
+const { onlineFromSeen, hasHubState } = require('./devices');
 const { loadManifest } = require('./firmware');
 const { checkText, RULES, berlinParts, isQuiet, sentTodayCount, retentionCutoff } = require('./rules');
 const { runHealthChecks } = require('./health-checks');
@@ -77,7 +77,7 @@ async function view({ query, context }) {
       listen: await listenOf(d, rows),   // "*" or the circle IDs it reads along in (Patch 72b)
       createdAt: d.createdAt ?? null,
       ...labelOf(d),   // nickname and icon (Patch 81), set here or on the moderator page
-      connected: type === 'pager' ? state?.connected ?? null : onlineFromSeen(d),
+      connected: hasHubState(d) ? state?.connected ?? null : onlineFromSeen(d),
       enabled: type === 'pager' ? state?.enabled ?? null : true,
       sentToday: await sentTodayCount(d.rowKey),
       firmware: type === 'pager' ? firmware.get(d.rowKey) ?? null : null,
@@ -221,9 +221,10 @@ async function deviceUpdate({ body, context }) {
     const before = welcomedCircles(device);
     const target = await getCircle(patch.circleId);
     const welcome = !before.includes(patch.circleId) && !!target?.welcomeText;
-    const welcomeAt = welcome ? new Date().toISOString() : '';
+    const joinedAt = new Date().toISOString();   // "Im Circle seit" now counts from the move (lib/joined.js)
+    const welcomeAt = welcome ? joinedAt : '';
     const welcomed = [...new Set([...before, patch.circleId])].join(',');
-    await devices.updateEntity({ partitionKey: 'device', rowKey: deviceId, ...patch, welcomeAt, welcomed }, 'Merge');
+    await devices.updateEntity({ partitionKey: 'device', rowKey: deviceId, ...patch, joinedAt, welcomeAt, welcomed }, 'Merge');
     await dropListen(deviceId, patch.circleId);   // its new home it hears anyway
     device.circleId = patch.circleId;
     // A pager gets it like after pairing (claim.js): only in the twin, so it can't arrive twice
@@ -243,6 +244,8 @@ async function deviceUpdate({ body, context }) {
       await registry.updateTwin(deviceId, { properties: { desired } }, '*')
         .catch((err) => context.warn(`Message for ${deviceId} after the move not set: ${err.message}`));
     }
+    // Home Assistant linked to IoT Hub fetches the new circle's message right away (Patch 80)
+    await nudgeHa([device], context, { bucket: patch.circleId });
   }
   if (listen !== undefined) {
     const saved = await setListen(device, listen);
@@ -268,16 +271,17 @@ async function announceAll({ body, context }) {
   const rowKey = `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`;
   const payload = JSON.stringify({ id: rowKey, text, own: false, showSeconds: INSTANT_SECONDS });
   const until = new Date(now.getTime() + INSTANT_SECONDS * 1000).toISOString();
-  const { delivered, recipients, held } = await deliverToAll(() => payload, context, {
-    circleId: ALL_CIRCLES, expiresInMs: INSTANT_SECONDS * 1000, appPayload: { type: 'announce', id: rowKey, text, until },
-    msg: { rowKey, kind: 'instant', by: 'operator', circleId: ALL_CIRCLES },
-  });
-  // App and Home Assistant fetch it per circle (GET /api/device/latest)
+  // App and Home Assistant fetch it per circle (GET /api/device/latest); kept before the
+  // delivery, Home Assistant fetches it right when it is nudged (Patch 80)
   const state = await table('State');
   for (const c of await listCircles()) {
     await state.upsertEntity({ partitionKey: 'state', rowKey: `announce-${c.id}`, id: rowKey, text, until, by: 'operator' }, 'Replace')
       .catch((err) => context.warn(`Announcement not kept for ${c.id}: ${err.message}`));
   }
+  const { delivered, recipients, held } = await deliverToAll(() => payload, context, {
+    circleId: ALL_CIRCLES, expiresInMs: INSTANT_SECONDS * 1000, appPayload: { type: 'announce', id: rowKey, text, until },
+    msg: { rowKey, kind: 'instant', by: 'operator', circleId: ALL_CIRCLES },
+  });
   await createMessage({
     rowKey, kind: 'instant', by: 'operator', from: ADMIN_SENDER, circleId: ALL_CIRCLES, text, status: 'sent',
     day: berlinParts(now).day, createdAt: now.toISOString(), sentAt: new Date().toISOString(), delivered, recipients, held,
