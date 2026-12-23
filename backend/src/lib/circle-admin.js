@@ -470,7 +470,8 @@ async function remove(c) {
 
 // "Pager hinzufügen": a PIN for this circle
 async function pairing(c) {
-  const result = await createPin(c.circle.id);
+  // "Betreiber-Pager" (Patch 88): only from the operator page, never through a moderator link
+  const result = await createPin(c.circle.id, { operator: isOperator(c) && c.body?.operator === true });
   c.context.log(`${who(c)} created a PIN for ${result.deviceId}, valid until ${result.expiresAt}`);
   return { jsonBody: result };
 }

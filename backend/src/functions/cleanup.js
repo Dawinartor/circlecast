@@ -1,6 +1,7 @@
 // Daily cleanup at 06:30 Europe/Berlin, before quiet hours end:
 //   Devices   pagers offline (apps / Home Assistant not seen) for more than DEVICE_OFFLINE_DAYS are removed, like "Entfernen"
 //   Guests    guest send links past their expiresAt (lib/guests.js); their waiting messages stay
+//   Copies    State "send-<sendId>" of a message into several circles (Patch 88) older than RETENTION_DAYS
 //   Pairings  PINs past their 15 minutes, redeemed or not (a redeemed pager is in Devices)
 //   Throttle  failed-PIN and moderator-link counters whose minute is long over, IoT usage counters older than a week
 //   Messages  sent and cancelled messages older than RETENTION_DAYS; queued and parked ones always stay
@@ -22,6 +23,7 @@ const { removeDevice } = require('../lib/devices');
 const { RULES, quietTwin, berlinParts, retentionCutoff, messageTime } = require('../lib/rules');
 const { moveLegacyWaiting } = require('../lib/messages');
 const { deleteExpiredGuests } = require('../lib/guests');
+const { deleteOldSendStates } = require('../lib/send-targets');
 
 const DAY_MS = 24 * 60 * 60_000;
 const DEVICE_OFFLINE_DAYS = 60;
@@ -154,6 +156,10 @@ async function runCleanup(context) {
   const moved = await step('Messages (move)', () => moveLegacyWaiting(), context);
   const pointers = await step('State (latest)', () => deleteOldLatest(), context);
   if (moved || pointers) context.log(`Cleanup moved ${moved ?? 'failed'} waiting message(s) from the old partition, deleted ${pointers ?? 'failed'} newest-message pointer(s)`);
+  // Patch 88: which devices got a copy, once the copies are past the retention. A copy that is
+  // still parked after that would reach a device that already got another one: rare, accepted.
+  const sends = await step('State (copies)', () => deleteOldSendStates(retentionCutoff()), context);
+  if (sends) context.log(`Cleanup deleted ${sends} copy state(s)`);
   // Patch 78b: channels from before (the operator's, no circle) and their grants
   const legacyChannels = await step('Channels (old)', () => removeLegacy(), context);
   if (legacyChannels) context.log(`Cleanup deleted ${legacyChannels} old channel row(s)`);

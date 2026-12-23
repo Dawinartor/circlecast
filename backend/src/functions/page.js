@@ -202,7 +202,8 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 </div>
 </main>
 <script>
-const [device, token] = decodeURIComponent(location.hash.slice(1)).split('.');
+// "#<device>.<token>", from Patch 88 an operator pager's link may add "&k=<key>" (used from Patch 89)
+const [device, token] = decodeURIComponent(location.hash.slice(1).split('&')[0]).split('.');
 const $ = (id) => document.getElementById(id);
 const OPEN_KEY = 'circlecast-brightness-open';
 const STANDBY_OPEN_KEY = 'circlecast-standby-open';

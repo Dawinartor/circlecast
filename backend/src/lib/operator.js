@@ -77,6 +77,9 @@ async function view({ query, context }) {
       listen: await listenOf(d, rows),   // "*" or the circle IDs it reads along in (Patch 72b)
       createdAt: d.createdAt ?? null,
       ...labelOf(d),   // nickname and icon (Patch 81), set here or on the moderator page
+      // Operator pager (Patch 88) and when its key was made (null: none); only on this page
+      operator: type === 'pager' && d.operator === true,
+      operatorKeyAt: type === 'pager' && d.operator === true && d.operatorKeyHash ? d.operatorKeyAt || null : null,
       connected: hasHubState(d) ? state?.connected ?? null : onlineFromSeen(d),
       enabled: type === 'pager' ? state?.enabled ?? null : true,
       sentToday: await sentTodayCount(d.rowKey),
@@ -251,6 +254,16 @@ async function deviceUpdate({ body, context }) {
     const saved = await setListen(device, listen);
     if (saved.error) return { status: 400, jsonBody: { error: saved.error } };
     patch.listen = saved.listen;
+  }
+  // Operator pager (Patch 88): only pagers; off also drops its key
+  if (body.operator !== undefined) {
+    if (typeof body.operator !== 'boolean') return { status: 400, jsonBody: { error: 'Ungültiger Wert für operator.' } };
+    if (body.operator && type !== 'pager') return { status: 400, jsonBody: { error: 'Nur ein Pager kann Betreiber-Pager sein.' } };
+    if (body.operator !== (device.operator === true)) {
+      const values = body.operator ? { operator: true } : { operator: false, operatorKeyHash: '', operatorKeyAt: '' };
+      await devices.updateEntity({ partitionKey: 'device', rowKey: deviceId, ...values }, 'Merge');
+      patch.operator = body.operator;
+    }
   }
   if (!Object.keys(patch).length) return { jsonBody: { ok: true, unchanged: true } };
   context.log(`Admin updated ${deviceId}: ${JSON.stringify(patch)}${cancelled ? `, cancelled ${cancelled} waiting message(s)` : ''}`);

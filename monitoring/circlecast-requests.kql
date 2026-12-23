@@ -38,6 +38,8 @@ let Names = datatable(Fn:string, Bereich:string, Aktion:string) [
   "manage-unpark",         "Admin",       "Vormerkung aufgehoben",
   "manage-cleanup",        "Admin",       "Aufräumen von Hand",
   "manage-addon-set",      "Admin",       "Add-On geschaltet",
+  "manage-operator-key-create", "Admin",  "Betreiber-Schlüssel erzeugt",
+  "manage-operator-key-revoke", "Admin",  "Betreiber-Schlüssel widerrufen",
   "manage-pairing",        "Admin",       "PIN erzeugt (Circle)",
   "manage-pairing-status", "Admin",       "PIN-Status abgefragt (Circle)",
   "manage-circle-save",    "Admin",       "Circle-Regeln gespeichert",

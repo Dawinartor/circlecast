@@ -1,6 +1,8 @@
 // Sending to the circle
 //   POST /api/status      { device, token, details }   -> limits, queue; with details: true also settings and device info
 //   POST /api/send        { device, token, text }      -> put a message in the queue
+//                         { ..., circles: [ids] }      -> one copy per circle (operator pager with its
+//                                                         key in the header x-operator-key, Patch 88)
 //   POST /api/brightness  { device, token, percent }   -> backlight of this pager (5-100 %)
 //   POST /api/standby     { device, token, parts, clock, date, brightness } -> what this pager shows during the quiet hours
 //   POST /api/standby/preview { device, token }        -> shows that standby on this pager for 15 s
@@ -26,6 +28,7 @@ const { joinedAtOf } = require('../lib/joined');
 const { countdownOf } = require('../lib/countdown');
 const { activeChannelsFor } = require('../lib/channels');
 const { subsOf, withChoice } = require('../lib/channel-subs');
+const { keyFrom, operatorKeyValid, isOperatorPager, sendTargets, newSendId, createSendState } = require('../lib/send-targets');
 
 const BRIGHTNESS_MIN = 5;
 const BRIGHTNESS_DEFAULT = 60;   // same as the firmware
@@ -119,7 +122,25 @@ async function listensOf(sender) {
   return list;
 }
 
-async function statusFor(deviceId, sender, { details = false } = {}) {
+// The circles an operator pager may send to with its key (Patch 88), each with this device's
+// numbers there: [{ id, name, tag, color, home, waiting, sentToday, maxPerDay, maxWaiting, maxLength }]
+async function targetsOf(deviceId, sender, operatorKey) {
+  const home = circleOf(sender);
+  const list = [];
+  for (const id of await sendTargets(sender, { operatorKey })) {
+    const c = await getCircle(id);
+    if (!c) continue;
+    const waiting = (await queuedMessages(id)).filter((m) => m.from === deviceId).length;
+    const sentToday = await sentTodayCount(deviceId, { circleId: id });
+    list.push({
+      id, name: c.name, tag: c.tag, color: c.color, home: id === home, waiting, sentToday,
+      maxPerDay: c.maxPerDay, maxWaiting: c.maxWaiting, maxLength: c.maxLength,
+    });
+  }
+  return list;
+}
+
+async function statusFor(deviceId, sender, { details = false, operatorKey = '' } = {}) {
   const circle = await getCircle(circleOf(sender));
   const queue = await queuedMessages(circle.id);
   const settings = await queueSettings(circle.id);
@@ -160,6 +181,16 @@ async function statusFor(deviceId, sender, { details = false } = {}) {
     const joinedAt = joinedAtOf(sender);
     Object.assign(status.device, { type: sender.type, circle: circle.name, joinedAt, pairedAt: joinedAt, listens: await listensOf(sender) });
     return status;
+  }
+  // Operator pager with its key (Patch 88): the circles it may send to; without it nothing changes.
+  // A key that no longer works (revoked, renewed) is reported, so the page can forget it.
+  if (operatorKey) {
+    if (operatorKeyValid(sender, operatorKey)) {
+      const targets = await targetsOf(deviceId, sender, operatorKey);
+      if (targets.length > 1) status.targets = targets;
+    } else {
+      status.operatorKeyRejected = true;
+    }
   }
   const info = await deviceDetails(deviceId, sender);
   status.settings = {
@@ -226,7 +257,7 @@ app.http('status', {
   handler: async (request, context) => {
     const { body, sender, forbidden } = await readSender(request, context);
     if (!sender) return forbidden;
-    return { jsonBody: await statusFor(body.device, sender, { details: body.details === true }) };
+    return { jsonBody: await statusFor(body.device, sender, { details: body.details === true, operatorKey: keyFrom(request) }) };
   },
 });
 
@@ -237,6 +268,7 @@ app.http('send', {
   handler: async (request, context) => {
     const { body, sender, forbidden } = await readSender(request, context);
     if (!sender) return forbidden;
+    if (body.circles !== undefined) return sendCopies(request, body, sender, context);
 
     const circle = await getCircle(circleOf(sender));
     // Paused by the operator: nothing goes out, so nothing new comes in either
@@ -271,6 +303,63 @@ app.http('send', {
     return { status: 202, jsonBody: { ok: true, status: after } };
   },
 });
+
+// POST /api/send with "circles" (Patch 88): one copy per chosen circle, all or nothing. Only an
+// operator pager with its key may choose other circles than its home (lib/send-targets.js); the
+// home circle is only in when chosen. Each copy is a normal member message of its circle (queue,
+// rules, its daily limit and waiting limit), with a shared sendId so a device gets it only once.
+async function sendCopies(request, body, sender, context) {
+  const chosen = body.circles;
+  if (!Array.isArray(chosen) || !chosen.length || chosen.some((id) => typeof id !== 'string') || new Set(chosen).size !== chosen.length) {
+    return { status: 400, jsonBody: { error: 'Bitte mindestens einen Circle wählen.' } };
+  }
+  // Today only operator pagers (guests, apps and Home Assistant: later, with full membership)
+  if (!isOperatorPager(sender)) return { status: 403, jsonBody: { error: 'In mehrere Circles senden kann nur ein Betreiber-Pager.' } };
+  const allowed = new Set(await sendTargets(sender, { operatorKey: keyFrom(request) }));
+  if (chosen.some((id) => !allowed.has(id))) {
+    // An operator pager whose key no longer works learns it here, the page then forgets the key
+    const rejected = isOperatorPager(sender) && keyFrom(request) && !operatorKeyValid(sender, keyFrom(request));
+    return { status: 403, jsonBody: { error: 'In diesen Circle darfst du nicht senden.', ...(rejected ? { operatorKeyRejected: true } : {}) } };
+  }
+  // Check every circle first: if one says no, nothing is queued
+  const copies = [];
+  for (const id of chosen) {
+    const circle = await getCircle(id);
+    const label = circle?.tag || circle?.name || id;
+    if (!circle || circle.status === 'paused') return { status: 403, jsonBody: { error: `${label} ist pausiert.`, circleId: id } };
+    const { text, error } = checkText(body.text, { maxLength: circle.maxLength });
+    if (error) return { status: 400, jsonBody: { error: `${label}: ${error}`, circleId: id } };
+    const waiting = (await queuedMessages(id)).filter((m) => m.from === body.device).length;
+    if (waiting >= circle.maxWaiting) {
+      return { status: 429, jsonBody: { error: `In ${label} wartet deine letzte Nachricht noch.`, circleId: id } };
+    }
+    const sentToday = await sentTodayCount(body.device, { circleId: id });
+    if (sentToday >= circle.maxPerDay) {
+      return { status: 429, jsonBody: { error: `In ${label} hast du heute schon ${sentToday} von ${circle.maxPerDay}.`, circleId: id } };
+    }
+    copies.push({ circle, text });
+  }
+
+  const now = new Date();
+  const sendId = newSendId();
+  await createSendState(sendId, chosen, now);
+  for (const { circle, text } of copies) {
+    await createMessage({
+      rowKey: `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`,
+      from: body.device,
+      circleId: circle.id,
+      text,
+      status: 'queued',
+      day: berlinParts(now).day,
+      createdAt: now.toISOString(),
+      sendId,
+    });
+  }
+  context.log(`Queued message from ${body.device} as ${copies.length} copies (${sendId})`);
+  if (sender.type === 'pager') await confirmToPager(body.device, circleOf(sender), context);
+  const status = await statusFor(body.device, sender, { details: false });
+  return { status: 202, jsonBody: { ok: true, sendId, circles: chosen, status } };
+}
 
 // The device's channel subscriptions (Patch 78): which of the channels its circle has turned on
 // it gets, and which of them are important (lib/channel-subs.js). Every device type but guests;

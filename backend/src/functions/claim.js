@@ -43,6 +43,10 @@ app.http('claim', {
       return { status: 403, jsonBody: { error: 'PIN ungültig oder abgelaufen.' } };
     }
 
+    // A PIN for an operator pager (Patch 88) only makes a pager; checked before the PIN is used up
+    if (pairing.operator === true && type !== 'pager') {
+      return { status: 400, jsonBody: { error: 'Diese PIN ist für einen Betreiber-Pager.' } };
+    }
     const circleId = pairing.circleId || DEFAULT_CIRCLE;
     const circle = await getCircle(circleId);
     if (!circle) return { status: 403, jsonBody: { error: 'Diesen Circle gibt es nicht mehr.' } };
@@ -104,6 +108,11 @@ app.http('claim', {
       welcomed: circleId,   // circles it has been in: the welcome text comes once per circle (lib/operator.js)
       createdAt: pairedAt,
       joinedAt: pairedAt,   // "Im Circle seit" (lib/joined.js); a move sets it again
+      // Operator pager (Patch 88): only on the server, the firmware knows nothing of it. Always
+      // written, with no key yet: pairing again without the switch makes it a normal pager.
+      operator: pairing.operator === true,
+      operatorKeyHash: '',
+      operatorKeyAt: '',
     });
 
     // Tell the new pager how long to keep a message and when the quiet hours are.

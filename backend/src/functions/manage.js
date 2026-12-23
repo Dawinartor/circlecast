@@ -42,6 +42,9 @@
 //   POST /api/manage/cleanup          run the daily cleanup right away (defined in cleanup.js, for testing with curl)
 //   POST /api/manage/rollout          offer the current firmware release to all official pagers, tidy old offers
 //   POST /api/manage/send-link        { deviceId }  the pager's send page link (developer tools on the admin page)
+//   POST /api/manage/operator-key-create { deviceId }  a new operator key for an operator pager (Patch 88),
+//                                     answered once with its send link; the old key stops working
+//   POST /api/manage/operator-key-revoke { deviceId }  the key stops working, the pager sends to its home only
 // Every circle action takes the circle as "circleId" in the body (overview: ?circle=), default
 // "inner". The actions themselves are in lib/circle-admin.js; a moderator uses the same ones for
 // their circle only (functions/mod.js).
@@ -57,6 +60,8 @@ const { ACTIONS, firmwareRows } = require('../lib/circle-admin');
 const { renewModToken } = require('../lib/mod-token');
 const operator = require('../lib/operator');
 const { createGuest } = require('../lib/guests');
+const { newToken, hashToken } = require('../lib/auth');
+const { isOperatorPager } = require('../lib/send-targets');
 
 const PAGE = fs.readFileSync(path.join(__dirname, '..', 'web', 'operator.html'), 'utf8');
 const PAGE_HEADERS = htmlHeaders(PAGE);
@@ -229,5 +234,54 @@ app.http('manage-send-link', {
     const origin = new URL(request.url).origin;   // same host as the admin page, like the pager's BACKEND_BASE
     context.log(`Admin copied the send link of ${deviceId}`);
     return { jsonBody: { ok: true, deviceId, url: `${origin}/api/compose#${deviceId}.${token}` } };
+  },
+});
+
+// POST /api/manage/operator-key-create  { deviceId }  (Patch 88)
+// The key that lets an operator pager's send page write into other circles. Answered once, with
+// the pager's send link plus "&k=<key>"; only the hash is stored, a new key replaces the old one.
+// Never logged.
+app.http('manage-operator-key-create', {
+  methods: ['POST'],
+  authLevel: 'function',
+  route: 'manage/operator-key-create',
+  handler: async (request, context) => {
+    const body = await request.json().catch(() => ({}));
+    const deviceId = String(body.deviceId ?? '');
+    const devices = await table('Devices');
+    const entry = deviceId ? await getOrNull(devices, 'device', deviceId) : null;
+    if (!entry) return { status: 404, jsonBody: { error: 'Diesen Pager gibt es nicht.' } };
+    if (!isOperatorPager(entry)) return { status: 400, jsonBody: { error: 'Das ist kein Betreiber-Pager.' } };
+    let device;
+    try {
+      ({ responseBody: device } = await registry.get(deviceId));
+    } catch (err) {
+      context.warn(`Operator key for ${deviceId}: device not readable: ${err.message}`);
+      return { status: 503, jsonBody: { error: 'Pager im IoT Hub nicht gefunden.' } };
+    }
+    const key = newToken();
+    const at = new Date().toISOString();
+    await devices.updateEntity({ partitionKey: 'device', rowKey: deviceId, operatorKeyHash: hashToken(key), operatorKeyAt: at }, 'Merge');
+    const token = sendToken(device.authentication.symmetricKey.primaryKey);
+    const origin = new URL(request.url).origin;
+    context.log(`Admin made a new operator key for ${deviceId}`);
+    return { jsonBody: { ok: true, deviceId, keyAt: at, url: `${origin}/api/compose#${deviceId}.${token}&k=${key}` } };
+  },
+});
+
+// POST /api/manage/operator-key-revoke  { deviceId }  (Patch 88): the key stops working at once
+app.http('manage-operator-key-revoke', {
+  methods: ['POST'],
+  authLevel: 'function',
+  route: 'manage/operator-key-revoke',
+  handler: async (request, context) => {
+    const body = await request.json().catch(() => ({}));
+    const deviceId = String(body.deviceId ?? '');
+    const devices = await table('Devices');
+    const entry = deviceId ? await getOrNull(devices, 'device', deviceId) : null;
+    if (!entry) return { status: 404, jsonBody: { error: 'Diesen Pager gibt es nicht.' } };
+    await devices.updateEntity({ partitionKey: 'device', rowKey: deviceId, operatorKeyHash: '', operatorKeyAt: '' }, 'Merge');
+    context.log(`Admin revoked the operator key of ${deviceId}`);
+    return { jsonBody: { ok: true } };
   },
 });

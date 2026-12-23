@@ -19,18 +19,20 @@ async function freePin(pairings) {
   throw new Error('No free PIN found');
 }
 
-// { pin, deviceId, expiresAt }; deviceId is what a pager will be called (shown on the page)
-async function createPin(circleId) {
+// { pin, deviceId, expiresAt }; deviceId is what a pager will be called (shown on the page).
+// operator: the pager that redeems it becomes an operator pager (Patch 88, only the operator
+// page sets it); app and Home Assistant can't redeem such a PIN.
+async function createPin(circleId, { operator = false } = {}) {
   const suffix = crypto.randomBytes(3).toString('hex');
   const deviceId = `pager-${suffix}`;
   const pairings = await table('Pairings');
   const pin = await freePin(pairings);
   const expiresAt = new Date(Date.now() + PIN_TTL_MINUTES * 60_000).toISOString();
   await pairings.upsertEntity(
-    { partitionKey: 'pin', rowKey: pin, deviceId, suffix, circleId, expiresAt, used: false },
+    { partitionKey: 'pin', rowKey: pin, deviceId, suffix, circleId, expiresAt, used: false, ...(operator ? { operator: true } : {}) },
     'Replace'
   );
-  return { pin, deviceId, expiresAt };
+  return { pin, deviceId, expiresAt, operator };
 }
 
 // { used, expired, deviceId, type } of a PIN of this circle, or null (unknown or another circle's)

@@ -29,6 +29,7 @@ const { isSubscribed } = require('./channel-subs');
 const { twinMessage } = require('./twin-message');
 const { getMessage, updateMessage } = require('./messages');
 const { isLinkedHa } = require('./devices');
+const { servedOf, markServed } = require('./send-targets');
 
 const TWIN_ONLY_FROM = '0.6.0';   // first firmware that shows "lastMessage" from a live twin change
 const PARALLEL = 10;              // deliveries at the same time (IoT Hub, twins, Web Push)
@@ -234,7 +235,12 @@ async function sendCircleMessage(msg, context, { devices } = {}) {
   // The pager also counts the retention period from it, so a message put aside for weeks doesn't expire on arrival.
   const now = Date.now();
   const id = `${now}-${msg.rowKey}`;
-  const { members, listeners } = await recipientsFor(circleId, { devices });
+  const all = await recipientsFor(circleId, { devices });
+  // One copy of a message into several circles (Patch 88): a device that already got another
+  // copy (in, or reading along in, several of the circles) gets nothing from this one
+  const skip = msg.sendId ? await servedOf(msg.sendId) : new Set();
+  const members = all.members.filter((d) => !skip.has(d.rowKey));
+  const listeners = all.listeners.filter((d) => !skip.has(d.rowKey));
   const listenerIds = new Set(listeners.map((d) => d.rowKey));
   // No sender name: the pager only marks its own messages (dot on top). Listeners also learn the circle.
   const messageFor = (deviceId) => ({
@@ -265,6 +271,7 @@ async function sendCircleMessage(msg, context, { devices } = {}) {
 
   const delivered = memberPagers.filter((p) => reachedPagers.has(p)).length + memberApps.filter((d) => appsReached.has(d.rowKey)).length
     + memberHa.filter((d) => haReached.has(d.rowKey)).length;
+  if (msg.sendId) await markServed(msg.sendId, [...members, ...listeners].map((d) => d.rowKey), context);
   return {
     delivered, recipients: memberPagers.length + memberApps.length + memberHa.length, twins, twinOnly, listeners: listenerIds.size,
     held: held.filter((d) => memberIds.has(d.rowKey)).length,       // own pagers that get it later
