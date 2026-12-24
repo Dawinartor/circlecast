@@ -4,8 +4,10 @@
 // The same page opens a guest send link (/api/compose#guest-<id>.<token>, lib/guests.js):
 // only sending, no settings tab.
 // An operator pager's link from the operator page adds "&k=<operator key>" (Patch 88/89): the page
-// keeps the key in this browser, drops it from the address and sends it in the header
-// x-operator-key. Then "@" as the first character chooses the circles (web/shared/send-choice.js).
+// sends it in the header x-operator-key. Then "@" as the first character chooses the circles
+// (web/shared/send-choice.js). The key stays in the address (Patch 89b): an iPhone's home screen
+// app keeps only the address, not what the page stored in Safari. Like the send token it sits
+// behind the "#", so it never reaches a server.
 const { app } = require('@azure/functions');
 const { htmlHeaders } = require('../lib/security');
 
@@ -230,7 +232,7 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 // "#<device>.<token>", an operator pager's link adds "&k=<key>" (Patch 88/89)
 const [device, token] = decodeURIComponent(location.hash.slice(1).split('&')[0]).split('.');
 const $ = (id) => document.getElementById(id);
-// The operator key: from the link into this browser (only for this pager), then out of the address
+// The operator key: from the link (it stays there, see above), else from this browser
 const OP_KEY = 'circlecast-operator-key-' + device;
 const linkKey = new URLSearchParams(location.hash.slice(1).split('&').slice(1).join('&')).get('k');
 let opKey = linkKey || null;
@@ -238,12 +240,13 @@ try {
   if (linkKey) localStorage.setItem(OP_KEY, linkKey);
   opKey = localStorage.getItem(OP_KEY) || opKey;
 } catch { /* private mode: the key lives as long as the page */ }
-if (linkKey) history.replaceState(null, '', location.pathname + '#' + location.hash.slice(1).split('&')[0]);
 let chosen = [];          // circles chosen with "@" ([] = home circle only, as before)
 let menuOpen = false;
 const targets = () => (state && state.targets && state.targets.length > 1 ? state.targets : null);
 function forgetKey(note) {
   try { localStorage.removeItem(OP_KEY); } catch {}
+  // Out of the address too (replaceState fires no "hashchange", so no reload)
+  if (linkKey) history.replaceState(null, '', location.pathname + '#' + location.hash.slice(1).split('&')[0]);
   opKey = null; chosen = []; menuOpen = false;
   if (state) { delete state.targets; delete state.copies; }
   if (note) feedback(note, false);
@@ -692,6 +695,9 @@ $('send').addEventListener('click', async () => {
 });
 
 load();
+// Opening another send link while this page is open only changes the part after "#" (e.g. the
+// operator link with "&k=" on iOS): load the page again, so it reads the new link
+window.addEventListener('hashchange', () => location.reload());
 setInterval(() => { if (!document.hidden) load(); }, 60000);   // paused in a background tab
 document.addEventListener('visibilitychange', () => { if (!document.hidden && state) load(); });
 </script></body></html>`;
