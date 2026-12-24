@@ -1,5 +1,6 @@
 #include "display.h"
 #include "feed_icon.h"
+#include "rotation.h"
 #include "logo.h"
 #include "emoji.h"
 #include <vector>
@@ -36,6 +37,33 @@ void applyBrightness(uint8_t percent) {
   prefs.putUChar("bright", percent);
   prefs.end();
   Serial.printf("Brightness %u %%\n", percent);
+}
+
+// ---------- Rotation ----------
+// The panel turns itself in 90° steps (LovyanGFX setRotation), nothing else changes: same
+// 240 x 240, same drawing code. Stored as steps 0-3 next to the brightness.
+static int currentRotation = 0;
+
+void initRotation() {
+  Preferences prefs;
+  prefs.begin("display", true);
+  currentRotation = prefs.getUChar("rot", 0) & 3;
+  prefs.end();
+  tft.setRotation(currentRotation);
+  if (currentRotation) Serial.printf("Rotation %d degrees\n", rotation::degreesOf(currentRotation));
+}
+
+bool applyRotation(int degrees) {
+  int steps = rotation::stepsOf(degrees);
+  if (steps < 0 || steps == currentRotation) return false;
+  currentRotation = steps;
+  tft.setRotation(steps);
+  Preferences prefs;
+  prefs.begin("display", false);
+  prefs.putUChar("rot", (uint8_t)steps);
+  prefs.end();
+  Serial.printf("Rotation %d degrees\n", degrees);
+  return true;
 }
 
 // ---------- Text layout in the round display ----------

@@ -55,6 +55,11 @@ constexpr uint8_t BRIGHTNESS_DEFAULT = 60;
 uint8_t loadBrightness();                  // stored value, or the default
 void applyBrightness(uint8_t percent);    // sets the backlight and stores the value if it changed
 
+// Rotation in 90° steps (Patch 89c, v0.8.1): 0, 90, 180 or 270 degrees clockwise, set from the
+// send page via the device twin ("rotation"), kept in flash (lib/display_logic/rotation.h)
+void initRotation();                      // at boot, right after tft.init(): the stored rotation
+bool applyRotation(int degrees);          // true if it changed (then redraw the screen); stores it
+
 void showMessage(const String& text);                 // message, 20 px, falls back to 14 px
 void showStatus(const String& text);                  // grey status line, 14 px
 void showInfo(const String& text);                    // white hint, 14 px ('\n' = new line)

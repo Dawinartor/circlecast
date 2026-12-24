@@ -1117,7 +1117,9 @@ function renderDev() {
   show('devTools', devUnlocked());
   $('devDevices').replaceChildren(...data.devices.filter((d) => d.type === 'pager').map((d) => {
     const row = el('div', 'row');
-    row.append(el('span', 'id grow', d.deviceId), iconButton('copy', 'Sende-Link kopieren', '', (b) => copySendLink(d, b)));
+    // Icon, nickname (if any) and the device ID, like in the device lists
+    const name = el('span', 'grow'); name.append(deviceName(d));
+    row.append(name, iconButton('copy', 'Sende-Link kopieren', '', (b) => copySendLink(d, b)));
     return row;
   }));
 }
@@ -1126,7 +1128,8 @@ async function copySendLink(d, button) {
   const { res, body } = await api('send-link', { deviceId: d.deviceId });
   button.disabled = false;
   if (!res.ok) { toast(body.error || 'Link nicht verfügbar'); return; }
-  try { await navigator.clipboard.writeText(body.url); toast('Sende-Link für ' + d.deviceId + ' kopiert'); } catch { prompt('Sende-Link für ' + d.deviceId + ':', body.url); }
+  const who = d.nickname || d.deviceId;
+  try { await navigator.clipboard.writeText(body.url); toast('Sende-Link für ' + who + ' kopiert'); } catch { prompt('Sende-Link für ' + who + ':', body.url); }
 }
 
 // ---------- System ----------

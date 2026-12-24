@@ -5,6 +5,7 @@
 //                                                         key in the header x-operator-key, Patch 88)
 //   POST /api/withdraw    { device, token, sendId }    -> takes back every waiting copy of one send (Patch 89)
 //   POST /api/brightness  { device, token, percent }   -> backlight of this pager (5-100 %)
+//   POST /api/rotation    { device, token, degrees }   -> turns this pager's display: 0, 90, 180, 270 (Patch 89c, firmware v0.8.1)
 //   POST /api/standby     { device, token, parts, clock, date, brightness } -> what this pager shows during the quiet hours
 //   POST /api/standby/preview { device, token }        -> shows that standby on this pager for 15 s
 //   POST /api/settings    { device, token, channels: { <channelId>: { subscribed, important } } }
@@ -43,6 +44,7 @@ const STANDBY_CLOCK = ['24h', '24h-seconds', '12h'];
 const STANDBY_DATE = ['short', 'weekday', 'full'];     // 24.12. / Do, 24. Dez. / 24.12.2026
 const STANDBY_DEFAULT = { parts: ['logo', 'clock'], clock: '24h', date: 'short', brightness: 20 };   // same as the firmware
 const PREVIEW_SECONDS = 15;
+const ROTATIONS = [0, 90, 180, 270];   // clockwise; the panel turns itself in these steps (firmware lib/display_logic/rotation.h)
 
 const partsFromShow = (show) => (show === 'both' ? ['logo', 'clock'] : [show]);
 // Valid parts in a fixed order, or null
@@ -70,7 +72,7 @@ function standbyFrom(desired) {
 async function deviceDetails(deviceId, entry) {
   let row = {};
   try {
-    const sql = 'SELECT properties.desired.brightness AS brightness, properties.desired.standby AS standby, ' +
+    const sql = 'SELECT properties.desired.brightness AS brightness, properties.desired.rotation AS rotation, properties.desired.standby AS standby, ' +
       'properties.reported.wifi AS wifi, properties.reported.firmware AS firmware, ' +
       `properties.reported.firmwareBuilt AS firmwareBuilt FROM devices WHERE deviceId = ${quoteId(deviceId)}`;
     row = (await queryTwins(sql))[0] ?? {};
@@ -80,8 +82,10 @@ async function deviceDetails(deviceId, entry) {
   let savedStandby = null;
   try { savedStandby = entry.standby ? JSON.parse(entry.standby) : null; } catch {}
   const brightness = Number.isInteger(entry.brightness) ? entry.brightness : row.brightness;
+  const rotation = Number.isInteger(entry.rotation) ? entry.rotation : row.rotation;
   return {
     brightness: Number.isInteger(brightness) ? brightness : BRIGHTNESS_DEFAULT,
+    rotation: ROTATIONS.includes(rotation) ? rotation : 0,
     standby: standbyFrom({ standby: savedStandby ?? row.standby }),
     wifi: typeof row.wifi === 'string' ? row.wifi : null,
     firmware: typeof row.firmware === 'string' ? row.firmware : null,          // version (build date on old pagers)
@@ -217,6 +221,7 @@ async function statusFor(deviceId, sender, { details = false, operatorKey = '' }
   status.settings = {
     brightness: info.brightness,
     brightnessMin: BRIGHTNESS_MIN,
+    rotation: info.rotation,   // display turned by 0, 90, 180 or 270 degrees (Patch 89c)
     standby: info.standby,
     quietFrom: RULES.quietFrom,
     quietUntil: RULES.quietUntil,
@@ -466,6 +471,30 @@ app.http('brightness', {
     await saveSetting(body.device, { brightness: percent }, context);
     context.log(`Brightness of ${body.device} set to ${percent} %`);
     return { jsonBody: { ok: true, brightness: percent } };
+  },
+});
+
+// Turns the pager's display (Patch 89c): for a display mounted the wrong way round or sideways.
+// Pagers before firmware v0.8.1 ignore it.
+app.http('rotation', {
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  route: 'rotation',
+  handler: async (request, context) => {
+    const { body, sender, forbidden } = await readSender(request, context);
+    if (!sender) return forbidden;
+    if (sender.type !== 'pager') return PAGER_ONLY;
+    const degrees = Number(body.degrees);
+    if (!ROTATIONS.includes(degrees)) return { status: 400, jsonBody: { error: 'Drehung nur in 90°-Schritten: 0, 90, 180 oder 270.' } };
+    try {
+      await registry.updateTwin(body.device, { properties: { desired: { rotation: degrees } } }, '*');
+    } catch (err) {
+      context.warn(`Rotation for ${body.device} not saved: ${err.message}`);
+      return { status: 503, jsonBody: { error: 'Drehung konnte nicht gespeichert werden. Bitte gleich nochmal versuchen.' } };
+    }
+    await saveSetting(body.device, { rotation: degrees }, context);
+    context.log(`Rotation of ${body.device} set to ${degrees} degrees`);
+    return { jsonBody: { ok: true, rotation: degrees } };
   },
 });
 

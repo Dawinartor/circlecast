@@ -514,6 +514,7 @@ void onTwinMessage(const PagerMessage& m) {
 // Desired properties, set by the backend:
 //   "lastMessage"  newest circle message (read after every connect)
 //   "brightness"   backlight in percent, set on the send page (read after connect and live)
+//   "rotation"     0, 90, 180 or 270 degrees, set on the send page (v0.8.1, read after connect and live)
 //   "retentionDays" days the stored message is kept (RETENTION_DAYS, read after connect and live)
 //   "ota"          firmware update for official builds (see ota.h, read after connect and live)
 // Reported properties, set by the pager: "wifi" (network name), "firmware" (version) and
@@ -549,10 +550,17 @@ void reportDeviceInfo() {
   else Serial.println("Twin report failed");
 }
 
-// Brightness and retention period. A shorter retention period applies right away.
+// Brightness, rotation and retention period. A shorter retention period applies right away.
 void applyDesiredSettings(JsonVariantConst desired) {
   bool brightness = desired["brightness"].is<int>();
   if (brightness) applyBrightness(desired["brightness"].as<int>());
+  // A new rotation only applies to what is drawn next: draw the current screen again. An
+  // overlay (send QR, announcement, confirmation) keeps its look until it closes.
+  bool rotated = desired["rotation"].is<int>() && applyRotation(desired["rotation"].as<int>());
+  if (rotated && !overlayShown() && !standbyActive) {
+    tft.fillScreen(TFT_BLACK);
+    showStoredMessage();
+  }
   if (desired["retentionDays"].is<int>()) {
     setRetentionDays(desired["retentionDays"].as<int>());
     discardExpiredMessage();
@@ -560,7 +568,7 @@ void applyDesiredSettings(JsonVariantConst desired) {
   bool standbyChanged = applyStandbySettings(desired);   // "quiet" and "standby"
   // In standby: show the new choice right away, and stay dimmed after a brightness change
   // Same during a preview, so a choice changed meanwhile shows up right away
-  if ((previewActive || (standbyActive && !overlayShown())) && (standbyChanged || brightness)) standbyDraw();
+  if ((previewActive || (standbyActive && !overlayShown())) && (standbyChanged || brightness || rotated)) standbyDraw();
 }
 
 // Called from loop(): enters and leaves the standby with the quiet hours
@@ -890,6 +898,7 @@ void setup() {
   WiFi.persistent(false);
   standbyBegin();          // standby settings and time zone, kept in flash
   tft.init();
+  initRotation();          // before anything is drawn, also the setup portal
   applyBrightness(loadBrightness());
   logoIntro();
 

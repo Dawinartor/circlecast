@@ -158,6 +158,23 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
       </div>
     </div>
 
+    <div class="card">
+      <button class="fold" id="rotFold" aria-expanded="false" aria-controls="rotBody">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span><strong>Display drehen</strong></span>
+      </button>
+      <div id="rotBody" class="hidden">
+        <div class="choice small" role="radiogroup" aria-label="Drehung im Uhrzeigersinn">
+          <label><input type="radio" name="rotation" value="0">0°</label>
+          <label><input type="radio" name="rotation" value="90">90°</label>
+          <label><input type="radio" name="rotation" value="180">180°</label>
+          <label><input type="radio" name="rotation" value="270">270°</label>
+        </div>
+        <p class="hint">Im Uhrzeigersinn, falls das Display schief oder auf dem Kopf eingebaut ist. Wirkt sofort und bleibt nach einem Neustart erhalten (ab Firmware v0.8.1).</p>
+        <p class="hint" id="rotMsg" aria-live="polite"></p>
+      </div>
+    </div>
+
     <div class="card corner">
       <button class="peek" id="standbyPeek" aria-pressed="false" aria-label="Vorschau am Pager, 15 Sekunden" title="Vorschau am Pager (15 s)"><svg id="peekIcon" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M1.5 9s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="9" cy="9" r="2.3" fill="currentColor"/></svg><span id="peekLeft" class="hidden"></span></button>
       <button class="fold" id="standbyFold" aria-expanded="false" aria-controls="standbyBody">
@@ -392,6 +409,8 @@ function renderSettings() {
     $('brightValue').textContent = state.settings.brightness + ' %';
   }
   renderStandby();
+  // Rotation (Patch 89c); not while it is being saved
+  if (!savingRotation) for (const r of document.querySelectorAll('input[name="rotation"]')) r.checked = Number(r.value) === (state.settings.rotation || 0);
   const d = state.device;
   // Like the admin page: only a dot, no "since" time
   const dot = el('span', 'dot' + (d.connected ? '' : ' off'));
@@ -550,6 +569,33 @@ $('bright').addEventListener('change', async () => {   // on release, not on eve
     $('brightMsg').textContent = data.error || 'Speichern fehlgeschlagen.';
   }
 });
+
+// ---------- Rotation of the display in 90° steps (Patch 89c), folded away like the brightness ----------
+const ROT_OPEN_KEY = 'circlecast-rotation-open';
+let savingRotation = false;
+function setRotFold(open) {
+  $('rotFold').setAttribute('aria-expanded', String(open));
+  $('rotBody').classList.toggle('hidden', !open);
+}
+try { setRotFold(localStorage.getItem(ROT_OPEN_KEY) === '1'); } catch {}
+$('rotFold').addEventListener('click', () => setRotFold($('rotFold').getAttribute('aria-expanded') !== 'true'));
+for (const r of document.querySelectorAll('input[name="rotation"]')) {
+  r.addEventListener('change', async () => {
+    const degrees = Number(r.value);
+    try { localStorage.setItem(ROT_OPEN_KEY, '1'); } catch {}
+    savingRotation = true;
+    $('rotMsg').textContent = 'Wird gespeichert …';
+    const { res, data } = await api('rotation', { degrees });
+    savingRotation = false;
+    if (res.ok) {
+      if (state) state.settings.rotation = data.rotation;
+      $('rotMsg').textContent = 'Gespeichert';
+    } else {
+      $('rotMsg').textContent = data.error || 'Speichern fehlgeschlagen.';
+      render();   // back to the stored choice
+    }
+  });
+}
 
 // ---------- Standby during the quiet hours: saved on every change ----------
 function setStandbyFold(open) {

@@ -7,6 +7,7 @@
 #include "countdown.h"
 #include "standby_layout.h"
 #include "feed_icon.h"
+#include "rotation.h"
 
 void setUp() {}
 void tearDown() {}
@@ -104,6 +105,18 @@ void test_feed_icon_centred_with_its_tag() {
   TEST_ASSERT_TRUE(feed_icon::startX(84) + w <= 120 + 79);
 }
 
+
+// Display rotation (Patch 89c, v0.8.1): only the four steps the panel can do
+void test_rotation_steps() {
+  TEST_ASSERT_EQUAL_INT(0, rotation::stepsOf(0));
+  TEST_ASSERT_EQUAL_INT(1, rotation::stepsOf(90));
+  TEST_ASSERT_EQUAL_INT(2, rotation::stepsOf(180));
+  TEST_ASSERT_EQUAL_INT(3, rotation::stepsOf(270));
+  TEST_ASSERT_EQUAL_INT(-1, rotation::stepsOf(45));
+  TEST_ASSERT_EQUAL_INT(-1, rotation::stepsOf(360));
+  TEST_ASSERT_EQUAL_INT(270, rotation::degreesOf(3));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_same_day_is_today);
@@ -115,5 +128,6 @@ int main(int, char**) {
   RUN_TEST(test_value_text);
   RUN_TEST(test_layout_rows);
   RUN_TEST(test_feed_icon_centred_with_its_tag);
+  RUN_TEST(test_rotation_steps);
   return UNITY_END();
 }
