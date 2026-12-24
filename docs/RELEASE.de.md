@@ -41,7 +41,7 @@ Das Skript ruft `/api/health` (Table Storage, IoT Hub, Heartbeats der Timer), di
 
 ## 4. Verteilen
 
-Betreiber-Seite → Tab **Firmware** → **„Update verteilen“**. Die Zahl am Tab zeigt, wie viele Pager darauf warten, die *Übersicht* nennt sie unter *Zu tun*.
+Betreiber-Seite → Tab **Firmware** → **„Update verteilen“** (oder zuerst nur an einen Testpager: Knopf in seiner Zeile unter *Firmware je Pager*). Die Zahl am Tab zeigt, wie viele Pager darauf warten, die *Übersicht* nennt sie unter *Zu tun*.
 
 Pager, die online sind, starten sofort, die anderen beim nächsten Verbinden. Zum Zuschauen: `pio device monitor -d firmware`. Zu sehen sind `OTA: loading …`, `installed, restarting` und nach dem Neustart `OTA: … confirmed`. Der Tab *Firmware* zeigt danach die neue Version.
 

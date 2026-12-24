@@ -6,7 +6,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const DIR = path.join(__dirname, '..', '..', 'firmware');
+// FIRMWARE_DIR: another folder, only for the tests (they never touch the real release)
+const DIR = process.env.FIRMWARE_DIR || path.join(__dirname, '..', '..', 'firmware');
 const FILE_PATTERN = /^circlecast-[a-z0-9]+-[A-Za-z0-9._-]+\.bin$/;
 
 // Read on every call: small file, and a deployment replaces it anyway

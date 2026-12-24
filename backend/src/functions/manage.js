@@ -40,7 +40,8 @@
 //   POST /api/manage/feeds-run        fetch the feeds right away (defined in feeds.js)
 //   POST /api/manage/mod-link         a new moderator link for the circle (the old one stops working)
 //   POST /api/manage/cleanup          run the daily cleanup right away (defined in cleanup.js, for testing with curl)
-//   POST /api/manage/rollout          offer the current firmware release to all official pagers, tidy old offers
+//   POST /api/manage/rollout          offer the current firmware release to all official pagers, tidy old offers;
+//                                     { deviceIds: [...] } only to these (Patch 89d, e.g. a test pager first)
 //   POST /api/manage/send-link        { deviceId }  the pager's send page link (developer tools on the admin page)
 //   POST /api/manage/operator-key-create { deviceId }  a new operator key for an operator pager (Patch 88),
 //                                     answered once with its send link; the old key stops working
@@ -177,7 +178,12 @@ app.http('manage-rollout', {
       return { status: 503, jsonBody: { error: 'Firmware-Stand der Pager nicht lesbar. Bitte gleich nochmal versuchen.' } };
     }
     const byId = new Map(facts.map((row) => [row.deviceId, row]));
+    // Only some pagers (Patch 89d): the others keep what they have, also an old offer
+    const body = await request.json().catch(() => ({}));
+    const only = Array.isArray(body.deviceIds) ? new Set(body.deviceIds.map(String)) : null;
+    if (only && !only.size) return { status: 400, jsonBody: { error: 'Bitte mindestens einen Pager wählen.' } };
     for await (const d of devicesTable.listEntities({ queryOptions: { filter: "PartitionKey eq 'device'" } })) {
+      if (only && !only.has(d.rowKey)) continue;
       try {
         const row = byId.get(d.rowKey) ?? {};
         const info = firmwareInfo(row);
@@ -204,7 +210,7 @@ app.http('manage-rollout', {
       }
     }
     await firmwareRows({ fresh: true }).catch(() => {});   // the page shows the new offers right away
-    context.log(`Admin rolled out ${manifest.version}: ${JSON.stringify(result)}`);
+    context.log(`Admin rolled out ${manifest.version}${only ? ` to ${[...only].join(', ')}` : ''}: ${JSON.stringify(result)}`);
     return { jsonBody: { ok: true, ...result } };
   },
 });

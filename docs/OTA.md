@@ -8,7 +8,7 @@ Pagers with official firmware update themselves over Wi-Fi. Nobody has to plug a
 
 1. `firmware/tools/release.py` builds the firmware as an **official** build, signs it with your private key and puts it into `backend/firmware/` together with a `manifest.json`.
 2. You deploy the backend. It serves the images at `/api/firmware/…`.
-3. On the operator page, the **Firmware** tab → **„Update verteilen“** (*distribute update*) writes the update into the device twin of every official pager that runs another version.
+3. On the operator page, the **Firmware** tab → **„Update verteilen“** (*distribute update*) writes the update into the device twin of every official pager that runs another version. For a single pager use the button in its row of *Firmware je Pager* (Patch 89d, e.g. a test pager first); the other pagers keep what they have.
 4. The pager downloads the image into its second app slot and checks size, SHA-256 and the **signature** against the public key built into its firmware (`firmware/certs/ota_signing_pub.pem`). Only then does it switch slots and restart.
 5. The new firmware counts as *pending* until it has connected to IoT Hub. If it restarts more than three times before that, or Wi-Fi works but IoT Hub stays out of reach for ten minutes, it switches back to the old slot. That version is then marked as bad, so the old firmware doesn't install it again.
 

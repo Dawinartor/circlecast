@@ -41,7 +41,7 @@ It calls `/api/health` (Table Storage, IoT Hub, heartbeats of the timers), the s
 
 ## 4. Distribute
 
-Operator page → tab **Firmware** (*maintenance*) → **„Update verteilen“** (*distribute update*). The number on the tab shows how many pagers are waiting for it, and the *Übersicht* (overview) lists them under *Zu tun* (to do).
+Operator page → tab **Firmware** (*maintenance*) → **„Update verteilen“** (*distribute update*), or first to a test pager only: the button in its row under *Firmware je Pager*. The number on the tab shows how many pagers are waiting for it, and the *Übersicht* (overview) lists them under *Zu tun* (to do).
 
 Online pagers start right away, the others when they next connect. To watch one: `pio device monitor -d firmware`. You should see `OTA: loading …`, `installed, restarting` and after the restart `OTA: … confirmed`. The *Firmware* tab then shows the new version.
 

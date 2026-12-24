@@ -251,7 +251,7 @@ button.icon.danger:hover{color:var(--err);border-color:var(--err)}
     <div id="rolloutMsg" class="msg hidden"></div>
   </div>
   <h2>Firmware je Pager <small id="firmwareCount"></small></h2>
-  <div class="card scroll"><table><thead><tr><th>Pager</th><th>Circle</th><th>Version</th><th>Stand</th></tr></thead><tbody id="firmwareList"></tbody></table></div>
+  <div class="card scroll"><table><thead><tr><th>Pager</th><th>Circle</th><th>Version</th><th>Stand</th><th></th></tr></thead><tbody id="firmwareList"></tbody></table></div>
   <!-- Hidden until a version tag is tapped 7 times -->
   <div id="devTools" class="hidden stack">
     <h2>Entwickler <small><button class="link" id="devHide">ausblenden</button></small></h2>
@@ -1072,16 +1072,23 @@ function renderFirmware() {
     const name = el('td'); name.append(deviceTitle(d)); if (st.badge) { name.append(' '); name.append(el('span', 'pill ' + st.cls, st.badge)); }
     const ver = el('td');
     if (fw && fw.channel) ver.append(versionTag(fw.version), fw.chip ? ' ' + chipName(fw.chip) : ''); else ver.textContent = '–';
-    tr.append(name, el('td', 'meta', circleName(d.circleId)), ver, el('td', 'meta', st.text));
+    // Update only for this pager (Patch 89d), e.g. a test pager before everyone
+    const act = el('td');
+    if (needsRollout(d) && fw.channel === 'official') act.append(iconButton('reset', 'Update nur an diesen Pager', '', (b) => rollout([d], b)));
+    tr.append(name, el('td', 'meta', circleName(d.circleId)), ver, el('td', 'meta', st.text), act);
     return tr;
   }));
   renderDev();
 }
-async function rollout() {
+// devices: only these pagers (Patch 89d), else every official pager
+async function rollout(devices, button) {
   const rel = data.release;
-  if (!rel || !confirm('Firmware ' + rel.version + ' an alle offiziellen Pager verteilen?\n\nJeder Pager lädt das Update, startet neu und fällt auf die alte Version zurück, falls die neue nicht läuft.')) return;
+  const one = Array.isArray(devices) && devices.length ? devices : null;
+  const who = one ? (one.length === 1 ? (one[0].nickname || one[0].deviceId) : one.length + ' Pager') : 'alle offiziellen Pager';
+  if (!rel || !confirm('Firmware ' + rel.version + ' an ' + who + ' verteilen?\n\nDer Pager lädt das Update, startet neu und fällt auf die alte Version zurück, falls die neue nicht läuft.')) return;
   $('rollout').disabled = true;
-  const { res, body } = await api('rollout', {});
+  if (button) button.disabled = true;
+  const { res, body } = await api('rollout', one ? { deviceIds: one.map((d) => d.deviceId) } : {});
   show('rolloutMsg', true);
   if (res.ok) {
     const skipped = [];
