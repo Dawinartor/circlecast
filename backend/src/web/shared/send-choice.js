@@ -1,0 +1,72 @@
+// The "@" choice of an operator pager's send page (Patch 89): which circles a message goes to.
+// Pure functions, shared by the send page and the backend tests (node --test).
+// targets: from POST /api/status, [{ id, name, tag, color, home, waiting, sentToday, maxPerDay,
+// maxWaiting, maxLength }], the home circle first. A choice is an array of circle IDs in the
+// order of targets; empty means "as before: the home circle only".
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.SendChoice = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  const label = (t) => (t ? t.tag || t.name : '');
+
+  // "@" only as the very first character opens the list; anywhere else it is a normal character
+  const opensList = (text) => typeof text === 'string' && text.startsWith('@');
+  const withoutAt = (text) => (opensList(text) ? text.slice(1) : text);
+
+  // In the order of targets, without unknown IDs
+  const ordered = (ids, targets) => targets.map((t) => t.id).filter((id) => ids.includes(id));
+
+  // pick: a circle ID (toggles it), "others" (every circle but home) or "all" (with home)
+  function choose(chosen, pick, targets) {
+    if (pick === 'all') return targets.map((t) => t.id);
+    if (pick === 'others') return targets.filter((t) => !t.home).map((t) => t.id);
+    const set = new Set(chosen);
+    if (!set.delete(pick)) set.add(pick);
+    return ordered([...set], targets);
+  }
+
+  // Shortcuts that match the choice exactly (for the pressed state of their buttons)
+  function shortcut(chosen, targets) {
+    const others = targets.filter((t) => !t.home).map((t) => t.id);
+    if (chosen.length === targets.length) return 'all';
+    if (chosen.length === others.length && others.every((id) => chosen.includes(id)) && others.length) return 'others';
+    return null;
+  }
+
+  function buttonText(chosen, targets) {
+    if (!chosen.length) return 'Senden';
+    if (chosen.length === 1) return 'An ' + label(targets.find((t) => t.id === chosen[0])) + ' senden';
+    return 'An ' + chosen.length + ' Circles senden';
+  }
+
+  // The tightest length limit of the chosen circles
+  const maxLength = (chosen, targets) => Math.min(...targets.filter((t) => chosen.includes(t.id)).map((t) => t.maxLength));
+
+  // Why it can't go now, or null: the first chosen circle at its daily or waiting limit
+  function blocked(chosen, targets) {
+    for (const t of targets) {
+      if (!chosen.includes(t.id)) continue;
+      if (t.sentToday >= t.maxPerDay) return 'In ' + label(t) + ' hast du heute schon ' + t.sentToday + ' von ' + t.maxPerDay + '.';
+      if (t.waiting >= t.maxWaiting) return 'In ' + label(t) + ' wartet deine letzte Nachricht noch.';
+    }
+    return null;
+  }
+
+  // "TIC: Platz 2 · OOC: wartet" for one send, from the waiting copies of the status
+  function statusLine(copies, sendId) {
+    return copies.filter((c) => c.sendId === sendId)
+      .map((c) => (c.tag || c.name) + ': ' + (c.position ? 'Platz ' + c.position : 'wartet')).join(' · ');
+  }
+
+  // The waiting copies grouped by send, oldest first: [{ sendId, text, copies: [...] }]
+  function groups(copies) {
+    const map = new Map();
+    for (const c of copies) {
+      if (!map.has(c.sendId)) map.set(c.sendId, { sendId: c.sendId, text: c.text, copies: [] });
+      map.get(c.sendId).copies.push(c);
+    }
+    return [...map.values()];
+  }
+
+  return { label, opensList, withoutAt, choose, shortcut, buttonText, maxLength, blocked, statusLine, groups };
+});

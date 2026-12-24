@@ -15,6 +15,7 @@ let Names = datatable(Fn:string, Bereich:string, Aktion:string) [
   "device-latest",         "Gerät",       "Neueste Nachricht abgefragt (App/HA)",
   "device-leave",          "Gerät",       "Gerät ausgetreten (App/HA)",
   "device-iot",            "Gerät",       "IoT-Hub-Identität geholt (HA)",
+  "withdraw",              "Gerät",       "Kopien zurückgezogen (Betreiber-Pager)",
   "device-push",           "Gerät",       "Mitteilungen an/aus (App)",
   "app",                   "Seite",       "App geladen",
   "firmware",              "Pager",       "Firmware geladen (OTA)",

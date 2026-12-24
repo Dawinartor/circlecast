@@ -3,6 +3,9 @@
 // the '#', so it never reaches the server logs.
 // The same page opens a guest send link (/api/compose#guest-<id>.<token>, lib/guests.js):
 // only sending, no settings tab.
+// An operator pager's link from the operator page adds "&k=<operator key>" (Patch 88/89): the page
+// keeps the key in this browser, drops it from the address and sends it in the header
+// x-operator-key. Then "@" as the first character chooses the circles (web/shared/send-choice.js).
 const { app } = require('@azure/functions');
 const { htmlHeaders } = require('../lib/security');
 
@@ -17,6 +20,7 @@ const PAGE = `<!doctype html>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/circle-layout.js?v=8"></script>
+<script src="/api/assets/send-choice.js?v=1"></script>
 <style>
 /* The CircleCast emojis (Twemoji) in the text, instead of the phone's own (only for these characters) */
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
@@ -93,6 +97,19 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 .peek{position:absolute;top:10px;right:10px;width:32px;height:32px;display:flex;align-items:center;justify-content:center;padding:0;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;font:600 13px ui-monospace,monospace;font-variant-numeric:tabular-nums}
 .peek[aria-pressed="true"]{border-color:var(--teal);color:var(--teal-fg);background:var(--teal-bg);cursor:default}
 .peek:disabled:not([aria-pressed="true"]){opacity:.4;cursor:default}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 10px;border-radius:99px;border:1px solid var(--c,var(--line));color:var(--c,var(--fg));background:transparent;font:600 13px "JetBrains Mono",ui-monospace,monospace;cursor:pointer}
+.chip span{font:600 15px system-ui,sans-serif;color:var(--muted);padding:0 4px}
+.chip.add{padding:4px 10px;color:var(--muted);border-style:dashed}
+.menu{margin:0 0 12px}
+.menu .opts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.menu button.opt{padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--soft);font:600 14px system-ui,sans-serif;cursor:pointer}
+.menu button.opt .t{font-family:"JetBrains Mono",ui-monospace,monospace;color:var(--c,var(--fg))}
+.menu button.opt small{color:var(--muted);font-weight:500;margin-left:4px}
+.menu button.opt[aria-pressed="true"]{border-color:var(--teal);background:var(--teal-bg);color:var(--teal-fg)}
+.menu .done{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--fg);font:600 14px system-ui,sans-serif;cursor:pointer}
+.copy-tags{color:var(--muted);font-size:13px;margin-top:6px}
+.ghostbtn{margin-top:10px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--soft);font:600 14px system-ui,sans-serif;cursor:pointer}
 </style></head><body><main>
 <header>
   <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
@@ -112,6 +129,8 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 
   <section id="panel-send">
     <label for="text" class="sr">Nachricht</label>
+    <div id="targetChips" class="chips hidden"></div>
+    <div id="targetMenu" class="card menu hidden"></div>
     <textarea id="text" placeholder="Nachricht an die Runde" autocomplete="off"></textarea>
     <div class="row"><span class="badge" id="limit"></span><span id="count">0/75</span></div>
     <div class="preview"><canvas id="preview" width="400" height="400"></canvas><span id="previewNote">So sehen es die anderen</span></div>
@@ -187,6 +206,12 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
       <p class="hint" id="chanMsg" aria-live="polite"></p>
     </div>
 
+    <div class="card hidden" id="opCard">
+      <h2>Betreiber-Pager</h2>
+      <p class="hint">Diese Seite darf mit „@“ am Anfang in mehrere Circles senden. Der Schlüssel liegt nur in diesem Browser.</p>
+      <button class="ghostbtn" id="opForget">Betreiber-Schlüssel entfernen</button>
+    </div>
+
     <div class="card">
       <h2>Geräteinfo</h2>
       <dl>
@@ -202,9 +227,27 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 </div>
 </main>
 <script>
-// "#<device>.<token>", from Patch 88 an operator pager's link may add "&k=<key>" (used from Patch 89)
+// "#<device>.<token>", an operator pager's link adds "&k=<key>" (Patch 88/89)
 const [device, token] = decodeURIComponent(location.hash.slice(1).split('&')[0]).split('.');
 const $ = (id) => document.getElementById(id);
+// The operator key: from the link into this browser (only for this pager), then out of the address
+const OP_KEY = 'circlecast-operator-key-' + device;
+const linkKey = new URLSearchParams(location.hash.slice(1).split('&').slice(1).join('&')).get('k');
+let opKey = linkKey || null;
+try {
+  if (linkKey) localStorage.setItem(OP_KEY, linkKey);
+  opKey = localStorage.getItem(OP_KEY) || opKey;
+} catch { /* private mode: the key lives as long as the page */ }
+if (linkKey) history.replaceState(null, '', location.pathname + '#' + location.hash.slice(1).split('&')[0]);
+let chosen = [];          // circles chosen with "@" ([] = home circle only, as before)
+let menuOpen = false;
+const targets = () => (state && state.targets && state.targets.length > 1 ? state.targets : null);
+function forgetKey(note) {
+  try { localStorage.removeItem(OP_KEY); } catch {}
+  opKey = null; chosen = []; menuOpen = false;
+  if (state) { delete state.targets; delete state.copies; }
+  if (note) feedback(note, false);
+}
 const OPEN_KEY = 'circlecast-brightness-open';
 const STANDBY_OPEN_KEY = 'circlecast-standby-open';
 let savingStandby = false;  // don't jump back to the old choice while saving or dragging
@@ -229,11 +272,36 @@ function feedback(text, ok) {
   f.className = 'msg ' + (ok ? 'ok' : 'bad');
 }
 const date = (iso) => new Date(iso).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });
+// Waiting copies of a send into several circles (Patch 89): one card per send, the place in
+// each circle, "Zurückziehen" takes back every copy still waiting
+function renderCopies(q) {
+  for (const g of SendChoice.groups(state.copies || [])) {
+    const card = el('div', 'card mine');
+    const head = el('div', 'head');
+    const title = el('b', 'line');
+    title.append(el('span', 'dot'), g.copies.length === 1 ? 'Wartet in ' + SendChoice.label(g.copies[0]) : 'Wartet in ' + g.copies.length + ' Circles');
+    const back = el('button', 'place', 'Zurückziehen');
+    back.addEventListener('click', async () => {
+      if (!confirm('Alle noch wartenden Kopien dieser Nachricht zurückziehen?')) return;
+      back.disabled = true;
+      const { res, data } = await api('withdraw', { sendId: g.sendId });
+      if (data.status) applyStatus(data.status);
+      feedback(res.ok ? 'Zurückgezogen.' : data.error || 'Zurückziehen fehlgeschlagen.', res.ok);
+      render();
+    });
+    head.append(title, back);
+    card.append(head, el('span', 'quote', '„' + g.text + '“'), el('div', 'copy-tags', SendChoice.statusLine(g.copies, g.sendId)));
+    q.append(card);
+  }
+}
 function renderQueue() {
   const q = $('queue');
   q.replaceChildren();
-  // Every waiting message with its own place (Patch 85); older backends only send "waiting"
-  const list = state.waitingList || (state.waiting ? [state.waiting] : []);
+  if (targets()) renderCopies(q);
+  // Every waiting message with its own place (Patch 85); older backends only send "waiting".
+  // Copies of a send into several circles are shown above instead.
+  const list = (state.waitingList || (state.waiting ? [state.waiting] : [])).filter((w) => !(targets() && w.sendId));
+  if (!list.length && targets() && (state.copies || []).length) return;
   if (list.length) {
     for (const w of list) {
       const card = el('div', 'card mine');
@@ -330,13 +398,67 @@ function renderSettings() {
   $('infoPaired').textContent = d.pairedAt ? date(d.pairedAt) : 'unbekannt';
   $('infoId').textContent = d.deviceId;
   $('infoCircle').textContent = d.circle || 'unbekannt';
+  $('opCard').classList.toggle('hidden', !opKey);
 }
+$('opForget').addEventListener('click', () => {
+  if (!confirm('Betreiber-Schlüssel aus diesem Browser entfernen? Für mehrere Circles brauchst du dann wieder den Link von der Betreiber-Seite.')) return;
+  forgetKey();
+  render();
+});
 
 const guest = () => state && state.device.type === 'guest';
 const untilText = (iso) => new Date(iso).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+// The "@" choice (Patch 89): chips before the text, the list while it is open
+function renderTargets() {
+  const t = targets();
+  if (!t) { chosen = []; menuOpen = false; }
+  chosen = t ? chosen.filter((id) => t.some((x) => x.id === id)) : [];
+  const chips = $('targetChips');
+  chips.replaceChildren();
+  for (const id of chosen) {
+    const target = t.find((x) => x.id === id);
+    const chip = el('button', 'chip', SendChoice.label(target));
+    if (target.color) chip.style.setProperty('--c', target.color);
+    chip.title = target.name + ' entfernen';
+    chip.append(el('span', null, '×'));
+    chip.addEventListener('click', () => { chosen = chosen.filter((x) => x !== id); render(); });
+    chips.append(chip);
+  }
+  if (chosen.length && !menuOpen) {
+    const add = el('button', 'chip add', '+ Circle');
+    add.addEventListener('click', () => { menuOpen = true; render(); });
+    chips.append(add);
+  }
+  chips.classList.toggle('hidden', !chosen.length);
+  const menu = $('targetMenu');
+  menu.classList.toggle('hidden', !(t && menuOpen));
+  if (!(t && menuOpen)) return;
+  menu.replaceChildren(el('b', null, 'An welche Circles?'));
+  const opts = el('div', 'opts');
+  const option = (pick, parts, pressed) => {
+    const b = el('button', 'opt');
+    b.append(...parts);
+    b.setAttribute('aria-pressed', String(pressed));
+    b.addEventListener('click', () => { chosen = SendChoice.choose(chosen, pick, t); render(); });
+    opts.append(b);
+  };
+  const short = SendChoice.shortcut(chosen, t);
+  option('others', ['Alle anderen'], short === 'others');
+  option('all', ['Alle'], short === 'all');
+  for (const x of t) {
+    const tag = el('span', 't', SendChoice.label(x));
+    if (x.color) tag.style.setProperty('--c', x.color);
+    option(x.id, x.home ? [tag, el('small', null, 'Heimat')] : [tag], chosen.includes(x.id));
+  }
+  const done = el('button', 'done', chosen.length ? 'Fertig' : 'Ohne Auswahl: nur an deinen Circle');
+  done.addEventListener('click', () => { menuOpen = false; render(); $('text').focus(); });
+  menu.append(opts, done);
+}
+
 function render() {
   if (!state) return;
-  const r = state.rules;
+  renderTargets();
+  const r = chosen.length ? { ...state.rules, maxLength: SendChoice.maxLength(chosen, targets()) } : state.rules;
   $('who').textContent = guest()
     ? 'Nachricht als Gast' + (state.device.expiresAt ? ' · Link gilt bis ' + untilText(state.device.expiresAt) + ' Uhr' : '')
     : 'Nachricht an deinen Circle';
@@ -351,17 +473,26 @@ function render() {
   $('previewNote').className = preview.fits ? '' : 'over';
   $('count').textContent = n + '/' + r.maxLength;
   $('count').className = n > r.maxLength ? 'over' : '';
-  const waitingFull = state.waitingCount >= r.maxWaiting;
-  $('send').textContent = waitingFull ? 'Gesendet' : 'Senden';
-  $('send').disabled = !n || n > r.maxLength || !preview.fits || waitingFull || state.remainingToday <= 0;
+  if (chosen.length) {
+    // Into several circles: each chosen circle's own limits (Patch 89)
+    const block = SendChoice.blocked(chosen, targets());
+    $('limit').textContent = block || (chosen.length === 1 ? 'An 1 Circle' : 'An ' + chosen.length + ' Circles');
+    $('send').textContent = SendChoice.buttonText(chosen, targets());
+    $('send').disabled = !n || n > r.maxLength || !preview.fits || !!block;
+  } else {
+    const waitingFull = state.waitingCount >= r.maxWaiting;
+    $('send').textContent = waitingFull ? 'Gesendet' : 'Senden';
+    $('send').disabled = !n || n > r.maxLength || !preview.fits || waitingFull || state.remainingToday <= 0;
+  }
   renderQueue();
   if (!guest()) renderSettings();
 }
 
 async function api(path, extra) {
-  const res = await fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ device, token, ...extra }) });
+  const headers = { 'Content-Type': 'application/json', ...(opKey ? { 'x-operator-key': opKey } : {}) };
+  const res = await fetch('/api/' + path, { method: 'POST', headers, body: JSON.stringify({ device, token, ...extra }) });
   const data = await res.json().catch(() => ({}));
+  if (data.operatorKeyRejected) forgetKey('Der Betreiber-Schlüssel gilt nicht mehr. Nachrichten gehen wieder nur an deinen Circle.');
   return { res, data };
 }
 
@@ -371,6 +502,9 @@ async function api(path, extra) {
 function applyStatus(s) {
   const device = { ...(state && state.device), ...s.device };
   state = { ...(state || {}), ...s, device };
+  // Targets and copies come with every status while the key works; gone means gone
+  state.targets = s.targets;
+  state.copies = s.copies;
 }
 async function load() {
   if (!device || !token) { $('who').textContent = 'Kein Sende-Link. Bitte den QR-Code am Pager scannen.'; return; }
@@ -534,13 +668,26 @@ async function saveChannel(c, subscribed, important) {
   renderChannels();
 }
 
-$('text').addEventListener('input', render);
+$('text').addEventListener('input', () => {
+  // "@" as the very first character opens the circle list (only with targets); the @ goes away
+  if (targets() && SendChoice.opensList($('text').value)) {
+    $('text').value = SendChoice.withoutAt($('text').value);
+    menuOpen = true;
+  }
+  render();
+});
 $('send').addEventListener('click', async () => {
   $('send').disabled = true;
-  const { res, data } = await api('send', { text: $('text').value });
+  const circles = chosen.length ? chosen : null;
+  const { res, data } = await api('send', { text: $('text').value, ...(circles ? { circles } : {}) });
   if (data.status) applyStatus(data.status);
-  if (res.ok) { $('text').value = ''; feedback('Gesendet. Deine Nachricht steht in der Warteschlange.', true); }
-  else feedback(data.error || 'Senden fehlgeschlagen.', false);
+  if (res.ok && circles) {
+    $('text').value = '';
+    chosen = []; menuOpen = false;
+    const line = SendChoice.statusLine(state.copies || [], data.sendId);
+    feedback('Gesendet. ' + (line || 'Deine Nachricht steht in den Warteschlangen.'), true);
+  } else if (res.ok) { $('text').value = ''; feedback('Gesendet. Deine Nachricht steht in der Warteschlange.', true); }
+  else if (!data.operatorKeyRejected) feedback(data.error || 'Senden fehlgeschlagen.', false);
   render();
 });
 

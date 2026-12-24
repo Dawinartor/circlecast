@@ -3,6 +3,7 @@
 //   POST /api/send        { device, token, text }      -> put a message in the queue
 //                         { ..., circles: [ids] }      -> one copy per circle (operator pager with its
 //                                                         key in the header x-operator-key, Patch 88)
+//   POST /api/withdraw    { device, token, sendId }    -> takes back every waiting copy of one send (Patch 89)
 //   POST /api/brightness  { device, token, percent }   -> backlight of this pager (5-100 %)
 //   POST /api/standby     { device, token, parts, clock, date, brightness } -> what this pager shows during the quiet hours
 //   POST /api/standby/preview { device, token }        -> shows that standby on this pager for 15 s
@@ -22,7 +23,7 @@ const { checkText, RULES, quietTwin, berlinParts, sentTodayCount } = require('..
 const { authenticateDevice, GUEST_ID } = require('../lib/auth');
 const { queueSettings, queuedMessages, lastSent, predictedOrder } = require('../lib/queue');
 const { circleOf, getCircle } = require('../lib/circles');
-const { createMessage } = require('../lib/messages');
+const { createMessage, listMessages, updateMessage, WAITING } = require('../lib/messages');
 const { ALL, listenOf, listenSince } = require('../lib/memberships');
 const { joinedAtOf } = require('../lib/joined');
 const { countdownOf } = require('../lib/countdown');
@@ -140,6 +141,35 @@ async function targetsOf(deviceId, sender, operatorKey) {
   return list;
 }
 
+// This device's waiting copies in the circles it may send to (Patch 89), each with its place:
+// [{ id, circleId, tag, name, color, text, sendId, position }], oldest first
+async function copiesOf(deviceId, targets) {
+  const list = [];
+  for (const t of targets) {
+    const queue = await queuedMessages(t.id);
+    const ordered = predictedOrder(queue, await queueSettings(t.id), (await lastSent(t.id)).turns);
+    for (const m of (ordered ?? queue)) {
+      if (m.from !== deviceId || !m.sendId) continue;
+      list.push({ id: m.rowKey, circleId: t.id, tag: t.tag, name: t.name, color: t.color, text: m.text, sendId: m.sendId, position: ordered ? ordered.indexOf(m) + 1 : null });
+    }
+  }
+  return list.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+}
+
+// Operator pager with its key (Patch 88/89): the circles it may send to and its waiting copies;
+// without a key nothing changes. A key that no longer works (revoked, renewed) is reported, so
+// the page can forget it.
+async function addTargets(status, deviceId, sender, operatorKey) {
+  if (!operatorKeyValid(sender, operatorKey)) {
+    status.operatorKeyRejected = true;
+    return;
+  }
+  const targets = await targetsOf(deviceId, sender, operatorKey);
+  if (targets.length < 2) return;
+  status.targets = targets;
+  status.copies = await copiesOf(deviceId, targets);
+}
+
 async function statusFor(deviceId, sender, { details = false, operatorKey = '' } = {}) {
   const circle = await getCircle(circleOf(sender));
   const queue = await queuedMessages(circle.id);
@@ -149,7 +179,7 @@ async function statusFor(deviceId, sender, { details = false, operatorKey = '' }
   const sentToday = await sentTodayCount(deviceId);
   // Every waiting message of this device with its place (Patch 85: until then only the first)
   const mine = (ordered ?? queue).filter((m) => m.from === deviceId)
-    .map((m) => ({ position: ordered ? ordered.indexOf(m) + 1 : null, text: m.text }));
+    .map((m) => ({ position: ordered ? ordered.indexOf(m) + 1 : null, text: m.text, ...(m.sendId ? { sendId: m.sendId } : {}) }));
   const status = {
     rules: { maxLength: circle.maxLength, maxPerDay: circle.maxPerDay, maxWaiting: circle.maxWaiting },
     sentToday,
@@ -161,6 +191,7 @@ async function statusFor(deviceId, sender, { details = false, operatorKey = '' }
     queueLength: queue.length,
     device: { deviceId, connected: sender.connected ?? null },
   };
+  if (operatorKey && sender.type === 'pager') await addTargets(status, deviceId, sender, operatorKey);
   if (!details) return status;
   if (sender.type === 'guest') {
     // Only sending: no settings, the page hides that tab
@@ -181,16 +212,6 @@ async function statusFor(deviceId, sender, { details = false, operatorKey = '' }
     const joinedAt = joinedAtOf(sender);
     Object.assign(status.device, { type: sender.type, circle: circle.name, joinedAt, pairedAt: joinedAt, listens: await listensOf(sender) });
     return status;
-  }
-  // Operator pager with its key (Patch 88): the circles it may send to; without it nothing changes.
-  // A key that no longer works (revoked, renewed) is reported, so the page can forget it.
-  if (operatorKey) {
-    if (operatorKeyValid(sender, operatorKey)) {
-      const targets = await targetsOf(deviceId, sender, operatorKey);
-      if (targets.length > 1) status.targets = targets;
-    } else {
-      status.operatorKeyRejected = true;
-    }
   }
   const info = await deviceDetails(deviceId, sender);
   status.settings = {
@@ -357,9 +378,37 @@ async function sendCopies(request, body, sender, context) {
   }
   context.log(`Queued message from ${body.device} as ${copies.length} copies (${sendId})`);
   if (sender.type === 'pager') await confirmToPager(body.device, circleOf(sender), context);
-  const status = await statusFor(body.device, sender, { details: false });
+  const status = await statusFor(body.device, sender, { operatorKey: keyFrom(request) });
   return { status: 202, jsonBody: { ok: true, sendId, circles: chosen, status } };
 }
+
+// POST /api/withdraw { sendId } (Patch 89): the device takes back every copy of one send that is
+// still waiting, in every circle; copies already sent stay. Only its own messages.
+app.http('withdraw', {
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  route: 'withdraw',
+  handler: async (request, context) => {
+    const { body, sender, forbidden } = await readSender(request, context);
+    if (!sender) return forbidden;
+    if (typeof body.sendId !== 'string' || !/^[0-9a-f]{12}$/.test(body.sendId)) {
+      return { status: 400, jsonBody: { error: 'Diese Nachricht gibt es nicht.' } };
+    }
+    const waiting = (await listMessages({ from: body.device, status: WAITING })).filter((m) => m.sendId === body.sendId);
+    let withdrawn = 0;
+    for (const m of waiting) {
+      try {
+        await updateMessage(m, { status: 'cancelled', cancelledAt: new Date().toISOString(), cancelledBy: 'sender' }, { etag: m.etag });
+        withdrawn++;
+      } catch (err) {
+        if (err.statusCode !== 412) throw err;   // the timer is delivering it right now: it goes out
+      }
+    }
+    context.log(`${body.device} withdrew ${withdrawn} copies of ${body.sendId}`);
+    const status = await statusFor(body.device, sender, { operatorKey: keyFrom(request) });
+    return { jsonBody: { ok: true, withdrawn, status } };
+  },
+});
 
 // The device's channel subscriptions (Patch 78): which of the channels its circle has turned on
 // it gets, and which of them are important (lib/channel-subs.js). Every device type but guests;

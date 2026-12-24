@@ -180,3 +180,28 @@ test('cleanup deletes copy states past the retention', async (t) => {
   await call('manage-cleanup', { body: {} });
   assert.equal(env.t('State').all().filter((r) => r.rowKey.startsWith('send-')).length, 0);
 });
+
+// ---------- Patch 89: copies in the status, withdraw ----------
+
+test('status lists the waiting copies with their places; waitingList marks them', async () => {
+  await send('pager-op', 'An beide', ['c-tic', 'c-ooc'], key);
+  const s = await status('pager-op', key);
+  assert.deepEqual(s.copies.map((c) => [c.circleId, c.text, c.position]).sort(), [['c-ooc', 'An beide', 1], ['c-tic', 'An beide', 1]]);
+  assert.equal(new Set(s.copies.map((c) => c.sendId)).size, 1);
+  assert.equal(s.waitingList[0].sendId, s.copies[0].sendId);
+  assert.equal((await status('pager-op')).copies, undefined, 'only with the key');
+});
+
+test('withdraw takes back every waiting copy of one send, sent ones stay; only own messages', async () => {
+  const { jsonBody } = await send('pager-op', 'Zurück', ['c-tic', 'c-ooc'], key);
+  const tic = copies().find((m) => m.circleId === 'c-tic');
+  await mod('send-now', { rowKey: tic.rowKey }, 'c-tic');
+  const other = await call('withdraw', { body: { device: 'pager-t1', token: tokenOf('pager-t1'), sendId: jsonBody.sendId } });
+  assert.equal(other.jsonBody.withdrawn, 0, 'another device withdraws nothing');
+  const res = await call('withdraw', { body: { device: 'pager-op', token: tokenOf('pager-op'), sendId: jsonBody.sendId }, headers: keyHeader(key) });
+  assert.equal(res.jsonBody.withdrawn, 1);
+  assert.equal(env.message(tic.rowKey).status, 'sent');
+  assert.equal(copies().find((m) => m.circleId === 'c-ooc').status, 'cancelled');
+  assert.deepEqual(res.jsonBody.status.copies, []);
+  assert.equal((await call('withdraw', { body: { device: 'pager-op', token: tokenOf('pager-op'), sendId: 'x' } })).status, 400);
+});
