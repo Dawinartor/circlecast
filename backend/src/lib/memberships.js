@@ -69,16 +69,18 @@ async function audienceCircles(device, { rows, circles } = {}) {
 }
 
 // The circles a device may write into besides its home (role "member", Patch 91). Only pagers and
-// apps can have it.
+// apps can have it. An operator pager writes everywhere with its key instead (send-targets.js): a
+// right it had before counts as reading along while it is one (Patch 91b).
+const canWrite = (d) => CAN_WRITE.includes(d.type || 'pager') && d.operator !== true;
 async function writesOf(device, rows) {
-  if (!CAN_WRITE.includes(device.type || 'pager')) return [];
+  if (!canWrite(device)) return [];
   return (rows ?? (await allMemberships())).filter((r) => r.deviceId === device.rowKey && r.role === MEMBER && r.circleId !== ALL).map((r) => r.circleId);
 }
 
 // Devices of other circles that may write into circleId (they are among its listenersFor)
 function writersFor(circleId, devices, rows) {
   const ids = new Set(rows.filter((r) => r.role === MEMBER && r.circleId === circleId).map((r) => r.deviceId));
-  return devices.filter((d) => circleOf(d) !== circleId && CAN_WRITE.includes(d.type || 'pager') && ids.has(d.rowKey));
+  return devices.filter((d) => circleOf(d) !== circleId && canWrite(d) && ids.has(d.rowKey));
 }
 
 // Sets what a device may do in other circles. Only the given parts change:

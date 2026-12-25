@@ -160,10 +160,16 @@ test('operator overview: write and read-only apart, counts per circle; IoT estim
   assert.deepEqual([c.writers, c.listeners], [1, 0]);
 });
 
-test('an operator pager with a dead key keeps its own write rights', async () => {
+test('operator pager: its key decides about writing, an old write right only reads along', async () => {
   env.addDevice('pager-op', { circleId: 'c-tic', connected: true, operator: true });
   await update({ deviceId: 'pager-op', write: ['c-ogs'] });
   const s = await status('pager-op', { 'x-operator-key': 'x'.repeat(43) });
   assert.equal(s.operatorKeyRejected, true);
-  assert.deepEqual(s.targets.map((x) => x.id), ['c-tic', 'c-ogs']);
+  assert.equal(s.targets, undefined, 'without a valid key: home only');
+  const { jsonBody: o } = await view({ query: new URLSearchParams(), context: context() });
+  const d = o.devices.find((x) => x.deviceId === 'pager-op');
+  assert.deepEqual([d.listen, d.write], [['c-ogs'], []]);
+  assert.deepEqual((await mod('overview', {}, 'c-ogs')).jsonBody.writers, []);
+  await update({ deviceId: 'pager-op', operator: false });
+  assert.deepEqual((await status('pager-op')).targets.map((x) => x.id), ['c-tic', 'c-ogs'], 'a normal pager again');
 });

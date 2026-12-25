@@ -345,8 +345,8 @@ details.danger summary{padding:14px 20px;cursor:pointer;font-weight:600;color:va
     <input id="labelName" maxlength="24" autocomplete="off" placeholder="z. B. Küche">
     <div class="meta">Symbol</div>
     <div class="iconpick" id="labelIcons" role="radiogroup" aria-label="Symbol"></div>
-    <div id="labelListen" class="stack" style="gap:8px"></div>
     <div id="labelOperator" class="stack" style="gap:8px"></div>
+    <div id="labelListen" class="stack" style="gap:8px"></div>
     <button id="labelSave" value="save">Speichern</button>
     <button class="ghost wide" value="cancel">Abbrechen</button>
   </form>
@@ -453,7 +453,7 @@ function openLabelDialog(d) {
   // What it may do in other circles (Patch 82, writing since 91)
   const extra = accessEditor(d);
   $('labelListen').replaceChildren(...extra.parts);
-  const op = d.type === 'pager' ? operatorEditor(d) : null;
+  const op = d.type === 'pager' ? operatorEditor(d, extra.setOperator) : null;
   $('labelOperator').replaceChildren(...(op ? op.parts : []));
   dialog.onclose = async () => {
     if (dialog.returnValue !== 'save') { if (op && op.keyChanged()) load(); return; }
@@ -973,14 +973,15 @@ function openPair(circleId) {
 
 // What a device may do in which circle, in the edit dialog (Patch 91): per circle "Aus", "Liest mit"
 // or "Schreibt mit" (reads and writes; not for Home Assistant), plus "Alle Circles mitlesen" (also
-// future ones, only reading). Saved with the dialog (device-update listen and write).
+// future ones, only reading). An operator pager writes everywhere anyway: only reading is left to
+// choose (Patch 91b). Saved with the dialog (device-update listen and write).
 const STEPS = ['Aus', 'Liest mit', 'Schreibt mit'];
 function accessEditor(d) {
   const level = new Map(data.circles.map((c) => [c.id, (d.write || []).includes(c.id) ? 2 : Array.isArray(d.listen) && d.listen.includes(c.id) ? 1 : 0]));
   let all = d.listen === '*';
-  const steps = d.type === 'ha' ? STEPS.slice(0, 2) : STEPS;
+  let operator = !!d.operator;
   const ids = (n) => [...level].filter(([, l]) => l === n).map(([id]) => id).sort();
-  const value = () => ({ listen: all ? '*' : ids(1), write: ids(2) });
+  const value = () => (operator ? { listen: all ? '*' : [...ids(1), ...ids(2)].sort(), write: [] } : { listen: all ? '*' : ids(1), write: ids(2) });
   const start = JSON.stringify(value());
 
   const box = el('div', 'access');
@@ -991,7 +992,10 @@ function accessEditor(d) {
     if (right) head.append(right);
     return head;
   };
+  const hint = el('div', 'meta');
   const paint = () => {
+    const steps = d.type === 'ha' || operator ? STEPS.slice(0, 2) : STEPS;
+    hint.textContent = operator ? 'Circles · nur Mitlesen, schreiben darf er als Betreiber-Pager überall' : 'Circles';
     const home = circleById(d.circleId);
     box.replaceChildren(...(home ? [line(home, el('span', 'pill', 'Heimat'))] : []));
     for (const c of data.circles) {
@@ -1001,7 +1005,7 @@ function accessEditor(d) {
       seg.setAttribute('role', 'group');
       seg.setAttribute('aria-label', c.name);
       seg.style.gridTemplateColumns = 'repeat(' + steps.length + ',minmax(0,1fr))';
-      const now = Math.max(level.get(c.id), all ? 1 : 0);
+      const now = Math.min(steps.length - 1, Math.max(level.get(c.id), all ? 1 : 0));
       steps.forEach((label, i) => {
         const b = el('button', 'l' + i, label);
         b.type = 'button';
@@ -1020,13 +1024,14 @@ function accessEditor(d) {
   const text = el('span', 'grow', 'Alle Circles mitlesen');
   text.append(el('div', 'meta', 'auch künftige, nur lesen'));
   const every = el('label', 'row'); every.append(text, sw);
-  return { parts: [el('div', 'meta', 'Circles'), box, every], value, changed: () => JSON.stringify(value()) !== start };
+  const setOperator = (on) => { operator = on; paint(); };
+  return { parts: [hint, box, every], setOperator, value, changed: () => JSON.stringify(value()) !== start };
 }
 
 // "Betreiber-Pager" in the edit dialog (Patch 88, pagers only): the switch is saved with the
 // dialog; the key is made or revoked at once. A new key comes with the pager's send link, shown
 // only now (only its hash is stored).
-function operatorEditor(d) {
+function operatorEditor(d, onSwitch) {
   const start = !!d.operator;
   const sw = el('input'); sw.type = 'checkbox'; sw.className = 'switch'; sw.checked = start;
   const head = el('label', 'row'); head.append(el('span', 'grow', 'Betreiber-Pager'), sw);
@@ -1038,7 +1043,7 @@ function operatorEditor(d) {
   const paint = () => {
     actions.replaceChildren();
     if (!start) {
-      info.textContent = sw.checked ? 'Nach dem Speichern lässt sich ein Betreiber-Schlüssel erzeugen.' : 'Darf mit Schlüssel in mehrere Circles schreiben.';
+      info.textContent = sw.checked ? 'Nach dem Speichern lässt sich ein Betreiber-Schlüssel erzeugen.' : 'Schreibt mit Schlüssel in alle Circles.';
       return;
     }
     info.textContent = keyAt ? 'Betreiber-Schlüssel erzeugt ' + when(keyAt) + '.' : 'Noch kein Betreiber-Schlüssel.';
@@ -1075,7 +1080,7 @@ function operatorEditor(d) {
       actions.append(revoke);
     }
   };
-  sw.addEventListener('change', paint);
+  sw.addEventListener('change', () => { paint(); onSwitch(sw.checked); });
   paint();
   return {
     parts: [head, info, actions, linkbox],
