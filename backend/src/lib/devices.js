@@ -1,9 +1,8 @@
 // Removing a pager from the circle. Used by the admin page ("Entfernen", the reset in
 // Wartung) and by the daily cleanup for pagers that have been offline for too long.
-const { table, registry, iotClient, getOrNull } = require('./clients');
+const { table, registry, iotClient } = require('./clients');
 const { listMessages, updateMessage, WAITING } = require('./messages');
 const { removeDeviceMemberships } = require('./memberships');
-const { circleOf } = require('./circles');
 
 // Creates the device in IoT Hub. If it already exists (e.g. on a retry), just reads it.
 // Pagers at pairing (claim.js), Home Assistant when it links up (POST /api/device/iot, Patch 80).
@@ -51,6 +50,21 @@ async function unpairDevices(deviceIds, context) {
   return confirmed;
 }
 
+// Cancels what a device has waiting: in the given circles, null = in every circle. ETag: a message
+// the timer is delivering right now goes out. Returns how many.
+async function cancelWaiting(deviceId, circleIds) {
+  let cancelled = 0;
+  for (const m of await listMessages({ circleIds, status: WAITING, from: deviceId })) {
+    try {
+      await updateMessage(m, { status: 'cancelled', cancelledAt: new Date().toISOString() }, { etag: m.etag });
+      cancelled++;
+    } catch (err) {
+      if (err.statusCode !== 412) throw err;
+    }
+  }
+  return cancelled;
+}
+
 // Works for every device type: app devices only have the table row (their token is gone with
 // it); the IoT Hub delete then finds nothing, which is fine. Home Assistant linked to IoT Hub
 // (Patch 80) loses its identity too: its MQTT connection is refused, it asks the server and
@@ -58,7 +72,7 @@ async function unpairDevices(deviceIds, context) {
 // - deletes the device in IoT Hub, so its key (and anything derived from it) stops working:
 //   MQTT is refused and the send link fails, because verifySender looks the device up there
 // - deletes the row in Devices, so dispatch and the delivery count skip it
-// - cancels its queued and parked messages; sent messages stay in the history under the old name
+// - cancels its queued and parked messages in every circle; sent messages stay in the history under the old name
 // The pager itself keeps its Wi-Fi and key until it is reset in the setup portal.
 // Throws if IoT Hub refuses the delete. Returns the number of cancelled messages.
 async function removeDevice(deviceId) {
@@ -68,29 +82,14 @@ async function removeDevice(deviceId) {
     if (err.name !== 'DeviceNotFoundError') throw err;
   }
   const devices = await table('Devices');
-  const row = await getOrNull(devices, 'device', deviceId);
   try {
     await devices.deleteEntity('device', deviceId);
   } catch (err) {
     if (err.statusCode !== 404) throw err;
   }
 
-  // Cancel what it still has waiting. ETag: skip a message the timer is delivering right now.
-  // It stops reading along in other circles (Patch 72b)
-  await removeDeviceMemberships(deviceId);
-
-  // Without a row (already gone): look in every partition
-  const waiting = await listMessages({ circleIds: row ? [circleOf(row)] : null, status: WAITING, from: deviceId });
-  let cancelled = 0;
-  for (const m of waiting) {
-    try {
-      await updateMessage(m, { status: 'cancelled', cancelledAt: new Date().toISOString() }, { etag: m.etag });
-      cancelled++;
-    } catch (err) {
-      if (err.statusCode !== 412) throw err;
-    }
-  }
-  return cancelled;
+  await removeDeviceMemberships(deviceId);   // no more reading along or writing in other circles
+  return cancelWaiting(deviceId, null);      // everywhere: it may have copies waiting in several circles
 }
 
 // Online state of devices without IoT Hub, from when they last called (lib/auth.js touch):
@@ -104,4 +103,4 @@ function onlineFromSeen(entry, now = Date.now()) {
   return now - seen < limit;
 }
 
-module.exports = { removeDevice, unpairDevices, onlineFromSeen, createOrGetDevice, isLinkedHa, hasHubState };
+module.exports = { removeDevice, cancelWaiting, unpairDevices, onlineFromSeen, createOrGetDevice, isLinkedHa, hasHubState };

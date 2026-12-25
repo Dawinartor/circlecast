@@ -1,12 +1,13 @@
-// Where a device may send to (Patch 88). Today only operator pagers can write into several circles;
-// moderators with several circles and full membership (later steps) hook in here.
+// Where a device may send to (Patch 88). Pagers and apps: their home circle and the ones the
+// operator lets them write into (Memberships role "member", Patch 91, no key needed). Operator
+// pagers with their key: every active circle.
 //
 // An operator pager is a pager marked as such when it was paired (Devices.operator, set by a PIN
 // the operator page made with "Betreiber-Pager", or later in "Gerät bearbeiten"). Sending into
 // other circles also needs its operator key (Devices.operatorKeyHash, only the SHA-256 hash is
 // stored): made on the operator page, shown once, revocable. The send page sends it in the header
-// "x-operator-key", never in the URL. Without flag or without a valid key a device only has its
-// home circle, and its send page looks like any other.
+// "x-operator-key", never in the URL. Without flag or without a valid key it has the
+// same targets as any other device. With only the home circle the send page has no "@".
 //
 // One message into several circles is one copy per circle (Messages, each in its circle's
 // partition) with a shared sendId. Each copy is a normal member message: queue, rules, daily
@@ -17,6 +18,7 @@ const crypto = require('node:crypto');
 const { table, getOrNull } = require('./clients');
 const { hashToken } = require('./auth');
 const { circleOf, listCircles } = require('./circles');
+const { writesOf, allMemberships } = require('./memberships');
 
 const KEY_HEADER = 'x-operator-key';
 const PREFIX = 'send-';
@@ -35,11 +37,14 @@ function operatorKeyValid(device, key) {
 }
 
 // The circle IDs the device may send to: its home first, then every other active circle for an
-// operator pager with a valid key. Guests, apps and Home Assistant: their home only.
-async function sendTargets(device, { operatorKey } = {}) {
+// operator pager with a valid key, else the active circles it may write into. Guests and Home
+// Assistant: their home only. fresh: skip the cache (sending: a right just taken away counts at once).
+async function sendTargets(device, { operatorKey, fresh = false } = {}) {
   const home = circleOf(device);
-  if (!operatorKeyValid(device, operatorKey)) return [home];
-  const others = (await listCircles()).filter((c) => c.status === 'active' && c.id !== home).map((c) => c.id);
+  const all = operatorKeyValid(device, operatorKey);
+  const writes = all ? [] : await writesOf(device, await allMemberships({ fresh }));
+  if (!all && !writes.length) return [home];
+  const others = (await listCircles()).filter((c) => c.status === 'active' && c.id !== home && (all || writes.includes(c.id))).map((c) => c.id);
   return [home, ...others];
 }
 

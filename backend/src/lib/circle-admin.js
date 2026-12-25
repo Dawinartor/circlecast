@@ -7,15 +7,16 @@
 //                full health checks in the overview, the two CircleCast circles as emojis
 //   "moderator"  the holder of a circle's moderator link: only this circle, everything else
 //                answers "not found". Devices of other circles that read along appear only as
-//                a number (listeners), for the operator as well (he manages them on his page)
+//                a number (listeners), those that may write with name and today's count but
+//                without their circle (writers, Patch 91); the operator manages both on his page
 // Actions only for the operator (firmware rollout, cleanup, send link, moderator link) stay in
 // functions/manage.js.
 const crypto = require('node:crypto');
 const { table, registry, getOrNull } = require('./clients');
 const { listMessages, getMessage, createMessage, updateMessage, deleteMessage, sourceOf } = require('./messages');
-const { allMemberships, listenersFor } = require('./memberships');
+const { allMemberships, listenersFor, writersFor, setAccess, writesOf } = require('./memberships');
 const { deliverToAll, sendCircleMessage, INSTANT_SECONDS, deviceRows, subscribersOf } = require('./delivery');
-const { removeDevice, unpairDevices, onlineFromSeen, hasHubState } = require('./devices');
+const { removeDevice, cancelWaiting, unpairDevices, onlineFromSeen, hasHubState } = require('./devices');
 const { loadManifest, firmwareInfo } = require('./firmware');
 const { queryTwins, cached } = require('./twins');
 const { checkText, RULES, berlinParts, isQuiet, sentTodayCount, retentionCutoff } = require('./rules');
@@ -137,8 +138,21 @@ async function overview(c) {
     });
   }
   devices.sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')));   // pairing order
-  // Devices of other circles reading along (Patch 72b): only how many, no IDs, no types
-  const listeners = listenersFor(circle.id, rows, await allMemberships()).length;
+  // Devices of other circles that may write here (Patch 91): who and how much today, not from which
+  // circle. Those only reading along (Patch 72b): just how many, no IDs, no types
+  const memberships = await allMemberships({ fresh: true });
+  const writers = [];
+  for (const d of writersFor(circle.id, rows, memberships)) {
+    writers.push({
+      deviceId: d.rowKey,
+      type: d.type || 'pager',
+      ...labelOf(d),
+      connected: hasHubState(d) ? states.get(d.rowKey)?.connected ?? null : onlineFromSeen(d),
+      sentToday: await sentTodayCount(d.rowKey, { circleId: circle.id }),
+    });
+  }
+  writers.sort((a, b) => (a.nickname || a.deviceId).localeCompare(b.nickname || b.deviceId, 'de'));
+  const listeners = listenersFor(circle.id, rows, memberships).length - writers.length;
 
   const settings = await queueSettings(circle.id);
   const queue = await queuedMessages(circle.id);
@@ -167,6 +181,7 @@ async function overview(c) {
       appsAllowed: circle.appsAllowed,   // app / Home Assistant may join with a PIN
       queueOptions: { gapChoices: queueLib.GAP_CHOICES, guaranteeHours: queueLib.GUARANTEE_HOURS },
       devices,
+      writers,
       listeners,
       // Guest send links that still work (Patch 73), only while the add-on is on (Patch 86)
       guestsAllowed: circle.guestsAllowed,
@@ -466,6 +481,20 @@ async function remove(c) {
   return { jsonBody: { ok: true, deviceId, reset, cancelled } };
 }
 
+// { deviceId }: a device of another circle may no longer write into this one (Patch 91). What it has
+// waiting here is cancelled, it keeps reading along. Only the operator can allow it again.
+async function writerRevoke(c) {
+  const deviceId = String(c.body.deviceId ?? '');
+  const device = deviceId ? await getOrNull(await table('Devices'), 'device', deviceId) : null;
+  const writes = device ? await writesOf(device, await allMemberships({ fresh: true })) : [];
+  if (!writes.includes(c.circle.id)) return { status: 404, jsonBody: { error: 'Dieses Gerät schreibt hier nicht mit.' } };
+  const saved = await setAccess(device, { write: writes.filter((id) => id !== c.circle.id) });
+  if (saved.error) return { status: 400, jsonBody: { error: saved.error } };
+  const cancelled = await cancelWaiting(deviceId, [c.circle.id]);
+  c.context.log(`${who(c)} revoked writing of ${deviceId} in ${c.circle.id}, cancelled ${cancelled} waiting message(s)`);
+  return { jsonBody: { ok: true, cancelled } };
+}
+
 // "Pager hinzufügen": a PIN for this circle
 async function pairing(c) {
   // "Betreiber-Pager" (Patch 88): only from the operator page, never through a moderator link
@@ -736,6 +765,7 @@ const ACTIONS = {
   'reset-limit': resetLimit,
   'device-label': deviceLabel,
   remove,
+  'writer-revoke': writerRevoke,
   reset,
   pairing,
   'pairing-status': pairingStatus,

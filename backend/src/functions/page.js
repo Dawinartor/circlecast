@@ -22,7 +22,7 @@ const PAGE = `<!doctype html>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/circle-layout.js?v=8"></script>
-<script src="/api/assets/send-choice.js?v=1"></script>
+<script src="/api/assets/send-choice.js?v=2"></script>
 <style>
 /* The CircleCast emojis (Twemoji) in the text, instead of the phone's own (only for these characters) */
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
@@ -103,11 +103,18 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 10px;border-radius:99px;border:1px solid var(--c,var(--line));color:var(--c,var(--fg));background:transparent;font:600 13px "JetBrains Mono",ui-monospace,monospace;cursor:pointer}
 .chip span{font:600 15px system-ui,sans-serif;color:var(--muted);padding:0 4px}
 .chip.add{padding:4px 10px;color:var(--muted);border-style:dashed}
-.menu{margin:0 0 12px}
-.menu .opts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.menu{margin:0 0 12px;padding:0;overflow:hidden}
+.menu .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 14px}
+.menu .top b{flex:1}
+.menu .foot{padding:12px 14px;border-top:1px solid var(--line)}
+.menu button.target{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:6px 14px;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
+.menu button.target[aria-pressed="true"]{background:var(--teal-bg)}
+.menu .swatch{width:12px;height:12px;border-radius:50%;flex:none;background:var(--c,var(--muted))}
+.menu .name{flex:1;min-width:0;display:flex;flex-direction:column;font-weight:600}
+.menu .name small{font-size:13px;font-weight:400;color:var(--muted)}
+.menu .check{width:20px;height:20px;flex:none;fill:none;stroke:var(--teal-fg);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;visibility:hidden}
+.menu [aria-pressed="true"] .check{visibility:visible}
 .menu button.opt{padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--soft);font:600 14px system-ui,sans-serif;cursor:pointer}
-.menu button.opt .t{font-family:"JetBrains Mono",ui-monospace,monospace;color:var(--c,var(--fg))}
-.menu button.opt small{color:var(--muted);font-weight:500;margin-left:4px}
 .menu button.opt[aria-pressed="true"]{border-color:var(--teal);background:var(--teal-bg);color:var(--teal-fg)}
 .menu .done{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--fg);font:600 14px system-ui,sans-serif;cursor:pointer}
 .copy-tags{color:var(--muted);font-size:13px;margin-top:6px}
@@ -265,7 +272,7 @@ function forgetKey(note) {
   // Out of the address too (replaceState fires no "hashchange", so no reload)
   if (linkKey) history.replaceState(null, '', location.pathname + '#' + location.hash.slice(1).split('&')[0]);
   opKey = null; chosen = []; menuOpen = false;
-  if (state) { delete state.targets; delete state.copies; }
+  if (state) { delete state.targets; delete state.copies; load(); }   // it may still write into some circles without the key
   if (note) feedback(note, false);
 }
 const OPEN_KEY = 'circlecast-brightness-open';
@@ -423,7 +430,7 @@ function renderSettings() {
   $('opCard').classList.toggle('hidden', !opKey);
 }
 $('opForget').addEventListener('click', () => {
-  if (!confirm('Betreiber-Schlüssel aus diesem Browser entfernen? Für mehrere Circles brauchst du dann wieder den Link von der Betreiber-Seite.')) return;
+  if (!confirm('Betreiber-Schlüssel aus diesem Browser entfernen? Für alle Circles brauchst du dann wieder den Link von der Betreiber-Seite.')) return;
   forgetKey();
   render();
 });
@@ -455,26 +462,38 @@ function renderTargets() {
   const menu = $('targetMenu');
   menu.classList.toggle('hidden', !(t && menuOpen));
   if (!(t && menuOpen)) return;
-  menu.replaceChildren(el('b', null, 'An welche Circles?'));
-  const opts = el('div', 'opts');
-  const option = (pick, parts, pressed) => {
-    const b = el('button', 'opt');
+  // One line per circle with what is left today (Patch 91); the shortcuts only from three circles on
+  const option = (cls, pick, parts, pressed) => {
+    const b = el('button', cls);
     b.append(...parts);
     b.setAttribute('aria-pressed', String(pressed));
     b.addEventListener('click', () => { chosen = SendChoice.choose(chosen, pick, t); render(); });
-    opts.append(b);
+    return b;
   };
-  const short = SendChoice.shortcut(chosen, t);
-  option('others', ['Alle anderen'], short === 'others');
-  option('all', ['Alle'], short === 'all');
-  for (const x of t) {
-    const tag = el('span', 't', SendChoice.label(x));
-    if (x.color) tag.style.setProperty('--c', x.color);
-    option(x.id, x.home ? [tag, el('small', null, 'Heimat')] : [tag], chosen.includes(x.id));
+  const top = el('div', 'top');
+  top.append(el('b', null, 'An welche Circles?'));
+  if (t.length > 2) {
+    const short = SendChoice.shortcut(chosen, t);
+    top.append(option('opt', 'others', ['Alle anderen'], short === 'others'), option('opt', 'all', ['Alle'], short === 'all'));
   }
+  menu.replaceChildren(top);
+  for (const x of t) {
+    const name = el('span', 'name', x.name);
+    name.append(el('small', null, SendChoice.note(x)));
+    const check = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    check.setAttribute('viewBox', '0 0 24 24'); check.setAttribute('class', 'check'); check.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M5 12.5l4.5 4.5L19 7.5');
+    check.append(path);
+    const row = option('target', x.id, [el('span', 'swatch'), name, check], chosen.includes(x.id));
+    if (x.color) row.style.setProperty('--c', x.color);
+    menu.append(row);
+  }
+  const foot = el('div', 'foot');
   const done = el('button', 'done', chosen.length ? 'Fertig' : 'Ohne Auswahl: nur an deinen Circle');
   done.addEventListener('click', () => { menuOpen = false; render(); $('text').focus(); });
-  menu.append(opts, done);
+  foot.append(done);
+  menu.append(foot);
 }
 
 function render() {
@@ -485,6 +504,7 @@ function render() {
     ? 'Nachricht als Gast' + (state.device.expiresAt ? ' · Link gilt bis ' + untilText(state.device.expiresAt) + ' Uhr' : '')
     : 'Nachricht an deinen Circle';
   $('tabs').classList.toggle('hidden', guest());
+  $('text').placeholder = targets() ? 'Nachricht an deinen Circle, @ für andere' : 'Nachricht an die Runde';
   $('app').classList.remove('hidden');
   $('limit').textContent = state.remainingToday === 1 ? 'Heute noch 1 Nachricht' : 'Heute noch ' + state.remainingToday + ' Nachrichten';
   const n = chars($('text').value);
@@ -514,7 +534,7 @@ async function api(path, extra) {
   const headers = { 'Content-Type': 'application/json', ...(opKey ? { 'x-operator-key': opKey } : {}) };
   const res = await fetch('/api/' + path, { method: 'POST', headers, body: JSON.stringify({ device, token, ...extra }) });
   const data = await res.json().catch(() => ({}));
-  if (data.operatorKeyRejected) forgetKey('Der Betreiber-Schlüssel gilt nicht mehr. Nachrichten gehen wieder nur an deinen Circle.');
+  if (data.operatorKeyRejected) forgetKey('Der Betreiber-Schlüssel gilt nicht mehr.');
   return { res, data };
 }
 

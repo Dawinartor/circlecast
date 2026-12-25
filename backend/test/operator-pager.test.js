@@ -132,7 +132,7 @@ test('all or nothing at the daily limit; not allowed circles, other devices and 
   assert.equal(copies().length, 0);
   assert.equal((await send('pager-op', 'x', ['c-pau'], key)).status, 403, 'paused circle is no target');
   assert.equal((await send('pager-op', 'x', ['c-ooc'])).status, 403, 'without key');
-  assert.equal((await send('pager-t1', 'x', ['c-tic'], key)).status, 403, 'a normal pager');
+  assert.equal((await send('pager-t1', 'x', ['c-ooc'], key)).status, 403, 'a normal pager');
   assert.equal((await send('pager-op', 'x', [], key)).status, 400);
 });
 

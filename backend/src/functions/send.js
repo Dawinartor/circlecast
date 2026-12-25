@@ -1,8 +1,9 @@
 // Sending to the circle
 //   POST /api/status      { device, token, details }   -> limits, queue; with details: true also settings and device info
 //   POST /api/send        { device, token, text }      -> put a message in the queue
-//                         { ..., circles: [ids] }      -> one copy per circle (operator pager with its
-//                                                         key in the header x-operator-key, Patch 88)
+//                         { ..., circles: [ids] }      -> one copy per circle (pager or app with write
+//                                                         rights there, Patch 91; operator pager with
+//                                                         its key in the header x-operator-key, Patch 88)
 //   POST /api/withdraw    { device, token, sendId }    -> takes back every waiting copy of one send (Patch 89)
 //   POST /api/brightness  { device, token, percent }   -> backlight of this pager (5-100 %)
 //   POST /api/rotation    { device, token, degrees }   -> turns this pager's display: 0, 90, 180, 270 (Patch 89c, firmware v0.8.1)
@@ -25,7 +26,7 @@ const { authenticateDevice, GUEST_ID } = require('../lib/auth');
 const { queueSettings, queuedMessages, lastSent, predictedOrder } = require('../lib/queue');
 const { circleOf, getCircle } = require('../lib/circles');
 const { createMessage, listMessages, updateMessage, WAITING } = require('../lib/messages');
-const { ALL, listenOf, listenSince } = require('../lib/memberships');
+const { ALL, CAN_WRITE, listenOf, listenSince } = require('../lib/memberships');
 const { joinedAtOf } = require('../lib/joined');
 const { countdownOf } = require('../lib/countdown');
 const { activeChannelsFor } = require('../lib/channels');
@@ -127,7 +128,7 @@ async function listensOf(sender) {
   return list;
 }
 
-// The circles an operator pager may send to with its key (Patch 88), each with this device's
+// The circles a device may send to (lib/send-targets.js), each with this device's
 // numbers there: [{ id, name, tag, color, home, waiting, sentToday, maxPerDay, maxWaiting, maxLength }]
 async function targetsOf(deviceId, sender, operatorKey) {
   const home = circleOf(sender);
@@ -160,14 +161,15 @@ async function copiesOf(deviceId, targets) {
   return list.sort((a, b) => String(a.id).localeCompare(String(b.id)));
 }
 
-// Operator pager with its key (Patch 88/89): the circles it may send to and its waiting copies;
-// without a key nothing changes. A key that no longer works (revoked, renewed) is reported, so
-// the page can forget it.
+// A device that may send into several circles (operator pager with its key, Patch 88/89, or write
+// rights in other circles, Patch 91): the circles and its waiting copies; for every other device
+// nothing changes. An operator key that no longer works (revoked, renewed) is reported, so the
+// page can forget it.
 async function addTargets(status, deviceId, sender, operatorKey) {
-  if (!operatorKeyValid(sender, operatorKey)) {
-    status.operatorKeyRejected = true;
-    return;
-  }
+  const type = sender.type || 'pager';
+  if (operatorKey && type === 'pager' && !operatorKeyValid(sender, operatorKey)) status.operatorKeyRejected = true;
+  if (!CAN_WRITE.includes(type)) return;
+  if ((await sendTargets(sender, { operatorKey })).length < 2) return;
   const targets = await targetsOf(deviceId, sender, operatorKey);
   if (targets.length < 2) return;
   status.targets = targets;
@@ -195,7 +197,7 @@ async function statusFor(deviceId, sender, { details = false, operatorKey = '' }
     queueLength: queue.length,
     device: { deviceId, connected: sender.connected ?? null },
   };
-  if (operatorKey && sender.type === 'pager') await addTargets(status, deviceId, sender, operatorKey);
+  await addTargets(status, deviceId, sender, operatorKey);
   if (!details) return status;
   if (sender.type === 'guest') {
     // Only sending: no settings, the page hides that tab
@@ -330,8 +332,8 @@ app.http('send', {
   },
 });
 
-// POST /api/send with "circles" (Patch 88): one copy per chosen circle, all or nothing. Only an
-// operator pager with its key may choose other circles than its home (lib/send-targets.js); the
+// POST /api/send with "circles" (Patch 88): one copy per chosen circle, all or nothing. Which
+// circles a device may choose: lib/send-targets.js (write rights, or an operator pager's key); the
 // home circle is only in when chosen. Each copy is a normal member message of its circle (queue,
 // rules, its daily limit and waiting limit), with a shared sendId so a device gets it only once.
 async function sendCopies(request, body, sender, context) {
@@ -339,13 +341,13 @@ async function sendCopies(request, body, sender, context) {
   if (!Array.isArray(chosen) || !chosen.length || chosen.some((id) => typeof id !== 'string') || new Set(chosen).size !== chosen.length) {
     return { status: 400, jsonBody: { error: 'Bitte mindestens einen Circle wählen.' } };
   }
-  // Today only operator pagers (guests, apps and Home Assistant: later, with full membership)
-  if (!isOperatorPager(sender)) return { status: 403, jsonBody: { error: 'In mehrere Circles senden kann nur ein Betreiber-Pager.' } };
-  const allowed = new Set(await sendTargets(sender, { operatorKey: keyFrom(request) }));
+  if (!CAN_WRITE.includes(sender.type || 'pager')) return { status: 403, jsonBody: { error: 'In andere Circles senden können nur Pager und App.' } };
+  const allowed = new Set(await sendTargets(sender, { operatorKey: keyFrom(request), fresh: true }));
   if (chosen.some((id) => !allowed.has(id))) {
-    // An operator pager whose key no longer works learns it here, the page then forgets the key
+    // An operator pager whose key no longer works learns it here, the page then forgets the key.
+    // The status brings the circles it may still choose (a right was taken away meanwhile)
     const rejected = isOperatorPager(sender) && keyFrom(request) && !operatorKeyValid(sender, keyFrom(request));
-    return { status: 403, jsonBody: { error: 'In diesen Circle darfst du nicht senden.', ...(rejected ? { operatorKeyRejected: true } : {}) } };
+    return { status: 403, jsonBody: { error: 'In diesen Circle darfst du nicht senden.', status: await statusFor(body.device, sender, { operatorKey: keyFrom(request) }), ...(rejected ? { operatorKeyRejected: true } : {}) } };
   }
   // Check every circle first: if one says no, nothing is queued
   const copies = [];

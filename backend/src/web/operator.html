@@ -66,10 +66,9 @@ td{padding:12px;border-top:1px solid #1e2925;vertical-align:middle}
 th:first-child,td:first-child{padding-left:20px}
 th:last-child,td:last-child{padding-right:20px;text-align:right}
 .scroll{overflow-x:auto}
-.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;background:var(--teal-bg);color:var(--teal-fg)}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap;background:var(--teal-bg);color:var(--teal-fg)}
 .pill.amber{background:var(--amber-bg);color:var(--amber)}
 .pill.neutral{background:transparent;border:1px solid var(--line2);color:var(--soft)}
-.pill.all{background:var(--amber);color:var(--bg)}
 .meta.warn{color:var(--amber)}
 .tag{display:inline-block;font:600 12px/1.6 ui-monospace,monospace;padding:0 7px;border-radius:6px;border:1px solid var(--line2);color:var(--soft)}
 .swatch{width:12px;height:12px;border-radius:50%;display:inline-block;vertical-align:-1px;margin-right:8px;border:1px solid var(--line2)}
@@ -94,10 +93,21 @@ label.field{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(
 .picker .line{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .picker .chip{padding:5px 12px;min-height:0;font-size:13px;background:transparent;color:var(--soft);border:1px solid var(--line2);border-radius:99px}
 .picker .chip[aria-pressed="true"]{border-color:var(--fg);color:var(--fg)}
-.listen{display:flex;gap:6px;flex-wrap:wrap}
-.listen .chip{padding:3px 10px;min-height:0;font-size:12px;font-weight:600;background:transparent;color:var(--muted);border:1px solid var(--line2);border-radius:99px;opacity:.55}
-.listen .chip[aria-pressed="true"]{opacity:1;color:var(--c,var(--fg));border-color:var(--c,var(--fg))}
-.listen .chip:disabled{cursor:default}
+/* Rights per circle in the edit dialog (Patch 91): teal reads, amber writes */
+.access{border:1px solid var(--line2);border-radius:10px;overflow:hidden}
+.access .who{display:flex;align-items:center}
+.access > .who{padding:12px}
+.access .circle{border-top:1px solid var(--line);padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px}
+.seg{display:grid;gap:3px;padding:3px;background:var(--bg);border:1px solid var(--line2);border-radius:10px}
+.seg button{min-height:36px;padding:0 4px;border:0;border-radius:8px;background:transparent;color:var(--soft);font:600 13px system-ui,sans-serif;cursor:pointer}
+.seg button:disabled{opacity:.4;cursor:default}
+.seg button[aria-pressed="true"]{background:var(--line2);color:var(--fg)}
+.seg button.l1[aria-pressed="true"]{background:var(--teal-bg);color:var(--teal-fg)}
+.seg button.l2[aria-pressed="true"]{background:var(--amber);color:var(--bg)}
+.devs .foreign{display:flex;align-items:center;gap:8px;padding:8px 14px}
+.devs .foreign + .foreign{border-top:1px solid var(--line2)}
+.devs .foreign .home{display:flex;align-items:center;font-size:13px;color:var(--soft)}
+.devs .foreign .home .swatch{width:9px;height:9px;margin-right:6px}
 .picker .prev{display:inline-flex;align-items:center;gap:8px;font-weight:600}
 .picker .ring{width:26px;height:26px;border-radius:50%;border:3px solid var(--c);display:grid;place-items:center}
 .picker .ring::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
@@ -114,6 +124,7 @@ label.field{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(
 .dev + .dev{border-top:1px solid var(--line2)}
 .dev > .fold-body{padding:0 14px 12px 40px;gap:8px}
 .devs .empty{padding:12px 14px}
+.devs .devid{display:inline-block;white-space:nowrap}
 .circle-card .top b{font-size:16px}
 .actions{display:flex;gap:8px;flex-wrap:wrap}
 .edit{border-top:1px solid var(--line);margin-top:4px;padding-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
@@ -439,18 +450,18 @@ function openLabelDialog(d) {
     return b;
   }));
   paint();
-  // The operator page also edits which circles a pager reads along in (Patch 82)
-  const extra = typeof listenEditor === 'function' ? listenEditor(d) : null;
-  if (extra) $('labelListen').replaceChildren(...extra.parts);
+  // What it may do in other circles (Patch 82, writing since 91)
+  const extra = accessEditor(d);
+  $('labelListen').replaceChildren(...extra.parts);
   const op = d.type === 'pager' ? operatorEditor(d) : null;
   $('labelOperator').replaceChildren(...(op ? op.parts : []));
   dialog.onclose = async () => {
     if (dialog.returnValue !== 'save') { if (op && op.keyChanged()) load(); return; }
     const { res, body } = await saveLabel(d, { nickname: $('labelName').value, icon });
     let error = res.ok ? null : body.error || 'Speichern fehlgeschlagen';
-    if (!error && extra && extra.changed()) {
-      const saved = await api('device-update', { deviceId: d.deviceId, listen: extra.value() });
-      if (!saved.res.ok) error = saved.body.error || 'Mitlesen nicht gespeichert';
+    if (!error && extra.changed()) {
+      const saved = await api('device-update', { deviceId: d.deviceId, ...extra.value() });
+      if (!saved.res.ok) error = saved.body.error || 'Circles nicht gespeichert';
     }
     if (!error && op && op.changed()) {
       if (!op.value() && d.operatorKeyAt && !confirm('Betreiber-Pager ausschalten?\n\nSein Betreiber-Schlüssel wird gelöscht.')) { load(); return; }
@@ -729,7 +740,7 @@ function circleCard(c, editing) {
   const facts = [c.status === 'paused' ? 'pausiert' : 'aktiv', c.appsAllowed ? 'App und HA erlaubt' : null,
     // Channels (Patch 78b): the moderator runs them, the operator only allows them
     c.channelsAllowed ? 'Kanäle ' + c.channels.active + '/' + c.channels.total : null].filter(Boolean).join(' · ');
-  body.append(el('div', 'soft', c.online + ' von ' + c.devices + ' Geräten online' + (c.listeners ? ' · ' + c.listeners + ' lesen mit' : '') + (c.guests ? ' · ' + c.guests + (c.guests === 1 ? ' Gäste-Link' : ' Gäste-Links') : '') + ' · heute ' + c.sentToday + ' gesendet · ' + c.waiting + ' wartend · zuletzt ' + (c.lastActivity ? when(c.lastActivity) : '–')));
+  body.append(el('div', 'soft', c.online + ' von ' + c.devices + ' Geräten online' + (c.writers ? ' · ' + c.writers + (c.writers === 1 ? ' schreibt mit' : ' schreiben mit') : '') + (c.listeners ? ' · ' + c.listeners + (c.listeners === 1 ? ' liest mit' : ' lesen mit') : '') + (c.guests ? ' · ' + c.guests + (c.guests === 1 ? ' Gäste-Link' : ' Gäste-Links') : '') + ' · heute ' + c.sentToday + ' gesendet · ' + c.waiting + ' wartend · zuletzt ' + (c.lastActivity ? when(c.lastActivity) : '–')));
   body.append(el('div', 'meta', facts + ' · Regeln: ' + c.rules.maxPerDay + ' pro Tag, ' + c.rules.maxWaiting + ' wartend, max. ' + c.rules.maxLength + ' Zeichen · Moderator-Link: ' + (c.modLinkAt ? 'erstellt ' + when(c.modLinkAt) : 'noch keiner')));
 
   const actions = el('div', 'actions');
@@ -793,15 +804,40 @@ function circleCard(c, editing) {
   if (!devices.length) list.append(el('div', 'meta empty', 'Noch keine Geräte.'));
   for (const d of devices) list.append(deviceItem(d, c));
   body.append(list);
+  // Devices of other circles that write or read along here (Patch 91)
+  const foreign = data.devices.filter((d) => d.circleId !== c.id && accessOf(d, c.id)).sort((a, b) => accessOf(b, c.id) - accessOf(a, c.id));
+  if (foreign.length) {
+    const box = el('div', 'devs');
+    for (const d of foreign) box.append(foreignItem(d, c));
+    body.append(el('div', 'meta', 'Aus anderen Circles'), box);
+  }
   return card;
+}
+
+// 2 writes, 1 only reads along, 0 neither (circles other than its home)
+const accessOf = (d, circleId) => ((d.write || []).includes(circleId) ? 2 : d.listen === '*' || (d.listen || []).includes(circleId) ? 1 : 0);
+function foreignItem(d, c) {
+  const row = el('div', 'foreign');
+  const home = circleById(d.circleId);
+  const main = el('div', 'grow');
+  const from = el('div', 'home');
+  const sw = el('span', 'swatch'); sw.style.background = (home && home.color) || 'transparent';
+  from.title = 'Heimat-Circle';
+  from.append(sw, circleName(d.circleId));
+  main.append(deviceName(d), from);
+  row.append(dotFor(d.connected), main,
+    accessOf(d, c.id) === 2 ? el('span', 'pill amber', 'Schreibt mit') : el('span', 'pill', 'Liest mit'),
+    iconButton('edit', 'Bearbeiten', '', () => openLabelDialog(d)));
+  return row;
 }
 
 // One device: folded its name and what needs attention, open everything else
 function deviceItem(d, c) {
   const right = [];
   if (d.operator) right.push(el('span', 'pill amber', 'Betreiber'));   // Patch 88, only on this page
-  if (d.listen === '*') right.push(el('span', 'pill all', 'ALLE'));
-  else if (d.listen && d.listen.length) right.push(el('span', 'pill neutral', '+' + d.listen.length));
+  if (d.write && d.write.length) right.push(el('span', 'pill amber', 'schreibt ' + d.write.length));
+  if (d.listen === '*') right.push(el('span', 'pill', 'liest alle'));
+  else if (d.listen && d.listen.length) right.push(el('span', 'pill', 'liest ' + d.listen.length));
   if (d.enabled === false) right.push(el('span', 'pill amber', 'gesperrt'));
   if (d.sentToday >= c.rules.maxPerDay) right.push(el('span', 'pill amber', 'Limit'));
   const st = firmwareState(d);
@@ -822,6 +858,7 @@ function deviceItem(d, c) {
   const move = el('label', 'field', 'Circle'); move.append(sel);
   const facts = el('div', 'meta', 'heute ' + d.sentToday + ' / ' + c.rules.maxPerDay +
     (d.type === 'pager' ? ' · Firmware ' + (d.firmware && d.firmware.version ? d.firmware.version : '?') : '') +
+    (d.write && d.write.length ? ' · schreibt mit: ' + d.write.map((id) => circleName(id)).join(', ') : '') +
     (d.listen === '*' ? ' · liest alle Circles mit' : d.listen && d.listen.length ? ' · liest mit: ' + d.listen.map((id) => circleName(id)).join(', ') : ''));
   const actions = el('div', 'row');
   actions.style.gap = '6px';
@@ -934,39 +971,56 @@ function openPair(circleId) {
   pair();
 }
 
-// "Liest außerdem mit" in the edit dialog (Patch 82): one chip per other circle plus "Alle (auch
-// künftige)". Only for operator pagers for now; saved with the dialog (device-update listen).
-function listenEditor(d) {
-  const start = d.listen === '*' ? '*' : [...(d.listen || [])].sort();
-  let all = start === '*';
-  const chosen = new Set(all ? [] : start);
-  const box = el('div', 'listen');
+// What a device may do in which circle, in the edit dialog (Patch 91): per circle "Aus", "Liest mit"
+// or "Schreibt mit" (reads and writes; not for Home Assistant), plus "Alle Circles mitlesen" (also
+// future ones, only reading). Saved with the dialog (device-update listen and write).
+const STEPS = ['Aus', 'Liest mit', 'Schreibt mit'];
+function accessEditor(d) {
+  const level = new Map(data.circles.map((c) => [c.id, (d.write || []).includes(c.id) ? 2 : Array.isArray(d.listen) && d.listen.includes(c.id) ? 1 : 0]));
+  let all = d.listen === '*';
+  const steps = d.type === 'ha' ? STEPS.slice(0, 2) : STEPS;
+  const ids = (n) => [...level].filter(([, l]) => l === n).map(([id]) => id).sort();
+  const value = () => ({ listen: all ? '*' : ids(1), write: ids(2) });
+  const start = JSON.stringify(value());
+
+  const box = el('div', 'access');
+  const line = (c, right) => {
+    const head = el('div', 'who');
+    const sw = el('span', 'swatch'); sw.style.background = c.color || 'transparent';
+    head.append(sw, el('b', 'grow', c.name));
+    if (right) head.append(right);
+    return head;
+  };
   const paint = () => {
-    box.replaceChildren();
-    const allChip = el('button', 'chip', 'Alle (auch künftige)');
-    allChip.type = 'button';
-    allChip.setAttribute('aria-pressed', String(all));
-    allChip.addEventListener('click', () => { all = !all; paint(); });
-    box.append(allChip);
+    const home = circleById(d.circleId);
+    box.replaceChildren(...(home ? [line(home, el('span', 'pill', 'Heimat'))] : []));
     for (const c of data.circles) {
-      if (c.id === d.circleId) continue;   // its home it hears anyway
-      const chip = el('button', 'chip', c.tag || c.name);
-      chip.type = 'button';
-      chip.title = c.name;
-      if (c.color) chip.style.setProperty('--c', c.color);
-      chip.setAttribute('aria-pressed', String(all || chosen.has(c.id)));
-      chip.disabled = all;   // "Alle" covers every circle
-      chip.addEventListener('click', () => { if (!chosen.delete(c.id)) chosen.add(c.id); paint(); });
-      box.append(chip);
+      if (c.id === d.circleId) continue;
+      const row = el('div', 'circle');
+      const seg = el('div', 'seg');
+      seg.setAttribute('role', 'group');
+      seg.setAttribute('aria-label', c.name);
+      seg.style.gridTemplateColumns = 'repeat(' + steps.length + ',minmax(0,1fr))';
+      const now = Math.max(level.get(c.id), all ? 1 : 0);
+      steps.forEach((label, i) => {
+        const b = el('button', 'l' + i, label);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', String(now === i));
+        b.disabled = all && i === 0;   // "Alle" covers every circle
+        b.addEventListener('click', () => { level.set(c.id, i); paint(); box.querySelector('[aria-label="' + CSS.escape(c.name) + '"] [aria-pressed="true"]')?.focus(); });
+        seg.append(b);
+      });
+      row.append(line(c), seg);
+      box.append(row);
     }
   };
   paint();
-  const value = () => (all ? '*' : [...chosen].sort());
-  return {
-    parts: [el('div', 'meta', 'Liest außerdem mit'), box],
-    value,
-    changed: () => JSON.stringify(value()) !== JSON.stringify(start),
-  };
+  const sw = el('input'); sw.type = 'checkbox'; sw.className = 'switch'; sw.checked = all;
+  sw.addEventListener('change', () => { all = sw.checked; paint(); });
+  const text = el('span', 'grow', 'Alle Circles mitlesen');
+  text.append(el('div', 'meta', 'auch künftige, nur lesen'));
+  const every = el('label', 'row'); every.append(text, sw);
+  return { parts: [el('div', 'meta', 'Circles'), box, every], value, changed: () => JSON.stringify(value()) !== start };
 }
 
 // "Betreiber-Pager" in the edit dialog (Patch 88, pagers only): the switch is saved with the
@@ -1249,7 +1303,7 @@ async function forceCheck() {
   const n = body.counts;
   forced = { id, word: body.word };
   $('forceCounts').textContent = '„' + body.name + '“: ' + [n.pagers + ' Pager', n.apps + (n.apps === 1 ? ' App' : ' Apps'), n.ha + ' Home Assistant'].join(', ') + ' werden entfernt. '
-    + n.waiting + ' wartende Nachrichten, ' + n.channels + ' Kanäle und ' + n.guests + ' Gäste-Links gehen mit. ' + n.listeners + ' Gerät(e) aus anderen Circles lesen danach nicht mehr mit.';
+    + n.waiting + ' wartende Nachrichten, ' + n.channels + ' Kanäle und ' + n.guests + ' Gäste-Links gehen mit. ' + n.listeners + ' Gerät(e) aus anderen Circles lesen und schreiben danach hier nicht mehr mit.';
   $('forceOperator').textContent = 'Achtung: Darunter ist ein Betreiber-Pager.';
   show('forceOperator', n.operatorPagers > 0);
   $('forceLabel').textContent = 'Zum Bestätigen „' + body.word + '“ eintippen';

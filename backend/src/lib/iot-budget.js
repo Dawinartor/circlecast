@@ -1,11 +1,12 @@
 // Rough worst case of IoT Hub messages a day (free tier: 8,000), checked when a moderator turns
 // a channel up (Patch 76). Per pager and message 1 unit with TWIN_ONLY, else 2 (measured, Patch 62).
 //   circle messages  every circle's daily limit x pagers that get them (own and reading along)
+//                    (devices of other circles that may write there send on top, Patch 91)
 //   channels         active perDay x the circle's own pagers
 //   base             a few units per pager and day (connect, twin, reports)
 // Home Assistant linked to IoT Hub (Patch 80) counts like a pager: one nudge per message.
 const { circleOf } = require('./circles');
-const { allMemberships, listenersFor } = require('./memberships');
+const { allMemberships, listenersFor, writersFor } = require('./memberships');
 
 const LIMIT = 8000;
 const WARN = 7500;
@@ -23,7 +24,7 @@ async function estimateDaily({ circles, devices, grants, override } = {}) {
   let total = pagers.length * BASE_PER_PAGER;
   for (const c of circles) {
     const listening = listenersFor(c.id, devices, memberships).filter(isPager).length;
-    total += c.maxPerDay * (homePagers(c.id) + listening) * u;
+    total += c.maxPerDay * (homePagers(c.id) + listening) * u * (1 + writersFor(c.id, devices, memberships).length);
   }
   for (const g of grants) {
     const circle = circles.find((c) => c.id === g.circleId);

@@ -195,7 +195,7 @@ h1 .badge{font-size:12px;vertical-align:4px;margin-left:8px}
 .switch::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--fg);transition:transform .15s}
 .switch:checked{background:var(--teal)}.switch:checked::after{transform:translateX(18px)}
 .switch:disabled{opacity:.5;cursor:default}
-.row.listener .title{font-weight:500;color:var(--muted)}
+button.revoke{background:transparent;color:var(--err);flex:none;min-height:44px}
 .tile.static{cursor:default}
 </style></head><body><main>
 
@@ -249,6 +249,13 @@ h1 .badge{font-size:12px;vertical-align:4px;margin-left:8px}
   <section class="panel hidden" id="panel-pager">
   <h2>Pager <small id="deviceCount"></small></h2>
   <div class="card" id="devices"></div>
+
+  <!-- Devices of other circles that may write here (Patch 91); those only reading along just as a number -->
+  <div id="guestDevices" class="hidden">
+    <h2>Schreiben außerdem mit</h2>
+    <div class="card" id="writers"></div>
+    <p class="meta" id="readers"></p>
+  </div>
 
   <h2 id="pairHead">Pager hinzufügen</h2>
   <div class="card"><div class="form">
@@ -626,15 +633,39 @@ function renderDevices() {
     item.append(row, body);
     box.append(item);
   }
-  // Devices of other circles reading along: only how many (the operator sets it)
-  if (data.listeners > 0) {
-    const row = el('div', 'row device listener');
+  renderWriters();
+}
+
+// Which circle they come from is not shown: the operator decides that (Patch 91)
+function renderWriters() {
+  const writers = data.writers || [];
+  const readers = data.listeners || 0;
+  show('guestDevices', writers.length > 0 || readers > 0);
+  $('writers').replaceChildren(...(writers.length ? writers.map((d) => {
+    const row = el('div', 'row');
+    row.style.alignItems = 'center';
+    const dot = el('span', 'dot ' + (d.connected === null ? '' : d.connected ? 'on' : 'off'));
+    dot.title = d.connected === null ? 'Status unbekannt' : d.connected ? 'online' : 'offline';
+    dot.style.marginTop = '0';
     const main = el('div', 'grow');
-    main.append(el('div', 'title', 'Liest mit: ' + data.listeners + (data.listeners === 1 ? ' Gerät' : ' Geräte') + ' aus anderen Circles'),
-      el('div', 'meta', 'bekommen eure Nachrichten mit eurer Kennung, senden aber nicht in euren Circle'));
-    row.append(el('span', 'dot'), main);
-    box.append(row);
-  }
+    const title = el('div', 'title');
+    title.append(deviceName(d));
+    main.append(title, el('div', 'meta', 'heute ' + d.sentToday + ' von ' + data.rules.maxPerDay + ' gesendet'));
+    const revoke = el('button', 'revoke', 'Entziehen');
+    revoke.setAttribute('aria-label', 'Schreiben entziehen: ' + (d.nickname || d.deviceId));
+    revoke.addEventListener('click', () => revokeWriter(d, revoke));
+    row.append(dot, main, revoke);
+    return row;
+  }) : [el('div', 'empty', 'Niemand aus anderen Circles.')]));
+  $('readers').textContent = !readers ? '' : (writers.length ? 'Dazu ' : 'Hier ') + (readers === 1 ? 'liest 1 Gerät nur mit.' : 'lesen ' + readers + ' Geräte nur mit.');
+}
+async function revokeWriter(d, button) {
+  if (!confirm((d.nickname || d.deviceId) + ' nicht mehr mitschreiben lassen?\n\nWartende Nachrichten von diesem Gerät werden gelöscht. Es liest weiter mit. Wieder erlauben kann es nur der Betreiber.')) return;
+  button.disabled = true;
+  const { res, body } = await api('writer-revoke', { body: JSON.stringify({ deviceId: d.deviceId }) });
+  if (!res.ok) alert(body.error || 'Entziehen fehlgeschlagen.');
+  else toast('Schreibt nicht mehr mit' + (body.cancelled ? ', ' + body.cancelled + ' wartende Nachricht(en) gelöscht' : ''));
+  load();
 }
 
 // ---------- Nickname and icon (Patch 81): only in the device lists of operator and moderator ----------

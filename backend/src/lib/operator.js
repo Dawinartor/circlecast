@@ -11,9 +11,9 @@
 const crypto = require('node:crypto');
 const { table, registry, getOrNull } = require('./clients');
 const { listMessages, createMessage, updateMessage, deleteMessage } = require('./messages');
-const { allMemberships, listenOf, listenersFor, setListen, removeCircleMemberships, dropListen } = require('./memberships');
+const { allMemberships, listenOf, listenersFor, writesOf, writersFor, setAccess, removeCircleMemberships, dropListen } = require('./memberships');
 const { deliverToAll, nudgeHa, ALL_CIRCLES } = require('./delivery');
-const { onlineFromSeen, hasHubState, removeDevice, unpairDevices } = require('./devices');
+const { onlineFromSeen, hasHubState, removeDevice, cancelWaiting, unpairDevices } = require('./devices');
 const { migrateInner } = require('./migrate-inner');
 const { loadManifest } = require('./firmware');
 const { checkText, RULES, berlinParts, isQuiet, sentTodayCount, retentionCutoff } = require('./rules');
@@ -73,11 +73,14 @@ async function view({ query, context }) {
     const type = d.type || 'pager';
     if (type === 'guest') continue;   // guest links: only counted per circle (guests below)
     const state = states.get(d.rowKey);
+    const write = await writesOf(d, rows);
+    const reads = await listenOf(d, rows);
     devices.push({
       deviceId: d.rowKey,
       type,
       circleId: circleOf(d),
-      listen: await listenOf(d, rows),   // "*" or the circle IDs it reads along in (Patch 72b)
+      listen: Array.isArray(reads) ? reads.filter((id) => !write.includes(id)) : reads,   // "*" or the circle IDs it only reads along in (Patch 72b)
+      write,   // the circle IDs it also writes into (Patch 91)
       createdAt: d.createdAt ?? null,
       ...labelOf(d),   // nickname and icon (Patch 81), set here or on the moderator page
       // Operator pager (Patch 88) and when its key was made (null: none); only on this page
@@ -133,7 +136,9 @@ async function view({ query, context }) {
         // The circle's channels (Patch 78b: the moderator runs them): how many, how many active
         channels: { total: channels.filter((ch) => ch.circleId === c.id).length, active: channels.filter((ch) => ch.circleId === c.id && ch.perDay > 0).length }, rules: { maxPerDay: c.maxPerDay, maxLength: c.maxLength, maxWaiting: c.maxWaiting },
         ...stats.get(c.id),
-        listeners: listenersFor(c.id, deviceRows, rows).length,
+        // Devices of other circles: writers may write, listeners only read along
+        writers: writersFor(c.id, deviceRows, rows).length,
+        listeners: listenersFor(c.id, deviceRows, rows).length - writersFor(c.id, deviceRows, rows).length,
       })),
       devices,
       announcesToday: messages.filter((m) => m.kind === 'instant' && m.day === today).length,
@@ -287,8 +292,10 @@ async function migrateAction({ body, context }) {
     ...(result.failed ? { error: 'Einige Geräte wurden gerade geändert. Bitte nochmal ausführen.' } : {}) } };
 }
 
-// { deviceId, circleId?, listen? }. Moving cancels what the device has waiting in the old circle.
-// listen: "*" (every circle, also future ones) or a list of circle IDs it reads along in.
+// { deviceId, circleId?, listen?, write? }. Moving cancels what the device has waiting in the old
+// circle; its rights in other circles stay. listen: "*" (every circle, also future ones) or a list
+// of circle IDs it only reads along in. write: a list of circle IDs it also writes into (Patch 91);
+// what waits in a circle it may no longer write into is cancelled.
 async function deviceUpdate({ body, context }) {
   const deviceId = String(body.deviceId ?? '');
   const devices = await table('Devices');
@@ -298,20 +305,11 @@ async function deviceUpdate({ body, context }) {
   const patch = {};
   let cancelled = 0;
 
-  // What it reads along in: listen "*" | [circleIds]
-  const listen = body.listen;
   if (body.circleId !== undefined) {
     const circle = await getCircle(String(body.circleId), { fresh: true });
     if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
     if (circle.id !== circleOf(device)) {
-      for (const m of await listMessages({ circleIds: [circleOf(device)], from: deviceId, status: WAITING })) {
-        try {
-          await updateMessage(m, { status: 'cancelled', cancelledAt: new Date().toISOString() }, { etag: m.etag });
-          cancelled++;
-        } catch (err) {
-          if (err.statusCode !== 412) throw err;   // the timer is delivering it right now
-        }
-      }
+      cancelled += await cancelWaiting(deviceId, [circleOf(device)]);
       patch.circleId = circle.id;
     }
   }
@@ -348,10 +346,12 @@ async function deviceUpdate({ body, context }) {
     // Home Assistant linked to IoT Hub fetches the new circle's message right away (Patch 80)
     await nudgeHa([device], context, { bucket: patch.circleId });
   }
-  if (listen !== undefined) {
-    const saved = await setListen(device, listen);
+  if (body.listen !== undefined || body.write !== undefined) {
+    const saved = await setAccess(device, { listen: body.listen, write: body.write });
     if (saved.error) return { status: 400, jsonBody: { error: saved.error } };
     patch.listen = saved.listen;
+    patch.write = saved.write;
+    if (saved.revoked.length) cancelled += await cancelWaiting(deviceId, saved.revoked);
   }
   // Operator pager (Patch 88): only pagers; off also drops its key
   if (body.operator !== undefined) {

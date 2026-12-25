@@ -1,4 +1,5 @@
-// The "@" choice of an operator pager's send page (Patch 89): which circles a message goes to.
+// The "@" choice of the send page (Patch 89; since 91 for every device that may write into several
+// circles): which circles a message goes to.
 // Pure functions, shared by the send page and the backend tests (node --test).
 // targets: from POST /api/status, [{ id, name, tag, color, home, waiting, sentToday, maxPerDay,
 // maxWaiting, maxLength }], the home circle first. A choice is an array of circle IDs in the
@@ -42,6 +43,13 @@
   // The tightest length limit of the chosen circles
   const maxLength = (chosen, targets) => Math.min(...targets.filter((t) => chosen.includes(t.id)).map((t) => t.maxLength));
 
+  // Line under a circle in the list: "Dein Circle · heute noch 4"
+  function note(t) {
+    const left = Math.max(0, t.maxPerDay - t.sentToday);
+    const state = !left ? 'heute keine mehr' : t.waiting >= t.maxWaiting ? 'deine letzte wartet noch' : 'heute noch ' + left;
+    return (t.home ? 'Dein Circle · ' : '') + state;
+  }
+
   // Why it can't go now, or null: the first chosen circle at its daily or waiting limit
   function blocked(chosen, targets) {
     for (const t of targets) {
@@ -68,5 +76,5 @@
     return [...map.values()];
   }
 
-  return { label, opensList, withoutAt, choose, shortcut, buttonText, maxLength, blocked, statusLine, groups };
+  return { label, opensList, withoutAt, choose, shortcut, buttonText, maxLength, note, blocked, statusLine, groups };
 });
