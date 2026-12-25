@@ -1,5 +1,6 @@
 #include "logo.h"
 #include "display.h"
+#include "image_store.h"
 #include <esp_random.h>
 
 namespace {
@@ -38,6 +39,7 @@ int lastWaveR[2] = {0, 0};
 
 String pendingText;
 bool pendingOwn = false;
+bool pendingPicture = false;   // Patch 93b: the animation ends with the stored picture
 CircleMark pendingCircle;
 
 uint16_t dim(uint32_t rgb, float k) {
@@ -177,8 +179,9 @@ void logoReady(bool waves) {
   startPhase(Phase::Idle);
 }
 
-void logoNotify(const String& text, bool own, const CircleMark& circle) {
+void logoNotify(const String& text, bool own, const CircleMark& circle, bool picture) {
   pendingText = text;
+  pendingPicture = picture;
   pendingOwn = own;
   pendingCircle = circle;
   ringRgb = !circle.foreign ? TEAL : circle.color ? circle.color : LIGHT_GREY;
@@ -245,7 +248,12 @@ void logoTick() {
       drawLogo(1 - x, 1, false);
       if (x >= 1) {
         phase = Phase::Hidden;
-        showCircleMessage(pendingText, pendingOwn, pendingCircle);
+        if (!pendingPicture) {
+          showCircleMessage(pendingText, pendingOwn, pendingCircle);
+        } else if (!imageDrawStored(pendingCircle)) {
+          Serial.println("Picture not readable");
+          showInfo("Bild nicht\nverfügbar");
+        }
       }
       break;
     }

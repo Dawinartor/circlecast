@@ -261,8 +261,7 @@ void notify(const PagerMessage& m) {
     messageWaiting = true;
     return;
   }
-  if (m.image.length()) showMessageNow(m);   // a picture appears at once, without the logo's animation
-  else logoNotify(m.text, m.own, m.circle);
+  logoNotify(m.text, m.own, m.circle, m.image.length() > 0);   // a picture too comes with the logo's animation (Patch 93b)
 }
 
 // A message arrived while an overlay was shown: animate it in now. false = nothing waiting
@@ -271,7 +270,7 @@ bool showWaitingMessage() {
   messageWaiting = false;
   PagerMessage last;
   if (!loadLastMessage(last)) return false;
-  if (!last.image.length()) logoReady();
+  logoReady();
   notify(last);
   return true;
 }
