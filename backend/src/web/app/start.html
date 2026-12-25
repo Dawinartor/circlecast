@@ -11,6 +11,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/circle-layout.js?v=8"></script>
+<script src="/api/assets/image-crop.js?v=1"></script>
+<script src="/api/assets/image-editor.js?v=1"></script>
 <script src="/api/app/app.js" defer></script>
 <style>
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
@@ -119,10 +121,16 @@ dl>div{display:contents}dl>div[hidden]{display:none}
 </section>
 
 <section data-view="send" class="hidden">
-  <label for="text" class="sr">Nachricht</label>
-  <textarea id="text" placeholder="Nachricht an die Runde" autocomplete="off"></textarea>
+  <!-- Pictures (Patch 93): only where the add-on is on -->
+  <div id="kind" class="choice hidden" role="radiogroup" aria-label="Was möchtest du senden?" style="margin:0 0 14px">
+    <label><input type="radio" name="kind" value="text" checked>Text</label>
+    <label><input type="radio" name="kind" value="image">Bild</label>
+  </div>
+  <div id="textPart"><label for="text" class="sr">Nachricht</label>
+  <textarea id="text" placeholder="Nachricht an die Runde" autocomplete="off"></textarea></div>
+  <div id="imagePart" class="hidden"></div>
   <div class="row"><span class="badge" id="limit"></span><span id="count"></span></div>
-  <div class="preview"><canvas id="preview" width="400" height="400"></canvas><span id="previewNote">So sehen es die anderen</span></div>
+  <div class="preview" id="previewBox"><canvas id="preview" width="400" height="400"></canvas><span id="previewNote">So sehen es die anderen</span></div>
   <button class="primary" id="send">Senden</button>
   <div id="sendMsg" class="msg hidden"></div>
 </section>

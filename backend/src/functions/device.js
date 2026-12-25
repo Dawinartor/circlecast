@@ -8,6 +8,7 @@
 //                             A device that joined its circle (paired or moved there) after the
 //                             newest message gets the circle's welcome text instead (Patch 73);
 //                             once per circle, and its id stays the same until the next move.
+//   GET  /api/device/image    the JPEG of a picture message (functions/image.js, Patch 93)
 //   POST /api/device/leave    the device leaves the circle (row and token gone)
 //   POST /api/device/iot      only Home Assistant (Patch 80): its own IoT Hub identity, created on
 //                             the first call -> { host, deviceId, key }. Home Assistant keeps an
@@ -34,6 +35,7 @@ const { sourceOf } = require('../lib/messages');
 const { pickForDisplay } = require('../lib/priority');
 const { subsOf } = require('../lib/channel-subs');
 const { activeChannelsFor } = require('../lib/channels');
+const { appContent } = require('../lib/images');
 
 const NOT_IN_CIRCLE = { status: 401, jsonBody: { error: 'Dieses Gerät ist nicht mehr im Circle.' } };
 
@@ -62,7 +64,8 @@ async function shown(m, circleId, home, deviceId) {
   }
   const circle = await circleField(circleId, home);
   // own: this device sent it (the app marks it like the pager's dot)
-  return { id: m.rowKey, text: m.text, own: m.from === deviceId, at: m.sentAt, source: sourceOf(m), ...(circle ? { circle } : {}) };
+  // A picture (Patch 93): "image" for GET /api/device/image, "text" says that it is one
+  return { id: m.rowKey, ...appContent(m, circleId), own: m.from === deviceId, at: m.sentAt, source: sourceOf(m), ...(circle ? { circle } : {}) };
 }
 
 app.http('device-latest', {

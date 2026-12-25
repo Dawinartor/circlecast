@@ -1401,7 +1401,23 @@ const ADDONS = [
     confirm: 'Gäste-Links für alle Circles ausschalten?\n\nVorhandene Links senden nicht mehr, bis du sie wieder einschaltest. Was schon wartet, wird noch zugestellt.',
     fact: (c) => (c.guests ? c.guests + (c.guests === 1 ? ' Link gültig' : ' Links gültig') : 'keine Links'),
   },
+  {
+    // Patch 93: pagers show pictures from firmware v0.9.0 on
+    key: 'images', name: 'Bilder', granted: 'imagesGranted', field: 'imagesAllowed',
+    text: 'Fotos statt Text senden, auf der Sende-Seite und in der App rund zugeschnitten. Zählen wie eine Nachricht. Pager brauchen Firmware v0.9.0.',
+    off: 'Aus: Niemand kann Bilder senden. Was schon wartet, wird noch zugestellt.',
+    confirm: 'Bilder für alle Circles ausschalten?\n\nDer Umschalter „Bild“ verschwindet. Was schon wartet, wird noch zugestellt.',
+    fact: (c) => {
+      const old = data.devices.filter((d) => d.type === 'pager' && (d.circleId === c.id || accessOf(d, c.id)) && !showsPictures(d)).length;
+      return old ? old + (old === 1 ? ' Pager braucht' : ' Pager brauchen') + ' das Update' : 'alle Pager bereit';
+    },
+  },
 ];
+
+function showsPictures(d) {
+  const v = String((d.firmware && d.firmware.version) || '').match(/^v?(\d+)\.(\d+)/);
+  return !!v && (Number(v[1]) > 0 || Number(v[2]) >= 9);
+}
 
 function switchInput(checked, onChange) {
   const s = el('input'); s.type = 'checkbox'; s.className = 'switch'; s.checked = checked;

@@ -30,7 +30,7 @@ Betreiber- und Moderator-Seite zeigen die App mit Handy-Symbol und ihrer Geräte
 ## Benutzen
 
 - **Start:** das runde Display mit der neuesten Nachricht, einer Durchsage (amber Ring) oder dem Logo. Die neueste Nachricht bleibt bis zur nächsten, wie am Pager. In der Nachtruhe zeigt es den Standby (Logo, Uhrzeit, Datum, Countdown des Circles; in den Einstellungen der App gewählt und auf dem Handy gespeichert).
-- **Nachricht senden:** wie die Sende-Seite: Emojis, Zähler, Live-Vorschau mit dem Teal-Punkt. Die Nachricht kommt in die Warteschlange des Circles.
+- **Nachricht senden:** wie die Sende-Seite: Emojis, Zähler, Live-Vorschau mit dem Teal-Punkt. Die Nachricht kommt in die Warteschlange des Circles. Hat der Betreiber eurem Circle **Bilder** freigegeben, schaltest du oben auf *Bild* um und schneidest ein Foto rund zu.
 - **Einstellungen:** Mitteilungen, Standby-Anzeige, Geräteinfo, **Circle verlassen**.
 
 Mitteilungen ersetzen einander (nur die neueste, wie am Pager). In der Nachtruhe stellt die Warteschlange nichts zu, also gibt es auch keine Mitteilungen; Durchsagen vom Admin kommen trotzdem.

@@ -306,6 +306,14 @@ void showCircleMessage(const String& text, bool own, const CircleMark& circle) {
   tft.fillCircle(120, 30, 4, COLOR_OWN);
 }
 
+// A picture (Patch 93) fills the display, the corners of the JPEG are outside the circle. No dot for
+// own ones. Another circle: only its thin ring, the tag would cover the picture.
+bool showPicture(const uint8_t* jpeg, size_t size, const CircleMark& circle) {
+  if (!tft.drawJpg(jpeg, size, 0, 0, tft.width(), tft.height())) return false;
+  if (circle.foreign) tft.fillArc(120, 120, 117, 119, 0, 360, circleColor(circle));
+  return true;
+}
+
 void showStatus(const String& text) {
   Serial.println(text);
   if (logoVisible()) return;                    // while the logo is shown, its animation is the status

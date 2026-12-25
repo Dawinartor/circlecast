@@ -2,19 +2,21 @@
 // tab "Add-Ons") and then allows per circle. A function works in a circle only if both are on.
 //   channels  message channels (Patch 76-78b), per circle Circles.channelsAllowed
 //   guests    guest send links (Patch 73), per circle Circles.guestsAllowed
-// Stored in State "addons", one column per add-on. Without the row (or the column) an add-on is
-// on, as before this patch. Turning one off only rests it: channels, subscriptions, feed state and
+//   images    pictures (Patch 93), per circle Circles.imagesAllowed
+// Stored in State "addons", one column per add-on. Without the row (or the column) channels
+// and guests are on, as before this patch; images are off until the operator turns them on. Turning one off only rests it: channels, subscriptions, feed state and
 // guest links stay and work again as before once it is back on.
 const { table, getOrNull } = require('./clients');
 
-const ADDONS = ['channels', 'guests'];
+const ADDONS = ['channels', 'guests', 'images'];
+const OFF_AT_FIRST = ['images'];
 const ROW = 'addons';
 const CACHE_MS = 60_000;
 let cache = null;   // { value, at }
 
-const fromRow = (row) => Object.fromEntries(ADDONS.map((k) => [k, row?.[k] !== false]));
+const fromRow = (row) => Object.fromEntries(ADDONS.map((k) => [k, OFF_AT_FIRST.includes(k) ? row?.[k] === true : row?.[k] !== false]));
 
-// { channels: bool, guests: bool }. fresh: skip the cache.
+// { channels: bool, guests: bool, images: bool }. fresh: skip the cache.
 async function getAddons({ fresh = false } = {}) {
   if (!fresh && cache && Date.now() - cache.at < CACHE_MS) return cache.value;
   const value = fromRow(await getOrNull(await table('State'), 'state', ROW));

@@ -50,10 +50,12 @@
     return (t.home ? 'Dein Circle · ' : '') + state;
   }
 
-  // Why it can't go now, or null: the first chosen circle at its daily or waiting limit
-  function blocked(chosen, targets) {
+  // Why it can't go now, or null: the first chosen circle at its daily or waiting limit, or, for a
+  // picture, without the add-on (Patch 93)
+  function blocked(chosen, targets, { image = false } = {}) {
     for (const t of targets) {
       if (!chosen.includes(t.id)) continue;
+      if (image && !t.images) return 'In ' + label(t) + ' sind Bilder nicht eingeschaltet.';
       if (t.sentToday >= t.maxPerDay) return 'In ' + label(t) + ' hast du heute schon ' + t.sentToday + ' von ' + t.maxPerDay + '.';
       if (t.waiting >= t.maxWaiting) return 'In ' + label(t) + ' wartet deine letzte Nachricht noch.';
     }

@@ -14,13 +14,14 @@ function inlineScriptHashes(html) {
   return hashes;
 }
 
-function htmlHeaders(html) {
+// blobImages: the page shows pictures it made itself or the user picked (Patch 93)
+function htmlHeaders(html, { blobImages = false } = {}) {
   const csp = [
     "default-src 'none'",
     `script-src 'self' ${inlineScriptHashes(html).join(' ')}`,
     "style-src 'self' 'unsafe-inline'",   // inline <style> blocks and style attributes
     "font-src 'self'",
-    "img-src 'self'",
+    `img-src 'self'${blobImages ? ' blob:' : ''}`,
     "connect-src 'self'",
     "manifest-src 'self'",
     "base-uri 'none'",

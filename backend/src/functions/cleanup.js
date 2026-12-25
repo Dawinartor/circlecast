@@ -22,6 +22,7 @@ const { pairedDeviceIds } = require('../lib/delivery');
 const iotUsage = require('../lib/iot-usage');
 const { beat } = require('../lib/heartbeat');
 const { removeDevice, unpairDevices } = require('../lib/devices');
+const { deleteOrphans } = require('../lib/images');
 const { RULES, quietTwin, berlinParts, retentionCutoff, messageTime } = require('../lib/rules');
 const { deleteExpiredGuests } = require('../lib/guests');
 const { deleteOldSendStates } = require('../lib/send-targets');
@@ -193,6 +194,8 @@ async function runCleanup(context) {
   await step('IoT Hub (without a row)', () => removeHubOrphans(context, now), context);
   const guests = await step('Devices (guests)', () => deleteExpiredGuests(now), context);
   if (guests) context.log(`Cleanup deleted ${guests} expired guest link(s)`);
+  const pictures = await step('Images', () => deleteOrphans(), context);   // after the messages they belong to
+  if (pictures) context.log(`Cleanup deleted ${pictures} picture(s)`);
   const pointers = await step('State (latest)', () => deleteOldLatest(), context);
   if (pointers) context.log(`Cleanup deleted ${pointers} newest-message pointer(s)`);
   // Patch 88: which devices got a copy, once the copies are past the retention. A copy that is

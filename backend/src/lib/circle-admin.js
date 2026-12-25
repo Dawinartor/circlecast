@@ -27,6 +27,7 @@ const CircleLayout = require('../web/shared/circle-layout');
 const { createPin, pinStatus } = require('./pins');
 const { listGuests, revokeGuest } = require('./guests');
 const { countdownOf, pushCountdown } = require('./countdown');
+const { loadImage } = require('./images');
 const channelsLib = require('./channels');
 const { sentToday: channelSentToday, publish } = require('./channel-publish');
 const feeds = require('./feeds');
@@ -96,8 +97,10 @@ async function recentHistory(circleId) {
   return list
     .sort((a, b) => b.rowKey.localeCompare(a.rowKey))   // newest first
     .map((m) => ({
+      rowKey: m.rowKey,
       sender: senderOf(m),
       text: m.text,
+      image: m.image === true,   // a picture (Patch 93), its JPEG comes with the action "image"
       sentAt: m.sentAt,
       delivered: m.delivered ?? null,
       recipients: m.recipients ?? null,
@@ -161,7 +164,7 @@ async function overview(c) {
   const ordered = predictedOrder(queue, settings, last.turns) ?? queue;
   const etas = schedule(ordered, settings, last);
   const parked = await parkedMessages(circle.id);
-  const shown = (m) => ({ rowKey: m.rowKey, from: m.from, sender: senderOf(m), text: m.text, createdAt: m.createdAt, source: sourceOf(m) });
+  const shown = (m) => ({ rowKey: m.rowKey, from: m.from, sender: senderOf(m), text: m.text, image: m.image === true, createdAt: m.createdAt, source: sourceOf(m) });
   const manifest = operator ? loadManifest() : null;
   const health = await runHealthChecks(context, { summary: false });
 
@@ -224,6 +227,14 @@ async function cancel(c) {
   }
   c.context.log(`${who(c)} cancelled queued message ${rowKey} from ${msg.from}`);
   return { jsonBody: { ok: true } };
+}
+
+// { rowKey }: the JPEG of a picture of this circle, waiting or sent (Patch 93), as base64
+async function image(c) {
+  const msg = await getMessage(c.circle.id, String(c.body.rowKey ?? ''));
+  const bytes = msg?.image && msg.status !== 'cancelled' ? await loadImage(c.circle.id, msg.rowKey) : null;
+  if (!bytes) return { status: 404, jsonBody: { error: 'Dieses Bild gibt es nicht mehr.' } };
+  return { jsonBody: { ok: true, image: bytes.toString('base64') } };
 }
 
 // Sends a queued message now, like the timer would, but skips gap and quiet hours.
@@ -754,6 +765,7 @@ async function reset(c) {
 // Name of the action in the URL -> handler. GET only for the overview, everything else POST.
 const ACTIONS = {
   overview,
+  image,
   cancel,
   'send-now': sendNow,
   broadcast,

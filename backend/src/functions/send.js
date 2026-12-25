@@ -4,6 +4,7 @@
 //                         { ..., circles: [ids] }      -> one copy per circle (pager or app with write
 //                                                         rights there, Patch 91; operator pager with
 //                                                         its key in the header x-operator-key, Patch 88)
+//                         { ..., image: <base64 JPEG> } -> a picture instead of a text (Patch 93, lib/images.js)
 //   POST /api/withdraw    { device, token, sendId }    -> takes back every waiting copy of one send (Patch 89)
 //   POST /api/brightness  { device, token, percent }   -> backlight of this pager (5-100 %)
 //   POST /api/rotation    { device, token, degrees }   -> turns this pager's display: 0, 90, 180, 270 (Patch 89c, firmware v0.8.1)
@@ -32,6 +33,7 @@ const { countdownOf } = require('../lib/countdown');
 const { activeChannelsFor } = require('../lib/channels');
 const { subsOf, withChoice } = require('../lib/channel-subs');
 const { keyFrom, operatorKeyValid, isOperatorPager, sendTargets, newSendId, createSendState } = require('../lib/send-targets');
+const { LABEL, readImage, saveImage } = require('../lib/images');
 
 const BRIGHTNESS_MIN = 5;
 const BRIGHTNESS_DEFAULT = 60;   // same as the firmware
@@ -140,7 +142,7 @@ async function targetsOf(deviceId, sender, operatorKey) {
     const sentToday = await sentTodayCount(deviceId, { circleId: id });
     list.push({
       id, name: c.name, tag: c.tag, color: c.color, home: id === home, waiting, sentToday,
-      maxPerDay: c.maxPerDay, maxWaiting: c.maxWaiting, maxLength: c.maxLength,
+      maxPerDay: c.maxPerDay, maxWaiting: c.maxWaiting, maxLength: c.maxLength, images: c.imagesAllowed,
     });
   }
   return list;
@@ -155,7 +157,7 @@ async function copiesOf(deviceId, targets) {
     const ordered = predictedOrder(queue, await queueSettings(t.id), (await lastSent(t.id)).turns);
     for (const m of (ordered ?? queue)) {
       if (m.from !== deviceId || !m.sendId) continue;
-      list.push({ id: m.rowKey, circleId: t.id, tag: t.tag, name: t.name, color: t.color, text: m.text, sendId: m.sendId, position: ordered ? ordered.indexOf(m) + 1 : null });
+      list.push({ id: m.rowKey, circleId: t.id, tag: t.tag, name: t.name, color: t.color, text: m.text, image: m.image === true, sendId: m.sendId, position: ordered ? ordered.indexOf(m) + 1 : null });
     }
   }
   return list.sort((a, b) => String(a.id).localeCompare(String(b.id)));
@@ -185,7 +187,7 @@ async function statusFor(deviceId, sender, { details = false, operatorKey = '' }
   const sentToday = await sentTodayCount(deviceId);
   // Every waiting message of this device with its place (Patch 85: until then only the first)
   const mine = (ordered ?? queue).filter((m) => m.from === deviceId)
-    .map((m) => ({ position: ordered ? ordered.indexOf(m) + 1 : null, text: m.text, ...(m.sendId ? { sendId: m.sendId } : {}) }));
+    .map((m) => ({ position: ordered ? ordered.indexOf(m) + 1 : null, text: m.text, ...(m.image ? { image: true } : {}), ...(m.sendId ? { sendId: m.sendId } : {}) }));
   const status = {
     rules: { maxLength: circle.maxLength, maxPerDay: circle.maxPerDay, maxWaiting: circle.maxWaiting },
     sentToday,
@@ -195,6 +197,8 @@ async function statusFor(deviceId, sender, { details = false, operatorKey = '' }
     waitingList: mine,          // all of them, in the order they go out
     waitingCount: queue.filter((m) => m.from === deviceId).length,
     queueLength: queue.length,
+    // Pictures (Patch 93): the add-on is on in the home circle and this device may send them
+    images: circle.imagesAllowed && CAN_WRITE.includes(sender.type || 'pager'),
     device: { deviceId, connected: sender.connected ?? null },
   };
   await addTargets(status, deviceId, sender, operatorKey);
@@ -289,6 +293,19 @@ app.http('status', {
   },
 });
 
+// What a request wants to send into a circle: { text } or { text: "Bild", bytes } (a picture), or
+// { problem: { status, error } }
+function readContent(body, circle, sender) {
+  if (body.image === undefined) {
+    const { text, error } = checkText(body.text, { maxLength: circle.maxLength });
+    return error ? { problem: { status: 400, error } } : { text };
+  }
+  if (!CAN_WRITE.includes(sender.type || 'pager')) return { problem: { status: 403, error: 'Bilder senden können nur Pager und App.' } };
+  if (!circle.imagesAllowed) return { problem: { status: 403, error: 'Bilder sind in diesem Circle nicht eingeschaltet.' } };
+  const { bytes, error } = readImage(body.image);
+  return error ? { problem: { status: 400, error } } : { text: LABEL, bytes };
+}
+
 app.http('send', {
   methods: ['POST'],
   authLevel: 'anonymous',
@@ -301,8 +318,8 @@ app.http('send', {
     const circle = await getCircle(circleOf(sender));
     // Paused by the operator: nothing goes out, so nothing new comes in either
     if (circle.status === 'paused') return { status: 403, jsonBody: { error: 'Dieser Circle ist pausiert.' } };
-    const { text, error } = checkText(body.text, { maxLength: circle.maxLength });
-    if (error) return { status: 400, jsonBody: { error } };
+    const { text, bytes, problem } = readContent(body, circle, sender);
+    if (problem) return { status: problem.status, jsonBody: { error: problem.error } };
 
     const status = await statusFor(body.device, sender);
     if (status.waitingCount >= circle.maxWaiting) {
@@ -313,11 +330,14 @@ app.http('send', {
     }
 
     const now = new Date();
+    const rowKey = `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`;   // sorted by arrival
+    if (bytes) await saveImage(circle.id, rowKey, bytes);
     await createMessage({
-      rowKey: `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`,   // sorted by arrival
+      rowKey,
       from: body.device,
       circleId: circle.id,
       text,
+      ...(bytes ? { image: true } : {}),
       status: 'queued',
       day: berlinParts(now).day,
       createdAt: now.toISOString(),
@@ -325,7 +345,7 @@ app.http('send', {
       ...(sender.type === 'guest' ? { source: 'guest', guestLabel: sender.label ?? '' } : {}),
     });
 
-    context.log(`Queued message from ${body.device}`);
+    context.log(`Queued ${bytes ? 'picture' : 'message'} from ${body.device}`);
     const after = await statusFor(body.device, sender);
     if (sender.type === 'pager') await confirmToPager(body.device, circle.id, context);
     return { status: 202, jsonBody: { ok: true, status: after } };
@@ -355,8 +375,8 @@ async function sendCopies(request, body, sender, context) {
     const circle = await getCircle(id);
     const label = circle?.tag || circle?.name || id;
     if (!circle || circle.status === 'paused') return { status: 403, jsonBody: { error: `${label} ist pausiert.`, circleId: id } };
-    const { text, error } = checkText(body.text, { maxLength: circle.maxLength });
-    if (error) return { status: 400, jsonBody: { error: `${label}: ${error}`, circleId: id } };
+    const { text, bytes, problem } = readContent(body, circle, sender);
+    if (problem) return { status: problem.status, jsonBody: { error: `${label}: ${problem.error}`, circleId: id } };
     const waiting = (await queuedMessages(id)).filter((m) => m.from === body.device).length;
     if (waiting >= circle.maxWaiting) {
       return { status: 429, jsonBody: { error: `In ${label} wartet deine letzte Nachricht noch.`, circleId: id } };
@@ -365,18 +385,21 @@ async function sendCopies(request, body, sender, context) {
     if (sentToday >= circle.maxPerDay) {
       return { status: 429, jsonBody: { error: `In ${label} hast du heute schon ${sentToday} von ${circle.maxPerDay}.`, circleId: id } };
     }
-    copies.push({ circle, text });
+    copies.push({ circle, text, bytes });
   }
 
   const now = new Date();
   const sendId = newSendId();
   await createSendState(sendId, chosen, now);
-  for (const { circle, text } of copies) {
+  for (const { circle, text, bytes } of copies) {
+    const rowKey = `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`;
+    if (bytes) await saveImage(circle.id, rowKey, bytes);
     await createMessage({
-      rowKey: `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`,
+      rowKey,
       from: body.device,
       circleId: circle.id,
       text,
+      ...(bytes ? { image: true } : {}),
       status: 'queued',
       day: berlinParts(now).day,
       createdAt: now.toISOString(),

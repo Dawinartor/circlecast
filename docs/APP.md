@@ -30,7 +30,7 @@ The operator and moderator pages list the app with a phone icon and its device I
 ## Using it
 
 - **Start:** the round display with the newest message, an announcement (amber ring) or the logo. The newest message stays until the next one, like on the pager. During the quiet hours it shows the standby (logo, time, date, the circle's countdown; chosen in the app's settings, kept on the phone).
-- **Nachricht senden:** like the send page: emojis, counter, live preview with the teal dot. The message goes into the circle's queue.
+- **Nachricht senden:** like the send page: emojis, counter, live preview with the teal dot. The message goes into the circle's queue. If the operator has allowed **pictures** for your circle, *Bild* on top lets you crop a photo to the round display instead.
 - **Settings:** notifications, standby choice, device info, **Circle verlassen** (leave).
 
 Notifications replace each other (only the newest, like the pager). During the quiet hours the queue doesn't deliver, so there are no notifications either; announcements from the admin still come.

@@ -25,6 +25,7 @@ const { twinValue } = require('./countdown');
 const channelsLib = require('./channels');
 const iotBudget = require('./iot-budget');
 const addons = require('./addons');
+const { pagerContent } = require('./images');
 const CircleLayout = require('../web/shared/circle-layout');
 const {
   FIRST_CIRCLE, circleOf, getCircle, listCircles, saveCircle, isMigrated, createCircle, deleteCircleRow, clearCache: clearCircleCache,
@@ -133,6 +134,7 @@ async function view({ query, context }) {
         modLinkAt: c.modLinkAt, welcomeText: c.welcomeText,
         // Add-ons (Patch 86): ...Allowed = what applies, ...Granted = the circle's own switch
         channelsAllowed: c.channelsAllowed, channelsGranted: c.channelsGranted, guestsAllowed: c.guestsAllowed, guestsGranted: c.guestsGranted,
+        imagesAllowed: c.imagesAllowed, imagesGranted: c.imagesGranted,
         // The circle's channels (Patch 78b: the moderator runs them): how many, how many active
         channels: { total: channels.filter((ch) => ch.circleId === c.id).length, active: channels.filter((ch) => ch.circleId === c.id && ch.perDay > 0).length }, rules: { maxPerDay: c.maxPerDay, maxLength: c.maxLength, maxWaiting: c.maxWaiting },
         ...stats.get(c.id),
@@ -156,7 +158,7 @@ async function circleCreate({ body, context }) {
   return { jsonBody: { ok: true, circle } };
 }
 
-const UPDATE_KEYS = ['name', 'tag', 'color', 'status', 'appsAllowed', 'maxPerDay', 'maxLength', 'maxWaiting', 'welcomeText', 'channelsAllowed', 'guestsAllowed'];
+const UPDATE_KEYS = ['name', 'tag', 'color', 'status', 'appsAllowed', 'maxPerDay', 'maxLength', 'maxWaiting', 'welcomeText', 'channelsAllowed', 'guestsAllowed', 'imagesAllowed'];
 async function circleUpdate({ body, context }) {
   const circle = await getCircle(String(body.circleId ?? ''), { fresh: true });
   if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
@@ -335,7 +337,7 @@ async function deviceUpdate({ body, context }) {
     const newest = !welcome && type === 'pager' ? await readLatest(patch.circleId, context) : null;
     const fresh = newest && Date.parse(newest.sentAt) >= retentionCutoff();
     const lastMessage = welcome ? { id: `${Date.parse(welcomeAt)}-welcome`, text: target.welcomeText, own: false }
-      : fresh ? { id: `${Date.now()}-${newest.rowKey}`, text: newest.text, own: newest.from === deviceId }
+      : fresh ? { id: `${Date.now()}-${newest.rowKey}`, ...pagerContent(newest, patch.circleId), own: newest.from === deviceId }
       : { id: `${Date.now()}-clear`, clear: true };
     // The new circle's countdown (empty = none) replaces the old one in the same write
     if (type === 'pager') {

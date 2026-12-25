@@ -30,6 +30,7 @@ const { twinMessage } = require('./twin-message');
 const { getMessage, updateMessage } = require('./messages');
 const { isLinkedHa } = require('./devices');
 const { servedOf, markServed } = require('./send-targets');
+const { PUSH_TEXT, pagerContent } = require('./images');
 
 const TWIN_ONLY_FROM = '0.6.0';   // first firmware that shows "lastMessage" from a live twin change
 const PARALLEL = 10;              // deliveries at the same time (IoT Hub, twins, Web Push)
@@ -245,7 +246,7 @@ async function sendCircleMessage(msg, context, { devices } = {}) {
   // No sender name: the pager only marks its own messages (dot on top). Listeners also learn the circle.
   const messageFor = (deviceId) => ({
     id,
-    text: msg.text,
+    ...pagerContent(msg, circleId),   // a picture: its reference (Patch 93)
     own: deviceId === msg.from,
     ...(listenerIds.has(deviceId) ? { circle: { tag: circle.tag, color: circle.color } } : {}),
   });
@@ -261,11 +262,13 @@ async function sendCircleMessage(msg, context, { devices } = {}) {
   // Apps: a push; for listeners with the circle's name (title "CircleCast · <tag>")
   const memberApps = members.filter((d) => typeOf(d) === 'app');
   const apps = [...memberApps, ...listeners.filter((d) => typeOf(d) === 'app')];
-  const appsReached = await deliverApps(apps, (deviceId) => ({ type: 'message', ...appCircle(messageFor(deviceId), circle, listenerIds.has(deviceId)) }), context);
+  const appsReached = await deliverApps(apps, (deviceId) => ({
+    type: 'message', ...appCircle(messageFor(deviceId), circle, listenerIds.has(deviceId)), ...(msg.image ? { text: PUSH_TEXT } : {}),
+  }), context);
 
   // The circle's newest message for app and Home Assistant (GET /api/device/latest), then the
   // nudge so Home Assistant fetches it (after saving, or it would find the one before)
-  await saveLatest(circleId, { rowKey: msg.rowKey, text: msg.text, from: msg.from }, context);
+  await saveLatest(circleId, { rowKey: msg.rowKey, text: msg.text, from: msg.from, image: msg.image === true }, context);
   const memberHa = members.filter(isLinkedHa);
   const haReached = await nudgeHa([...members, ...listeners], context, { bucket: circleId });
 
@@ -385,7 +388,7 @@ async function deliverHeld(device, held, context) {
     const payload = JSON.stringify({ id: msg.rowKey, text: msg.text, own: false, showSeconds: INSTANT_SECONDS, ...mark });
     ok = (await deliverTo([deviceId], () => payload, context, { expiresInMs: INSTANT_SECONDS * 1000, bucket })).delivered > 0;
   } else {
-    const message = { id: `${now}-${msg.rowKey}`, text: msg.text, own: deviceId === msg.from, ...mark };
+    const message = { id: `${now}-${msg.rowKey}`, ...pagerContent(msg, circleOf(msg)), own: deviceId === msg.from, ...mark };
     ok = (await sendToPagers([deviceId], () => message, context, bucket)).reached.has(deviceId);
   }
   if (!ok) return false;

@@ -99,7 +99,12 @@ function parseFilter(src) {
 let etagCounter = 0;
 const nextEtag = () => `W/"${++etagCounter}"`;
 const key = (pk, rk) => `${pk}\u0000${rk}`;
-const copy = (e) => (e ? JSON.parse(JSON.stringify(e)) : e);
+function copy(e) {
+  if (!e) return e;
+  const out = JSON.parse(JSON.stringify(e));
+  for (const [k, v] of Object.entries(e)) if (v instanceof Uint8Array) out[k] = new Uint8Array(v);   // binary fields
+  return out;
+}
 
 class FakeTableClient {
   constructor(name) {

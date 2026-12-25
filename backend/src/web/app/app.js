@@ -32,7 +32,7 @@ function show(name) {
   $('back').classList.toggle('hidden', !['send', 'settings'].includes(name));
   $('who').textContent = me && me.circle ? me.circle : '';
   if (name === 'home') drawPager();
-  if (name === 'send') { renderSend(); $('text').focus(); }
+  if (name === 'send') { renderSend(); if (!asImage()) $('text').focus(); }
   if (name === 'settings') renderSettings();
 }
 $('back').addEventListener('click', () => show('home'));
@@ -175,6 +175,42 @@ function drawStandby(canvas) {
 }
 
 // What the pager would show now: announcement, the newest message, or the logo
+// A picture (Patch 93): fetched once, kept until another one is the newest. Never stored on the phone.
+let picture = null;   // { ref, img, failed }
+async function loadPicture(ref) {
+  const mine = { ref, img: null, failed: false };
+  picture = mine;
+  try {
+    const res = await fetch('/api/device/image?id=' + encodeURIComponent(ref), { cache: 'no-store', headers: { Authorization: 'Bearer ' + me.deviceId + ':' + me.token } });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const url = URL.createObjectURL(await res.blob());
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      mine.img = img;
+    } finally { URL.revokeObjectURL(url); }
+  } catch { mine.failed = true; }
+  if (picture === mine && view === 'home') drawPager();
+}
+// Fills the round display; from another circle with the thin ring in its colour, no dot for own ones
+function drawPicture(canvas, msg) {
+  const ctx = blank(canvas);
+  if (!picture || picture.ref !== msg.image) { loadPicture(msg.image); return 'Bild wird geladen …'; }
+  if (!picture.img) return picture.failed ? 'Das Bild lässt sich gerade nicht laden. Tippen zum Wiederholen.' : 'Bild wird geladen …';
+  ctx.save();
+  ctx.beginPath(); ctx.arc(120, 120, 120, 0, Math.PI * 2); ctx.clip();
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(picture.img, 0, 0, 240, 240);
+  if (msg.circle && msg.circle.color) {
+    ctx.strokeStyle = msg.circle.color; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(120, 120, 118, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+  return '';
+}
+$('pager').addEventListener('click', () => { if (picture && picture.failed) { picture = null; drawPager(); } });
+
 function drawPager() {
   const canvas = $('pager');
   const announce = latest && latest.announce && Date.parse(latest.announce.until) > Date.now() ? latest.announce : null;
@@ -185,6 +221,8 @@ function drawPager() {
   } else if (isQuiet()) {
     drawStandby(canvas);
     hint = 'Nachtruhe – neue Nachrichten kommen danach';
+  } else if (msg && msg.image) {
+    hint = drawPicture(canvas, msg);
   } else if (msg) {
     // From a circle this app reads along in: tag and colour of that circle, like on the pager.
     // No acknowledging since Patch 74: it stays until the next one, like on the pager.
@@ -212,7 +250,7 @@ function renderWaiting() {
     const head = document.createElement('div');
     head.className = 'head';
     const title = document.createElement('b');
-    title.textContent = 'Deine Nachricht wartet';
+    title.textContent = m.image ? 'Dein Bild wartet' : 'Deine Nachricht wartet';
     head.append(title);
     if (m.position) {
       const place = document.createElement('button');
@@ -225,7 +263,8 @@ function renderWaiting() {
     const quote = document.createElement('span');
     quote.className = 'quote';
     quote.textContent = '„' + m.text + '“';
-    card.append(head, quote);
+    card.append(head);
+    if (!m.image) card.append(quote);
     w.append(card);
   }
 }
@@ -295,30 +334,40 @@ CircleLayout.emojiPicker($('text'), () => renderSend());
 CircleLayout.loadEmojis(() => { if (view === 'home') drawPager(); if (view === 'send') renderSend(); });
 if (document.fonts) document.fonts.ready.then(() => { if (view === 'home') drawPager(); if (view === 'send') renderSend(); });
 
+// "Text" or "Bild" (Patch 93)
+let kind = 'text';
+const asImage = () => kind === 'image' && !!(status && status.images);
+const editor = ImageEditor.create($('imagePart'), { onChange: () => renderSend() });
+for (const r of document.querySelectorAll('input[name="kind"]')) r.addEventListener('change', () => { kind = r.value; $('sendMsg').classList.add('hidden'); renderSend(); });
+
 function renderSend() {
   if (!status) return;
+  $('kind').classList.toggle('hidden', !status.images);
+  for (const id of ['textPart', 'previewBox', 'count']) $(id).classList.toggle('hidden', asImage());
+  $('imagePart').classList.toggle('hidden', !asImage());
   const r = status.rules;
   const n = chars($('text').value);
   $('limit').textContent = status.remainingToday === 1 ? 'Heute noch 1 Nachricht' : 'Heute noch ' + status.remainingToday + ' Nachrichten';
   $('count').textContent = n + '/' + r.maxLength;
-  $('count').className = n > r.maxLength ? 'over' : '';
+  $('count').className = asImage() ? 'hidden' : n > r.maxLength ? 'over' : '';
   const preview = CircleLayout.render($('preview'), { text: $('text').value, kind: 'own' });
   $('previewNote').textContent = preview.fits ? 'So sehen es die anderen'
     : preview.unsupported ? 'Kann der Pager nicht zeigen: ' + preview.unsupported.join(' ') + '. Emojis gehen nur über das Smiley im Textfeld.'
     : 'Passt so nicht aufs Display, bitte kürzer fassen';
   $('previewNote').className = preview.fits ? '' : 'over';
   const waitingFull = status.waitingCount >= r.maxWaiting;
-  $('send').disabled = !n || n > r.maxLength || !preview.fits || waitingFull || status.remainingToday <= 0;
-  $('send').textContent = waitingFull ? 'Deine Nachricht wartet noch' : 'Senden';
+  $('send').disabled = (asImage() ? !editor.jpeg() : !n || n > r.maxLength || !preview.fits) || waitingFull || status.remainingToday <= 0;
+  $('send').textContent = waitingFull ? 'Deine Nachricht wartet noch' : asImage() ? 'Bild senden' : 'Senden';
 }
 $('text').addEventListener('input', renderSend);
 $('send').addEventListener('click', async () => {
   $('send').disabled = true;
   try {
-    const { res, data } = await call('send', { body: { text: $('text').value } });
+    const image = asImage() ? editor.jpeg() : null;
+    const { res, data } = await call('send', { body: image ? { image: ImageEditor.base64(image.bytes) } : { text: $('text').value } });
     if (data && data.status) status = { ...status, ...data.status };
     if (res.ok) {
-      $('text').value = '';
+      if (image) editor.clear(); else $('text').value = '';
       $('sendMsg').classList.add('hidden');
       toast('Kommt in die Warteschlange');
       show('home');

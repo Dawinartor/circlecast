@@ -33,7 +33,7 @@ app.http('app', {
     const entry = LOADED.get(request.params.file);
     if (!entry) return { status: 404 };
     const headers = entry.type.startsWith('text/html')
-      ? { ...htmlHeaders(entry.body), 'Cache-Control': 'no-cache' }
+      ? { ...htmlHeaders(entry.body, { blobImages: true }), 'Cache-Control': 'no-cache' }
       : { 'Content-Type': entry.type, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' };
     headers.ETag = entry.etag;
     if (request.headers.get('if-none-match') === entry.etag) return { status: 304, headers };

@@ -3,7 +3,7 @@
 //   POST /api/mod/{action}   header "x-circle-token: <circleId>.<secret>" (from the moderator link
 //                            https://<host>/api/mod#<circleId>.<secret>, see lib/mod-token.js)
 // Actions (lib/circle-admin.js): overview, cancel, send-now, broadcast, instant, queue-settings,
-// move, park, unpark, reset-limit, remove, reset, pairing, pairing-status, circle-save, guest-revoke, writer-revoke,
+// move, park, unpark, reset-limit, remove, reset, pairing, pairing-status, circle-save, guest-revoke, writer-revoke, image,
 // countdown, channel-set.
 // All POST, also the overview, so the token never has to go into a URL.
 //   401  link wrong or renewed       (counts against the throttle per IP, lib/throttle.js)
@@ -19,7 +19,7 @@ const throttle = require('../lib/throttle');
 const { htmlHeaders } = require('../lib/security');
 
 const PAGE = fs.readFileSync(path.join(__dirname, '..', 'web', 'circle.html'), 'utf8');
-const PAGE_HEADERS = htmlHeaders(PAGE);
+const PAGE_HEADERS = htmlHeaders(PAGE, { blobImages: true });
 
 // Static page without data: everything comes from POST /api/mod/overview with the token
 app.http('mod-page', {

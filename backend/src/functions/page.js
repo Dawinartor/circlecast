@@ -8,6 +8,8 @@
 // (web/shared/send-choice.js). The key stays in the address (Patch 89b): an iPhone's home screen
 // app keeps only the address, not what the page stored in Safari. Like the send token it sits
 // behind the "#", so it never reaches a server.
+// "Text | Bild" on top (Patch 93) only where the add-on pictures is on: the photo is cropped in the
+// browser (web/shared/image-editor.js), only the 240 x 240 JPEG is sent.
 const { app } = require('@azure/functions');
 const { htmlHeaders } = require('../lib/security');
 
@@ -22,7 +24,9 @@ const PAGE = `<!doctype html>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/circle-layout.js?v=8"></script>
-<script src="/api/assets/send-choice.js?v=2"></script>
+<script src="/api/assets/send-choice.js?v=3"></script>
+<script src="/api/assets/image-crop.js?v=1"></script>
+<script src="/api/assets/image-editor.js?v=1"></script>
 <style>
 /* The CircleCast emojis (Twemoji) in the text, instead of the phone's own (only for these characters) */
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
@@ -103,6 +107,8 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 10px;border-radius:99px;border:1px solid var(--c,var(--line));color:var(--c,var(--fg));background:transparent;font:600 13px "JetBrains Mono",ui-monospace,monospace;cursor:pointer}
 .chip span{font:600 15px system-ui,sans-serif;color:var(--muted);padding:0 4px}
 .chip.add{padding:4px 10px;color:var(--muted);border-style:dashed}
+.kind{margin:0 0 14px}
+#imagePart{margin:0 0 12px}
 .menu{margin:0 0 12px;padding:0;overflow:hidden}
 .menu .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 14px}
 .menu .top b{flex:1}
@@ -137,12 +143,16 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
   </nav>
 
   <section id="panel-send">
-    <label for="text" class="sr">Nachricht</label>
+    <div id="kind" class="choice small kind hidden" role="radiogroup" aria-label="Was möchtest du senden?">
+      <label><input type="radio" name="kind" value="text" checked>Text</label>
+      <label><input type="radio" name="kind" value="image">Bild</label>
+    </div>
     <div id="targetChips" class="chips hidden"></div>
     <div id="targetMenu" class="card menu hidden"></div>
-    <textarea id="text" placeholder="Nachricht an die Runde" autocomplete="off"></textarea>
+    <div id="textPart"><label for="text" class="sr">Nachricht</label><textarea id="text" placeholder="Nachricht an die Runde" autocomplete="off"></textarea></div>
+    <div id="imagePart" class="hidden"></div>
     <div class="row"><span class="badge" id="limit"></span><span id="count">0/75</span></div>
-    <div class="preview"><canvas id="preview" width="400" height="400"></canvas><span id="previewNote">So sehen es die anderen</span></div>
+    <div class="preview" id="previewBox"><canvas id="preview" width="400" height="400"></canvas><span id="previewNote">So sehen es die anderen</span></div>
     <button class="primary" id="send">Senden</button>
     <div id="feedback" class="msg hidden"></div>
     <div id="queue"></div>
@@ -266,6 +276,10 @@ try {
 } catch { /* private mode: the key lives as long as the page */ }
 let chosen = [];          // circles chosen with "@" ([] = home circle only, as before)
 let menuOpen = false;
+// "Text" or "Bild" (Patch 93): pictures in the home circle or in another one it may write into
+let kind = 'text';
+const imagesOn = () => !!state && (state.images || (targets() || []).some((t) => t.images));
+const asImage = () => kind === 'image' && imagesOn();
 const targets = () => (state && state.targets && state.targets.length > 1 ? state.targets : null);
 function forgetKey(note) {
   try { localStorage.removeItem(OP_KEY); } catch {}
@@ -317,7 +331,7 @@ function renderCopies(q) {
       render();
     });
     head.append(title, back);
-    card.append(head, el('span', 'quote', '„' + g.text + '“'), el('div', 'copy-tags', SendChoice.statusLine(g.copies, g.sendId)));
+    card.append(head, el('span', 'quote', g.copies[0].image ? 'Dein Bild' : '„' + g.text + '“'), el('div', 'copy-tags', SendChoice.statusLine(g.copies, g.sendId)));
     q.append(card);
   }
 }
@@ -334,7 +348,7 @@ function renderQueue() {
       const card = el('div', 'card mine');
       const head = el('div', 'head');
       const title = el('b', 'line');
-      title.append(el('span', 'dot'), 'Deine Nachricht wartet');
+      title.append(el('span', 'dot'), w.image ? 'Dein Bild wartet' : 'Deine Nachricht wartet');
       head.append(title);
       if (w.position) {   // none when the circle draws by chance
         const place = el('button', 'place', placeShown ? 'Auf Platz ' + w.position : 'Platz anzeigen');
@@ -342,7 +356,8 @@ function renderQueue() {
         place.addEventListener('click', () => { placeShown = !placeShown; renderQueue(); });
         head.append(place);
       }
-      card.append(head, el('span', 'quote', '„' + w.text + '“'));
+      card.append(head);
+      if (!w.image) card.append(el('span', 'quote', '„' + w.text + '“'));
       q.append(card);
     }
     return;
@@ -453,12 +468,14 @@ function renderTargets() {
     chip.addEventListener('click', () => { chosen = chosen.filter((x) => x !== id); render(); });
     chips.append(chip);
   }
-  if (chosen.length && !menuOpen) {
+  // With a picture there is no "@" to type: the button opens the list
+  const withButton = chosen.length || (t && asImage());
+  if (withButton && !menuOpen) {
     const add = el('button', 'chip add', '+ Circle');
     add.addEventListener('click', () => { menuOpen = true; render(); });
     chips.append(add);
   }
-  chips.classList.toggle('hidden', !chosen.length);
+  chips.classList.toggle('hidden', !withButton);
   const menu = $('targetMenu');
   menu.classList.toggle('hidden', !(t && menuOpen));
   if (!(t && menuOpen)) return;
@@ -491,7 +508,7 @@ function renderTargets() {
   }
   const foot = el('div', 'foot');
   const done = el('button', 'done', chosen.length ? 'Fertig' : 'Ohne Auswahl: nur an deinen Circle');
-  done.addEventListener('click', () => { menuOpen = false; render(); $('text').focus(); });
+  done.addEventListener('click', () => { menuOpen = false; render(); if (!asImage()) $('text').focus(); });
   foot.append(done);
   menu.append(foot);
 }
@@ -504,6 +521,10 @@ function render() {
     ? 'Nachricht als Gast' + (state.device.expiresAt ? ' · Link gilt bis ' + untilText(state.device.expiresAt) + ' Uhr' : '')
     : 'Nachricht an deinen Circle';
   $('tabs').classList.toggle('hidden', guest());
+  $('kind').classList.toggle('hidden', !imagesOn());
+  $('textPart').classList.toggle('hidden', asImage());
+  $('previewBox').classList.toggle('hidden', asImage());
+  $('imagePart').classList.toggle('hidden', !asImage());
   $('text').placeholder = targets() ? 'Nachricht an deinen Circle, @ für andere' : 'Nachricht an die Runde';
   $('app').classList.remove('hidden');
   $('limit').textContent = state.remainingToday === 1 ? 'Heute noch 1 Nachricht' : 'Heute noch ' + state.remainingToday + ' Nachrichten';
@@ -514,17 +535,20 @@ function render() {
     : 'Passt so nicht aufs Display, bitte kürzer fassen';
   $('previewNote').className = preview.fits ? '' : 'over';
   $('count').textContent = n + '/' + r.maxLength;
-  $('count').className = n > r.maxLength ? 'over' : '';
+  $('count').className = asImage() ? 'hidden' : n > r.maxLength ? 'over' : '';
   if (chosen.length) {
     // Into several circles: each chosen circle's own limits (Patch 89)
-    const block = SendChoice.blocked(chosen, targets());
+    const block = SendChoice.blocked(chosen, targets(), { image: asImage() });
     $('limit').textContent = block || (chosen.length === 1 ? 'An 1 Circle' : 'An ' + chosen.length + ' Circles');
     $('send').textContent = SendChoice.buttonText(chosen, targets());
-    $('send').disabled = !n || n > r.maxLength || !preview.fits || !!block;
+    $('send').disabled = (asImage() ? !editor.jpeg() : !n || n > r.maxLength || !preview.fits) || !!block;
   } else {
     const waitingFull = state.waitingCount >= r.maxWaiting;
-    $('send').textContent = waitingFull ? 'Gesendet' : 'Senden';
-    $('send').disabled = !n || n > r.maxLength || !preview.fits || waitingFull || state.remainingToday <= 0;
+    // Pictures only in another circle: that one has to be chosen first
+    const notHere = asImage() && !state.images;
+    if (notHere) $('limit').textContent = 'In deinem Circle sind Bilder aus, bitte einen anderen wählen';
+    $('send').textContent = waitingFull ? 'Gesendet' : asImage() ? 'Bild senden' : 'Senden';
+    $('send').disabled = (asImage() ? !editor.jpeg() : !n || n > r.maxLength || !preview.fits) || notHere || waitingFull || state.remainingToday <= 0;
   }
   renderQueue();
   if (!guest()) renderSettings();
@@ -737,6 +761,10 @@ async function saveChannel(c, subscribed, important) {
   renderChannels();
 }
 
+const editor = ImageEditor.create($('imagePart'), { onChange: () => render() });
+for (const r of document.querySelectorAll('input[name="kind"]')) {
+  r.addEventListener('change', () => { kind = r.value; menuOpen = false; $('feedback').className = 'msg hidden'; render(); });
+}
 $('text').addEventListener('input', () => {
   // "@" as the very first character opens the circle list (only with targets); the @ goes away
   if (targets() && SendChoice.opensList($('text').value)) {
@@ -748,14 +776,17 @@ $('text').addEventListener('input', () => {
 $('send').addEventListener('click', async () => {
   $('send').disabled = true;
   const circles = chosen.length ? chosen : null;
-  const { res, data } = await api('send', { text: $('text').value, ...(circles ? { circles } : {}) });
+  const image = asImage() ? editor.jpeg() : null;
+  const content = image ? { image: ImageEditor.base64(image.bytes) } : { text: $('text').value };
+  const sent = () => { if (image) editor.clear(); else $('text').value = ''; };
+  const { res, data } = await api('send', { ...content, ...(circles ? { circles } : {}) });
   if (data.status) applyStatus(data.status);
   if (res.ok && circles) {
-    $('text').value = '';
+    sent();
     chosen = []; menuOpen = false;
     const line = SendChoice.statusLine(state.copies || [], data.sendId);
-    feedback('Gesendet. ' + (line || 'Deine Nachricht steht in den Warteschlangen.'), true);
-  } else if (res.ok) { $('text').value = ''; feedback('Gesendet. Deine Nachricht steht in der Warteschlange.', true); }
+    feedback('Gesendet. ' + (line || (image ? 'Dein Bild' : 'Deine Nachricht') + ' steht in den Warteschlangen.'), true);
+  } else if (res.ok) { sent(); feedback('Gesendet. ' + (image ? 'Dein Bild' : 'Deine Nachricht') + ' steht in der Warteschlange.', true); }
   else if (!data.operatorKeyRejected) feedback(data.error || 'Senden fehlgeschlagen.', false);
   render();
 });
@@ -768,7 +799,7 @@ setInterval(() => { if (!document.hidden) load(); }, 60000);   // paused in a ba
 document.addEventListener('visibilitychange', () => { if (!document.hidden && state) load(); });
 </script></body></html>`;
 
-const PAGE_HEADERS = htmlHeaders(PAGE);
+const PAGE_HEADERS = htmlHeaders(PAGE, { blobImages: true });
 
 app.http('page', {
   methods: ['GET'],

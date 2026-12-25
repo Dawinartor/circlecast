@@ -13,6 +13,7 @@ bool loadLastMessage(PagerMessage& msg) {
   if (found) {
     msg.id      = prefs.getString("id", "");
     msg.text    = prefs.getString("text", "");
+    msg.image   = prefs.getString("image", "");
     msg.own     = prefs.getBool("own", false);
     msg.at      = prefs.getUInt("at", 0);
     msg.circle.foreign = prefs.getBool("cfor", false);
@@ -32,6 +33,8 @@ void saveLastMessage(const PagerMessage& msg) {
     if (prefs.isKey(old)) prefs.remove(old);
   }
   prefs.putString("text", msg.text);
+  if (msg.image.length()) prefs.putString("image", msg.image);
+  else if (prefs.isKey("image")) prefs.remove("image");
   prefs.putBool("own", msg.own);
   prefs.putBool("cfor", msg.circle.foreign);
   prefs.putString("ctag", msg.circle.tag);
@@ -48,7 +51,7 @@ void saveLastMessage(const PagerMessage& msg) {
 void clearLastMessage() {
   Preferences prefs;
   prefs.begin(NS, false);
-  for (const char* key : {"id", "from", "text", "hasFrom", "own", "at", "acked", "cfor", "ctag", "ccol"}) prefs.remove(key);
+  for (const char* key : {"id", "from", "text", "hasFrom", "own", "at", "acked", "cfor", "ctag", "ccol", "image"}) prefs.remove(key);
   prefs.end();
 }
 

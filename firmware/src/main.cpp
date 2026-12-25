@@ -26,6 +26,8 @@
 #include "inbox.h"
 #include "ota.h"
 #include "standby.h"
+#include "image_load.h"
+#include "image_store.h"
 
 PagerConfig cfg;
 IotHubCredentials hub;
@@ -230,13 +232,37 @@ bool overlayShown() {
   return sendQrShown || instantActive || confirmActive || previewActive;
 }
 
+// Draws a stored message right away: its text, or its picture from the flash (Patch 93)
+void showMessageNow(const PagerMessage& m) {
+  if (!m.image.length()) {
+    showCircleMessage(m.text, m.own, m.circle);
+    return;
+  }
+  logoHide();
+  if (m.image == imageStoredId() && imageDrawStored(m.circle)) return;
+  Serial.println("Picture not readable");
+  showInfo("Bild nicht\nverfügbar");
+}
+
+// The stored message and its picture belong together
+void storeMessage(const PagerMessage& m) {
+  saveLastMessage(m);
+  if (!m.image.length()) imageClear();
+}
+
+void forgetMessage() {
+  clearLastMessage();
+  imageClear();
+}
+
 void notify(const PagerMessage& m) {
   // Don't pull an overlay away (e.g. while someone is scanning), and keep the quiet hours quiet
   if (overlayShown() || standbyActive) {
     messageWaiting = true;
     return;
   }
-  logoNotify(m.text, m.own, m.circle);
+  if (m.image.length()) showMessageNow(m);   // a picture appears at once, without the logo's animation
+  else logoNotify(m.text, m.own, m.circle);
 }
 
 // A message arrived while an overlay was shown: animate it in now. false = nothing waiting
@@ -245,7 +271,7 @@ bool showWaitingMessage() {
   messageWaiting = false;
   PagerMessage last;
   if (!loadLastMessage(last)) return false;
-  logoReady();
+  if (!last.image.length()) logoReady();
   notify(last);
   return true;
 }
@@ -257,7 +283,7 @@ void showStoredMessage() {
     logoReady();
     return;
   }
-  showCircleMessage(last.text, last.own, last.circle);
+  showMessageNow(last);
 }
 
 void toggleSendQr() {
@@ -397,7 +423,7 @@ void tickPreview() {
 bool discardExpiredMessage() {
   PagerMessage last;
   if (!loadLastMessage(last) || !isExpired(last)) return false;
-  clearLastMessage();
+  forgetMessage();
   Serial.printf("Stored message older than %u days, discarded\n", retentionDays());
   returnToMessage = false;
   if (instantReturn == Screen::Message) instantReturn = Screen::Logo;
@@ -415,6 +441,63 @@ void tickExpiry() {
   discardExpiredMessage();
 }
 
+// ---------- Pictures (Patch 93, v0.9.0) ----------
+// A picture message only brings a reference ("image"). The pager loads the JPEG over HTTPS while MQTT
+// stays connected; what is on screen stays until the new picture is complete and stored. The
+// callbacks only take note of it, tickPicture loads it from loop().
+constexpr int PICTURE_QUICK_TRIES = 3;
+constexpr uint32_t PICTURE_RETRY_MS = 10000;                 // 10 s, then 20 s
+constexpr uint32_t PICTURE_RETRY_LATER_MS = 15UL * 60 * 1000;   // e.g. the backend is not reachable
+bool pictureWanted = false;
+PagerMessage picture;            // the message whose picture is still to be loaded
+int pictureTries = 0;
+uint32_t pictureNextTry = 0;
+
+bool pictureMissing(const PagerMessage& m) {
+  return m.image.length() && m.image != imageStoredId();
+}
+
+void wantPicture(const PagerMessage& m) {
+  if (pictureWanted && (sameMessage(m, picture) || isOlder(m, picture))) return;   // also comes through the twin
+  pictureWanted = true;
+  picture = m;
+  pictureTries = 0;
+  pictureNextTry = millis();
+}
+
+// Called from loop()
+void tickPicture() {
+  if (!pictureWanted || !online || catchUpUntil || overlayShown() || (int32_t)(millis() - pictureNextTry) < 0) return;
+  PagerMessage last;
+  if (isExpired(picture) || (loadLastMessage(last) && (sameMessage(picture, last) || isOlder(picture, last)))) {
+    pictureWanted = false;       // a newer message came meanwhile
+    return;
+  }
+  uint32_t start = millis();
+  String error;
+  {
+    ImageData jpeg;              // freed before the picture is drawn from the flash
+    error = imageDownload("/api/device/image?id=" + picture.image, hub.deviceId, sendToken(), jpeg);
+    if (!error.length() && !imageSave(picture.image, jpeg.data, jpeg.size)) error = "not stored in flash";
+    if (!error.length()) Serial.printf("Picture loaded: %u B in %lu ms\n", (unsigned)jpeg.size, (unsigned long)(millis() - start));
+  }
+  if (!error.length()) {
+    pictureWanted = false;
+    storeMessage(picture);
+    notify(picture);
+    return;
+  }
+  if (error == "HTTP 404" || error == "HTTP 401") {   // deleted, or no longer in that circle
+    Serial.printf("Picture: %s, given up\n", error.c_str());
+    pictureWanted = false;
+    return;
+  }
+  pictureTries++;
+  uint32_t wait = pictureTries < PICTURE_QUICK_TRIES ? PICTURE_RETRY_MS * pictureTries : PICTURE_RETRY_LATER_MS;
+  pictureNextTry = millis() + wait;
+  Serial.printf("Picture: %s, trying again in %lu s\n", error.c_str(), (unsigned long)(wait / 1000));
+}
+
 // New message: store it and show it, unless it is the one already stored (redelivery),
 // an older one (e.g. from the twin after a reconnect) or past the retention period
 void handleMessage(const PagerMessage& m) {
@@ -427,7 +510,11 @@ void handleMessage(const PagerMessage& m) {
     Serial.println("Message already shown or older, ignored");
     return;
   }
-  saveLastMessage(m);
+  if (pictureMissing(m)) {
+    wantPicture(m);
+    return;
+  }
+  storeMessage(m);
   notify(m);
 }
 
@@ -437,8 +524,13 @@ void finishCatchUp() {
   discardExpiredMessage();
   PagerMessage last;
   bool hasLast = loadLastMessage(last);
-  if (catchUpHasMessage && !(hasLast && (sameMessage(catchUpLatest, last) || isOlder(catchUpLatest, last)))) {
-    saveLastMessage(catchUpLatest);
+  bool fresh = catchUpHasMessage && !(hasLast && (sameMessage(catchUpLatest, last) || isOlder(catchUpLatest, last)));
+  if (fresh && pictureMissing(catchUpLatest)) {
+    wantPicture(catchUpLatest);  // the stored message shows until it is loaded
+    fresh = false;
+  }
+  if (fresh) {
+    storeMessage(catchUpLatest);
     notify(catchUpLatest);
   } else if (hasLast) {
     notify(last);   // after a restart: the pager never boots into an empty logo
@@ -457,7 +549,8 @@ void offerCatchUp(const PagerMessage& m) {
 
 // Reads a circle message object (cloud-to-device message or twin "lastMessage"):
 //   {"id":"…","text":"…","own":true|false,"showSeconds":n,"circle":{"tag":"TIC","color":"#RRGGBB"},
-//    "channel":{"tag":"NEWS","color":"#RRGGBB","type":"rss"}}
+//    "channel":{"tag":"NEWS","color":"#RRGGBB","type":"rss"},"image":"<circle>.<message>"}
+// "image" (Patch 93): a picture, "text" is then only for firmware before v0.9.0.
 // "circle" comes on pagers that receive all circles, for messages of other circles, and with a
 // channel message for firmware before v0.8.0; "channel" (Patch 79) wins over it.
 // false = no text, not a message.
@@ -467,6 +560,11 @@ bool readMessage(JsonVariantConst v, PagerMessage& m) {
   m.text        = v["text"].as<String>();
   m.own         = v["own"] | false;
   m.showSeconds = v["showSeconds"] | 0;
+  m.image       = v["image"] | "";
+  if (m.image.length() > 80) m.image = "";
+  for (char ch : m.image) {                    // goes into a URL
+    if (!isalnum((unsigned char)ch) && ch != '-' && ch != '.') { m.image = ""; break; }
+  }
   JsonVariantConst ch = v["channel"];
   JsonVariantConst c = ch.is<JsonObjectConst>() ? ch : v["circle"];
   m.circle = CircleMark();
@@ -486,10 +584,11 @@ bool applyClear(JsonVariantConst v) {
   if (!(v["clear"] | false)) return false;
   PagerMessage marker;
   marker.id = v["id"] | "";
+  if (pictureWanted && isOlder(picture, marker)) pictureWanted = false;
   PagerMessage stored;
   if (!loadLastMessage(stored)) return true;                       // nothing shown anyway
   if (stored.id.length() && isOlder(marker, stored)) return true;  // a newer message is shown
-  clearLastMessage();
+  forgetMessage();
   messageWaiting = false;
   Serial.printf("Twin: cleared (%s)\n", marker.id.c_str());
   // An overlay or the standby is on screen: the logo shows when it ends (nothing stored)
@@ -681,7 +780,7 @@ void onTwinResponse(const char* topic, const String& body) {
   cfg.connectionString = "";
   cfg.pin = "";
   saveConfig(cfg);
-  clearLastMessage();
+  forgetMessage();
   delay(2500);
   ESP.restart();
   for (;;) {}
@@ -940,6 +1039,7 @@ void loop() {
   tickExpiry();
   tickOta();
   tickStandby();
+  tickPicture();
   checkButton();
   logoTick();
 }

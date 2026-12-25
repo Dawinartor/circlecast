@@ -195,6 +195,12 @@ h1 .badge{font-size:12px;vertical-align:4px;margin-left:8px}
 .switch::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--fg);transition:transform .15s}
 .switch:checked{background:var(--teal)}.switch:checked::after{transform:translateX(18px)}
 .switch:disabled{opacity:.5;cursor:default}
+/* Pictures (Patch 93): round thumbnail in queue and history, a tap opens it big */
+button.pic{width:56px;height:56px;min-height:0;padding:0;border-radius:50%;border:1px solid var(--line);background:#000;color:var(--muted);font-size:12px;font-weight:500;overflow:hidden;margin:6px 0;display:block;cursor:pointer}
+button.pic img{width:100%;height:100%;display:block}
+#picDialog{text-align:center;width:min(92vw,340px)}
+#picDialog .form{align-items:center}
+#picDialog img{width:min(74vw,260px);height:min(74vw,260px);border-radius:50%;background:#000;display:block}
 button.revoke{background:transparent;color:var(--err);flex:none;min-height:44px}
 .tile.static{cursor:default}
 </style></head><body><main>
@@ -418,6 +424,14 @@ button.revoke{background:transparent;color:var(--err);flex:none;min-height:44px}
     <div class="iconpick" id="labelIcons" role="radiogroup" aria-label="Symbol"></div>
     <button id="labelSave" value="save">Speichern</button>
     <button class="ghost wide" value="cancel">Abbrechen</button>
+  </form>
+</dialog>
+<dialog id="picDialog">
+  <form method="dialog" class="form">
+    <b id="picSender"></b>
+    <img id="picImg" alt="Bild, wie der Pager es zeigt">
+    <div class="meta" id="picMeta"></div>
+    <button class="ghost">Schließen</button>
   </form>
 </dialog>
 <dialog id="parkDialog">
@@ -1098,6 +1112,49 @@ function renderQueueSettings() {
   $('queueModeHint').textContent = QUEUE_HINTS[st.mode].replace('{h}', data.queueOptions.guaranteeHours);
 }
 
+// ---------- Pictures (Patch 93) ----------
+// The JPEG of a message, fetched once per page visit, only when its row comes into view
+const pictures = new Map();   // rowKey -> Promise of an object URL
+function pictureUrl(rowKey) {
+  if (!pictures.has(rowKey)) {
+    pictures.set(rowKey, api('image', { body: JSON.stringify({ rowKey }) }).then(({ res, body }) => {
+      if (!res.ok) throw new Error(body.error || 'Bild nicht verfügbar');
+      const bytes = Uint8Array.from(atob(body.image), (c) => c.charCodeAt(0));
+      return URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+    }));
+    pictures.get(rowKey).catch(() => pictures.delete(rowKey));   // the next look tries again
+  }
+  return pictures.get(rowKey);
+}
+const picSeen = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    picSeen.unobserve(e.target);
+    pictureUrl(e.target.dataset.row).then((url) => {
+      const img = el('img'); img.src = url; img.alt = '';
+      e.target.replaceChildren(img);
+    }).catch(() => { e.target.textContent = 'weg'; });
+  }
+});
+// The text of a message, or its picture
+function content(m) {
+  if (!m.image) return el('div', 'text', m.text);
+  const b = el('button', 'pic', 'Bild');
+  b.type = 'button';
+  b.dataset.row = m.rowKey;
+  b.setAttribute('aria-label', 'Bild von ' + m.sender + ' groß ansehen');
+  b.addEventListener('click', () => openPicture(m));
+  picSeen.observe(b);
+  return b;
+}
+async function openPicture(m) {
+  try { $('picImg').src = await pictureUrl(m.rowKey); } catch (err) { toast(err.message); return; }
+  $('picSender').textContent = m.sender;
+  $('picMeta').textContent = m.sentAt ? 'gesendet ' + when(m.sentAt) : 'wartet, eingegangen ' + when(m.createdAt);
+  $('picDialog').showModal();
+}
+const quoted = (m) => (m.image ? 'Bild' : '„' + m.text + '“');
+
 function renderQueue() {
   const box = $('queue');
   box.replaceChildren();
@@ -1130,7 +1187,7 @@ function renderQueue() {
     const time = mode === 'random'
       ? (i === 0 && data.queue.length ? 'Zufall · nächste frühestens ' + when(m.eta) : 'Zufall')
       : 'erscheint ' + when(m.eta);
-    main.append(title, el('div', 'text', m.text), el('div', 'meta', time + ' · eingegangen ' + when(m.createdAt)));
+    main.append(title, content(m), el('div', 'meta', time + ' · eingegangen ' + when(m.createdAt)));
     const icons = el('div', 'icons');
     // Only the admin's own messages can be parked: what friends write is never held back
     if (m.from === 'admin') icons.append(iconButton('park', 'Vormerken', '', (b) => park(m, b)));
@@ -1186,7 +1243,7 @@ function renderHistory() {
     guestBadge(m, title);
     if (m.channel) title.append(el('span', 'badge neutral', 'Kanal'));
     if (m.priority) title.append(el('span', 'badge amber', 'Vorgezogen'));
-    main.append(title, el('div', 'text', m.text), el('div', 'meta', when(m.sentAt) + delivery));
+    main.append(title, content(m), el('div', 'meta', when(m.sentAt) + delivery));
     row.append(main);
     box.append(row);
   }
@@ -1308,7 +1365,7 @@ function paused(text) {
 
 // ---------- Actions ----------
 async function cancel(m, button) {
-  if (!confirm('Nachricht von ' + m.sender + ' löschen?\n\n„' + m.text + '“')) return;
+  if (!confirm('Nachricht von ' + m.sender + ' löschen?\n\n' + quoted(m))) return;
   button.disabled = true;
   const { res, body } = await api('cancel', { body: JSON.stringify({ rowKey: m.rowKey }) });
   if (!res.ok) alert(body.error || 'Löschen fehlgeschlagen.');
@@ -1385,7 +1442,7 @@ async function saveQueueSettings() {
 
 async function sendNow(m, button) {
   const quiet = data.quietNow ? '\n\nEs ist gerade Nachtruhe. Die Pager zeigen sie trotzdem an.' : '';
-  if (!confirm('Nachricht von ' + m.sender + ' jetzt an alle Pager senden?\n\n„' + m.text + '“\n\nAbstand und Nachtruhe werden übersprungen, der Rest der Warteschlange bleibt im Takt.' + quiet)) return;
+  if (!confirm('Nachricht von ' + m.sender + ' jetzt an alle Pager senden?\n\n' + quoted(m) + '\n\nAbstand und Nachtruhe werden übersprungen, der Rest der Warteschlange bleibt im Takt.' + quiet)) return;
   button.disabled = true;
   const { res, body } = await api('send-now', { body: JSON.stringify({ rowKey: m.rowKey }) });
   if (!res.ok) alert(body.error || 'Senden fehlgeschlagen.');
