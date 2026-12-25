@@ -5,6 +5,9 @@
 //          With TWIN_ONLY=true pagers from firmware v0.6.0 on get it only through the twin
 //          (they handle the twin change live): half the IoT Hub units (measured with Patch 62).
 //   app    Web Push (lib/push.js), not through IoT Hub; the app also fetches it when opened
+//          Since Patch 92 a pager's send page may ask for the same notifications (its push
+//          subscription on the pager's row): a push to such a pager once it got the message, like
+//          the app's (pushPagers); not counted as delivered, the pager itself is.
 //   ha     a nudge in its device twin (desired "nudge", Patch 80): Home Assistant keeps an MQTT
 //          connection to IoT Hub and fetches GET /api/device/latest right when it changes, like
 //          the app after a push it gets every message at once (no priority, no held messages).
@@ -169,6 +172,12 @@ async function deliverApps(apps, payloadFor, context, { ttlSeconds } = {}) {
   return reached;
 }
 
+// Pagers whose send page asked for notifications (Patch 92): those of these rows that got the
+// message now (reached) and have a push subscription. Same payload as for the app.
+async function pushPagers(rows, reached, payloadFor, context, opts) {
+  return deliverApps(rows.filter((d) => isPager(d) && d.push && reached.has(d.rowKey)), payloadFor, context, opts);
+}
+
 // Home Assistant linked to IoT Hub (Patch 80): a new value in the desired property "nudge" of
 // its twin. Home Assistant hears it at once over MQTT and asks GET /api/device/latest (which has
 // the message, the announcement and what it missed). A string, so a twin patch replaces it whole.
@@ -262,9 +271,11 @@ async function sendCircleMessage(msg, context, { devices } = {}) {
   // Apps: a push; for listeners with the circle's name (title "CircleCast · <tag>")
   const memberApps = members.filter((d) => typeOf(d) === 'app');
   const apps = [...memberApps, ...listeners.filter((d) => typeOf(d) === 'app')];
-  const appsReached = await deliverApps(apps, (deviceId) => ({
+  const pushFor = (deviceId) => ({
     type: 'message', ...appCircle(messageFor(deviceId), circle, listenerIds.has(deviceId)), ...(msg.image ? { text: PUSH_TEXT } : {}),
-  }), context);
+  });
+  const appsReached = await deliverApps(apps, pushFor, context);
+  await pushPagers(deliver, reachedPagers, pushFor, context);
 
   // The circle's newest message for app and Home Assistant (GET /api/device/latest), then the
   // nudge so Home Assistant fetches it (after saving, or it would find the one before)
@@ -315,7 +326,9 @@ async function deliverToAll(payloadFor, context, { circleId, expiresInMs, appPay
   const memberApps = appPayload ? members.filter((d) => typeOf(d) === 'app') : [];
   const apps = appPayload ? [...memberApps, ...listeners.filter((d) => typeOf(d) === 'app')] : [];
   const ttlSeconds = expiresInMs ? Math.ceil(expiresInMs / 1000) : undefined;
-  const appsReached = await deliverApps(apps, (deviceId) => appCircle(appPayload, circle, listenerIds.has(deviceId)), context, { ttlSeconds });
+  const pushFor = (deviceId) => appCircle(appPayload, circle, listenerIds.has(deviceId));
+  const appsReached = await deliverApps(apps, pushFor, context, { ttlSeconds });
+  if (appPayload) await pushPagers(deliver, deliveredIds, pushFor, context, { ttlSeconds });
   // Home Assistant fetches it (the caller keeps it in State "announce-<circleId>" before this)
   const memberHa = appPayload ? members.filter(isLinkedHa) : [];
   const haReached = appPayload ? await nudgeHa([...members, ...listeners], context, { bucket }) : new Set();
@@ -353,7 +366,9 @@ async function sendChannelMessage(msg, channel, context, { devices } = {}) {
   await protect(deliver.filter((d) => reached.has(d.rowKey)), msg, context, now);
   const apps = members.filter((d) => typeOf(d) === 'app');
   const channelInfo = { id: channel.id, name: channel.name, ...mark };
-  const appsReached = await deliverApps(apps, () => ({ type: 'message', id, text: msg.text, own: false, circle: { name: channel.name, ...mark }, channel: channelInfo }), context);
+  const pushFor = () => ({ type: 'message', id, text: msg.text, own: false, circle: { name: channel.name, ...mark }, channel: channelInfo });
+  const appsReached = await deliverApps(apps, pushFor, context);
+  await pushPagers(deliver, reached, pushFor, context);
   await saveChannelLatest(circleId, {
     messageKey: msg.rowKey, text: msg.text, sentAt: new Date(now).toISOString(),
     channelId: channel.id, channelName: channel.name, channelTag: channel.tag, channelColor: channel.color,
@@ -393,6 +408,14 @@ async function deliverHeld(device, held, context) {
   }
   if (!ok) return false;
   await markShown(deviceId, held.rank, context, now);
+  // Its send page's notification (Patch 92), now that the pager shows it
+  if (device.push) {
+    const instant = msg.kind === 'instant';
+    const listenerCircle = circle ? { circle: { name: circle.name, tag: circle.tag, color: circle.color } } : {};
+    await pushPagers([device], new Set([deviceId]), () => ({
+      type: instant ? 'announce' : 'message', id: msg.rowKey, text: msg.image ? PUSH_TEXT : msg.text, own: deviceId === msg.from, ...listenerCircle,
+    }), context, instant ? { ttlSeconds: INSTANT_SECONDS } : undefined);
+  }
   if (!listener) {
     await updateMessage(msg, { delivered: (Number(msg.delivered) || 0) + 1, held: Math.max(0, (Number(msg.held) || 0) - 1) })
       .catch((err) => context.warn(`Count of ${msg.rowKey} not updated: ${err.message}`));

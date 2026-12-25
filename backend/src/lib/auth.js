@@ -3,6 +3,8 @@
 //   app / ha  header "Authorization: Bearer <deviceId>:<token>": the token from POST /api/claim,
 //             stored only as SHA-256 hash in Devices (column tokenHash). Removing the device
 //             deletes the row, so the token stops working at once.
+//             Since Patch 92 also as header "Authorization: Bearer <pagerId>:<send token>", for
+//             calls without a body (the send page's "Pager" tab: latest, picture, push)
 //   guest     { device, token } in the body like a pager: the guest send link (lib/guests.js,
 //             Patch 73), token only as SHA-256 hash, valid until expiresAt (at most 3 days)
 // App and Home Assistant devices exist only in the Devices table, not in IoT Hub.
@@ -13,6 +15,7 @@ const { verifySender } = require('./rules');
 const TOKEN_TYPES = ['app', 'ha'];
 const TOKEN_ID = /^(app|ha)-[a-z0-9]{6,40}$/;
 const GUEST_ID = /^guest-[0-9a-f]{6}$/;
+const PAGER_HEADER = /^Bearer\s+(pager-[a-z0-9-]{1,40}):([A-Za-z0-9_-]{16})$/;
 const SEEN_EVERY_MS = 10 * 60_000;   // lastSeen is written at most this often (Home Assistant polls every minute)
 
 const newToken = () => crypto.randomBytes(32).toString('base64url');
@@ -65,7 +68,10 @@ async function touch(entry, context) {
 // The calling device: { deviceId, sender } (sender = its Devices row with "type" set), or null.
 // body: the parsed JSON body (pagers send device and token there).
 async function authenticateDevice(request, body = {}, context) {
-  const auth = bearer(request);
+  // A pager's send token in the header (16 characters, the app's tokens are longer)
+  const pager = String(request.headers?.get?.('authorization') ?? '').match(PAGER_HEADER);
+  if (pager) body = { device: pager[1], token: pager[2] };
+  const auth = pager ? null : bearer(request);
   if (auth) {
     const entry = await verifyTokenDevice(auth.deviceId, auth.token);
     if (!entry) return null;

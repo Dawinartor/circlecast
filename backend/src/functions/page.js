@@ -8,6 +8,10 @@
 // (web/shared/send-choice.js). The key stays in the address (Patch 89b): an iPhone's home screen
 // app keeps only the address, not what the page stored in Safari. Like the send token it sits
 // behind the "#", so it never reaches a server.
+// "Pager" tab (Patch 92): the round display as the pager shows it (GET /api/device/latest with the
+// send token in the header) and, if switched on in the settings, notifications like the app's
+// (service worker /api/assets/pager-sw.js). Opened from the home screen the page starts there,
+// from the QR code in the browser on "Senden". Guests have neither.
 // "Text | Bild" on top (Patch 93) only where the add-on pictures is on: the photo is cropped in the
 // browser (web/shared/image-editor.js), only the 240 x 240 JPEG is sent.
 const { app } = require('@azure/functions');
@@ -25,6 +29,8 @@ const PAGE = `<!doctype html>
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/circle-layout.js?v=8"></script>
 <script src="/api/assets/send-choice.js?v=3"></script>
+<script src="/api/assets/target-picker.js?v=1"></script>
+<script src="/api/assets/pager-display.js?v=1"></script>
 <script src="/api/assets/image-crop.js?v=1"></script>
 <script src="/api/assets/image-editor.js?v=1"></script>
 <style>
@@ -124,6 +130,8 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 .menu button.opt[aria-pressed="true"]{border-color:var(--teal);background:var(--teal-bg);color:var(--teal-fg)}
 .menu .done{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--fg);font:600 14px system-ui,sans-serif;cursor:pointer}
 .copy-tags{color:var(--muted);font-size:13px;margin-top:6px}
+.pager{display:block;margin:8px auto 4px;width:min(78vw,300px);height:min(78vw,300px);border-radius:50%;box-shadow:0 0 0 10px #161615,0 0 0 11px var(--line);cursor:pointer}
+.pagerhint{color:var(--muted);font-size:13px;text-align:center;margin:12px 0 0;min-height:19px}
 .ghostbtn{margin-top:10px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--soft);font:600 14px system-ui,sans-serif;cursor:pointer}
 </style></head><body><main>
 <header>
@@ -138,9 +146,15 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 
 <div id="app" class="hidden">
   <nav role="tablist" id="tabs">
+    <button role="tab" data-tab="pager" aria-selected="false">Pager</button>
     <button role="tab" data-tab="send" aria-selected="true">Senden</button>
     <button role="tab" data-tab="settings" aria-selected="false">Einstellungen</button>
   </nav>
+
+  <section id="panel-pager" class="hidden">
+    <canvas class="pager" id="pagerView" width="480" height="480" aria-label="Was dein Pager gerade zeigt" role="img"></canvas>
+    <p class="pagerhint" id="pagerHint"></p>
+  </section>
 
   <section id="panel-send">
     <div id="kind" class="choice small kind hidden" role="radiogroup" aria-label="Was möchtest du senden?">
@@ -242,6 +256,12 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
       <p class="hint" id="chanMsg" aria-live="polite"></p>
     </div>
 
+    <div class="card hidden" id="pushCard">
+      <h2>Mitteilungen</h2>
+      <p class="hint" id="pushState" style="margin-top:0"></p>
+      <button class="ghostbtn hidden" id="pushToggle"></button>
+    </div>
+
     <div class="card hidden" id="opCard">
       <h2>Betreiber-Pager</h2>
       <p class="hint">Diese Seite darf mit „@“ am Anfang in mehrere Circles senden. Der Schlüssel liegt nur in diesem Browser.</p>
@@ -274,8 +294,11 @@ try {
   if (linkKey) localStorage.setItem(OP_KEY, linkKey);
   opKey = localStorage.getItem(OP_KEY) || opKey;
 } catch { /* private mode: the key lives as long as the page */ }
-let chosen = [];          // circles chosen with "@" ([] = home circle only, as before)
-let menuOpen = false;
+// The "@" choice (Patch 89; web/shared/target-picker.js since 92): chips before the text, the list
+const picker = TargetPicker.create({
+  chips: $('targetChips'), menu: $('targetMenu'),
+  onChange: () => render(), onDone: () => { if (!asImage()) $('text').focus(); },
+});
 // "Text" or "Bild" (Patch 93): pictures in the home circle or in another one it may write into
 let kind = 'text';
 const imagesOn = () => !!state && (state.images || (targets() || []).some((t) => t.images));
@@ -285,7 +308,7 @@ function forgetKey(note) {
   try { localStorage.removeItem(OP_KEY); } catch {}
   // Out of the address too (replaceState fires no "hashchange", so no reload)
   if (linkKey) history.replaceState(null, '', location.pathname + '#' + location.hash.slice(1).split('&')[0]);
-  opKey = null; chosen = []; menuOpen = false;
+  opKey = null; picker.reset();
   if (state) { delete state.targets; delete state.copies; load(); }   // it may still write into some circles without the key
   if (note) feedback(note, false);
 }
@@ -313,32 +336,17 @@ function feedback(text, ok) {
   f.className = 'msg ' + (ok ? 'ok' : 'bad');
 }
 const date = (iso) => new Date(iso).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });
-// Waiting copies of a send into several circles (Patch 89): one card per send, the place in
-// each circle, "Zurückziehen" takes back every copy still waiting
-function renderCopies(q) {
-  for (const g of SendChoice.groups(state.copies || [])) {
-    const card = el('div', 'card mine');
-    const head = el('div', 'head');
-    const title = el('b', 'line');
-    title.append(el('span', 'dot'), g.copies.length === 1 ? 'Wartet in ' + SendChoice.label(g.copies[0]) : 'Wartet in ' + g.copies.length + ' Circles');
-    const back = el('button', 'place', 'Zurückziehen');
-    back.addEventListener('click', async () => {
-      if (!confirm('Alle noch wartenden Kopien dieser Nachricht zurückziehen?')) return;
-      back.disabled = true;
-      const { res, data } = await api('withdraw', { sendId: g.sendId });
-      if (data.status) applyStatus(data.status);
-      feedback(res.ok ? 'Zurückgezogen.' : data.error || 'Zurückziehen fehlgeschlagen.', res.ok);
-      render();
-    });
-    head.append(title, back);
-    card.append(head, el('span', 'quote', g.copies[0].image ? 'Dein Bild' : '„' + g.text + '“'), el('div', 'copy-tags', SendChoice.statusLine(g.copies, g.sendId)));
-    q.append(card);
-  }
+// Waiting copies of a send into several circles (Patch 89): one card per send (target-picker.js)
+async function withdraw(sendId) {
+  const { res, data } = await api('withdraw', { sendId });
+  if (data.status) applyStatus(data.status);
+  feedback(res.ok ? 'Zurückgezogen.' : data.error || 'Zurückziehen fehlgeschlagen.', res.ok);
+  render();
 }
 function renderQueue() {
   const q = $('queue');
   q.replaceChildren();
-  if (targets()) renderCopies(q);
+  if (targets()) TargetPicker.renderCopies(q, state.copies, withdraw);
   // Every waiting message with its own place (Patch 85); older backends only send "waiting".
   // Copies of a send into several circles are shown above instead.
   const list = (state.waitingList || (state.waiting ? [state.waiting] : [])).filter((w) => !(targets() && w.sendId));
@@ -443,6 +451,7 @@ function renderSettings() {
   $('infoId').textContent = d.deviceId;
   $('infoCircle').textContent = d.circle || 'unbekannt';
   $('opCard').classList.toggle('hidden', !opKey);
+  if (tab === 'settings') renderPush();
 }
 $('opForget').addEventListener('click', () => {
   if (!confirm('Betreiber-Schlüssel aus diesem Browser entfernen? Für alle Circles brauchst du dann wieder den Link von der Betreiber-Seite.')) return;
@@ -452,70 +461,10 @@ $('opForget').addEventListener('click', () => {
 
 const guest = () => state && state.device.type === 'guest';
 const untilText = (iso) => new Date(iso).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-// The "@" choice (Patch 89): chips before the text, the list while it is open
-function renderTargets() {
-  const t = targets();
-  if (!t) { chosen = []; menuOpen = false; }
-  chosen = t ? chosen.filter((id) => t.some((x) => x.id === id)) : [];
-  const chips = $('targetChips');
-  chips.replaceChildren();
-  for (const id of chosen) {
-    const target = t.find((x) => x.id === id);
-    const chip = el('button', 'chip', SendChoice.label(target));
-    if (target.color) chip.style.setProperty('--c', target.color);
-    chip.title = target.name + ' entfernen';
-    chip.append(el('span', null, '×'));
-    chip.addEventListener('click', () => { chosen = chosen.filter((x) => x !== id); render(); });
-    chips.append(chip);
-  }
-  // With a picture there is no "@" to type: the button opens the list
-  const withButton = chosen.length || (t && asImage());
-  if (withButton && !menuOpen) {
-    const add = el('button', 'chip add', '+ Circle');
-    add.addEventListener('click', () => { menuOpen = true; render(); });
-    chips.append(add);
-  }
-  chips.classList.toggle('hidden', !withButton);
-  const menu = $('targetMenu');
-  menu.classList.toggle('hidden', !(t && menuOpen));
-  if (!(t && menuOpen)) return;
-  // One line per circle with what is left today (Patch 91); the shortcuts only from three circles on
-  const option = (cls, pick, parts, pressed) => {
-    const b = el('button', cls);
-    b.append(...parts);
-    b.setAttribute('aria-pressed', String(pressed));
-    b.addEventListener('click', () => { chosen = SendChoice.choose(chosen, pick, t); render(); });
-    return b;
-  };
-  const top = el('div', 'top');
-  top.append(el('b', null, 'An welche Circles?'));
-  if (t.length > 2) {
-    const short = SendChoice.shortcut(chosen, t);
-    top.append(option('opt', 'others', ['Alle anderen'], short === 'others'), option('opt', 'all', ['Alle'], short === 'all'));
-  }
-  menu.replaceChildren(top);
-  for (const x of t) {
-    const name = el('span', 'name', x.name);
-    name.append(el('small', null, SendChoice.note(x)));
-    const check = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    check.setAttribute('viewBox', '0 0 24 24'); check.setAttribute('class', 'check'); check.setAttribute('aria-hidden', 'true');
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', 'M5 12.5l4.5 4.5L19 7.5');
-    check.append(path);
-    const row = option('target', x.id, [el('span', 'swatch'), name, check], chosen.includes(x.id));
-    if (x.color) row.style.setProperty('--c', x.color);
-    menu.append(row);
-  }
-  const foot = el('div', 'foot');
-  const done = el('button', 'done', chosen.length ? 'Fertig' : 'Ohne Auswahl: nur an deinen Circle');
-  done.addEventListener('click', () => { menuOpen = false; render(); if (!asImage()) $('text').focus(); });
-  foot.append(done);
-  menu.append(foot);
-}
-
 function render() {
   if (!state) return;
-  renderTargets();
+  picker.render(targets(), { image: asImage() });
+  const chosen = picker.chosen;
   const r = chosen.length ? { ...state.rules, maxLength: SendChoice.maxLength(chosen, targets()) } : state.rules;
   $('who').textContent = guest()
     ? 'Nachricht als Gast' + (state.device.expiresAt ? ' · Link gilt bis ' + untilText(state.device.expiresAt) + ' Uhr' : '')
@@ -578,14 +527,21 @@ async function load() {
   const { res, data } = await api('status', first ? { details: true } : undefined);
   if (!res.ok) { if (first) $('who').textContent = data.error || 'Fehler beim Laden.'; return; }
   applyStatus(data);
+  if (first && !guest() && STANDALONE) selectTab('pager');
   render();
+  if (!guest()) loadLatest();
 }
 
 // ---------- Tabs (not in the URL: the hash holds the send link) ----------
+let tab = 'send';
 function selectTab(name) {
+  tab = name;
   for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
+  $('panel-pager').classList.toggle('hidden', name !== 'pager');
   $('panel-send').classList.toggle('hidden', name !== 'send');
   $('panel-settings').classList.toggle('hidden', name !== 'settings');
+  if (name === 'pager') { drawPagerTab(); loadLatest(); }
+  if (name === 'settings') renderPush();
 }
 for (const b of document.querySelectorAll('nav button')) b.addEventListener('click', () => selectTab(b.dataset.tab));
 
@@ -761,21 +717,127 @@ async function saveChannel(c, subscribed, important) {
   renderChannels();
 }
 
+// ---------- "Pager" tab (Patch 92): what the pager shows, from GET /api/device/latest ----------
+const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const AUTH = 'Bearer ' + device + ':' + token;   // the send token in the header (lib/auth.js)
+let latest = null;
+let latestTag = null;
+const display = PagerDisplay.create($('pagerView'), { authHeader: () => AUTH, onChange: () => drawPagerTab() });
+function drawPagerTab() {
+  if (tab !== 'pager' || !state || guest()) return;
+  const st = state.settings || {};
+  const sb = st.standby || {};
+  $('pagerHint').textContent = display.draw({
+    latest,
+    settings: st,
+    standby: { parts: sb.parts || ['logo', 'clock'], clock: sb.clock, date: sb.date, countdown: state.countdown },
+  });
+}
+async function loadLatest() {
+  if (!state || guest()) return;
+  try {
+    const res = await fetch('/api/device/latest', { cache: 'no-store', headers: { Authorization: AUTH, ...(latestTag ? { 'If-None-Match': latestTag } : {}) } });
+    if (res.status === 200) { latest = await res.json(); latestTag = res.headers.get('ETag'); }
+  } catch { /* offline: keep what is shown */ }
+  drawPagerTab();
+}
+// The clock in the quiet hours: every second with seconds, else twice a minute
+setInterval(() => {
+  if (tab !== 'pager' || document.hidden || !state || !PagerDisplay.isQuiet(state.settings)) return;
+  const secs = ((state.settings.standby || {}).clock) === '24h-seconds';
+  if (secs || new Date().getSeconds() % 30 === 0) drawPagerTab();
+}, 1000);
+
+// ---------- Notifications (Patch 92): off until switched on here ----------
+const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const pushReg = canPush && device && token && !device.startsWith('guest-')
+  ? navigator.serviceWorker.register('/api/assets/pager-sw.js', { scope: '/api/' }).catch(() => null) : Promise.resolve(null);
+if (canPush) navigator.serviceWorker.addEventListener('message', (ev) => {
+  if (ev.data === 'refresh') loadLatest();
+  if (ev.data === 'show-pager') selectTab('pager');
+});
+// The page's own address for a tap on a notification (the service worker opens it)
+const rememberLink = () => caches.open('circlecast-pager').then((c) => c.put('/api/assets/pager-link', new Response(location.href))).catch(() => {});
+async function pushCall(method, body) {
+  const res = await fetch('/api/device/push', { method, cache: 'no-store', headers: { Authorization: AUTH, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  return { res, data: await res.json().catch(() => ({})) };
+}
+function urlKey(base64) {
+  const pad = '='.repeat((4 - (base64.length % 4)) % 4);
+  const raw = atob((base64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+async function currentSub() {
+  const reg = await pushReg;
+  return reg && Notification.permission === 'granted' ? reg.pushManager.getSubscription().catch(() => null) : null;
+}
+let pushBusy = false;
+async function renderPush() {
+  $('pushCard').classList.toggle('hidden', !state || guest());
+  if (!state || guest() || pushBusy) return;
+  const b = $('pushToggle');
+  let text = 'Dieses Handy kann keine Mitteilungen bekommen. Neue Nachrichten siehst du im Tab „Pager“.';
+  let action = null;
+  if (canPush) {
+    const sub = await currentSub();
+    if (sub) { text = 'An: Dein Handy meldet sich, wenn dein Pager eine neue Nachricht zeigt.'; action = 'off'; rememberLink(); }
+    else if (Notification.permission === 'denied') text = 'Blockiert. In den Einstellungen des Handys für diese Seite erlauben.';
+    else { text = 'Aus. Dein Pager zeigt neue Nachrichten ja schon an, das Handy kann sich zusätzlich melden.'; action = 'on'; }
+  } else if (isIOS && !STANDALONE) {
+    text = 'Auf dem iPhone nur, wenn diese Seite vom Home-Bildschirm geöffnet wird (Teilen → „Zum Home-Bildschirm“).';
+  }
+  $('pushState').textContent = text;
+  b.textContent = action === 'off' ? 'Mitteilungen ausschalten' : 'Mitteilungen einschalten';
+  b.classList.toggle('hidden', !action);
+  b.dataset.action = action || '';
+}
+$('pushToggle').addEventListener('click', async () => {
+  const b = $('pushToggle');
+  const on = b.dataset.action === 'on';
+  b.disabled = true; pushBusy = true;
+  try {
+    if (on) {
+      if ((await Notification.requestPermission()) !== 'granted') throw new Error('Mitteilungen sind blockiert. Du kannst sie in den Einstellungen des Handys erlauben.');
+      const { data } = await pushCall('GET');
+      if (!data.publicKey) throw new Error('Mitteilungen sind am Server noch nicht eingerichtet.');
+      const reg = await pushReg;
+      if (!reg) throw new Error('Mitteilungen konnten nicht eingerichtet werden.');
+      const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlKey(data.publicKey) });
+      const { res, data: saved } = await pushCall('POST', { subscription: sub.toJSON() });
+      if (!res.ok) throw new Error(saved.error || 'Mitteilungen konnten nicht eingerichtet werden.');
+      await rememberLink();
+    } else {
+      await pushCall('DELETE');
+      const sub = await currentSub();
+      if (sub) await sub.unsubscribe();
+    }
+    pushBusy = false;
+    await renderPush();
+  } catch (err) {
+    pushBusy = false;
+    await renderPush();
+    $('pushState').textContent = err.message || 'Das hat nicht geklappt.';
+  } finally {
+    b.disabled = false;
+  }
+});
+
 const editor = ImageEditor.create($('imagePart'), { onChange: () => render() });
 for (const r of document.querySelectorAll('input[name="kind"]')) {
-  r.addEventListener('change', () => { kind = r.value; menuOpen = false; $('feedback').className = 'msg hidden'; render(); });
+  r.addEventListener('change', () => { kind = r.value; picker.close(); $('feedback').className = 'msg hidden'; render(); });
 }
 $('text').addEventListener('input', () => {
   // "@" as the very first character opens the circle list (only with targets); the @ goes away
   if (targets() && SendChoice.opensList($('text').value)) {
     $('text').value = SendChoice.withoutAt($('text').value);
-    menuOpen = true;
+    picker.openList();
   }
   render();
 });
 $('send').addEventListener('click', async () => {
   $('send').disabled = true;
-  const circles = chosen.length ? chosen : null;
+  const circles = picker.chosen.length ? picker.chosen : null;
   const image = asImage() ? editor.jpeg() : null;
   const content = image ? { image: ImageEditor.base64(image.bytes) } : { text: $('text').value };
   const sent = () => { if (image) editor.clear(); else $('text').value = ''; };
@@ -783,7 +845,7 @@ $('send').addEventListener('click', async () => {
   if (data.status) applyStatus(data.status);
   if (res.ok && circles) {
     sent();
-    chosen = []; menuOpen = false;
+    picker.reset();
     const line = SendChoice.statusLine(state.copies || [], data.sendId);
     feedback('Gesendet. ' + (line || (image ? 'Dein Bild' : 'Deine Nachricht') + ' steht in den Warteschlangen.'), true);
   } else if (res.ok) { sent(); feedback('Gesendet. ' + (image ? 'Dein Bild' : 'Deine Nachricht') + ' steht in der Warteschlange.', true); }
@@ -795,7 +857,7 @@ load();
 // Opening another send link while this page is open only changes the part after "#" (e.g. the
 // operator link with "&k=" on iOS): load the page again, so it reads the new link
 window.addEventListener('hashchange', () => location.reload());
-setInterval(() => { if (!document.hidden) load(); }, 60000);   // paused in a background tab
+setInterval(() => { if (!document.hidden) load(); }, 60000);   // paused in a background tab (also loads "latest")
 document.addEventListener('visibilitychange', () => { if (!document.hidden && state) load(); });
 </script></body></html>`;
 

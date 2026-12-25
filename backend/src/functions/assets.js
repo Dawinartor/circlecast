@@ -4,6 +4,7 @@
 // (JetBrains Mono, SIL Open Font License 1.1, subset to Latin-1), and the emoji pictures
 // (copies of brand/emoji, see firmware/tools/make_emoji.py). Served from here instead of
 // Google Fonts, so visitors' IP addresses don't go to a third party.
+// pager-sw.js: the service worker of the pager's send page (notifications, Patch 92).
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -45,6 +46,8 @@ app.http('assets', {
       ETag: entry.etag,
       'X-Content-Type-Options': 'nosniff',
     };
+    // The send page's service worker (Patch 92) lives here but covers /api/s and /api/compose
+    if (file === 'pager-sw.js') headers['Service-Worker-Allowed'] = '/api/';
     if (request.headers.get('if-none-match') === entry.etag) return { status: 304, headers };
     return { headers, body: entry.body };
   },

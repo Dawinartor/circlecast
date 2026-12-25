@@ -1,5 +1,6 @@
 // Devices without hardware (app, Home Assistant), signed in with "Authorization: Bearer
-// <deviceId>:<token>" (token from POST /api/claim, see lib/auth.js):
+// <deviceId>:<token>" (token from POST /api/claim, see lib/auth.js). Since Patch 92 latest,
+// image and push also take a pager's send token (the "Pager" tab of its send page):
 //   GET  /api/device/latest   newest message of the circle (and of the circles it reads along
 //                             in, those with "circle") and a running announcement.
 //                             ETag/If-None-Match: 304 without body while nothing changed, so
@@ -15,7 +16,8 @@
 //                             MQTT connection with it and fetches "latest" when its twin's desired
 //                             "nudge" changes, instead of asking every minute.
 //   GET  /api/device/push     { publicKey } for PushManager.subscribe (null: push not set up)
-//   POST /api/device/push     { subscription }  the app's Web Push subscription (only type "app")
+//   POST /api/device/push     { subscription }  Web Push subscription of the app, or of a pager's
+//                             send page (Patch 92: its owner gets a notification like the app)
 //   DELETE /api/device/push   no more notifications
 // Sending and the daily limit go through POST /api/send and /api/status like a pager's send page.
 // None of these calls count against IoT Hub's 8,000 messages a day; a nudge counts 1 per message.
@@ -74,7 +76,7 @@ app.http('device-latest', {
   route: 'device/latest',
   handler: async (request, context) => {
     const auth = await authenticateDevice(request, {}, context);
-    if (!auth || auth.sender.type === 'pager') return NOT_IN_CIRCLE;
+    if (!auth || auth.sender.type === 'guest') return NOT_IN_CIRCLE;
     const home = circleOf(auth.sender);
     // Home circle plus the circles it reads along in (Patch 72b); the newest of them wins
     const audience = await audienceCircles(auth.sender);
@@ -175,7 +177,7 @@ app.http('device-push', {
   handler: async (request, context) => {
     const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
     const auth = await authenticateDevice(request, {}, context);
-    if (!auth || auth.sender.type !== 'app') return NOT_IN_CIRCLE;
+    if (!auth || !['app', 'pager'].includes(auth.sender.type)) return NOT_IN_CIRCLE;
     if (request.method === 'GET') return { jsonBody: { publicKey: push.publicKey() } };
 
     const devices = await table('Devices');

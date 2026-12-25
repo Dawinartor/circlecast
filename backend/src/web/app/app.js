@@ -88,6 +88,9 @@ async function refresh({ details = false } = {}) {
     if (s.res.ok) {
       const before = status || {};
       status = { ...before, ...s.data, settings: s.data.settings || before.settings, device: { ...(before.device || {}), ...(s.data.device || {}) } };
+      // Targets and copies come with every status while it may write elsewhere (Patch 91/92): gone means gone
+      status.targets = s.data.targets;
+      status.copies = s.data.copies;
     }
     if (l.res.status === 200) { latest = l.data; etag = l.res.headers.get('ETag'); }
   } catch (err) {
@@ -98,139 +101,18 @@ async function refresh({ details = false } = {}) {
   if (view === 'settings') renderInfo();
 }
 
-// ---------- The round display ----------
-const berlin = (date = new Date()) => {
-  const parts = new Intl.DateTimeFormat('de-DE', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(date);
-  const get = (t) => Number(parts.find((p) => p.type === t).value);
-  return { hour: get('hour'), minute: get('minute') };
-};
-function isQuiet() {
-  const st = status && status.settings;
-  if (!st || st.quietFrom === st.quietUntil) return false;
-  const { hour } = berlin();
-  return st.quietFrom > st.quietUntil ? hour >= st.quietFrom || hour < st.quietUntil : hour >= st.quietFrom && hour < st.quietUntil;
-}
-
-// The CircleCast logo (ring of dots, the sender in amber), like on the pager
-function drawLogo(ctx, cx, cy, size, color = '#1D9E75') {
-  const k = size / 240;
-  const at = (x, y) => [cx + (x - 120) * k, cy + (y - 120) * k];
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 7 * k;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 96 * k, 0, Math.PI * 2);
-  ctx.stroke();
-  const dots = [[72, 36.86, 22, '#EF9F27'], [168, 36.86, 16], [216, 120, 16], [168, 203.14, 16], [72, 203.14, 16], [24, 120, 16]];
-  for (const [x, y, r, c] of dots) {
-    ctx.fillStyle = c || color;
-    ctx.beginPath();
-    ctx.arc(...at(x, y), r * k, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
-function blank(canvas) {
-  const ctx = canvas.getContext('2d');
-  const s = canvas.width / 240;
-  ctx.setTransform(s, 0, 0, s, 0, 0);
-  ctx.clearRect(0, 0, 240, 240);
-  ctx.fillStyle = '#000';
-  ctx.beginPath();
-  ctx.arc(120, 120, 120, 0, Math.PI * 2);
-  ctx.fill();
-  return ctx;
-}
-
-// Standby like on the pager (Patch 74): the logo as the ring along the edge, clock, date and the
-// circle's countdown laid out by the same table as the firmware (CircleLayout.standbyLayout)
-function drawStandby(canvas) {
-  const ctx = blank(canvas);
-  const parts = read(STANDBY, ['logo', 'clock']);
-  const now = new Date();
-  const cd = status && status.countdown;
-  const value = cd ? CircleLayout.countdownText(CircleLayout.daysUntil(cd.date, now)) : null;
-  const shown = parts.filter((p) => p !== 'countdown' || value);
-  if (parts.includes('logo')) drawLogo(ctx, 120, 120, 240);
-  const row = CircleLayout.standbyLayout(shown);
-  if (!row) return;
-  const line = (text, y, size, color) => {
-    ctx.fillStyle = color;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = '600 ' + size + 'px "JetBrains Mono", ui-monospace, monospace';
-    ctx.fillText(text, 120, y);
-  };
-  const muted = '#9a978e';
-  if (row.clock) line(now.toLocaleTimeString('de-DE', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }), row.clock, row.clockFont === 48 ? 40 : 28, '#fff');
-  // Day, month and year as "11.12.2026", built from the parts: browsers differ in the trailing dot
-  if (row.date) {
-    const p = Object.fromEntries(new Intl.DateTimeFormat('de-DE', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric' })
-      .formatToParts(now).map((x) => [x.type, x.value]));
-    line(p.day + '.' + p.month + '.' + p.year, row.date, 18, row.clock || row.value ? muted : '#fff');
-  }
-  if (row.value) {
-    line(value, row.value, 18, '#fff');
-    line(cd.label, row.label, 13, muted);
-  }
-}
-
+// ---------- The round display (web/shared/pager-display.js, Patch 92) ----------
+const display = PagerDisplay.create($('pager'), {
+  authHeader: () => 'Bearer ' + me.deviceId + ':' + me.token,
+  onChange: () => { if (view === 'home') drawPager(); },
+});
 // What the pager would show now: announcement, the newest message, or the logo
-// A picture (Patch 93): fetched once, kept until another one is the newest. Never stored on the phone.
-let picture = null;   // { ref, img, failed }
-async function loadPicture(ref) {
-  const mine = { ref, img: null, failed: false };
-  picture = mine;
-  try {
-    const res = await fetch('/api/device/image?id=' + encodeURIComponent(ref), { cache: 'no-store', headers: { Authorization: 'Bearer ' + me.deviceId + ':' + me.token } });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const url = URL.createObjectURL(await res.blob());
-    try {
-      const img = new Image();
-      img.src = url;
-      await img.decode();
-      mine.img = img;
-    } finally { URL.revokeObjectURL(url); }
-  } catch { mine.failed = true; }
-  if (picture === mine && view === 'home') drawPager();
-}
-// Fills the round display; from another circle with the thin ring in its colour, no dot for own ones
-function drawPicture(canvas, msg) {
-  const ctx = blank(canvas);
-  if (!picture || picture.ref !== msg.image) { loadPicture(msg.image); return 'Bild wird geladen …'; }
-  if (!picture.img) return picture.failed ? 'Das Bild lässt sich gerade nicht laden. Tippen zum Wiederholen.' : 'Bild wird geladen …';
-  ctx.save();
-  ctx.beginPath(); ctx.arc(120, 120, 120, 0, Math.PI * 2); ctx.clip();
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(picture.img, 0, 0, 240, 240);
-  if (msg.circle && msg.circle.color) {
-    ctx.strokeStyle = msg.circle.color; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(120, 120, 118, 0, Math.PI * 2); ctx.stroke();
-  }
-  ctx.restore();
-  return '';
-}
-$('pager').addEventListener('click', () => { if (picture && picture.failed) { picture = null; drawPager(); } });
-
 function drawPager() {
-  const canvas = $('pager');
-  const announce = latest && latest.announce && Date.parse(latest.announce.until) > Date.now() ? latest.announce : null;
-  const msg = latest && latest.message;
-  let hint = '';
-  if (announce) {
-    CircleLayout.render(canvas, { text: announce.text, kind: 'announce', circle: announce.circle || null });
-  } else if (isQuiet()) {
-    drawStandby(canvas);
-    hint = 'Nachtruhe – neue Nachrichten kommen danach';
-  } else if (msg && msg.image) {
-    hint = drawPicture(canvas, msg);
-  } else if (msg) {
-    // From a circle this app reads along in: tag and colour of that circle, like on the pager.
-    // No acknowledging since Patch 74: it stays until the next one, like on the pager.
-    CircleLayout.render(canvas, { text: msg.text, kind: msg.own ? 'own' : 'message', circle: msg.circle || null, channel: msg.channel || null });
-  } else {
-    drawLogo(blank(canvas), 120, 120, 200);
-  }
-  $('pagerHint').textContent = hint;
+  $('pagerHint').textContent = display.draw({
+    latest,
+    settings: status && status.settings,
+    standby: { parts: read(STANDBY, ['logo', 'clock']), countdown: status && status.countdown },
+  });
   if (status) {
     $('today').textContent = 'Heute ' + status.sentToday + ' von ' + status.rules.maxPerDay + ' gesendet';
     renderWaiting();
@@ -243,7 +125,10 @@ let placeShown = false;
 function renderWaiting() {
   const w = $('waiting');
   w.replaceChildren();
-  const list = (status && (status.waitingList || (status.waiting ? [status.waiting] : []))) || [];
+  // Copies of a send into several circles (Patch 92): one card per send with "Zurückziehen"
+  const several = !!(status && status.targets && status.targets.length > 1);
+  if (several) TargetPicker.renderCopies(w, status.copies, withdraw);
+  const list = ((status && (status.waitingList || (status.waiting ? [status.waiting] : []))) || []).filter((m) => !(several && m.sendId));
   for (const m of list) {
     const card = document.createElement('div');
     card.className = 'card mine';
@@ -267,6 +152,17 @@ function renderWaiting() {
     if (!m.image) card.append(quote);
     w.append(card);
   }
+}
+
+async function withdraw(sendId) {
+  try {
+    const { res, data } = await call('withdraw', { body: { sendId } });
+    if (data && data.status) status = { ...status, ...data.status, device: { ...(status.device || {}), ...(data.status.device || {}) } };
+    toast(res.ok ? 'Zurückgezogen' : (data && data.error) || 'Zurückziehen fehlgeschlagen');
+  } catch (err) {
+    if (err.message !== 'gone') toast('Keine Verbindung');
+  }
+  drawPager();
 }
 
 // ---------- Joining ----------
@@ -334,18 +230,28 @@ CircleLayout.emojiPicker($('text'), () => renderSend());
 CircleLayout.loadEmojis(() => { if (view === 'home') drawPager(); if (view === 'send') renderSend(); });
 if (document.fonts) document.fonts.ready.then(() => { if (view === 'home') drawPager(); if (view === 'send') renderSend(); });
 
-// "Text" or "Bild" (Patch 93)
+// "Text" or "Bild" (Patch 93); pictures also where only another circle it writes into has them on
 let kind = 'text';
-const asImage = () => kind === 'image' && !!(status && status.images);
+const targets = () => (status && status.targets && status.targets.length > 1 ? status.targets : null);
+const imagesOn = () => !!status && (status.images || (targets() || []).some((t) => t.images));
+const asImage = () => kind === 'image' && imagesOn();
+// The "@" choice (Patch 92, like the pager's send page): chips before the text, the list
+const picker = TargetPicker.create({
+  chips: $('targetChips'), menu: $('targetMenu'),
+  onChange: () => renderSend(), onDone: () => { if (!asImage()) $('text').focus(); },
+});
 const editor = ImageEditor.create($('imagePart'), { onChange: () => renderSend() });
-for (const r of document.querySelectorAll('input[name="kind"]')) r.addEventListener('change', () => { kind = r.value; $('sendMsg').classList.add('hidden'); renderSend(); });
+for (const r of document.querySelectorAll('input[name="kind"]')) r.addEventListener('change', () => { kind = r.value; picker.close(); $('sendMsg').classList.add('hidden'); renderSend(); });
 
 function renderSend() {
   if (!status) return;
-  $('kind').classList.toggle('hidden', !status.images);
+  picker.render(targets(), { image: asImage() });
+  const chosen = picker.chosen;
+  $('kind').classList.toggle('hidden', !imagesOn());
   for (const id of ['textPart', 'previewBox', 'count']) $(id).classList.toggle('hidden', asImage());
   $('imagePart').classList.toggle('hidden', !asImage());
-  const r = status.rules;
+  $('text').placeholder = targets() ? 'Nachricht an deinen Circle, @ für andere' : 'Nachricht an die Runde';
+  const r = chosen.length ? { ...status.rules, maxLength: SendChoice.maxLength(chosen, targets()) } : status.rules;
   const n = chars($('text').value);
   $('limit').textContent = status.remainingToday === 1 ? 'Heute noch 1 Nachricht' : 'Heute noch ' + status.remainingToday + ' Nachrichten';
   $('count').textContent = n + '/' + r.maxLength;
@@ -355,21 +261,45 @@ function renderSend() {
     : preview.unsupported ? 'Kann der Pager nicht zeigen: ' + preview.unsupported.join(' ') + '. Emojis gehen nur über das Smiley im Textfeld.'
     : 'Passt so nicht aufs Display, bitte kürzer fassen';
   $('previewNote').className = preview.fits ? '' : 'over';
+  const content = asImage() ? !editor.jpeg() : !n || n > r.maxLength || !preview.fits;
+  if (chosen.length) {
+    // Into several circles: each chosen circle's own limits (send-choice.js)
+    const block = SendChoice.blocked(chosen, targets(), { image: asImage() });
+    $('limit').textContent = block || (chosen.length === 1 ? 'An 1 Circle' : 'An ' + chosen.length + ' Circles');
+    $('send').textContent = SendChoice.buttonText(chosen, targets());
+    $('send').disabled = content || !!block;
+    return;
+  }
   const waitingFull = status.waitingCount >= r.maxWaiting;
-  $('send').disabled = (asImage() ? !editor.jpeg() : !n || n > r.maxLength || !preview.fits) || waitingFull || status.remainingToday <= 0;
+  // Pictures only in another circle: that one has to be chosen first
+  const notHere = asImage() && !status.images;
+  if (notHere) $('limit').textContent = 'In deinem Circle sind Bilder aus, bitte einen anderen wählen';
+  $('send').disabled = content || notHere || waitingFull || status.remainingToday <= 0;
   $('send').textContent = waitingFull ? 'Deine Nachricht wartet noch' : asImage() ? 'Bild senden' : 'Senden';
 }
-$('text').addEventListener('input', renderSend);
+$('text').addEventListener('input', () => {
+  // "@" as the very first character opens the circle list (only with targets); the @ goes away
+  if (targets() && SendChoice.opensList($('text').value)) {
+    $('text').value = SendChoice.withoutAt($('text').value);
+    picker.openList();
+  }
+  renderSend();
+});
 $('send').addEventListener('click', async () => {
   $('send').disabled = true;
   try {
     const image = asImage() ? editor.jpeg() : null;
-    const { res, data } = await call('send', { body: image ? { image: ImageEditor.base64(image.bytes) } : { text: $('text').value } });
-    if (data && data.status) status = { ...status, ...data.status };
+    const circles = picker.chosen.length ? picker.chosen : null;
+    const content = image ? { image: ImageEditor.base64(image.bytes) } : { text: $('text').value };
+    const { res, data } = await call('send', { body: { ...content, ...(circles ? { circles } : {}) } });
+    // Targets and copies come with every status: gone means gone (like the send page)
+    if (data && data.status) status = { ...status, ...data.status, targets: data.status.targets, copies: data.status.copies, device: { ...(status.device || {}), ...(data.status.device || {}) } };
     if (res.ok) {
       if (image) editor.clear(); else $('text').value = '';
+      picker.reset();
       $('sendMsg').classList.add('hidden');
-      toast('Kommt in die Warteschlange');
+      const line = circles ? SendChoice.statusLine((status && status.copies) || [], data.sendId) : '';
+      toast(line || (circles ? 'Kommt in die Warteschlangen' : 'Kommt in die Warteschlange'));
       show('home');
     } else {
       message('sendMsg', (data && data.error) || 'Senden fehlgeschlagen.', false);
@@ -521,7 +451,7 @@ $('leave').addEventListener('click', async () => {
 
 // ---------- Keeping it current ----------
 setInterval(() => { if (!document.hidden && me) refresh(); }, 60_000);
-setInterval(() => { if (!document.hidden && view === 'home' && isQuiet()) drawPager(); }, 30_000);   // the clock
+setInterval(() => { if (!document.hidden && view === 'home' && PagerDisplay.isQuiet(status && status.settings)) drawPager(); }, 30_000);   // the clock
 document.addEventListener('visibilitychange', () => { if (!document.hidden && me) refresh(); });
 // The service worker says a notification arrived
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (ev) => { if (ev.data === 'refresh' && me) refresh(); });
