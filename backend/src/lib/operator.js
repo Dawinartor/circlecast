@@ -1,6 +1,8 @@
 // The operator page (GET /api/manage, function key): everything across circles.
 //   view          circles with numbers, every device, health, firmware release, IoT usage today
 //   circle-create / circle-update / circle-delete
+//   circle-delete-force   a circle with everything in it, devices included (tab System, "Entwickler")
+//   migrate-inner   once: the first circle becomes a circle like any other (lib/migrate-inner.js)
 //   device-update   move a device to another circle, "receive every circle" for pagers
 //   announce-all    an announcement on every device of every circle, right now, 3 minutes
 //   addon-set       turn an add-on on or off for the whole platform (lib/addons.js, Patch 86)
@@ -8,10 +10,11 @@
 // opens the moderator page for that with the function key ("Moderieren").
 const crypto = require('node:crypto');
 const { table, registry, getOrNull } = require('./clients');
-const { listMessages, createMessage, updateMessage, deleteMessage, legacyCount } = require('./messages');
-const { ALL, allMemberships, listenOf, listenersFor, setListen, removeCircleMemberships, dropListen } = require('./memberships');
+const { listMessages, createMessage, updateMessage, deleteMessage } = require('./messages');
+const { allMemberships, listenOf, listenersFor, setListen, removeCircleMemberships, dropListen } = require('./memberships');
 const { deliverToAll, nudgeHa, ALL_CIRCLES } = require('./delivery');
-const { onlineFromSeen, hasHubState } = require('./devices');
+const { onlineFromSeen, hasHubState, removeDevice, unpairDevices } = require('./devices');
+const { migrateInner } = require('./migrate-inner');
 const { loadManifest } = require('./firmware');
 const { checkText, RULES, berlinParts, isQuiet, sentTodayCount, retentionCutoff } = require('./rules');
 const { runHealthChecks } = require('./health-checks');
@@ -24,7 +27,7 @@ const iotBudget = require('./iot-budget');
 const addons = require('./addons');
 const CircleLayout = require('../web/shared/circle-layout');
 const {
-  DEFAULT_CIRCLE, circleOf, getCircle, listCircles, saveCircle, appsAllowed, createCircle, deleteCircleRow, clearCache: clearCircleCache,
+  FIRST_CIRCLE, circleOf, getCircle, listCircles, saveCircle, isMigrated, createCircle, deleteCircleRow, clearCache: clearCircleCache,
 } = require('./circles');
 const { ADMIN_SENDER, INSTANT_SECONDS, firmwareStates, labelOf } = require('./circle-admin');
 
@@ -123,7 +126,7 @@ async function view({ query, context }) {
       addons: await addons.getAddons(),   // platform switches of the tab "Add-Ons" (Patch 86)
       circles: circles.map((c) => ({
         id: c.id, name: c.name, tag: c.tag, color: c.color, status: c.status, createdAt: c.createdAt,
-        appsAllowed: appsAllowed(c), appsSwitch: c.appsAllowed, appsBySetting: c.id === DEFAULT_CIRCLE && process.env.APPS_ALLOWED === 'true',
+        appsAllowed: c.appsAllowed,
         modLinkAt: c.modLinkAt, welcomeText: c.welcomeText,
         // Add-ons (Patch 86): ...Allowed = what applies, ...Granted = the circle's own switch
         channelsAllowed: c.channelsAllowed, channelsGranted: c.channelsGranted, guestsAllowed: c.guestsAllowed, guestsGranted: c.guestsGranted,
@@ -134,7 +137,7 @@ async function view({ query, context }) {
       })),
       devices,
       announcesToday: messages.filter((m) => m.kind === 'instant' && m.day === today).length,
-      legacyMessages: await legacyCount(),   // rows left in the pre-72a partition "msg" (System)
+      migrationPending: !(await isMigrated()),   // migrate-inner has not run yet (Patch 90)
       iotEstimate: { daily: await iotBudget.estimateDaily({ circles, devices: deviceRows, grants }), limit: iotBudget.LIMIT, warn: iotBudget.WARN },
     },
   };
@@ -160,29 +163,128 @@ async function circleUpdate({ body, context }) {
   return { jsonBody: { ok: true, circle: saved.circle } };
 }
 
-// Only an empty circle: no devices and nothing waiting. Takes its PINs, state rows and history with it.
-async function circleDelete({ body, context }) {
-  const id = String(body.circleId ?? '');
-  if (id === DEFAULT_CIRCLE) return { status: 400, jsonBody: { error: 'Der Heimat-Circle bleibt immer.' } };
-  if (!(await getCircle(id, { fresh: true }))) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
-  const rows = (await allRows('Devices', "PartitionKey eq 'device'")).filter((d) => circleOf(d) === id);
-  const devices = rows.filter((d) => d.type !== 'guest');   // guest links go with the circle
-  const messages = await listMessages({ circleIds: [id] });
-  if (devices.length) return { status: 409, jsonBody: { error: `Im Circle sind noch ${devices.length} Geräte. Erst entfernen oder umziehen.` } };
-  if (messages.some((m) => WAITING.includes(m.status))) return { status: 409, jsonBody: { error: 'Im Circle warten noch Nachrichten.' } };
+// Why a circle can't go at all, or null: the last one stays, and "inner" only goes after the
+// migration (before that it exists without a row and would be back at once)
+async function undeletable(id) {
+  if (id === FIRST_CIRCLE && !(await isMigrated())) return 'Bitte zuerst die Umstellung ausführen (Tab System).';
+  if ((await listCircles()).length <= 1) return 'Der letzte Circle lässt sich nicht löschen.';
+  return null;
+}
 
+// What belongs to a circle besides its devices and messages: guest links, PINs, who reads along,
+// channels (with feed state and subscriptions), its State rows and last its own row (rules,
+// moderator link, countdown, welcome text). rows: the circle's rows in Devices.
+async function removeCircleData(id, rows) {
   const del = async (name, pk, rk) => (await table(name)).deleteEntity(pk, rk).catch((err) => { if (err.statusCode !== 404) throw err; });
-  for (const m of messages) await deleteMessage(m);
   for (const g of rows.filter((d) => d.type === 'guest')) await del('Devices', 'device', g.rowKey);
-  for (const p of (await allRows('Pairings', "PartitionKey eq 'pin'")).filter((p) => circleOf(p) === id)) await del('Pairings', 'pin', p.rowKey);
+  await deletePins(id);
   for (const rk of [`lastSent-${id}`, `announce-${id}`, `latest-${id}`]) await del('State', 'state', rk);
   await removeCircleMemberships(id);   // nobody reads along in it any more
   await channelsLib.removeCircleChannels(id);
   await del('State', 'state', `channel-next-${id}`);
   await deleteChannelLatest(id);
   await deleteCircleRow(id);
+}
+
+async function deletePins(id) {
+  const pairings = await table('Pairings');
+  for (const p of (await allRows('Pairings', "PartitionKey eq 'pin'")).filter((p) => circleOf(p) === id)) {
+    await pairings.deleteEntity('pin', p.rowKey).catch((err) => { if (err.statusCode !== 404) throw err; });
+  }
+}
+
+const circleRows = async (id) => (await allRows('Devices', "PartitionKey eq 'device'")).filter((d) => circleOf(d) === id);
+
+// Only an empty circle: no devices and nothing waiting. Takes its PINs, state rows and history with it.
+async function circleDelete({ body, context }) {
+  const id = String(body.circleId ?? '');
+  if (!(await getCircle(id, { fresh: true }))) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
+  const blocked = await undeletable(id);
+  if (blocked) return { status: 409, jsonBody: { error: blocked } };
+  const rows = await circleRows(id);
+  const devices = rows.filter((d) => d.type !== 'guest');   // guest links go with the circle
+  const messages = await listMessages({ circleIds: [id] });
+  if (devices.length) return { status: 409, jsonBody: { error: `Im Circle sind noch ${devices.length} Geräte. Erst entfernen oder umziehen.` } };
+  if (messages.some((m) => WAITING.includes(m.status))) return { status: 409, jsonBody: { error: 'Im Circle warten noch Nachrichten.' } };
+
+  for (const m of messages) await deleteMessage(m);
+  await removeCircleData(id, rows);
   context.log(`Admin deleted circle ${id} (${messages.length} message(s) from the history)`);
   return { jsonBody: { ok: true } };
+}
+
+// { circleId } only counts what would go. { circleId, confirm } does it: confirm is the circle's
+// tag (its name if it has none). Its devices are removed like with "Entfernen": pagers that are
+// online reset themselves, app and Home Assistant lose their token. Devices of other circles
+// only stop reading along. Waiting messages are cancelled, the history expires with the retention.
+// If a device can't be removed, the circle stays (paused) and the action can be run again.
+async function circleDeleteForce({ body, context }) {
+  const id = String(body.circleId ?? '');
+  const circle = await getCircle(id, { fresh: true });
+  if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
+  const blocked = await undeletable(id);
+  if (blocked) return { status: 409, jsonBody: { error: blocked } };
+
+  const word = circle.tag || circle.name;
+  const rows = await circleRows(id);
+  const devices = rows.filter((d) => d.type !== 'guest');
+  const count = (type) => devices.filter((d) => (d.type || 'pager') === type).length;
+  if (body.confirm === undefined) {
+    const members = await allMemberships({ fresh: true });
+    const counts = {
+      pagers: count('pager'), apps: count('app'), ha: count('ha'),
+      operatorPagers: devices.filter((d) => d.operator === true).length,
+      listeners: listenersFor(id, await allRows('Devices', "PartitionKey eq 'device'"), members).length,
+      waiting: (await listMessages({ circleIds: [id], status: WAITING })).length,
+      channels: (await channelsLib.listChannels({ circleId: id })).length,
+      guests: rows.length - devices.length,
+    };
+    return { jsonBody: { ok: true, preview: true, name: circle.name, word, counts } };
+  }
+  if (String(body.confirm).trim().toUpperCase() !== word.toUpperCase()) {
+    return { status: 400, jsonBody: { error: `Zum Bestätigen bitte „${word}“ eintippen.` } };
+  }
+
+  // Nobody sends, joins or gets anything any more while it is taken apart
+  const paused = await saveCircle(id, { status: 'paused' });
+  if (paused.error) return { status: 409, jsonBody: { error: paused.error } };
+  await deletePins(id);
+  const states = await connectionStates();
+  const online = devices.filter((d) => (d.type || 'pager') === 'pager' && states.get(d.rowKey)?.connected).map((d) => d.rowKey);
+  const unpaired = await unpairDevices(online, context);
+  let failed = 0;
+  for (const d of devices) {
+    try {
+      await removeDevice(d.rowKey);
+    } catch (err) {
+      failed++;
+      context.error(`Forced delete of ${id}: could not remove ${d.rowKey}: ${err.message}`);
+    }
+  }
+  const result = { devices: devices.length - failed, reset: unpaired.size, failed };
+  if (failed) {
+    return { status: 503, jsonBody: { error: `${failed} Gerät(e) ließen sich nicht entfernen. Der Circle ist pausiert, bitte gleich nochmal löschen.`, ...result } };
+  }
+  // Left over: messages of guests, the moderator or operator pagers of other circles
+  let cancelled = 0;
+  for (const m of await listMessages({ circleIds: [id], status: WAITING })) {
+    try {
+      await updateMessage(m, { status: 'cancelled', cancelledAt: new Date().toISOString() }, { etag: m.etag });
+      cancelled++;
+    } catch (err) {
+      if (err.statusCode !== 412 && err.statusCode !== 404) throw err;   // the timer is delivering it right now
+    }
+  }
+  await removeCircleData(id, rows);
+  context.log(`Admin force-deleted circle ${id}: ${result.devices} device(s), ${result.reset} reset remotely, cancelled ${cancelled} more waiting message(s)`);
+  return { jsonBody: { ok: true, ...result } };
+}
+
+// { run: true } does it, anything else only counts
+async function migrateAction({ body, context }) {
+  const result = await migrateInner({ run: body.run === true, context });
+  return { status: result.failed ? 503 : 200, jsonBody: { ok: !result.failed, ...result,
+    ...(result.failed ? { error: 'Einige Geräte wurden gerade geändert. Bitte nochmal ausführen.' } : {}) } };
 }
 
 // { deviceId, circleId?, listen? }. Moving cancels what the device has waiting in the old circle.
@@ -196,12 +298,8 @@ async function deviceUpdate({ body, context }) {
   const patch = {};
   let cancelled = 0;
 
-  // What it reads along in: listen "*" | [circleIds]; the old allCircles true/false still works
-  let listen = body.listen;
-  if (listen === undefined && body.allCircles !== undefined) {
-    if (typeof body.allCircles !== 'boolean') return { status: 400, jsonBody: { error: 'Ungültiger Wert für allCircles.' } };
-    listen = body.allCircles ? ALL : [];
-  }
+  // What it reads along in: listen "*" | [circleIds]
+  const listen = body.listen;
   if (body.circleId !== undefined) {
     const circle = await getCircle(String(body.circleId), { fresh: true });
     if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
@@ -315,7 +413,8 @@ async function addonSet({ body, context }) {
 
 module.exports = {
   OPERATOR_ACTIONS: {
-    'circle-create': circleCreate, 'circle-update': circleUpdate, 'circle-delete': circleDelete, 'device-update': deviceUpdate,
+    'circle-create': circleCreate, 'circle-update': circleUpdate, 'circle-delete': circleDelete,
+    'circle-delete-force': circleDeleteForce, 'migrate-inner': migrateAction, 'device-update': deviceUpdate,
     'announce-all': announceAll, 'addon-set': addonSet,
   },
   view,

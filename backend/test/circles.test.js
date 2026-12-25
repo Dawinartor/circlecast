@@ -7,20 +7,13 @@ const { RULES } = require(src('lib/rules'));
 let env;
 beforeEach(() => { env = setup(); });
 
-test('the default circle exists without a row and follows the app settings', async () => {
+test('before the migration the first circle exists without a row and follows the app settings', async () => {
   const c = await circles.getCircle('inner');
   assert.equal(c.id, 'inner');
   assert.equal(c.stored, false);
   assert.equal(c.maxPerDay, RULES.maxPerDay);
   assert.equal(c.gap, RULES.gapMinutes);
   assert.equal(await circles.getCircle('c-nope'), null);
-});
-
-test('the default circle reads its old queue settings from State until saved', async () => {
-  env.t('State').put({ partitionKey: 'state', rowKey: 'queueSettings', mode: 'fair', gap: 30 });
-  const c = await circles.getCircle('inner', { fresh: true });
-  assert.equal(c.queueMode, 'fair');
-  assert.equal(c.gap, 30);
 });
 
 test('validate checks ranges, choices, tag and colour', () => {
@@ -55,7 +48,14 @@ test('resetCircle keeps name, tag, colour and moderator link', async () => {
   assert.equal(row.queueMode, undefined);
 });
 
-test('listCircles: default circle first, cached for getCircle', async () => {
+test('resetCircle never deletes the row: the circle would be gone', async () => {
+  env.t('Circles').put({ partitionKey: 'circle', rowKey: 'inner', maxPerDay: 9 });
+  await circles.setMigrated();
+  await circles.resetCircle('inner');
+  assert.ok(await circles.getCircle('inner', { fresh: true }));
+});
+
+test('listCircles: oldest first, the first circle without a row before them', async () => {
   env.addCircle('c-2', { createdAt: '2026-12-02' });
   env.addCircle('c-1', { createdAt: '2026-12-01' });
   const list = await circles.listCircles();

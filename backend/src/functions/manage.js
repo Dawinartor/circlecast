@@ -5,8 +5,10 @@
 //   POST /api/manage/circle-update    { circleId, name?, tag?, color?, status?, appsAllowed?, maxPerDay?, maxLength?, maxWaiting?, welcomeText?,
 //                                     channelsAllowed?, guestsAllowed? }
 //   POST /api/manage/addon-set        { addon: "channels" | "guests", on }  an add-on for the whole platform (Patch 86)
-//   POST /api/manage/circle-delete    { circleId }  only an empty circle, never "inner"
-//   POST /api/manage/device-update    { deviceId, circleId?, allCircles? }  move a device, "receive every circle"
+//   POST /api/manage/circle-delete    { circleId }  only an empty circle, never the last one
+//   POST /api/manage/circle-delete-force { circleId, confirm? }  a circle with its devices; without confirm only counts
+//   POST /api/manage/migrate-inner    { run? }  the first circle becomes a normal one (once, Patch 90); without run only counts
+//   POST /api/manage/device-update    { deviceId, circleId?, listen?, operator? }  move a device, what it reads along in
 //   POST /api/manage/announce-all     { text }  announcement on every device of every circle, 3 minutes
 //   POST /api/manage/guest-create     { circleId, label, days }  a guest send link, 1 to 3 days (lib/guests.js)
 // One circle, as on the moderator page (lib/circle-admin.js; "Moderieren" opens it with the key):
@@ -46,8 +48,8 @@
 //   POST /api/manage/operator-key-create { deviceId }  a new operator key for an operator pager (Patch 88),
 //                                     answered once with its send link; the old key stops working
 //   POST /api/manage/operator-key-revoke { deviceId }  the key stops working, the pager sends to its home only
-// Every circle action takes the circle as "circleId" in the body (overview: ?circle=), default
-// "inner". The actions themselves are in lib/circle-admin.js; a moderator uses the same ones for
+// Every circle action takes the circle as "circleId" in the body (overview: ?circle=);
+// without it: 400. The actions themselves are in lib/circle-admin.js; a moderator uses the same ones for
 // their circle only (functions/mod.js).
 const fs = require('node:fs');
 const path = require('node:path');
@@ -56,7 +58,7 @@ const { table, registry, getOrNull } = require('../lib/clients');
 const { htmlHeaders } = require('../lib/security');
 const { loadManifest, otaFor, firmwareInfo } = require('../lib/firmware');
 const { sendToken } = require('../lib/rules');
-const { DEFAULT_CIRCLE, getCircle } = require('../lib/circles');
+const { getCircle } = require('../lib/circles');
 const { ACTIONS, firmwareRows } = require('../lib/circle-admin');
 const { renewModToken } = require('../lib/mod-token');
 const operator = require('../lib/operator');
@@ -76,10 +78,13 @@ app.http('manage-page', {
 
 const CIRCLE_ID = /^[a-z0-9-]{1,40}$/;
 
-// The circle a request is about: body.circleId, for GET ?circle=, default "inner". null: no such circle.
+// The circle a request is about: body.circleId, for GET ?circle=. Returns { circle } or
+// { problem }, the answer if none was given or it doesn't exist.
 async function circleFor(request, body) {
-  const id = String((request.method === 'GET' ? request.query?.get?.('circle') : body.circleId) || DEFAULT_CIRCLE);
-  return CIRCLE_ID.test(id) ? getCircle(id, { fresh: true }) : null;
+  const id = String((request.method === 'GET' ? request.query?.get?.('circle') : body.circleId) || '');
+  if (!id) return { problem: { status: 400, jsonBody: { error: 'Bitte einen Circle wählen.' } } };
+  const circle = CIRCLE_ID.test(id) ? await getCircle(id, { fresh: true }) : null;
+  return circle ? { circle } : { problem: { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } } };
 }
 
 // One function per action, named manage-<action> as before (log queries look for these names)
@@ -90,8 +95,8 @@ for (const [action, handler] of Object.entries(ACTIONS)) {
     route: `manage/${action}`,
     handler: async (request, context) => {
       const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
-      const circle = await circleFor(request, body);
-      if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
+      const { circle, problem } = await circleFor(request, body);
+      if (problem) return problem;
       return handler({ circle, body, query: request.query, request, context, role: 'operator' });
     },
   });
@@ -122,8 +127,8 @@ app.http('manage-mod-link', {
   route: 'manage/mod-link',
   handler: async (request, context) => {
     const body = await request.json().catch(() => ({}));
-    const circle = await circleFor(request, body);
-    if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
+    const { circle, problem } = await circleFor(request, body);
+    if (problem) return problem;
     const secret = await renewModToken(circle.id);
     const origin = new URL(request.url).origin;
     context.log(`Admin created a new moderator link for circle ${circle.id}`);
@@ -140,8 +145,8 @@ app.http('manage-guest-create', {
   route: 'manage/guest-create',
   handler: async (request, context) => {
     const body = await request.json().catch(() => ({}));
-    const circle = await circleFor(request, body);
-    if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
+    const { circle, problem } = await circleFor(request, body);
+    if (problem) return problem;
     if (!circle.guestsAllowed) return { status: 403, jsonBody: { error: 'Gäste-Links sind für diesen Circle ausgeschaltet (Add-Ons).' } };
     const { guest, token, error } = await createGuest(circle.id, { label: body.label, days: body.days });
     if (error) return { status: 400, jsonBody: { error } };

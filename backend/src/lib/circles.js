@@ -4,18 +4,19 @@
 // (RULES in rules.js), so changing MAX_PER_DAY etc. in the portal keeps working for every
 // circle that never saved its own value. Quiet hours and retention stay global (rules.js).
 //
-// Rows and devices/messages without a circleId belong to the default circle "inner": the
-// circle that existed before there were several. No migration needed; its queue settings
-// were kept in the State table (row "queueSettings") and are still read from there until
-// they are saved again.
+// The circle that existed before there were several has the ID "inner". Since Patch 90 it is a
+// circle like any other: it can be renamed, paused and deleted. The operator action migrate-inner
+// (lib/migrate-inner.js) writes its row and the circleId of old devices once. Until it has run,
+// "inner" exists without a row and can't be deleted; afterwards a circle exists only with its row.
 const { table, getOrNull } = require('./clients');
 const { RULES, checkText } = require('./rules');
 const { getAddons } = require('./addons');
 const CircleLayout = require('../web/shared/circle-layout');
 const crypto = require('node:crypto');
 
-const DEFAULT_CIRCLE = 'inner';
-const DEFAULT_NAME = 'Innerer Kreis';
+const FIRST_CIRCLE = 'inner';
+const FIRST_NAME = 'Innerer Kreis';
+const MIGRATED = 'migrated-inner';   // State row, written when migrate-inner is done
 const QUEUE_MODES = ['order', 'fair', 'random'];
 const GAP_CHOICES = [15, 30, 45, 60];   // minutes
 
@@ -29,8 +30,21 @@ const LIMITS = {
 const CACHE_MS = 60_000;   // dispatch reads the circles every minute
 const cache = new Map();   // circleId -> { value, at }
 
-// Circle a device or message belongs to
-const circleOf = (entity) => entity?.circleId || DEFAULT_CIRCLE;
+// Circle a device or message belongs to. Rows without circleId are from before circles existed;
+// migrate-inner writes it into them, nothing new is stored without one.
+const circleOf = (entity) => entity?.circleId || FIRST_CIRCLE;
+
+// Has migrate-inner run? Never undone, so a yes is remembered.
+let migrated = false;
+async function isMigrated() {
+  if (!migrated) migrated = !!(await getOrNull(await table('State'), 'state', MIGRATED));
+  return migrated;
+}
+async function setMigrated() {
+  await (await table('State')).upsertEntity({ partitionKey: 'state', rowKey: MIGRATED, at: new Date().toISOString() }, 'Replace');
+  migrated = true;
+  cache.clear();
+}
 
 const isInt = (v) => Number.isInteger(v);
 
@@ -40,18 +54,18 @@ const ADDONS_ON = { channels: true, guests: true };
 // Builds the circle from its row (may be null) plus the defaults.
 // addons: the platform switches (lib/addons.js); channelsAllowed/guestsAllowed are what applies
 // (platform and circle), channelsGranted/guestsGranted only the circle's own switch (operator page).
-function fromRow(id, row, legacyQueue, addons = ADDONS_ON) {
+function fromRow(id, row, addons = ADDONS_ON) {
   const pick = (key, ok, fallback) => (ok(row?.[key]) ? row[key] : fallback);
   const inRange = (key) => (v) => isInt(v) && v >= LIMITS[key][0] && v <= LIMITS[key][1];
   return {
     id,
-    name: typeof row?.name === 'string' && row.name ? row.name : (id === DEFAULT_CIRCLE ? DEFAULT_NAME : id),
+    name: typeof row?.name === 'string' && row.name ? row.name : (id === FIRST_CIRCLE ? FIRST_NAME : id),
     status: row?.status === 'paused' ? 'paused' : 'active',
     maxLength: pick('maxLength', inRange('maxLength'), RULES.maxLength),
     maxPerDay: pick('maxPerDay', inRange('maxPerDay'), RULES.maxPerDay),
     maxWaiting: pick('maxWaiting', inRange('maxWaiting'), RULES.maxWaiting),
-    queueMode: pick('queueMode', (v) => QUEUE_MODES.includes(v), QUEUE_MODES.includes(legacyQueue?.mode) ? legacyQueue.mode : 'order'),
-    gap: pick('gap', (v) => GAP_CHOICES.includes(v), GAP_CHOICES.includes(legacyQueue?.gap) ? legacyQueue.gap : RULES.gapMinutes),
+    queueMode: pick('queueMode', (v) => QUEUE_MODES.includes(v), 'order'),
+    gap: pick('gap', (v) => GAP_CHOICES.includes(v), RULES.gapMinutes),
     appsAllowed: row?.appsAllowed === true,
     channelsGranted: row?.channelsAllowed === true,   // the operator lets the circle have channels (Patch 76)
     channelsAllowed: row?.channelsAllowed === true && addons.channels,   // ... and channels are on at all (Patch 86)
@@ -70,21 +84,16 @@ function fromRow(id, row, legacyQueue, addons = ADDONS_ON) {
   };
 }
 
-// Queue settings of the default circle from before circles existed
-async function legacyQueueSettings() {
-  return getOrNull(await table('State'), 'state', 'queueSettings');
-}
-
 async function readCircle(id) {
   const row = await getOrNull(await table('Circles'), 'circle', id);
-  if (!row && id !== DEFAULT_CIRCLE) return null;
-  const legacy = id === DEFAULT_CIRCLE && !(row && QUEUE_MODES.includes(row.queueMode)) ? await legacyQueueSettings() : null;
-  return fromRow(id, row, legacy, await getAddons());
+  if (!row && (id !== FIRST_CIRCLE || await isMigrated())) return null;
+  return fromRow(id, row, await getAddons());
 }
 
-// The circle, or null if it doesn't exist. The default circle always exists.
+// The circle, or null if it doesn't exist.
 // fresh: skip the cache (after a change, or where it must be exact).
-async function getCircle(id = DEFAULT_CIRCLE, { fresh = false } = {}) {
+async function getCircle(id, { fresh = false } = {}) {
+  if (!id) return null;
   const hit = cache.get(id);
   if (!fresh && hit && Date.now() - hit.at < CACHE_MS) return hit.value;
   const value = await readCircle(id);
@@ -92,7 +101,7 @@ async function getCircle(id = DEFAULT_CIRCLE, { fresh = false } = {}) {
   return value;
 }
 
-// All circles, the default circle first (it is listed even without a row)
+// All circles, oldest first
 async function listCircles() {
   const circles = await table('Circles');
   const rows = [];
@@ -100,12 +109,11 @@ async function listCircles() {
   const list = [];
   const addons = await getAddons();
   for (const row of rows) {
-    const legacy = row.rowKey === DEFAULT_CIRCLE && !QUEUE_MODES.includes(row.queueMode) ? await legacyQueueSettings() : null;
-    list.push(fromRow(row.rowKey, row, legacy, addons));
+    list.push(fromRow(row.rowKey, row, addons));
   }
-  if (!list.some((c) => c.id === DEFAULT_CIRCLE)) list.push(await readCircle(DEFAULT_CIRCLE));
+  if (!list.some((c) => c.id === FIRST_CIRCLE) && !(await isMigrated())) list.push(fromRow(FIRST_CIRCLE, null, addons));
   for (const c of list) cache.set(c.id, { value: c, at: Date.now() });
-  return list.sort((a, b) => (a.id === DEFAULT_CIRCLE ? -1 : b.id === DEFAULT_CIRCLE ? 1 : String(a.createdAt).localeCompare(String(b.createdAt))));
+  return list.sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')));
 }
 
 // Checks the given values. Returns { values } with only the keys that were given, or { error } (German, for the pages).
@@ -198,7 +206,7 @@ function validateCountdown(rawLabel, rawDate, now = new Date()) {
 async function saveCircle(id, patch) {
   const circles = await table('Circles');
   const existing = await getOrNull(circles, 'circle', id);
-  if (!existing && id !== DEFAULT_CIRCLE) return { error: 'Diesen Circle gibt es nicht.' };
+  if (!existing && (id !== FIRST_CIRCLE || await isMigrated())) return { error: 'Diesen Circle gibt es nicht.' };
   const { values, error } = validate(patch ?? {}, { maxLength: fromRow(id, existing).maxLength });
   if (error) return { error };
   const entity = { partitionKey: 'circle', rowKey: id, ...values };
@@ -225,9 +233,8 @@ async function createCircle(patch) {
   throw new Error('No free circle ID');
 }
 
-// Deletes the circle's row (the caller checks that the circle is empty). Never the default circle.
+// Deletes the circle's row (the caller checks that it may go and clears what belongs to it)
 async function deleteCircleRow(id) {
-  if (id === DEFAULT_CIRCLE) throw new Error('The default circle cannot be deleted');
   try {
     await (await table('Circles')).deleteEntity('circle', id);
   } catch (err) {
@@ -241,31 +248,19 @@ async function deleteCircleRow(id) {
 const IDENTITY = ['name', 'tag', 'color', 'status', 'welcomeText', 'channelsAllowed', 'guestsAllowed', 'createdAt', 'modTokenHash', 'modTokenAt'];
 
 // Rules, queue settings and the app switch back to the defaults (used by "Circle zurücksetzen").
-// The identity stays; a row with nothing else left is deleted.
+// The identity stays, and so does the row: without it the circle would be gone.
 async function resetCircle(id) {
   const circles = await table('Circles');
   const row = await getOrNull(circles, 'circle', id);
   const keep = Object.fromEntries(IDENTITY.filter((k) => row?.[k] !== undefined).map((k) => [k, row[k]]));
-  if (Object.keys(keep).length) {
-    await circles.upsertEntity({ partitionKey: 'circle', rowKey: id, ...keep }, 'Replace');
-  } else if (row) {
-    try {
-      await circles.deleteEntity('circle', id);
-    } catch (err) {
-      if (err.statusCode !== 404) throw err;
-    }
-  }
+  if (row) await circles.upsertEntity({ partitionKey: 'circle', rowKey: id, ...keep }, 'Replace');
   cache.delete(id);
 }
 
-// App and Home Assistant may join the circle with a PIN: the circle's own switch (moderator or
-// operator page), for the default circle also the app setting APPS_ALLOWED=true (until Patch 70)
-const appsAllowed = (circle) => circle.appsAllowed || (circle.id === DEFAULT_CIRCLE && process.env.APPS_ALLOWED === 'true');
-
 // Forgets every cached circle (tests; a fresh instance starts empty anyway)
-const clearCache = () => cache.clear();
+const clearCache = () => { cache.clear(); migrated = false; };
 
 module.exports = {
-  DEFAULT_CIRCLE, QUEUE_MODES, GAP_CHOICES, LIMITS, clearCache,
-  circleOf, getCircle, listCircles, saveCircle, resetCircle, validate, validateCountdown, appsAllowed, createCircle, deleteCircleRow,
+  FIRST_CIRCLE, FIRST_NAME, QUEUE_MODES, GAP_CHOICES, LIMITS, clearCache, isMigrated, setMigrated,
+  circleOf, getCircle, listCircles, saveCircle, resetCircle, validate, validateCountdown, createCircle, deleteCircleRow,
 };

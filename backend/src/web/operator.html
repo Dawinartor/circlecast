@@ -156,6 +156,8 @@ button.icon.danger:hover{color:var(--err);border-color:var(--err)}
 .verstag{font:600 12px/1.6 ui-monospace,monospace;padding:0 7px;border-radius:6px;border:1px solid var(--line2);background:transparent;color:var(--soft);min-height:0;cursor:pointer}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--card);border:1px solid var(--line2);border-radius:99px;padding:8px 16px;z-index:5;box-shadow:0 4px 16px rgba(0,0,0,.4)}
 .login{max-width:420px;margin:60px auto}
+details.danger{border-color:var(--err)}
+details.danger summary{padding:14px 20px;cursor:pointer;font-weight:600;color:var(--err)}
 </style></head><body>
 
 <header><div class="head">
@@ -281,15 +283,41 @@ button.icon.danger:hover{color:var(--err);border-color:var(--err)}
   <h2>Regeln für alle</h2>
   <div class="card pad stack">
     <div class="soft" id="globalRules"></div>
-    <div class="meta" id="appsSettingNote"></div>
+    <div class="meta">App und Home Assistant erlaubst du pro Circle (Circles → Bearbeiten).</div>
   </div>
 
   <h2>Aufräumen</h2>
   <div class="card pad stack">
     <div class="row"><span class="meta grow">Läuft täglich um 6:30: alte Nachrichten, abgelaufene PINs, Geräte nach 60 Tagen ohne Verbindung.</span><button class="ghost" id="cleanup">Jetzt aufräumen</button></div>
     <div id="cleanupMsg" class="msg hidden"></div>
-    <div class="meta" id="legacyNote"></div>
   </div>
+
+  <!-- Once (Patch 90): the first circle becomes a circle like any other; gone when done -->
+  <div id="migrateBox" class="hidden stack">
+    <h2>Umstellung des ersten Circles</h2>
+    <div class="card pad stack">
+      <div class="meta">Einmalig nach dem Update: Danach ist dein erster Circle ein ganz normaler Circle und lässt sich auch löschen. „Prüfen“ zählt nur und ändert nichts.</div>
+      <div class="row"><button class="ghost" id="migrateCheck">Prüfen</button><button class="amber" id="migrateRun" disabled>Jetzt umstellen</button></div>
+      <div id="migrateMsg" class="msg hidden"></div>
+    </div>
+  </div>
+
+  <!-- Folded: deleting a circle together with its devices (Patch 90) -->
+  <details class="card danger" id="devSystem">
+    <summary>Entwickler</summary>
+    <div class="pad stack">
+      <b>Circle mit allen Geräten löschen</b>
+      <div class="meta">Pager, die online sind, setzen sich zurück und zeigen den Setup-QR-Code. App und Home Assistant verlieren den Zugang. Das lässt sich nicht rückgängig machen.</div>
+      <div class="row"><label class="field">Circle<select id="forceCircle"></select></label><button class="ghost" id="forceCheck" style="align-self:flex-end">Prüfen</button></div>
+      <div id="forceBox" class="stack hidden">
+        <div class="soft" id="forceCounts"></div>
+        <div class="meta warn hidden" id="forceOperator"></div>
+        <label class="field"><span id="forceLabel"></span><input id="forceWord" autocomplete="off"></label>
+        <div class="row"><button class="ghost danger" id="forceRun" disabled>Endgültig löschen</button></div>
+      </div>
+      <div id="forceMsg" class="msg hidden"></div>
+    </div>
+  </details>
 
   <h2>Sitzung</h2>
   <div class="card pad row"><span class="meta grow">Der Function Key bleibt in diesem Browser gespeichert, bis du dich abmeldest. Die Moderator-Ansicht („Moderieren“) nutzt ihn auch.</span><button class="ghost" id="logout">Abmelden</button></div>
@@ -555,8 +583,7 @@ function renderOverview() {
     if (d.enabled === false) items.push([d.deviceId + ' ist im IoT Hub gesperrt', 'circles']);
   }
   if (data.release && rollout && !items.some(([, t]) => t === 'firmware')) items.push([rollout + ' Pager warten auf „Update verteilen“', 'firmware']);
-  const inner = circleById('inner');
-  if (inner && inner.appsBySetting && inner.appsSwitch) items.push(['APPS_ALLOWED kann aus den App-Einstellungen raus: der Schalter am Heimat-Circle ist an', 'system']);
+  if (data.migrationPending) items.push(['Einmalige Umstellung des ersten Circles ausführen', 'system']);
   const box = $('attention');
   box.replaceChildren();
   if (!items.length) return;
@@ -699,7 +726,7 @@ function circleCard(c, editing) {
   right.push(el('span', 'meta', c.devices ? c.online + '/' + c.devices + ' online' : 'keine Geräte'));
   const { box: card, body } = foldable('card stack circle-card', 'c:' + c.id, [name], right);
   if (editing) card.toggleAttribute('data-unfolded', true);
-  const facts = [c.id === 'inner' ? 'Heimat-Circle' : null, c.status === 'paused' ? 'pausiert' : 'aktiv', c.appsAllowed ? 'App und HA erlaubt' : null,
+  const facts = [c.status === 'paused' ? 'pausiert' : 'aktiv', c.appsAllowed ? 'App und HA erlaubt' : null,
     // Channels (Patch 78b): the moderator runs them, the operator only allows them
     c.channelsAllowed ? 'Kanäle ' + c.channels.active + '/' + c.channels.total : null].filter(Boolean).join(' · ');
   body.append(el('div', 'soft', c.online + ' von ' + c.devices + ' Geräten online' + (c.listeners ? ' · ' + c.listeners + ' lesen mit' : '') + (c.guests ? ' · ' + c.guests + (c.guests === 1 ? ' Gäste-Link' : ' Gäste-Links') : '') + ' · heute ' + c.sentToday + ' gesendet · ' + c.waiting + ' wartend · zuletzt ' + (c.lastActivity ? when(c.lastActivity) : '–')));
@@ -721,13 +748,12 @@ function circleCard(c, editing) {
   actions.append(mod, edit, link);
   if (c.guestsAllowed) actions.append(guest);   // add-on (Patch 86)
   actions.append(add, pause);
-  if (c.id !== 'inner') {
-    const del = el('button', 'small ghost danger', 'Löschen');
-    del.disabled = c.devices > 0 || c.waiting > 0;
-    del.title = del.disabled ? 'Nur leere Circles lassen sich löschen' : '';
-    del.addEventListener('click', () => deleteCircle(c, del));
-    actions.append(del);
-  }
+  const del = el('button', 'small ghost danger', 'Löschen');
+  const last = data.circles.length === 1;
+  del.disabled = last || c.devices > 0 || c.waiting > 0;
+  del.title = last ? 'Der letzte Circle lässt sich nicht löschen' : del.disabled ? 'Nur leere Circles lassen sich löschen' : '';
+  del.addEventListener('click', () => deleteCircle(c, del));
+  actions.append(del);
   body.append(actions);
   body.append(el('div', 'linkbox hidden'));
 
@@ -743,9 +769,8 @@ function circleCard(c, editing) {
     palette(pal, color, usedColors(c.id), (col) => { color = col; });
     const l3 = el('div', 'field', 'Farbe'); l3.append(pal);
     if (c.color && color !== c.color) l3.append(el('span', 'meta', 'Die bisherige Farbe gibt es so nicht mehr, beim Speichern wird die nächstliegende genommen.'));
-    const apps = el('input'); apps.type = 'checkbox'; apps.className = 'switch'; apps.checked = c.appsSwitch; apps.disabled = c.appsBySetting;
+    const apps = el('input'); apps.type = 'checkbox'; apps.className = 'switch'; apps.checked = c.appsAllowed;
     const l4 = el('label', 'field', 'App und Home Assistant erlauben'); l4.append(apps);
-    if (c.appsBySetting) l4.append(el('span', 'meta', 'Fest an über die App-Einstellung APPS_ALLOWED'));
     // First message of every newly paired device (Patch 73); empty: none
     const welcomeIn = el('textarea'); welcomeIn.value = c.welcomeText || ''; welcomeIn.rows = 2; welcomeIn.placeholder = 'keine';
     const l5 = el('label', 'field', 'Willkommensnachricht (höchstens ' + c.rules.maxLength + ' Zeichen)'); l5.append(welcomeIn);
@@ -755,8 +780,7 @@ function circleCard(c, editing) {
     const msg = el('div', 'msg hidden');
     save.addEventListener('click', async () => {
       save.disabled = true;
-      const patch = { circleId: c.id, name: nameIn.value, tag: tagIn.value, color, welcomeText: welcomeIn.value };
-      if (!c.appsBySetting) patch.appsAllowed = apps.checked;
+      const patch = { circleId: c.id, name: nameIn.value, tag: tagIn.value, color, welcomeText: welcomeIn.value, appsAllowed: apps.checked };
       const { res, body } = await api('circle-update', patch);
       save.disabled = false;
       msg.className = 'msg ' + (res.ok ? 'ok' : 'bad'); msg.textContent = res.ok ? 'Gespeichert.' : body.error || 'Speichern fehlgeschlagen.';
@@ -1151,14 +1175,8 @@ function renderSystem() {
   const r = data.rules;
   $('globalRules').textContent = 'Nachtruhe ' + (r.quietFrom === r.quietUntil ? 'aus' : r.quietFrom + '–' + r.quietUntil + ' Uhr') + ' · Aufbewahrung ' + r.retentionDays + ' Tage · Vorgabe für neue Circles: '
     + r.maxPerDay + ' pro Tag, ' + r.maxWaiting + ' wartend, max. ' + r.maxLength + ' Zeichen, Abstand ' + r.gapMinutes + ' Min. (App-Einstellungen der Function App)';
-  const inner = circleById('inner');
-  $('appsSettingNote').textContent = inner && inner.appsBySetting
-    ? 'APPS_ALLOWED ist gesetzt und erlaubt App und Home Assistant im Heimat-Circle fest. Seit es den Schalter pro Circle gibt, kann die Einstellung weg: erst den Schalter am Heimat-Circle einschalten, dann APPS_ALLOWED löschen.'
-    : 'App und Home Assistant erlaubst du pro Circle (Circles → Bearbeiten).';
-  const legacy = data.legacyMessages || 0;
-  $('legacyNote').textContent = legacy
-    ? 'Alte Nachrichten-Partition (vor Patch 72a): noch ' + legacy + (legacy === 1 ? ' Zeile' : ' Zeilen') + ', wartende zieht das Aufräumen um, der Rest läuft nach 14 Tagen aus.'
-    : 'Alte Nachrichten-Partition (vor Patch 72a): leer.';
+  show('migrateBox', !!data.migrationPending);
+  renderForce();
   updateAnnounce();
 }
 
@@ -1189,6 +1207,63 @@ async function cleanup() {
   if (!res.ok) { message('cleanupMsg', body.error || 'Aufräumen fehlgeschlagen.', false); return; }
   const n = (v) => (v == null ? '–' : v);
   message('cleanupMsg', 'Gelöscht: ' + n(body.messages) + ' Nachrichten, ' + n(body.pairings) + ' PINs, ' + n(body.devices) + ' Geräte, ' + n(body.throttle) + ' Zähler.', true);
+}
+
+// The first circle becomes a normal one (Patch 90): count first, then once for real
+function migrateText(b) {
+  if (b.done && !b.run) return 'Schon erledigt.';
+  const parts = [b.devices + (b.devices === 1 ? ' Gerät' : ' Geräte') + ' ohne Zuordnung'];
+  if (b.flags) parts.push(b.flags + '× altes „liest alles mit“');
+  if (b.queue) parts.push('Reihenfolge und Abstand der Warteschlange');
+  if (b.apps) parts.push('App-Schalter');
+  if (b.circle) parts.push('Eintrag des Circles selbst');
+  return (b.run ? 'Umgestellt: ' : 'Das wird umgestellt: ') + parts.join(', ') + '.';
+}
+async function migrate(run) {
+  if (run && !confirm('Den ersten Circle jetzt umstellen?\n\nGeräte, Nachrichten und Einstellungen bleiben, wie sie sind.')) return;
+  $('migrateCheck').disabled = $('migrateRun').disabled = true;
+  const { res, body } = await api('migrate-inner', run ? { run: true } : {});
+  $('migrateCheck').disabled = false;
+  message('migrateMsg', res.ok ? migrateText(body) : body.error || 'Umstellung fehlgeschlagen.', res.ok);
+  $('migrateRun').disabled = !res.ok || body.done;
+  if (run && res.ok) { toast(migrateText(body)); load(); }
+}
+
+// A circle with everything in it (Patch 90): what would go, then only with its tag typed in
+let forced = null;   // { id, word } as checked last
+function forceReset() { forced = null; $('forceWord').value = ''; $('forceRun').disabled = true; show('forceBox', false); }
+function renderForce() {
+  const sel = $('forceCircle');
+  const chosen = sel.value;
+  sel.replaceChildren(...data.circles.map((c) => { const o = el('option', null, c.name + (c.tag ? ' (' + c.tag + ')' : '')); o.value = c.id; return o; }));
+  if (chosen && circleById(chosen)) sel.value = chosen; else forceReset();
+}
+async function forceCheck() {
+  forceReset(); show('forceMsg', false);
+  const id = $('forceCircle').value;
+  $('forceCheck').disabled = true;
+  const { res, body } = await api('circle-delete-force', { circleId: id });
+  $('forceCheck').disabled = false;
+  if (!res.ok) { message('forceMsg', body.error || 'Prüfen fehlgeschlagen.', false); return; }
+  if ($('forceCircle').value !== id) return;   // another one was chosen meanwhile
+  const n = body.counts;
+  forced = { id, word: body.word };
+  $('forceCounts').textContent = '„' + body.name + '“: ' + [n.pagers + ' Pager', n.apps + (n.apps === 1 ? ' App' : ' Apps'), n.ha + ' Home Assistant'].join(', ') + ' werden entfernt. '
+    + n.waiting + ' wartende Nachrichten, ' + n.channels + ' Kanäle und ' + n.guests + ' Gäste-Links gehen mit. ' + n.listeners + ' Gerät(e) aus anderen Circles lesen danach nicht mehr mit.';
+  $('forceOperator').textContent = 'Achtung: Darunter ist ein Betreiber-Pager.';
+  show('forceOperator', n.operatorPagers > 0);
+  $('forceLabel').textContent = 'Zum Bestätigen „' + body.word + '“ eintippen';
+  show('forceBox', true);
+}
+const forceTyped = () => !!forced && $('forceWord').value.trim().toUpperCase() === forced.word.toUpperCase();
+async function forceRun() {
+  if (!forceTyped()) return;
+  const { id } = forced;
+  $('forceRun').disabled = true;
+  const { res, body } = await api('circle-delete-force', { circleId: id, confirm: $('forceWord').value });
+  message('forceMsg', res.ok ? 'Circle gelöscht, ' + body.devices + ' Gerät(e) entfernt, davon ' + body.reset + ' Pager aus der Ferne zurückgesetzt.' : body.error || 'Löschen fehlgeschlagen.', res.ok);
+  if (res.ok) forceReset(); else $('forceRun').disabled = false;
+  load();
 }
 
 // ---------- Add-Ons (Patch 86) ----------
@@ -1332,6 +1407,12 @@ $('devHide').addEventListener('click', () => { setDev(false); toast('Entwickler-
 $('announceText').addEventListener('input', updateAnnounce);
 $('announce').addEventListener('click', announce);
 $('cleanup').addEventListener('click', cleanup);
+$('migrateCheck').addEventListener('click', () => migrate(false));
+$('migrateRun').addEventListener('click', () => migrate(true));
+$('forceCheck').addEventListener('click', forceCheck);
+$('forceCircle').addEventListener('change', () => { forceReset(); show('forceMsg', false); });
+$('forceWord').addEventListener('input', () => { $('forceRun').disabled = !forceTyped(); });
+$('forceRun').addEventListener('click', forceRun);
 $('logout').addEventListener('click', () => logout());
 CircleLayout.loadEmojis(updateAnnounce);
 CircleLayout.emojiPicker($('announceText'), updateAnnounce, { admin: true });

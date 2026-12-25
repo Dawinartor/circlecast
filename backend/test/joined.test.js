@@ -76,9 +76,3 @@ test('status: "*" is one entry "Alle Circles"; Home Assistant gets the same', as
   assert.equal(d.joinedAt, '2026-12-03T08:00:00.000Z', 'row from before Patch 80: pairing time');
   assert.deepEqual(d.listens, [{ id: '*', name: 'Alle Circles', tag: '', color: '', since: new Date(NOON).toISOString() }]);
 });
-
-test('status: the old allCircles flag shows as "Alle Circles" without a date', async () => {
-  const headers = tokenDevice('app-st0003', 'app', 'c-ooc', { allCircles: true });
-  const d = (await status(headers)).device;
-  assert.deepEqual(d.listens, [{ id: '*', name: 'Alle Circles', tag: '', color: '', since: null }]);
-});

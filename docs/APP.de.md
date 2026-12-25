@@ -8,7 +8,7 @@ Sie ist eine Web-App (PWA), die die Function App selbst unter `/api/app/start` a
 
 ## Einmal einrichten
 
-1. **Apps erlauben** in den App-Einstellungen der Function App: `APPS_ALLOWED` = `true` (siehe [SETUP](SETUP.de.md), Abschnitt 8). Ohne diese Einstellung kann niemand mit der App beitreten.
+1. **Apps erlauben** für den Circle: Betreiber-Seite → *Circles* → *Bearbeiten* → *App und Home Assistant erlauben*, oder der Schalter auf der Moderator-Seite. Ohne ihn kann niemand mit der App beitreten.
 2. **Mitteilungen (optional, empfohlen):** einmal ein Schlüsselpaar erzeugen, auf einem beliebigen Rechner mit Node:
    ```bash
    npx web-push generate-vapid-keys

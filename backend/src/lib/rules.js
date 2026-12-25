@@ -105,9 +105,10 @@ async function verifySender(deviceId, token) {
 // its own count; the limit reset is the home circle's.
 async function sentTodayCount(deviceId, { circleId } = {}) {
   const { listMessages } = require('./messages');   // here: messages.js needs circles.js, which needs this file
+  const { circleOf } = require('./circles');
   const { day } = berlinParts();
   const device = await getOrNull(await table('Devices'), 'device', deviceId);
-  const home = device?.circleId || 'inner';
+  const home = circleOf(device);
   const circle = circleId || home;
   const rows = await listMessages({
     circleIds: [circle], from: deviceId, day, statusNot: 'cancelled', createdAfter: circle === home ? device?.limitResetAt : undefined,

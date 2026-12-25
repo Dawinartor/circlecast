@@ -18,7 +18,7 @@
 const { Message } = require('azure-iothub/dist/common-core/message');
 const { table, registry, iotClient } = require('./clients');
 const { queryTwins, cached } = require('./twins');
-const { DEFAULT_CIRCLE, circleOf, getCircle } = require('./circles');
+const { circleOf, getCircle } = require('./circles');
 const iotUsage = require('./iot-usage');
 const { mapLimit } = require('./concurrency');
 const { saveLatest, saveChannelLatest } = require('./latest');
@@ -290,7 +290,7 @@ const appCircle = (payload, circle, listener) => (listener ? { ...payload, circl
 // pagers within a higher protection hold it, dispatch delivers it later (deliverHeld).
 // With appPayload also a nudge to linked Home Assistant (Patch 80): keep the announcement in
 // State "announce-<circleId>" before calling this, so Home Assistant finds it.
-async function deliverToAll(payloadFor, context, { circleId = DEFAULT_CIRCLE, expiresInMs, appPayload, msg } = {}) {
+async function deliverToAll(payloadFor, context, { circleId, expiresInMs, appPayload, msg } = {}) {
   const { members, listeners } = await recipientsFor(circleId);
   const own = members.filter(isPager).map((d) => d.rowKey);
   const ownIds = new Set(own);

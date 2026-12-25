@@ -1,6 +1,8 @@
 // Daily cleanup at 06:30 Europe/Berlin, before quiet hours end:
 //   Devices   pagers offline (apps / Home Assistant not seen) for more than DEVICE_OFFLINE_DAYS are removed, like "Entfernen"
 //   Guests    guest send links past their expiresAt (lib/guests.js); their waiting messages stay
+//   IoT Hub   devices without a row in Devices (they belong to no circle), once two runs at least
+//             ORPHAN_WAIT_HOURS apart have found them
 //   Copies    State "send-<sendId>" of a message into several circles (Patch 88) older than RETENTION_DAYS
 //   Pairings  PINs past their 15 minutes, redeemed or not (a redeemed pager is in Devices)
 //   Throttle  failed-PIN and moderator-link counters whose minute is long over, IoT usage counters older than a week
@@ -14,19 +16,20 @@
 const { removeLegacy } = require('../lib/channels');
 const { app } = require('@azure/functions');
 const { odata } = require('@azure/data-tables');
-const { table, registry, deleteWhere } = require('../lib/clients');
+const { table, registry, getOrNull, deleteWhere } = require('../lib/clients');
 const { queryTwins } = require('../lib/twins');
 const { pairedDeviceIds } = require('../lib/delivery');
 const iotUsage = require('../lib/iot-usage');
 const { beat } = require('../lib/heartbeat');
-const { removeDevice } = require('../lib/devices');
+const { removeDevice, unpairDevices } = require('../lib/devices');
 const { RULES, quietTwin, berlinParts, retentionCutoff, messageTime } = require('../lib/rules');
-const { moveLegacyWaiting } = require('../lib/messages');
 const { deleteExpiredGuests } = require('../lib/guests');
 const { deleteOldSendStates } = require('../lib/send-targets');
 
 const DAY_MS = 24 * 60 * 60_000;
 const DEVICE_OFFLINE_DAYS = 60;
+const ORPHAN_WAIT_HOURS = 20;
+const ORPHANS = 'hub-orphans';   // State row: { ids: JSON { <deviceId>: first seen (ISO) } }
 const THROTTLE_KEEP_MS = 60 * 60_000;
 const IOT_USAGE_KEEP_DAYS = 7;   // per-circle IoT counters (lib/iot-usage.js)
 const CLEANUP_HOUR = 6;   // Europe/Berlin, the timer fires at :30
@@ -69,6 +72,43 @@ async function removeOfflineDevices(context) {
     } catch (err) {
       context.error(`Cleanup: could not remove ${d.deviceId}: ${err.message}`);
     }
+  }
+  return removed;
+}
+
+// Devices that only exist in IoT Hub, without a row: test devices, leftovers of an interrupted
+// removal. Until Patch 90 the operator cleared them by resetting the circle "inner". Between
+// creating a device in IoT Hub and writing its row there is a moment while pairing, so one is
+// removed only if an earlier run has seen it too. Without any row at all nothing is removed.
+async function removeHubOrphans(context, now = Date.now()) {
+  const { responseBody: hubDevices } = await registry.list();
+  const known = new Set();
+  for await (const d of (await table('Devices')).listEntities({ queryOptions: { filter: "PartitionKey eq 'device'" } })) known.add(d.rowKey);
+  if (!known.size) return 0;
+  const state = await table('State');
+  let seen = {};
+  try { seen = JSON.parse((await getOrNull(state, 'state', ORPHANS))?.ids || '{}'); } catch {}
+  const next = {};
+  const due = [];
+  for (const d of hubDevices.filter((x) => !known.has(x.deviceId))) {
+    const first = Date.parse(seen[d.deviceId]);
+    if (Number.isFinite(first) && now - first >= ORPHAN_WAIT_HOURS * 60 * 60_000) due.push(d);
+    else next[d.deviceId] = Number.isFinite(first) ? seen[d.deviceId] : new Date(now).toISOString();
+  }
+  await unpairDevices(due.filter((d) => d.connectionState === 'Connected').map((d) => d.deviceId), context);
+  let removed = 0;
+  for (const d of due) {
+    try {
+      await removeDevice(d.deviceId);
+      removed++;
+      context.log(`Cleanup: removed ${d.deviceId} from IoT Hub, it had no row in Devices`);
+    } catch (err) {
+      next[d.deviceId] = seen[d.deviceId];
+      context.error(`Cleanup: could not remove ${d.deviceId}: ${err.message}`);
+    }
+  }
+  if (Object.keys(next).length || Object.keys(seen).length) {
+    await state.upsertEntity({ partitionKey: 'state', rowKey: ORPHANS, ids: JSON.stringify(next) }, 'Replace');
   }
   return removed;
 }
@@ -144,18 +184,17 @@ async function runCleanup(context) {
       await deleteWhere('Throttle', odata`PartitionKey eq 'mod' and RowKey lt ${throttleBefore}`) +
       await deleteWhere('Throttle', odata`PartitionKey eq ${iotUsage.PARTITION} and RowKey lt ${iotUsage.utcDay(new Date(now - IOT_USAGE_KEEP_DAYS * 86_400_000))}`), context),
     // Row keys start with the time in ms ("1764488400000-a1b2c3"), so they compare like times
-    // In every partition (one per circle since Patch 72a, plus the old "msg")
+    // In every partition (one per circle, also of circles that were deleted meanwhile)
     messages: await step('Messages', () => deleteWhere('Messages',
       odata`RowKey lt ${String(retentionCutoff())} and status ne 'queued' and status ne 'parked'`), context),
     twins: await step('Twins', () => cleanTwins(context), context),
   };
-  // Patch 72a: waiting messages of the old partition to their circle; newest-message pointers
-  // past the retention. Logged on their own line, the workbook reads "Cleanup done".
+  // Each logged on its own line, the workbook reads "Cleanup done"
+  await step('IoT Hub (without a row)', () => removeHubOrphans(context, now), context);
   const guests = await step('Devices (guests)', () => deleteExpiredGuests(now), context);
   if (guests) context.log(`Cleanup deleted ${guests} expired guest link(s)`);
-  const moved = await step('Messages (move)', () => moveLegacyWaiting(), context);
   const pointers = await step('State (latest)', () => deleteOldLatest(), context);
-  if (moved || pointers) context.log(`Cleanup moved ${moved ?? 'failed'} waiting message(s) from the old partition, deleted ${pointers ?? 'failed'} newest-message pointer(s)`);
+  if (pointers) context.log(`Cleanup deleted ${pointers} newest-message pointer(s)`);
   // Patch 88: which devices got a copy, once the copies are past the retention. A copy that is
   // still parked after that would reach a device that already got another one: rare, accepted.
   const sends = await step('State (copies)', () => deleteOldSendStates(retentionCutoff()), context);

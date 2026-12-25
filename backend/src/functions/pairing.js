@@ -1,5 +1,5 @@
 // POST /api/pairing  (admin only, protected by the function key)
-// Body: {} or { circleId }  (default circle "inner")
+// Body: { circleId }
 // Creates a 6-digit PIN for the circle, valid for 15 minutes (lib/pins.js). The device joins
 // that circle when it redeems the PIN (claim.js); nothing is created before that.
 // GET /api/pairing/{pin}  (admin only): {used, expired, deviceId, type}. The admin page asks every
@@ -8,7 +8,7 @@
 // (pairing, pairing-status), there limited to the circle.
 const { app } = require('@azure/functions');
 const { table, getOrNull } = require('../lib/clients');
-const { DEFAULT_CIRCLE, getCircle } = require('../lib/circles');
+const { getCircle } = require('../lib/circles');
 const { createPin } = require('../lib/pins');
 
 app.http('pairing', {
@@ -17,8 +17,9 @@ app.http('pairing', {
   route: 'pairing',
   handler: async (request, context) => {
     const body = await request.json().catch(() => ({}));
-    const circleId = /^[a-z0-9-]{1,40}$/.test(String(body.circleId ?? '')) ? body.circleId : DEFAULT_CIRCLE;
-    if (!(await getCircle(circleId))) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
+    const circleId = String(body.circleId ?? '');
+    if (!circleId) return { status: 400, jsonBody: { error: 'Bitte einen Circle wählen.' } };
+    if (!/^[a-z0-9-]{1,40}$/.test(circleId) || !(await getCircle(circleId, { fresh: true }))) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
     const result = await createPin(circleId);
     context.log(`PIN created for ${result.deviceId} in circle ${circleId}, valid until ${result.expiresAt}`);
     return { jsonBody: result };

@@ -3,6 +3,7 @@
 const { table, registry, iotClient, getOrNull } = require('./clients');
 const { listMessages, updateMessage, WAITING } = require('./messages');
 const { removeDeviceMemberships } = require('./memberships');
+const { circleOf } = require('./circles');
 
 // Creates the device in IoT Hub. If it already exists (e.g. on a retry), just reads it.
 // Pagers at pairing (claim.js), Home Assistant when it links up (POST /api/device/iot, Patch 80).
@@ -79,7 +80,7 @@ async function removeDevice(deviceId) {
   await removeDeviceMemberships(deviceId);
 
   // Without a row (already gone): look in every partition
-  const waiting = await listMessages({ circleIds: row ? [row.circleId || 'inner'] : null, status: WAITING, from: deviceId });
+  const waiting = await listMessages({ circleIds: row ? [circleOf(row)] : null, status: WAITING, from: deviceId });
   let cancelled = 0;
   for (const m of waiting) {
     try {

@@ -21,13 +21,13 @@ async function act(name, { circleId = 'inner', role = 'operator', body = {} } = 
 
 const ids = (env) => env.t('Devices').all().map((d) => d.rowKey).sort();
 
-test('reset of the default circle keeps the pagers of other circles (Patch 71b)', async () => {
+test('operator reset keeps the pagers of other circles and leftovers in IoT Hub (Patch 71b, 90)', async () => {
   const { res } = await act('reset', { body: { scope: 'pagers', confirm: 'ENTFERNEN' } });
   assert.equal(res.status, 200);
-  assert.equal(res.jsonBody.pagers, 3, 'pager-a1, app-a2 and the leftover');
+  assert.equal(res.jsonBody.pagers, 2, 'pager-a1 and app-a2');
   assert.deepEqual(ids(env), ['pager-b1']);
   assert.ok(env.iot.devices.has('pager-b1'), 'OOC pager still in IoT Hub');
-  assert.ok(!env.iot.devices.has('pager-old'), 'leftover without a row removed');
+  assert.ok(env.iot.devices.has('pager-old'), 'a leftover without a row is up to the cleanup');
   assert.deepEqual(env.iot.methods.map((m) => m.deviceId), ['pager-a1'], 'only the own online pager is reset remotely');
 });
 
@@ -102,7 +102,9 @@ test('remove: device of another circle is "not found" for a moderator', async ()
 });
 
 test('overview shows only the own devices; other circles\' listeners only as a number', async () => {
-  env.addDevice('pager-op', { connected: true, allCircles: true });   // operator pager in inner, old flag = listens everywhere
+  env.addDevice('pager-op', { connected: true });   // lives in inner, listens everywhere
+  env.t('Memberships').put({ partitionKey: '*', rowKey: 'pager-op', role: 'listen' });
+  require(src('lib/memberships')).clearCache();
   for (const role of ['moderator', 'operator']) {
     const { res } = await act('overview', { circleId: 'c-ooc', role });
     assert.deepEqual(res.jsonBody.devices.map((d) => d.deviceId), ['pager-b1']);

@@ -53,7 +53,5 @@ test('operator view lists circles, devices and today\'s IoT usage', async () => 
   const body = res.jsonBody ?? res;
   assert.ok(JSON.stringify(body).includes('pager-b1'));
   assert.ok(JSON.stringify(body).includes('Only One Coffee'));
-  assert.equal(body.legacyMessages, 0);
-  env.addMessage({ rowKey: `${NOW}-old`, from: 'p', legacy: true });
-  assert.equal((await operator.view({ query: new URLSearchParams(), context: context() })).jsonBody.legacyMessages, 1);
+  assert.equal(body.migrationPending, true);
 });

@@ -10,7 +10,9 @@ beforeEach(() => {
   delete process.env.TWIN_ONLY;
   env.addCircle('c-ooc', { name: 'Only One Coffee', tag: 'OOC', color: '#1D9E75' });
   env.addDevice('pager-a1', { connected: true, firmware: 'v0.6.0' });
-  env.addDevice('pager-op', { connected: true, allCircles: true, firmware: 'v0.5.1' });   // operator pager in inner
+  env.addDevice('pager-op', { connected: true, firmware: 'v0.5.1' });
+  env.t('Memberships').put({ partitionKey: '*', rowKey: 'pager-op', role: 'listen' });
+  require(src('lib/memberships')).clearCache();   // operator pager in inner
   env.addDevice('pager-b1', { circleId: 'c-ooc', connected: true, firmware: 'v0.6.0' });
   env.addDevice('ha-b2', { type: 'ha', circleId: 'c-ooc' });
 });

@@ -60,7 +60,7 @@ async function listGuests(circleId, now = Date.now()) {
 async function revokeGuest(circleId, deviceId) {
   const devices = await table('Devices');
   const row = deviceId ? await getOrNull(devices, 'device', String(deviceId)) : null;
-  if (!isGuest(row) || (row.circleId || 'inner') !== circleId) return false;
+  if (!isGuest(row) || row.circleId !== circleId) return false;
   try {
     await devices.deleteEntity('device', row.rowKey);
   } catch (err) {

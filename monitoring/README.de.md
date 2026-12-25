@@ -89,7 +89,7 @@ node scripts/iot-cost-test.mjs <deviceId> restore # danach: wieder die echte let
 - Der erste Lauf sichert die echte letzte Nachricht des Pagers (ein Twin-Lesen) und wartet 60 s, damit dieses Lesen außerhalb des Messfensters liegt.
 - Jeder Lauf gibt sein Zeitfenster und einen `az monitor metrics list`-Befehl aus. Pro Fenster vergleichen: **Total number of messages used** (`dailyMessageQuotaUsed`, Differenz des Maximums), **C2D messages delivered** (`c2d.commands.egress.complete.success`), **Successful twin updates from back end** (`c2d.twin.update.success`) und **Successful twin reads from devices** (`d2c.twin.read.success`, sollte 0 bleiben). Der Tab „Betrieb“ im Workbook zeigt dieselben Metriken.
 - Lauf 1 + Lauf 3 = was eine Nachricht heute pro Pager kostet. Lauf 3 allein = die Kosten bei Zustellung nur über den Twin (App-Einstellung `TWIN_ONLY`, ab Firmware v0.6.0), das spart also etwa Lauf 1. Lauf 3 minus Lauf 2 zeigt, ob die Benachrichtigung an einen verbundenen Pager extra zählt; liegt sie bei etwa 0, kostet eine Nachricht eine Einheit pro Pager statt zwei.
-- `restore` schickt die gesicherte Nachricht mit neuer ID noch einmal (der Pager zeigt sie als neueste, ihre 14 Tage beginnen neu).
+- `restore` schickt die gesicherte Nachricht mit neuer ID noch einmal (der Pager zeigt sie als neueste, ihre Aufbewahrungsfrist beginnt neu).
 
 ## Workbook
 

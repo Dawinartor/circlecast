@@ -21,7 +21,7 @@ const { queryTwins, cached } = require('./twins');
 const { checkText, RULES, berlinParts, isQuiet, sentTodayCount, retentionCutoff } = require('./rules');
 const queueLib = require('./queue');
 const { runHealthChecks } = require('./health-checks');
-const { DEFAULT_CIRCLE, circleOf, resetCircle, saveCircle, appsAllowed, listCircles } = require('./circles');
+const { circleOf, resetCircle, saveCircle, listCircles } = require('./circles');
 const CircleLayout = require('../web/shared/circle-layout');
 const { createPin, pinStatus } = require('./pins');
 const { listGuests, revokeGuest } = require('./guests');
@@ -164,9 +164,7 @@ async function overview(c) {
       lastSentAt: last.at ? last.at.toISOString() : null,
       nextSlot: last.at ? new Date(nextSlot(last, settings)).toISOString() : null,
       queueSettings: settings,
-      appsAllowed: appsAllowed(circle),   // app / Home Assistant may join with a PIN
-      // On for good by the app setting APPS_ALLOWED (default circle only): the switch can't turn it off
-      appsBySetting: circle.id === DEFAULT_CIRCLE && process.env.APPS_ALLOWED === 'true',
+      appsAllowed: circle.appsAllowed,   // app / Home Assistant may join with a PIN
       queueOptions: { gapChoices: queueLib.GAP_CHOICES, guaranteeHours: queueLib.GUARANTEE_HOURS },
       devices,
       listeners,
@@ -654,7 +652,7 @@ async function circleSave(c) {
 //     timer heartbeats.
 const RESET_WORDS = { pagers: 'ENTFERNEN', circle: 'ZURÜCKSETZEN' };
 
-// Deletes the rows of a table that belong to this circle (circleId missing = default circle)
+// Deletes the rows of a table that belong to this circle
 async function deleteOwn(c, tableName, filter) {
   const client = await table(tableName);
   const keys = [];
@@ -678,19 +676,13 @@ async function reset(c) {
   }
 
   const ids = new Set();
-  const known = new Set();   // every device with a row, whatever its circle
   for await (const d of (await table('Devices')).listEntities({ queryOptions: { filter: "PartitionKey eq 'device'" } })) {
-    known.add(d.rowKey);
     if (mine(c, d)) ids.add(d.rowKey);
   }
   const online = new Set();
-  const leftovers = isOperator(c) && circle.id === DEFAULT_CIRCLE;
   try {
     const { responseBody } = await registry.list();
     for (const d of responseBody) {
-      // Only in IoT Hub, without any row: belongs to no circle, the operator clears it with the
-      // default circle. Pagers of other circles have a row and stay untouched.
-      if (leftovers && !known.has(d.deviceId)) ids.add(d.deviceId);
       if (ids.has(d.deviceId) && d.connectionState === 'Connected') online.add(d.deviceId);
     }
   } catch (err) {
@@ -715,11 +707,9 @@ async function reset(c) {
     const drop = async (rowKey) => state.deleteEntity('state', rowKey).catch((err) => { if (err.statusCode !== 404) throw err; });
     await drop(lastSentKey(circle.id));
     if (scope === 'circle') await drop(`latest-${circle.id}`);   // newest message for app / Home Assistant (messages.js)
-    if (circle.id === DEFAULT_CIRCLE) await drop('lastSent');   // from before circles
     if (scope === 'circle') {
       result.messages = 0;
       for (const m of await listMessages({ circleIds: [circle.id] })) if (await deleteMessage(m)) result.messages++;
-      if (circle.id === DEFAULT_CIRCLE) await drop('queueSettings');   // from before circles
       await resetCircle(circle.id);
     }
   } catch (err) {

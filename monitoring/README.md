@@ -89,7 +89,7 @@ node scripts/iot-cost-test.mjs <deviceId> restore # afterwards: the real last me
 - The first run saves the pager's real last message (one twin read) and waits 60 s, so that read is outside the measured window.
 - Each run prints its time window and an `az monitor metrics list` command. Compare per window: **Total number of messages used** (`dailyMessageQuotaUsed`, difference of the maximum), **C2D messages delivered** (`c2d.commands.egress.complete.success`), **Successful twin updates from back end** (`c2d.twin.update.success`) and **Successful twin reads from devices** (`d2c.twin.read.success`, should stay 0). The tab "Betrieb" of the workbook shows the same metrics.
 - Run 1 + run 3 = what a message costs per pager today. Run 3 alone = the cost with delivery only through the twin (app setting `TWIN_ONLY`, from firmware v0.6.0), so that saves about run 1. Run 3 minus run 2 shows whether the notification to a connected pager is counted extra; if it is about 0, a message costs one unit per pager instead of two.
-- `restore` sends the saved message again with a new ID (the pager shows it as newest, its 14 days start again).
+- `restore` sends the saved message again with a new ID (the pager shows it as newest, its retention period starts again).
 
 ## Workbook
 

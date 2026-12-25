@@ -49,6 +49,8 @@ let Names = datatable(Fn:string, Bereich:string, Aktion:string) [
   "manage-circle-create",  "Betreiber",   "Circle angelegt",
   "manage-circle-update",  "Betreiber",   "Circle geändert",
   "manage-circle-delete",  "Betreiber",   "Circle gelöscht",
+  "manage-circle-delete-force", "Betreiber", "Circle samt Geräten gelöscht",
+  "manage-migrate-inner",  "Betreiber",   "Ersten Circle umgestellt",
   "manage-device-update",  "Betreiber",   "Gerät umgezogen / Mitlesen",
   "manage-announce-all",   "Betreiber",   "Durchsage an alle Circles",
   "mod",                   "Moderator",   "Moderator-Aktion",

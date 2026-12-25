@@ -32,7 +32,7 @@ Creating a link (with `curl` until the operator page exists, function key in the
 
 ```bash
 curl -s -X POST -H "x-functions-key: <KEY>" -H "Content-Type: application/json" \
-  -d '{"circleId":"inner"}' https://<function-app>/api/manage/mod-link
+  -d '{"circleId":"<circle>"}' https://<function-app>/api/manage/mod-link
 ```
 
 The answer carries the link exactly once; only a hash is stored. The same call again makes the old link stop working. Technical details: [SETUP.md](SETUP.md), "Moderator link".

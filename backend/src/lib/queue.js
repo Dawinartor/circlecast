@@ -15,12 +15,12 @@
 const { table, getOrNull } = require('./clients');
 const { listMessages, updateMessage } = require('./messages');
 const { nextAllowed, messageTime } = require('./rules');
-const { DEFAULT_CIRCLE, QUEUE_MODES, GAP_CHOICES, circleOf, getCircle, saveCircle } = require('./circles');
+const { QUEUE_MODES, GAP_CHOICES, circleOf, getCircle, saveCircle } = require('./circles');
 
 const GUARANTEE_HOURS = 12;             // random mode: nobody waits longer than this
 
 // ---------- Settings ----------
-async function queueSettings(circleId = DEFAULT_CIRCLE) {
+async function queueSettings(circleId) {
   const circle = await getCircle(circleId);
   return { mode: circle?.queueMode ?? 'order', gap: circle?.gap ?? GAP_CHOICES[GAP_CHOICES.length - 1] };
 }
@@ -41,14 +41,14 @@ function created(m) {
 }
 
 // Messages with this status in one circle, or in the given circles (circleIds) / all (null)
-async function listByStatus(status, circleId = DEFAULT_CIRCLE) {
+async function listByStatus(status, circleId) {
   return listMessages({ circleIds: circleId === null ? null : Array.isArray(circleId) ? circleId : [circleId], status });
 }
 
 const byQueueOrder = (a, b) => sortKey(a) - sortKey(b) || a.rowKey.localeCompare(b.rowKey);
 
 // Waiting messages of a circle in queue order (the order the arrows change)
-async function queuedMessages(circleId = DEFAULT_CIRCLE) {
+async function queuedMessages(circleId) {
   return (await listByStatus('queued', circleId)).sort(byQueueOrder);
 }
 
@@ -65,7 +65,7 @@ async function queuedByCircle(circleIds = null) {
 }
 
 // Parked messages of a circle (or a list of circles, null = all), the ones with the earliest release first, those without a time last
-async function parkedMessages(circleId = DEFAULT_CIRCLE) {
+async function parkedMessages(circleId) {
   const list = await listByStatus('parked', circleId);
   const until = (m) => Date.parse(m.parkedUntil) || Infinity;
   return list.sort((a, b) => until(a) - until(b) || a.rowKey.localeCompare(b.rowKey));
@@ -114,16 +114,14 @@ async function releaseClaim(msg) {
 }
 
 // ---------- Timing ----------
-// State row of a circle's last message out. The default circle used "lastSent" before
-// circles existed; that row is still read until the next message goes out.
+// State row of a circle's last message out
 const lastSentKey = (circleId) => `lastSent-${circleId}`;
 
 // The last message that went out through a circle's queue: when, from whom,
 // and the senders in the order they last had a message out (oldest first, for taking turns)
-async function lastSent(circleId = DEFAULT_CIRCLE) {
+async function lastSent(circleId) {
   const state = await table('State');
-  let entry = await getOrNull(state, 'state', lastSentKey(circleId));
-  if (!entry && circleId === DEFAULT_CIRCLE) entry = await getOrNull(state, 'state', 'lastSent');
+  const entry = await getOrNull(state, 'state', lastSentKey(circleId));
   let turns = [];
   try { turns = JSON.parse(entry?.turns || '[]'); } catch {}
   return {
@@ -144,7 +142,7 @@ function nextTurns(turns, from) {
   return [...turns.filter((f) => f !== from), from].slice(-50);
 }
 
-async function lastSentAt(circleId = DEFAULT_CIRCLE) {
+async function lastSentAt(circleId) {
   return (await lastSent(circleId)).at;
 }
 

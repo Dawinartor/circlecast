@@ -34,25 +34,22 @@ function appDevice(id, circleId) {
 }
 
 // ---------- memberships ----------
-test('listenersFor: single row, "*", old flag; never the home circle; each once; every type', async () => {
+test('listenersFor: single row, "*"; never the home circle; each once; every type', async () => {
   env.addDevice('ha-h1', { type: 'ha' });
   env.addDevice('app-x1', { type: 'app', circleId: 'c-test' });
-  env.addDevice('pager-old', { allCircles: true });
   await ms.setListen(device('ha-h1'), ['c-ooc']);
   await ms.setListen(device('app-x1'), '*');
   await ms.setListen(device('pager-a1'), ['c-ooc', 'c-test']);
   const rows = await ms.allMemberships();
   const ids = (circleId) => ms.listenersFor(circleId, env.t('Devices').all(), rows).map((d) => d.rowKey).sort();
-  assert.deepEqual(ids('c-ooc'), ['app-x1', 'ha-h1', 'pager-a1', 'pager-old']);
-  assert.deepEqual(ids('c-test'), ['pager-a1', 'pager-old'], 'app-x1 lives in c-test');
+  assert.deepEqual(ids('c-ooc'), ['app-x1', 'ha-h1', 'pager-a1']);
+  assert.deepEqual(ids('c-test'), ['pager-a1'], 'app-x1 lives in c-test');
   assert.deepEqual(ids('inner'), ['app-x1']);
 });
 
-test('setListen: list <-> "*" writes only the difference and drops the old flag', async () => {
-  env.addDevice('pager-op', { allCircles: true });
-  assert.equal(await ms.listenOf(device('pager-op')), '*', 'old flag counts as "*"');
+test('setListen: list <-> "*" writes only the difference', async () => {
+  env.addDevice('pager-op');
   assert.deepEqual((await ms.setListen(device('pager-op'), ['c-ooc'])).listen, ['c-ooc']);
-  assert.equal(device('pager-op').allCircles, undefined);
   assert.deepEqual(listenRows(), ['c-ooc/pager-op']);
   await ms.setListen(device('pager-op'), '*');
   assert.deepEqual(listenRows(), ['*/pager-op']);
@@ -79,12 +76,12 @@ test('audienceCircles: home first; "*" = every active circle', async () => {
 });
 
 // ---------- operator actions and cleanup ----------
-test('device-update: listen and the old allCircles; moving home drops that row', async () => {
+test('device-update: listen; moving home drops that row', async () => {
   assert.equal((await update({ deviceId: 'pager-a1', listen: ['c-ooc', 'c-test'] })).jsonBody.ok, true);
   assert.deepEqual(listenRows(), ['c-ooc/pager-a1', 'c-test/pager-a1']);
   await update({ deviceId: 'pager-a1', circleId: 'c-ooc' });
   assert.deepEqual(listenRows(), ['c-test/pager-a1']);
-  await update({ deviceId: 'pager-a1', allCircles: true });
+  await update({ deviceId: 'pager-a1', listen: '*' });
   assert.deepEqual(listenRows(), ['*/pager-a1']);
   assert.equal((await update({ deviceId: 'pager-a1', listen: 'x' })).status, 400);
 });

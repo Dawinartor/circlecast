@@ -10,7 +10,7 @@
 // dispatchChannels() runs in every dispatch run after the circle messages: each candidate is
 // delivered unless one of its subscribers in the circle already got something in this run (it waits for
 // the next one). Only then it becomes a message of the circle (Messages, source "channel",
-// status "sent", in the history for 14 days) and counts against the day.
+// status "sent", in the history until the retention is over) and counts against the day.
 const crypto = require('node:crypto');
 const { table, getOrNull } = require('./clients');
 const { getCircle } = require('./circles');

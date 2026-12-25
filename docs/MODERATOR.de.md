@@ -32,7 +32,7 @@ Einen Link erzeugen (bis zur Betreiber-Seite mit `curl`, Function Key im Header)
 
 ```bash
 curl -s -X POST -H "x-functions-key: <KEY>" -H "Content-Type: application/json" \
-  -d '{"circleId":"inner"}' https://<function-app>/api/manage/mod-link
+  -d '{"circleId":"<circle>"}' https://<function-app>/api/manage/mod-link
 ```
 
 Die Antwort enthält den Link genau einmal; gespeichert wird nur ein Hash. Derselbe Aufruf noch einmal macht den alten Link ungültig. Technische Details: [SETUP.de.md](SETUP.de.md), Abschnitt „Moderator-Link“.

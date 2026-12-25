@@ -781,12 +781,8 @@ function renderRules() {
   $('rulesInfo').textContent = r.maxPerDay + ' pro Tag · ' + data.queueSettings.gap + ' Min. · max. ' + r.maxLength + ' Zeichen';
   $('rules').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', null, k), el('dd', null, v)]));
 
-  // App switch. For the default circle the app setting APPS_ALLOWED can switch it on for good.
   $('appsAllowed').checked = !!data.appsAllowed;
-  $('appsAllowed').disabled = !!data.appsBySetting;
-  $('appsText').textContent = data.appsBySetting
-    ? 'Für diesen Circle hat der Betreiber App und Home Assistant fest erlaubt.'
-    : 'Dann gilt die PIN aus „Pager hinzufügen“ auch für die CircleCast-App und Home Assistant. Wer schon drin ist, bleibt drin, wenn du es wieder ausschaltest.';
+  $('appsText').textContent = 'Dann gilt die PIN aus „Pager hinzufügen“ auch für die CircleCast-App und Home Assistant. Wer schon drin ist, bleibt drin, wenn du es wieder ausschaltest.';
 }
 
 async function saveRules() {

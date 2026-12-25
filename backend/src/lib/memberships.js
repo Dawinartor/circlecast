@@ -8,10 +8,6 @@
 // Only the operator sets it (operator page, device-update). Every device type may listen:
 // pagers get the message with the circle's tag and colour, the app a push with the circle in
 // its title, Home Assistant fetches it (GET /api/device/latest).
-//
-// Fallback: pagers with the old flag allCircles=true (before 72b) count as "*" until the
-// operator saves their setting once; then the flag is removed. Drop the fallback once no
-// device has it any more.
 const { odata } = require('@azure/data-tables');
 const { table } = require('./clients');
 const { circleOf, getCircle, listCircles } = require('./circles');
@@ -32,19 +28,15 @@ async function allMemberships({ fresh = false } = {}) {
   return rows;
 }
 
-const legacyAll = (device) => device?.allCircles === true;
-
 // What a device listens to besides its home: "*" or a list of circle IDs (maybe empty).
 // rows: allMemberships() (read here if not given).
 async function listenOf(device, rows) {
   const mine = (rows ?? (await allMemberships())).filter((r) => r.deviceId === device.rowKey && r.role === ROLE);
   if (mine.some((r) => r.circleId === ALL)) return ALL;
-  if (!mine.length && legacyAll(device)) return ALL;
   return mine.map((r) => r.circleId);
 }
 
 // Since when a device reads along, per circle ID (or "*"): { <circleId>: ISO | null }.
-// The old allCircles flag has no row and so no date.
 async function listenSince(device, rows) {
   const since = {};
   for (const r of rows ?? (await allMemberships())) {
@@ -53,14 +45,12 @@ async function listenSince(device, rows) {
   return since;
 }
 
-// Devices (of the given rows) that read along in circleId: rows for that circle, "*" rows and
-// the old flag, never the circle's own devices, each once. Guests (Patch 73) never receive.
+// Devices (of the given rows) that read along in circleId: rows for that circle and "*" rows,
+// never the circle's own devices, each once. Guests (Patch 73) never receive.
 function listenersFor(circleId, devices, rows) {
   const ids = new Set();
-  const hasRow = new Set(rows.filter((r) => r.role === ROLE).map((r) => r.deviceId));
   for (const r of rows) if (r.role === ROLE && (r.circleId === circleId || r.circleId === ALL)) ids.add(r.deviceId);
-  return devices.filter((d) => circleOf(d) !== circleId && d.type !== 'guest'
-    && (ids.has(d.rowKey) || (!hasRow.has(d.rowKey) && legacyAll(d))));
+  return devices.filter((d) => circleOf(d) !== circleId && d.type !== 'guest' && ids.has(d.rowKey));
 }
 
 // The circles a device hears: its home first, then the ones it listens to (for "*": every
@@ -74,8 +64,8 @@ async function audienceCircles(device, { rows, circles } = {}) {
   return [home, ...list.filter((id) => id !== home)];
 }
 
-// Sets what a device listens to: "*" or a list of circle IDs. Writes only the difference and
-// removes the old flag. Returns { listen } or { error } (German, for the page).
+// Sets what a device listens to: "*" or a list of circle IDs. Writes only the
+// difference. Returns { listen } or { error } (German, for the page).
 async function setListen(device, value) {
   const home = circleOf(device);
   let wanted;
@@ -94,18 +84,8 @@ async function setListen(device, value) {
   for (const circleId of wanted.filter((c) => !current.includes(c))) {
     await memberships.upsertEntity({ partitionKey: circleId, rowKey: device.rowKey, role: ROLE, createdAt: new Date().toISOString() }, 'Replace');
   }
-  if (device.allCircles !== undefined) await removeFlag(device.rowKey);
   clearCache();
   return { listen: wanted[0] === ALL ? ALL : wanted };
-}
-
-// Removes the old allCircles flag (Merge can't delete a property: rewrite the row without it)
-async function removeFlag(deviceId) {
-  const devices = await table('Devices');
-  const row = await devices.getEntity('device', deviceId).catch(() => null);
-  if (!row || row.allCircles === undefined) return;
-  const { allCircles, etag, timestamp, ...rest } = row;
-  await devices.updateEntity(rest, 'Replace', { etag }).catch(() => {});
 }
 
 async function deleteRows(filter) {

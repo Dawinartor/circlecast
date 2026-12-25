@@ -40,7 +40,6 @@ function loadFunctions(...files) {
 // ---------- Fakes ----------
 const clients = require(src('lib/clients'));
 const circles = require(src('lib/circles'));
-const messages = require(src('lib/messages'));
 const addons = require(src('lib/addons'));
 
 // Fresh, empty tables and IoT Hub for one test
@@ -49,7 +48,6 @@ function setup() {
   const iot = new FakeIot();
   clients.setClientsForTests({ table: async (name) => tables.table(name), registry: iot.registry, iotClient: () => iot.client() });
   circles.clearCache();
-  messages.clearCache();
   addons.clearCache();
   const t = (name) => tables.table(name);
   return {
@@ -64,12 +62,11 @@ function setup() {
     addCircle(id, fields = {}) {
       return t('Circles').put({ partitionKey: 'circle', rowKey: id, name: id, createdAt: new Date().toISOString(), ...fields });
     },
-    // A message (status queued unless given) in its circle's partition; legacy: in the old
-    // partition "msg" from before Patch 72a. rowKey from the time.
-    addMessage({ rowKey, from, circleId, text = 'Hallo', status = 'queued', createdAt, legacy = false, ...fields }) {
+    // A message (status queued unless given) in its circle's partition. rowKey from the time.
+    addMessage({ rowKey, from, circleId, text = 'Hallo', status = 'queued', createdAt, ...fields }) {
       const now = Date.now();
       return t('Messages').put({
-        partitionKey: legacy ? 'msg' : (circleId || 'inner'), rowKey: rowKey ?? `${now}-${Math.random().toString(16).slice(2, 8)}`,
+        partitionKey: circleId || 'inner', rowKey: rowKey ?? `${now}-${Math.random().toString(16).slice(2, 8)}`,
         from, ...(circleId ? { circleId } : {}), text, status, createdAt: createdAt ?? new Date(now).toISOString(), ...fields,
       });
     },

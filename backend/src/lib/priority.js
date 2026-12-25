@@ -82,7 +82,7 @@ async function markShown(deviceId, rank, context, now = Date.now()) {
 // Puts the message into the pager's held place if it beats what is there. ETag, one retry.
 // Returns true if it holds this message now. Never throws.
 async function hold(deviceId, msg, rank, context) {
-  const candidate = { circleId: msg.partitionKey ?? msg.circleId ?? 'inner', rowKey: msg.rowKey, rank };
+  const candidate = { circleId: msg.partitionKey ?? msg.circleId, rowKey: msg.rowKey, rank };
   const devices = await table('Devices');
   for (let attempt = 0; attempt < 2; attempt++) {
     try {

@@ -8,7 +8,7 @@ It is a web app (PWA) served by the Function App itself at `/api/app/start`: sam
 
 ## Set up once
 
-1. **Allow apps** in the Function App's app settings: `APPS_ALLOWED` = `true` (see [SETUP](SETUP.md), section 8). Without it nobody can join with the app.
+1. **Allow apps** for the circle: operator page → *Circles* → *Bearbeiten* → *App und Home Assistant erlauben*, or the switch on the moderator page. Without it nobody can join with the app.
 2. **Notifications (optional, recommended):** create a key pair once, on any computer with Node:
    ```bash
    npx web-push generate-vapid-keys

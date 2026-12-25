@@ -4,7 +4,7 @@
 //   node backend/scripts/smoke-test.mjs https://<function-app>.azurewebsites.net
 //
 // The URL can also come from CIRCLECAST_URL. With CIRCLECAST_FUNCTION_KEY set, the admin API
-// (/api/manage/overview) is checked as well. Exit code 1 if anything failed, so it can run in
+// (/api/manage/operator) is checked as well. Exit code 1 if anything failed, so it can run in
 // a script or GitHub Actions. "degraded" from /api/health is a warning, not a failure.
 // Needs Node 22 or newer (built-in fetch), no packages.
 
@@ -68,7 +68,7 @@ for (const [name, path, type] of [
 
 if (key) {
   await check('admin API', async () => {
-    const { res, ms } = await get('/api/manage/overview', { 'x-functions-key': key });
+    const { res, ms } = await get('/api/manage/operator', { 'x-functions-key': key });
     expect(res, 200, 'application/json');
     return { level: 'ok', detail: `${ms} ms` };
   });

@@ -10,7 +10,7 @@
 // deletes them (removeLegacy).
 // Channel messages go to the circle's own devices that subscribed (no listeners, no guests,
 // lib/channel-subs.js), marked with the channel's tag and colour, count against nothing of the
-// circle and stay in its history like any message (14 days). Delivery: lib/channel-publish.js.
+// circle and stay in its history like any message (RETENTION_DAYS). Delivery: lib/channel-publish.js.
 const crypto = require('node:crypto');
 const { odata } = require('@azure/data-tables');
 const CircleLayout = require('../web/shared/circle-layout');

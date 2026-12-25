@@ -4,7 +4,7 @@
 //   pager     created in IoT Hub now, answers with its connection string
 //   app / ha  a row in Devices, answers with a token for
 //             "Authorization: Bearer <deviceId>:<token>" (lib/auth.js); only if the circle allows
-//             apps (circle.appsAllowed, for the default circle also the app setting APPS_ALLOWED=true).
+//             apps (circle.appsAllowed).
 //             Home Assistant then links up to IoT Hub itself (POST /api/device/iot, Patch 80).
 // Welcome text of the circle (Patch 73): a new pager gets it as its stored message ("lastMessage"
 // in the twin, shown when it first connects); app and Home Assistant get it from
@@ -14,7 +14,7 @@ const { twinMessage } = require('../lib/twin-message');
 const { app } = require('@azure/functions');
 const { table, registry, getOrNull } = require('../lib/clients');
 const { RULES, quietTwin } = require('../lib/rules');
-const { DEFAULT_CIRCLE, getCircle, appsAllowed } = require('../lib/circles');
+const { getCircle } = require('../lib/circles');
 const { TOKEN_TYPES, newToken, hashToken } = require('../lib/auth');
 const throttle = require('../lib/throttle');
 const { twinValue } = require('../lib/countdown');   // wrong PINs: 10 a minute per address, 100 overall
@@ -47,10 +47,10 @@ app.http('claim', {
     if (pairing.operator === true && type !== 'pager') {
       return { status: 400, jsonBody: { error: 'Diese PIN ist für einen Betreiber-Pager.' } };
     }
-    const circleId = pairing.circleId || DEFAULT_CIRCLE;
-    const circle = await getCircle(circleId);
+    const circleId = pairing.circleId;
+    const circle = await getCircle(circleId, { fresh: true });
     if (!circle) return { status: 403, jsonBody: { error: 'Diesen Circle gibt es nicht mehr.' } };
-    if (type !== 'pager' && !appsAllowed(circle)) {
+    if (type !== 'pager' && !circle.appsAllowed) {
       return { status: 403, jsonBody: { error: 'In diesem Circle sind App und Home Assistant nicht freigeschaltet.' } };
     }
     // PINs from before Patch 65 only have the full pager ID
