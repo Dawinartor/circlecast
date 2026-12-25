@@ -124,7 +124,22 @@ label.field{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(
 .dev + .dev{border-top:1px solid var(--line2)}
 .dev > .fold-body{padding:0 14px 12px 40px;gap:8px}
 .devs .empty{padding:12px 14px}
-.devs .devid{display:inline-block;white-space:nowrap}
+/* Operator pagers (Patch 91c): their own tab, solid amber; in the circles only a line */
+.pill.op{background:var(--amber);color:var(--bg)}
+.oparea{border:2px solid var(--amber);border-radius:12px;overflow:hidden;background:var(--card)}
+.oparea .empty{padding:14px 18px}
+nav button[data-tab="operator"]{color:var(--amber)}
+nav button[data-tab="operator"][aria-selected="true"]{color:var(--amber);box-shadow:inset 0 2px var(--amber)}
+.oparea .dev{background:var(--amber-bg)}
+.oparea .dev + .dev{border-top:1px solid var(--amber)}
+.oparea .home{display:inline-flex;align-items:center;font-size:13px;color:var(--soft)}
+.devs.op{border-color:var(--amber);background:var(--amber-bg)}
+.devs.op button{display:flex;width:100%;align-items:center;gap:8px;padding:10px 14px;min-height:44px;border:0;border-radius:0;background:transparent;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
+.devs.op button + button{border-top:1px solid var(--amber)}
+.devs .devid,.oparea .devid{display:inline-block;white-space:nowrap}
+.devs.op .meta{white-space:nowrap}
+/* Narrow: home and reading are in the opened line anyway */
+@media (max-width:560px){.oparea .fold-head .home,.oparea .fold-head [class="pill"]{display:none}}
 .circle-card .top b{font-size:16px}
 .actions{display:flex;gap:8px;flex-wrap:wrap}
 .edit{border-top:1px solid var(--line);margin-top:4px;padding-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
@@ -180,6 +195,7 @@ details.danger summary{padding:14px 20px;cursor:pointer;font-weight:600;color:va
   <nav role="tablist" id="nav" class="hidden">
     <button role="tab" data-tab="overview">Übersicht</button>
     <button role="tab" data-tab="circles">Circles<span class="count hidden" id="tabCircles"></span></button>
+    <button role="tab" data-tab="operator">Betreiber-Pager<span class="count hidden" id="tabOperator"></span></button>
     <button role="tab" data-tab="firmware">Firmware<span class="count hidden" id="tabFirmware"></span></button>
     <button role="tab" data-tab="addons">Add-Ons</button>
     <button role="tab" data-tab="system">System</button>
@@ -253,6 +269,13 @@ details.danger summary{padding:14px 20px;cursor:pointer;font-weight:600;color:va
   </div>
   <div class="stack" id="circleList"></div>
   <div class="meta" id="iotEstimate"></div>
+</section>
+
+<!-- Operator pagers (Patch 91c) -->
+<section class="panel stack hidden" id="panel-operator">
+  <h2>Betreiber-Pager <small id="operatorCount"></small></h2>
+  <div class="meta">Schreiben mit ihrem Betreiber-Schlüssel in alle Circles. Moderatoren sehen nicht, dass es Betreiber-Pager sind.</div>
+  <div id="operatorPagers" class="oparea"></div>
 </section>
 
 <!-- Firmware -->
@@ -591,7 +614,7 @@ function renderOverview() {
   if (iot.total >= iot.warnAt) items.push(['IoT Hub: ' + num(iot.total) + ' von ' + num(iot.limit) + ' Nachrichten heute', null]);
   for (const d of data.devices) {
     if (firmwareState(d).kind === 'failed') items.push([d.deviceId + ': Update fehlgeschlagen', 'firmware']);
-    if (d.enabled === false) items.push([d.deviceId + ' ist im IoT Hub gesperrt', 'circles']);
+    if (d.enabled === false) items.push([d.deviceId + ' ist im IoT Hub gesperrt', d.operator ? 'operator' : 'circles']);
   }
   if (data.release && rollout && !items.some(([, t]) => t === 'firmware')) items.push([rollout + ' Pager warten auf „Update verteilen“', 'firmware']);
   if (data.migrationPending) items.push(['Einmalige Umstellung des ersten Circles ausführen', 'system']);
@@ -690,6 +713,28 @@ function renderCircles() {
   // Keep open edit forms and shown links across the automatic refresh
   const open = new Set([...list.querySelectorAll('[data-open]')].map((e) => e.dataset.open));
   list.replaceChildren(...data.circles.map((c) => circleCard(c, open.has(c.id))));
+}
+
+// Operator pagers in their own tab (Patch 91c): managed there, not in the lists of the circles
+function renderOperatorPagers() {
+  const pagers = data.devices.filter((d) => d.operator);
+  $('operatorCount').textContent = pagers.length ? pagers.filter((d) => d.connected).length + ' von ' + pagers.length + ' online' : '';
+  $('operatorPagers').replaceChildren(...(pagers.length ? pagers.map((d) => deviceItem(d, circleById(d.circleId) || data.circles[0]))
+    : [el('div', 'meta empty', 'Noch keiner. Beim Koppeln „Betreiber-Pager“ einschalten oder bei einem Pager unter Circles → Bearbeiten.')]));
+}
+// In a circle: one line per operator pager that lives or reads along there, leads to its tab
+function operatorLine(d, c) {
+  const row = el('button');
+  row.type = 'button';
+  row.append(dotFor(d.connected), deviceName(d), el('span', 'grow'),
+    el('span', 'meta', d.circleId === c.id ? 'Heimat' : 'liest mit'), el('span', 'pill op', 'Betreiber'));
+  row.title = 'Beim Betreiber-Pager verwalten';
+  row.addEventListener('click', () => {
+    setUnfolded('d:' + d.deviceId, true);
+    renderOperatorPagers();
+    selectTab('operator');
+  });
+  return row;
 }
 
 // ---------- Folding (Patch 82): circles and devices one line each until opened ----------
@@ -801,11 +846,18 @@ function circleCard(c, editing) {
   }
   // Its devices (Patch 82, until then the tab "Pager")
   const list = el('div', 'devs');
-  if (!devices.length) list.append(el('div', 'meta empty', 'Noch keine Geräte.'));
-  for (const d of devices) list.append(deviceItem(d, c));
+  const normal = devices.filter((d) => !d.operator);
+  if (!normal.length) list.append(el('div', 'meta empty', devices.length ? 'Sonst keine Geräte.' : 'Noch keine Geräte.'));
+  for (const d of normal) list.append(deviceItem(d, c));
+  const ops = data.devices.filter((d) => d.operator && (d.circleId === c.id || accessOf(d, c.id)));
+  if (ops.length) {
+    const box = el('div', 'devs op');
+    box.append(...ops.map((d) => operatorLine(d, c)));
+    body.append(box);
+  }
   body.append(list);
   // Devices of other circles that write or read along here (Patch 91)
-  const foreign = data.devices.filter((d) => d.circleId !== c.id && accessOf(d, c.id)).sort((a, b) => accessOf(b, c.id) - accessOf(a, c.id));
+  const foreign = data.devices.filter((d) => !d.operator && d.circleId !== c.id && accessOf(d, c.id)).sort((a, b) => accessOf(b, c.id) - accessOf(a, c.id));
   if (foreign.length) {
     const box = el('div', 'devs');
     for (const d of foreign) box.append(foreignItem(d, c));
@@ -834,7 +886,13 @@ function foreignItem(d, c) {
 // One device: folded its name and what needs attention, open everything else
 function deviceItem(d, c) {
   const right = [];
-  if (d.operator) right.push(el('span', 'pill amber', 'Betreiber'));   // Patch 88, only on this page
+  if (d.operator) {   // only in their own tab: where it lives and whether its key works
+    const home = el('span', 'home');
+    const sw = el('span', 'swatch'); sw.style.background = c.color || 'transparent';
+    home.title = 'Heimat-Circle';
+    home.append(sw, c.tag || c.name);
+    right.push(home, d.operatorKeyAt ? el('span', 'pill op', 'Schlüssel aktiv') : el('span', 'pill neutral', 'Kein Schlüssel'));
+  }
   if (d.write && d.write.length) right.push(el('span', 'pill amber', 'schreibt ' + d.write.length));
   if (d.listen === '*') right.push(el('span', 'pill', 'liest alle'));
   else if (d.listen && d.listen.length) right.push(el('span', 'pill', 'liest ' + d.listen.length));
@@ -1152,7 +1210,7 @@ function renderFirmware() {
   tbody.replaceChildren(...pagers.map((d) => {
     const st = firmwareState(d); const fw = d.firmware;
     const tr = el('tr');
-    const name = el('td'); name.append(deviceTitle(d)); if (st.badge) { name.append(' '); name.append(el('span', 'pill ' + st.cls, st.badge)); }
+    const name = el('td'); name.append(deviceTitle(d)); if (d.operator) name.append(' ', el('span', 'pill op', 'Betreiber')); if (st.badge) { name.append(' '); name.append(el('span', 'pill ' + st.cls, st.badge)); }
     const ver = el('td');
     if (fw && fw.channel) ver.append(versionTag(fw.version), fw.chip ? ' ' + chipName(fw.chip) : ''); else ver.textContent = '–';
     // Update only for this pager (Patch 89d), e.g. a test pager before everyone
@@ -1208,7 +1266,7 @@ function renderDev() {
   $('devDevices').replaceChildren(...data.devices.filter((d) => d.type === 'pager').map((d) => {
     const row = el('div', 'row');
     // Icon, nickname (if any) and the device ID, like in the device lists
-    const name = el('span', 'grow'); name.append(deviceName(d));
+    const name = el('span', 'grow'); name.append(deviceName(d)); if (d.operator) name.append(' ', el('span', 'pill op', 'Betreiber'));
     row.append(name, iconButton('copy', 'Sende-Link kopieren', '', (b) => copySendLink(d, b)));
     return row;
   }));
@@ -1395,7 +1453,7 @@ function renderAddons() {
 }
 
 // ---------- Tabs, loading ----------
-const TABS = ['overview', 'circles', 'firmware', 'addons', 'system'];
+const TABS = ['overview', 'circles', 'operator', 'firmware', 'addons', 'system'];
 function selectTab(name) {
   if (!TABS.includes(name)) name = 'overview';
   for (const t of TABS) show('panel-' + t, t === name);
@@ -1414,13 +1472,15 @@ function render() {
   $('status').textContent = data.quietNow ? 'Nachtruhe bis ' + data.rules.quietUntil + ' Uhr' : '';
   renderOverview();
   renderCircles();
+  renderOperatorPagers();
   renderDevices();
   renderFirmware();
   renderAddons();
   renderSystem();
   const count = (id, n) => { $(id).textContent = n; show(id, !!n); };
   count('tabFirmware', data.devices.filter(needsRollout).length);
-  count('tabCircles', data.devices.filter((d) => d.enabled === false).length);
+  count('tabCircles', data.devices.filter((d) => d.enabled === false && !d.operator).length);
+  count('tabOperator', data.devices.filter((d) => d.enabled === false && d.operator).length);
 }
 
 async function load() {
