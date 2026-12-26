@@ -19,6 +19,7 @@
 <script src="/api/assets/help-stats.js?v=1"></script>
 <script src="/api/assets/help-dash.js?v=1"></script>
 <script src="/api/assets/help-desk.js?v=2"></script>
+<script src="/api/assets/addon-tiles.js?v=1"></script>
 <style>
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
 @font-face{font-family:"JetBrains Mono";font-weight:600;font-display:swap;src:url(/api/assets/JetBrainsMono-SemiBold.woff2) format("woff2")}
@@ -303,8 +304,8 @@ details.danger summary{padding:14px 20px;cursor:pointer;font-weight:600;color:va
 
 <!-- Add-Ons (Patch 86): functions for the whole platform, then allowed per circle -->
 <section class="panel stack hidden" id="panel-addons">
-  <h2>Add-Ons <small>erst für alle einschalten, dann pro Circle freigeben</small></h2>
-  <div class="stack" id="addonList"></div>
+  <h2>Add-Ons <small id="addonCount"></small></h2>
+  <div id="addonList"></div>
 </section>
 
 <!-- Help (Patch 96): filled by web/shared/help-desk.js -->
@@ -1397,60 +1398,7 @@ async function forceRun() {
 }
 
 // ---------- Add-Ons (Patch 86) ----------
-// Each add-on: one switch for the whole platform; while it is on, one switch per circle.
-// Off only rests it: what the circles have stays and is back once it is on again.
-const ADDONS = [
-  {
-    key: 'channels', name: 'Kanäle', granted: 'channelsGranted', field: 'channelsAllowed',
-    text: 'Nachrichten aus Feeds und Text-Kanälen. Der Moderator legt sie für seinen Circle an, jedes Gerät abonniert selbst.',
-    off: 'Aus: Nichts wird abgerufen oder gesendet, Kanäle und Abos verschwinden von allen Seiten. Alles bleibt gespeichert.',
-    confirm: 'Kanäle für alle Circles ausschalten?\n\nFeeds werden nicht mehr abgerufen, Kanäle und Abos verschwinden von Moderator-Seite, Sende-Seite, App und Home Assistant. Alles bleibt gespeichert und ist beim Einschalten wieder da.',
-    fact: (c) => (c.channels && c.channels.total ? c.channels.active + ' von ' + c.channels.total + ' Kanälen aktiv' : 'noch keine Kanäle'),
-  },
-  {
-    key: 'guests', name: 'Gäste-Links', granted: 'guestsGranted', field: 'guestsAllowed',
-    text: 'Sendelinks für Leute ohne Gerät, 1 bis 3 Tage gültig. Erstellt nur der Betreiber, der Moderator kann sie widerrufen.',
-    off: 'Aus: Neue Gäste-Links lassen sich nicht erstellen, vorhandene senden nicht mehr. Sie laufen weiter ab und gelten beim Einschalten wieder.',
-    confirm: 'Gäste-Links für alle Circles ausschalten?\n\nVorhandene Links senden nicht mehr, bis du sie wieder einschaltest. Was schon wartet, wird noch zugestellt.',
-    fact: (c) => (c.guests ? c.guests + (c.guests === 1 ? ' Link gültig' : ' Links gültig') : 'keine Links'),
-  },
-  {
-    // Patch 93: pagers show pictures from firmware v0.9.0 on
-    key: 'images', name: 'Bilder', granted: 'imagesGranted', field: 'imagesAllowed',
-    text: 'Fotos statt Text senden, auf der Sende-Seite und in der App rund zugeschnitten. Zählen wie eine Nachricht. Pager brauchen Firmware v0.9.0.',
-    off: 'Aus: Niemand kann Bilder senden. Was schon wartet, wird noch zugestellt.',
-    confirm: 'Bilder für alle Circles ausschalten?\n\nDer Umschalter „Bild“ verschwindet. Was schon wartet, wird noch zugestellt.',
-    fact: (c) => {
-      const old = data.devices.filter((d) => d.type === 'pager' && (d.circleId === c.id || accessOf(d, c.id)) && !showsPictures(d)).length;
-      return old ? old + (old === 1 ? ' Pager braucht' : ' Pager brauchen') + ' das Update' : 'alle Pager bereit';
-    },
-  },
-  {
-    // Patch 95: the look of the app and the send page, web/shared/shell.js
-    key: 'ui', name: 'Neue Oberfläche', granted: 'uiGranted', field: 'uiAllowed',
-    text: 'App und Sende-Seite mit Leiste unten (Pager, Senden), „Mehr“ hinter dem Zahnrad und der Übersicht aller Circles.',
-    off: 'Aus: App und Sende-Seite sehen aus wie bisher.',
-    confirm: 'Neue Oberfläche für alle Circles ausschalten?\n\nApp und Sende-Seite sehen wieder aus wie vorher. Es geht nichts verloren.',
-    fact: () => 'neue Oberfläche',
-  },
-  {
-    // Patch 96: the requests and the questions are on the tab "Hilfe"
-    key: 'help', name: 'Hilfe', granted: 'helpGranted', field: 'helpAllowed',
-    text: 'Fragen und Antworten in der App und auf der Sende-Seite, dazu Anfragen an dich. Beides pflegst du im Tab Hilfe.',
-    off: 'Aus: Niemand sieht die Hilfe oder kann etwas fragen. Fragen, Antworten und Anfragen bleiben gespeichert.',
-    confirm: 'Hilfe für alle Circles ausschalten?\n\nWer auf eine Antwort wartet, sieht sie erst, wenn die Hilfe wieder an ist.',
-    fact: () => 'Hilfe sichtbar',
-  },
-  {
-    // Patch 94/95: which tips there are is decided under System
-    key: 'tips', name: 'Tutorial', granted: 'tipsGranted', field: 'tipsAllowed',
-    text: 'Kurze Tipps zu neuen Funktionen, jeder kommt pro Gerät einmal. Welche Tipps erscheinen, gibst du unter System frei.',
-    off: 'Aus: Niemand sieht Tipps. Wer einen schon kennt, bekommt ihn auch später nicht nochmal.',
-    confirm: 'Tutorial für alle Circles ausschalten?\n\nWas schon gesehen wurde, bleibt gemerkt.',
-    fact: () => { const n = Object.keys(data.tips || {}).length; return n + (n === 1 ? ' Tipp freigegeben' : ' Tipps freigegeben'); },
-  },
-];
-
+// The tiles, the window of an add-on and their texts: web/shared/addon-tiles.js (Patch 102)
 function showsPictures(d) {
   const v = String((d.firmware && d.firmware.version) || '').match(/^v?(\d+)\.(\d+)/);
   return !!v && (Number(v[1]) > 0 || Number(v[2]) >= 9);
@@ -1462,48 +1410,12 @@ function switchInput(checked, onChange) {
   return s;
 }
 
-function renderAddons() {
-  const list = $('addonList');
-  list.replaceChildren();
-  for (const a of ADDONS) {
-    const on = !!(data.addons && data.addons[a.key]);
-    const card = el('div', 'card');
-    const head = el('div', 'row pad');
-    const text = el('div', 'grow stack'); text.style.gap = '4px';
-    text.append(el('b', null, a.name), el('div', 'meta', a.text));
-    const global = switchInput(on, async (s) => {
-      if (!s.checked && !confirm(a.confirm)) { s.checked = true; return; }
-      s.disabled = true;
-      const { res, body } = await api('addon-set', { addon: a.key, on: s.checked });
-      toast(res.ok ? a.name + (s.checked ? ' eingeschaltet' : ' ausgeschaltet') : body.error || 'Fehlgeschlagen');
-      load();
-    });
-    global.setAttribute('aria-label', a.name + ' für alle');
-    head.append(text, global);
-    card.append(head);
-    const body = el('div', 'pad'); body.style.paddingTop = '0';
-    if (!on) body.append(el('div', 'meta', a.off));
-    else {
-      const rows = el('div', 'devs');
-      for (const c of data.circles) {
-        const row = el('div', 'addon-circle');
-        const name = el('div', 'grow'); name.append(circleLabel(c));
-        const sw = switchInput(!!c[a.granted], async (s) => {
-          s.disabled = true;
-          const { res, body: b } = await api('circle-update', { circleId: c.id, [a.field]: s.checked });
-          toast(res.ok ? a.name + ' für „' + c.name + '“ ' + (s.checked ? 'freigegeben' : 'gesperrt') : b.error || 'Fehlgeschlagen');
-          load();
-        });
-        sw.setAttribute('aria-label', a.name + ' für ' + c.name);
-        row.append(name, el('span', 'meta', c[a.granted] ? a.fact(c) : 'nicht freigegeben'), sw);
-        rows.append(row);
-      }
-      body.append(rows);
-    }
-    card.append(body);
-    list.append(card);
-  }
-}
+const addonTiles = AddonTiles.create({
+  box: $('addonList'), summary: $('addonCount'), api, toast, reload: () => load(),
+  // Pagers in the circle, or reading along in it, that can't show pictures yet (Patch 93: from v0.9.0 on)
+  oldPagers: (c) => data.devices.filter((d) => d.type === 'pager' && (d.circleId === c.id || accessOf(d, c.id)) && !showsPictures(d)).length,
+});
+const renderAddons = () => addonTiles.render(data);
 
 // ---------- Tips "Neu in CircleCast" (Patch 94, web/shared/tips.js) ----------
 function renderTips() {
@@ -1531,11 +1443,17 @@ const helpDesk = HelpDesk.create({ box: $('panel-help'), api, toast, onChange: (
 
 // ---------- Tabs, loading ----------
 const TABS = ['overview', 'circles', 'operator', 'firmware', 'addons', 'help', 'system'];
+// On a phone the tabs are wider than the screen: brings the chosen one into view
+function showTab() {
+  const nav = document.querySelector('nav'), b = nav.querySelector('[aria-selected="true"]');
+  if (b) nav.scrollLeft = b.offsetLeft - nav.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2;
+}
 function selectTab(name) {
   if (!TABS.includes(name)) name = 'overview';
   for (const t of TABS) show('panel-' + t, t === name);
   document.querySelectorAll('nav button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
   history.replaceState(null, '', '#' + name);
+  showTab();
   window.scrollTo(0, 0);
   if (name === 'firmware' && data) load();   // fresh firmware facts
   if (name === 'help' && data) helpDesk.load();
@@ -1569,7 +1487,8 @@ async function load() {
     const { res, body } = await api('operator' + (location.hash === '#firmware' ? '?fresh=1' : ''));
     if (!res.ok) { $('status').textContent = body.error || 'Laden fehlgeschlagen (' + res.status + ')'; return; }
     data = body;
-    show('login', false); show('app', true); show('nav', true);
+    show('login', false); show('app', true);
+    if ($('nav').classList.contains('hidden')) { show('nav', true); showTab(); }
   } catch (err) {
     if (err.message !== 'unauthorized') $('status').textContent = 'Keine Verbindung zum Backend.';
     return;
@@ -1584,6 +1503,7 @@ async function load() {
 
 function logout(reason) {
   stopPin();
+  document.querySelectorAll('dialog[open]').forEach((d) => d.close());   // or it stays on top of the login
   key = null; writeKey(null); data = null;
   show('app', false); show('nav', false); show('login', true);
   if (reason) { message('loginError', reason, false); show('loginError', true); }

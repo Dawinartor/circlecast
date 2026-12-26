@@ -1,0 +1,300 @@
+// Tab "Add-Ons" of the operator page (Patch 102): one tile per add-on with its icon, name, switch
+// and the circles it is on in. A click on the tile opens a window with a picture of what the
+// add-on does and one switch per circle. The switch on the tile turns the add-on on or off for
+// the whole platform; off only rests it, the circles' choice stays (lib/addons.js).
+(function (root) {
+  'use strict';
+
+  const CSS = `
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.tile{position:relative;min-width:0;min-height:196px;padding:20px;border-radius:16px;border-color:var(--line2);display:flex;flex-direction:column;gap:14px}
+.tile .open{position:absolute;inset:0;min-height:0;padding:0;border-radius:16px;background:transparent}
+.tile:hover{border-color:var(--muted)}
+.tile .open:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.tile .tile-top{display:flex;align-items:flex-start;justify-content:space-between}
+.tile .tap{z-index:1;margin:-10px}
+.tile b{font-size:18px;line-height:1.25}
+.tile .where{margin-top:auto;display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;color:var(--soft)}
+.tile .where > span{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%}
+.tile .where i,.addon-win .rowc i{flex:none;width:10px;height:10px;border-radius:50%;border:1px solid var(--line2)}
+.tile .where em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile.off{background:#0e1613;border-color:var(--line)}
+.tile.off b{color:var(--soft)}
+.tile.off .where{color:var(--muted)}
+.tap{position:relative;flex:none;display:grid;place-items:center;width:62px;height:44px;cursor:pointer}
+.addon-icon{flex:none;width:48px;height:48px;border-radius:13px;display:grid;place-items:center;background:var(--amber-bg);color:var(--amber)}
+.off .addon-icon{background:#1b2622;color:var(--muted)}
+.addon-icon svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+dialog.addon-win{width:min(92vw,860px);border-radius:18px;max-height:92vh;max-height:92dvh;overflow:auto}
+.addon-win .in{padding:22px 24px 26px;display:flex;flex-direction:column;gap:16px}
+.addon-win .top{display:flex;align-items:center;gap:12px}
+.addon-win h3{margin:0;font-size:19px;line-height:1.25}
+.addon-win .close{flex:none;width:44px;height:44px;padding:0;display:grid;place-items:center}
+.addon-win .close svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.addon-win .cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px}
+.addon-win .art{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px}
+.addon-win .art svg{display:block;width:100%;height:auto;font-family:system-ui,sans-serif}
+.addon-win .art .disp{font-family:"JetBrains Mono",ui-monospace,monospace;font-weight:600}
+.addon-win p{margin:12px 0 0;font-size:15px;line-height:1.5}
+.addon-win p.meta{font-size:13px}
+.addon-win .sub{display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:15px}
+.addon-win .sub .link{min-height:44px;text-decoration:none;font-weight:600}
+.addon-win .rows{border:1px solid var(--line2);border-radius:12px}
+.addon-win .rows.off{opacity:.55}
+.addon-win .rowc{display:flex;align-items:center;gap:10px;min-height:50px;padding:0 2px 0 14px}
+.addon-win .rowc + .rowc{border-top:1px solid var(--line)}
+.addon-win .rowc .name{flex:1;min-width:0;font-size:15px;overflow-wrap:anywhere}
+.addon-win .rowc .meta{text-align:right}
+body:has(dialog.addon-win[open]){overflow:hidden}
+@media (max-width:860px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:600px){
+.tiles{gap:12px}.tile{min-height:188px;padding:14px}.tile b{font-size:16px}
+dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 18px 0 0;border-width:1px 0 0}
+.addon-win .in{padding:16px 16px calc(16px + env(safe-area-inset-bottom))}.addon-win .cols{grid-template-columns:minmax(0,1fr)}
+}`;
+
+  // ---------- Pictures (360 x 170): constants of this file, never text from the backend ----------
+  const PHONE = '<rect x="44" y="12" width="82" height="142" rx="13" fill="#141d1a" stroke="#33433e" stroke-width="2"/>';
+  const TO_PAGER = '<path d="M158 82h34M184 74l8 8-8 8" fill="none" stroke="#ef9f27" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="272" cy="82" r="66" fill="#050807" stroke="#33433e" stroke-width="5"/>';
+  const ART = {
+    channels: TO_PAGER + '<rect x="24" y="34" width="118" height="96" rx="12" fill="#141d1a" stroke="#33433e" stroke-width="2"/><path d="M40 60a8 8 0 0 1 8 8M40 52a16 16 0 0 1 16 16M40.5 67.5h.01" fill="none" stroke="#ef9f27" stroke-width="3" stroke-linecap="round"/><text x="66" y="65" font-size="13" font-weight="700" fill="#e8efec">Feed</text><path d="M40 84h84M40 98h70M40 112h54" stroke="#53645e" stroke-width="5" stroke-linecap="round"/>'
+      + '<path d="M266 40a7 7 0 0 1 7 7M266 33a14 14 0 0 1 14 14M266.5 46.5h.01" fill="none" stroke="#ef9f27" stroke-width="3" stroke-linecap="round"/><text class="disp" font-size="14" text-anchor="middle" fill="#e8efec"><tspan x="272" y="76">Neuer</tspan><tspan x="272" y="94">Radweg ist</tspan><tspan x="272" y="112">eröffnet</tspan></text>',
+    guests: TO_PAGER + PHONE + '<rect x="53" y="26" width="64" height="18" rx="9" fill="#3a2a0c"/><text x="85" y="38.5" font-size="10" font-weight="700" text-anchor="middle" fill="#ef9f27">Gast</text><rect x="52" y="54" width="66" height="50" rx="7" fill="#0b1210" stroke="#33433e"/><text x="85" y="76" font-size="10" text-anchor="middle" fill="#e8efec">Alles Gute</text><text x="85" y="90" font-size="10" text-anchor="middle" fill="#e8efec">euch!</text><rect x="52" y="112" width="66" height="17" rx="6" fill="#1d9e75"/><text x="85" y="124" font-size="9" font-weight="700" text-anchor="middle" fill="#0b1210">Senden</text><text x="85" y="145" font-size="9" text-anchor="middle" fill="#a9b7b2">noch 2 Tage</text>'
+      + '<text class="disp" font-size="16" text-anchor="middle" fill="#e8efec"><tspan x="272" y="78">Alles Gute</tspan><tspan x="272" y="99">euch!</tspan></text>',
+    images: TO_PAGER + PHONE + '<rect x="52" y="24" width="66" height="16" rx="8" fill="#24302c"/><rect x="85" y="24" width="33" height="16" rx="8" fill="#1d9e75"/><text x="68" y="35.5" font-size="9" text-anchor="middle" fill="#c2cec9">Text</text><text x="101" y="35.5" font-size="9" font-weight="700" text-anchor="middle" fill="#0b1210">Bild</text><rect x="52" y="48" width="66" height="72" fill="#2c6f8f"/><circle cx="99" cy="68" r="8" fill="#f6c75b"/><path d="M52 104l20-25 16 18 12-13 18 21v15H52z" fill="#1c4a3c"/><circle cx="85" cy="84" r="31" fill="none" stroke="#e8efec" stroke-width="2" stroke-dasharray="4 4"/><rect x="52" y="128" width="66" height="17" rx="6" fill="#1d9e75"/><text x="85" y="140" font-size="9" font-weight="700" text-anchor="middle" fill="#0b1210">Senden</text>'
+      + '<path d="M211 82a61 61 0 0 1 122 0z" fill="#2c6f8f"/><circle cx="300" cy="50" r="14" fill="#f6c75b"/><path d="M211 82a61 61 0 0 0 122 0q0-1-1-6l-20-18-22 23-28-34-49 28q-2 4-2 7z" fill="#1c4a3c"/>',
+    ui: '<rect x="58" y="8" width="84" height="146" rx="13" fill="#141d1a" stroke="#33433e" stroke-width="2"/><path d="M71 24h12M94 24h12M117 24h12" stroke="#53645e" stroke-width="6" stroke-linecap="round"/><circle cx="100" cy="68" r="25" fill="#050807" stroke="#33433e" stroke-width="3"/><path d="M70 110h60M70 122h60M70 134h40" stroke="#33433e" stroke-width="5" stroke-linecap="round"/><path d="M163 82h34M189 74l8 8-8 8" fill="none" stroke="#ef9f27" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'
+      + '<rect x="218" y="8" width="84" height="146" rx="13" fill="#141d1a" stroke="#1d9e75" stroke-width="2"/><circle cx="260" cy="66" r="30" fill="#050807" stroke="#33433e" stroke-width="3"/><circle cx="289" cy="21" r="4" fill="none" stroke="#c2cec9" stroke-width="2"/><path d="M219 122h82" stroke="#33433e" stroke-width="2"/><circle cx="240" cy="133" r="5" fill="none" stroke="#5fd3a8" stroke-width="2"/><path d="M274 128l12 5-12 5 2-5z" fill="none" stroke="#c2cec9" stroke-width="2" stroke-linejoin="round"/><text x="240" y="149" font-size="8" text-anchor="middle" fill="#5fd3a8">Pager</text><text x="280" y="149" font-size="8" text-anchor="middle" fill="#c2cec9">Senden</text>',
+    help: '<path d="M36 22h206a12 12 0 0 1 12 12v24a12 12 0 0 1-12 12H60l-14 12V70H36a12 12 0 0 1-12-12V34a12 12 0 0 1 12-12z" fill="#24302c"/><text x="40" y="43" font-size="12" fill="#e8efec">Kann ich den Pager auch im</text><text x="40" y="60" font-size="12" fill="#e8efec">Büro-WLAN nutzen?</text>'
+      + '<path d="M118 92h206a12 12 0 0 1 12 12v24a12 12 0 0 1-12 12h-10v12l-14-12H118a12 12 0 0 1-12-12v-24a12 12 0 0 1 12-12z" fill="#ef9f27"/><text x="122" y="113" font-size="12" font-weight="600" fill="#0b1210">Ja, wenn es keine Anmelde-</text><text x="122" y="130" font-size="12" font-weight="600" fill="#0b1210">seite hat.</text>',
+    tips: '<rect x="62" y="12" width="236" height="146" rx="16" fill="#141d1a" stroke="#1d9e75" stroke-width="2"/><text x="82" y="38" font-size="11" font-weight="700" fill="#5fd3a8">NEU IN CIRCLECAST</text><text x="82" y="62" font-size="16" font-weight="700" fill="#e8efec">Bilder senden</text><text x="82" y="82" font-size="12" fill="#c2cec9">Schalte oben auf „Bild“ um.</text><rect x="82" y="100" width="112" height="30" rx="8" fill="#1d9e75"/><text x="138" y="119.5" font-size="12" font-weight="700" text-anchor="middle" fill="#0b1210">Ausprobieren</text><text x="232" y="119.5" font-size="12" text-anchor="middle" fill="#c2cec9">Weiter</text><circle cx="168" cy="145" r="3.5" fill="#5fd3a8"/><circle cx="180" cy="145" r="3.5" fill="#33433e"/><circle cx="192" cy="145" r="3.5" fill="#33433e"/>',
+  };
+
+  // granted / field: the circle's own switch in GET operator and in circle-update.
+  // text, hint: in the window; off: instead of the hint while it is off; confirm: before turning it off.
+  // fact(circle, data, oldPagers): what stands at a circle that has it, warn: in amber.
+  const ADDONS = [
+    {
+      key: 'channels', name: 'Kanäle', granted: 'channelsGranted', field: 'channelsAllowed',
+      icon: 'M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14M5.5 18.5h.01',
+      picture: 'Ein Feed schickt eine Schlagzeile auf den Pager',
+      text: 'Nachrichten aus Feeds und Text-Kanälen erscheinen auf dem Pager.',
+      hint: 'Der Moderator legt sie für seinen Circle an, jedes Gerät abonniert selbst.',
+      off: 'Aus: Nichts wird abgerufen oder gesendet, Kanäle und Abos verschwinden von allen Seiten. Alles bleibt gespeichert.',
+      confirm: 'Kanäle für alle Circles ausschalten?\n\nFeeds werden nicht mehr abgerufen, Kanäle und Abos verschwinden von Moderator-Seite, Sende-Seite, App und Home Assistant. Alles bleibt gespeichert und ist beim Einschalten wieder da.',
+      fact: (c) => ({ text: c.channels && c.channels.total ? c.channels.active + ' von ' + c.channels.total + ' aktiv' : 'noch keine Kanäle' }),
+    },
+    {
+      key: 'guests', name: 'Gäste-Links', granted: 'guestsGranted', field: 'guestsAllowed',
+      icon: 'M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.6 1.6M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.6-1.6',
+      picture: 'Ein Gast schreibt am Handy, der Pager zeigt den Text',
+      text: 'Leute ohne Gerät schreiben über einen Link auf die Pager.',
+      hint: 'Ein Link gilt 1 bis 3 Tage. Du erstellst ihn, der Moderator kann ihn widerrufen.',
+      off: 'Aus: Neue Gäste-Links lassen sich nicht erstellen, vorhandene senden nicht mehr. Sie laufen weiter ab und gelten beim Einschalten wieder.',
+      confirm: 'Gäste-Links für alle Circles ausschalten?\n\nVorhandene Links senden nicht mehr, bis du sie wieder einschaltest. Was schon wartet, wird noch zugestellt.',
+      fact: (c) => ({ text: c.guests ? c.guests + (c.guests === 1 ? ' Link gültig' : ' Links gültig') : 'keine Links' }),
+    },
+    {
+      key: 'images', name: 'Bilder', granted: 'imagesGranted', field: 'imagesAllowed',
+      icon: 'M4 5h16v14H4zM4 16l4.5-4.5 4 4 2.5-2.5 5 5M15.5 9h.01',
+      picture: 'Ein Foto wird am Handy rund zugeschnitten und erscheint auf dem Pager',
+      text: 'Fotos statt Text senden, passend zum runden Display zugeschnitten.',
+      hint: 'Zählt wie eine Nachricht. Pager brauchen Firmware v0.9.0.',
+      off: 'Aus: Niemand kann Bilder senden. Was schon wartet, wird noch zugestellt.',
+      confirm: 'Bilder für alle Circles ausschalten?\n\nDer Umschalter „Bild“ verschwindet. Was schon wartet, wird noch zugestellt.',
+      fact: (c, data, oldPagers) => {
+        const old = oldPagers(c);
+        return old ? { text: old + (old === 1 ? ' Pager braucht' : ' Pager brauchen') + ' Update', warn: true } : { text: 'alle Pager bereit' };
+      },
+    },
+    {
+      key: 'ui', name: 'Neue Oberfläche', granted: 'uiGranted', field: 'uiAllowed',
+      icon: 'M7 3h10v18H7zM7 16.5h10M10.5 18.8h.01M13.5 18.8h.01',
+      picture: 'Vorher drei Tabs oben, nachher Pager und Senden unten',
+      text: 'App und Sende-Seite bekommen die Leiste unten, der Rest liegt hinter dem Zahnrad.',
+      hint: 'Ausgeschaltet sehen beide aus wie vorher. Es geht nichts verloren.',
+      off: 'Aus: App und Sende-Seite sehen aus wie bisher.',
+      confirm: 'Neue Oberfläche für alle Circles ausschalten?\n\nApp und Sende-Seite sehen wieder aus wie vorher. Es geht nichts verloren.',
+      fact: () => ({ text: '' }),
+    },
+    {
+      key: 'help', name: 'Hilfe', granted: 'helpGranted', field: 'helpAllowed',
+      icon: 'M12 21a9 9 0 1 0-8-4.9L3 21l4.9-1a9 9 0 0 0 4.1 1zM9.6 9.4a2.5 2.5 0 1 1 3.4 2.6c-.7.3-1 .8-1 1.5M12 16.6h.01',
+      picture: 'Eine Frage und deine Antwort darauf',
+      text: 'Fragen und Antworten in der App und auf der Sende-Seite, dazu Anfragen direkt an dich.',
+      hint: 'Beides pflegst du im Tab Hilfe.',
+      off: 'Aus: Niemand sieht die Hilfe oder kann etwas fragen. Fragen, Antworten und Anfragen bleiben gespeichert.',
+      confirm: 'Hilfe für alle Circles ausschalten?\n\nWer auf eine Antwort wartet, sieht sie erst, wenn die Hilfe wieder an ist.',
+      fact: () => ({ text: '' }),
+    },
+    {
+      key: 'tips', name: 'Tutorial', granted: 'tipsGranted', field: 'tipsAllowed',
+      icon: 'M9.5 21h5M9 18h6M8.5 14.5a6 6 0 1 1 7 0c-.4.4-.5 1-.5 1.5H9c0-.5-.1-1.1-.5-1.5z',
+      picture: 'Eine Tipp-Karte mit dem Knopf Ausprobieren',
+      text: 'Kurze Tipps zeigen neue Funktionen, jeden einmal pro Gerät.',
+      hint: 'Welche Tipps erscheinen, gibst du unter System frei.',
+      off: 'Aus: Niemand sieht Tipps. Wer einen schon kennt, bekommt ihn auch später nicht nochmal.',
+      confirm: 'Tutorial für alle Circles ausschalten?\n\nWas schon gesehen wurde, bleibt gemerkt.',
+      fact: (c, data) => { const n = Object.keys(data.tips || {}).length; return { text: n + (n === 1 ? ' Tipp freigegeben' : ' Tipps freigegeben') }; },
+    },
+  ];
+
+  // What a tile says about its circles: { shown: circles by name, rest: text after them }.
+  // Everything on = one short line, otherwise the first max names and how many more.
+  function where(addon, on, circles, max) {
+    if (!on) return { shown: [], rest: 'Aus' };
+    const mine = circles.filter((c) => c[addon.granted]);
+    if (!mine.length) return { shown: [], rest: 'Noch kein Circle' };
+    if (mine.length === circles.length && mine.length > 1) return { shown: [], rest: 'Alle ' + mine.length + ' Circles' };
+    const shown = mine.slice(0, max);
+    return { shown, rest: mine.length > shown.length ? '+' + (mine.length - shown.length) : '' };
+  }
+
+  // box: gets the tiles; summary: element for "5 von 6 an"; api, toast, reload: the page's own;
+  // oldPagers(circle): pagers that can't show pictures yet. Returns { render(data) }.
+  function create({ box, summary, api, toast, reload, oldPagers }) {
+    const doc = root.document;
+    const el = (tag, cls, text) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    const svg = (cls, view, inner) => { const s = el('span', cls); s.innerHTML = '<svg viewBox="' + view + '" aria-hidden="true">' + inner + '</svg>'; return s; };
+    doc.head.append(el('style', null, CSS));
+    box.classList.add('tiles');
+    const win = el('dialog', 'addon-win');
+    win.setAttribute('aria-labelledby', 'addonWinName');
+    win.addEventListener('click', (e) => { if (e.target === win) win.close(); });   // the backdrop
+    win.addEventListener('close', () => { const k = open; open = null; focus(box, 'open-' + k); });
+    doc.body.append(win);
+    const narrow = root.matchMedia('(max-width:600px)');
+    narrow.addEventListener('change', () => data && renderTiles());
+    let data = null;
+    let open = null;    // key of the add-on in the window
+    let busy = false;   // a change is on its way: the window waits for its result
+    let error = '';
+
+    const isOn = (a) => !!(data.addons && data.addons[a.key]);
+    const focus = (where_, k) => { const e = where_.querySelector('[data-k="' + k + '"]'); if (e) e.focus({ preventScroll: true }); };
+    // Fills a box again without losing the keyboard's place
+    function fill(target, nodes) {
+      const at = target.contains(doc.activeElement) ? doc.activeElement.dataset.k : null;
+      target.replaceChildren(...nodes);
+      if (at) focus(target, at);
+    }
+    function toggle(k, label, checked, onChange) {
+      const tap = el('label', 'tap');
+      const s = el('input', 'switch'); s.type = 'checkbox'; s.checked = checked; s.disabled = busy; s.dataset.k = k;
+      s.setAttribute('role', 'switch'); s.setAttribute('aria-label', label);
+      s.addEventListener('change', () => onChange(s));
+      tap.append(s);
+      return tap;
+    }
+    // The toast is behind an open window, so an error also stands in it
+    async function change(calls, done, k) {
+      busy = true; error = '';
+      let failed = '';
+      for (const [action, body] of calls) {
+        let r;
+        try { r = await api(action, body); } catch (err) {
+          if (err.message === 'unauthorized') { busy = false; return; }   // the page is back at the login
+          failed = 'Keine Verbindung zum Backend.';
+          break;
+        }
+        if (!r.res.ok) { failed = (r.body && r.body.error) || 'Fehlgeschlagen'; break; }
+      }
+      busy = false; error = failed;
+      toast(failed || done);
+      await reload();
+      if (data) render(data);   // also after a failed reload: the switches show what is stored
+      // The switch was locked meanwhile and lost the focus
+      if (doc.activeElement === doc.body || doc.activeElement === win) focus(open ? win : box, k);
+    }
+    const globalSwitch = (a, k) => toggle(k, a.name + ' für alle Circles', isOn(a), (s) => {
+      if (!s.checked && !root.confirm(a.confirm)) { s.checked = true; return; }
+      s.disabled = true;
+      change([['addon-set', { addon: a.key, on: s.checked }]], a.name + (s.checked ? ' eingeschaltet' : ' ausgeschaltet'), k);
+    });
+    const dot = (c) => { const i = el('i'); i.style.background = c.color || 'transparent'; return i; };
+
+    function renderTiles() {
+      if (summary) summary.textContent = ADDONS.filter(isOn).length + ' von ' + ADDONS.length + ' an';
+      fill(box, ADDONS.map((a) => {
+        const on = isOn(a);
+        const tile = el('article', 'card tile' + (on ? '' : ' off'));
+        const btn = el('button', 'open'); btn.type = 'button'; btn.dataset.k = 'open-' + a.key;
+        btn.setAttribute('aria-label', a.name + ' öffnen'); btn.setAttribute('aria-haspopup', 'dialog');
+        btn.addEventListener('click', () => { open = a.key; error = ''; renderWindow(); win.showModal(); win.scrollTop = 0; });
+        const head = el('div', 'tile-top');
+        head.append(svg('addon-icon', '0 0 24 24', '<path d="' + a.icon + '"/>'), globalSwitch(a, 'on-' + a.key));
+        const line = el('div', 'where');
+        const w = where(a, on, data.circles, narrow.matches ? 2 : 3);
+        for (const c of w.shown) { const s = el('span'); s.append(dot(c), el('em', null, c.name)); line.append(s); }
+        if (w.rest) line.append(el('span', null, w.rest));
+        tile.append(btn, head, el('b', null, a.name), line);
+        return tile;
+      }));
+    }
+
+    function renderWindow() {
+      const a = ADDONS.find((x) => x.key === open);
+      if (!a) return;
+      const on = isOn(a);
+      const mine = data.circles.filter((c) => c[a.granted]);
+      const every = data.circles.length > 0 && mine.length === data.circles.length;
+      const inner = el('div', 'in' + (on ? '' : ' off'));
+
+      const top = el('div', 'top');
+      const title = el('div', 'grow');
+      const h = el('h3', null, a.name); h.id = 'addonWinName';
+      title.append(h, el('div', 'meta', on ? 'An · ' + mine.length + ' von ' + data.circles.length + ' Circles' : 'Aus · deine Auswahl bleibt gespeichert'));
+      const close = svg('', '0 0 24 24', '<path d="M6 6l12 12M18 6L6 18"/>').firstChild;
+      const x = el('button', 'ghost close'); x.type = 'button'; x.dataset.k = 'close'; x.setAttribute('aria-label', 'Schließen'); x.append(close);
+      x.addEventListener('click', () => win.close());
+      top.append(svg('addon-icon', '0 0 24 24', '<path d="' + a.icon + '"/>'), title, globalSwitch(a, 'global'), x);
+
+      const left = el('div');
+      const art = svg('art', '0 0 360 170', ART[a.key]); art.style.display = 'block';
+      art.setAttribute('role', 'img'); art.setAttribute('aria-label', a.picture);
+      left.append(art, el('p', null, a.text), el('p', 'meta', on ? a.hint : a.off));
+
+      const right = el('div');
+      const sub = el('div', 'sub');
+      const all = el('button', 'link', every ? 'Alle aus' : 'Alle an'); all.type = 'button'; all.dataset.k = 'all';
+      all.disabled = busy || !data.circles.length;
+      all.addEventListener('click', () => {
+        const todo = data.circles.filter((c) => !!c[a.granted] === every);
+        change(todo.map((c) => ['circle-update', { circleId: c.id, [a.field]: !every }]), a.name + (every ? ' für alle gesperrt' : ' für alle freigegeben'), 'all');
+        renderWindow();   // locked until it is done
+      });
+      sub.append(el('b', null, 'Circles'), all);
+      const rows = el('div', 'rows' + (on ? '' : ' off'));
+      for (const c of data.circles) {
+        const has = !!c[a.granted];
+        const row = el('div', 'rowc');
+        const fact = has ? a.fact(c, data, oldPagers) : { text: '' };
+        row.append(dot(c), el('span', 'name', c.name), el('span', 'meta' + (fact.warn ? ' warn' : ''), fact.text),
+          toggle('c-' + c.id, a.name + ' für ' + c.name, has, (s) => {
+            s.disabled = true;
+            change([['circle-update', { circleId: c.id, [a.field]: s.checked }]], a.name + ' für „' + c.name + '“ ' + (s.checked ? 'freigegeben' : 'gesperrt'), 'c-' + c.id);
+          }));
+        rows.append(row);
+      }
+      right.append(sub, rows);
+      if (error) { const m = el('div', 'msg bad', error); m.setAttribute('role', 'alert'); right.append(m); }
+      const cols = el('div', 'cols'); cols.append(left, right);
+      inner.append(top, cols);
+      const y = win.scrollTop;
+      fill(win, [inner]);
+      win.scrollTop = y;
+    }
+
+    function render(d) {
+      data = d;
+      if (busy) return;   // the minute's refresh must not turn a switch back that is on its way
+      renderTiles();
+      if (open) renderWindow();
+    }
+    return { render };
+  }
+
+  const api = { ADDONS, ART, where, create };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.AddonTiles = api;
+})(typeof window !== 'undefined' ? window : globalThis);
