@@ -42,6 +42,7 @@ const clients = require(src('lib/clients'));
 const circles = require(src('lib/circles'));
 const addons = require(src('lib/addons'));
 const tips = require(src('lib/tips'));
+const help = require(src('lib/help'));
 
 // Fresh, empty tables and IoT Hub for one test
 function setup() {
@@ -51,6 +52,7 @@ function setup() {
   circles.clearCache();
   addons.clearCache();
   tips.clearCache();
+  help.clearCache();
   const t = (name) => tables.table(name);
   return {
     tables, iot, t,

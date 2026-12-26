@@ -24,7 +24,7 @@ const op = (name, body) => OPERATOR_ACTIONS[name]({ body, context: context() });
 const status = async () => (await handlers.get('status')(request({ body: { details: true }, headers: { authorization: `Bearer app-abc123:${TOKEN}` } }), context())).jsonBody;
 
 test('the new look needs both switches and stays when the circle is reset', async () => {
-  assert.deepEqual((await status()).addons, { ui: false }, 'off at first');
+  assert.deepEqual((await status()).addons, { ui: false, help: false }, 'off at first');
   await op('addon-set', { addon: 'ui', on: true });
   assert.equal((await status()).addons.ui, false, 'not yet in this circle');
   await op('circle-update', { circleId: 'c-ooc', uiAllowed: true });

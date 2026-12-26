@@ -5,13 +5,14 @@
 //   images    pictures (Patch 93), per circle Circles.imagesAllowed
 //   tips      the tips "Neu in CircleCast" (Patch 94), per circle Circles.tipsAllowed
 //   ui        the new look of app and send page (Patch 95), per circle Circles.uiAllowed
+//   help      questions and answers, requests to the operator (Patch 96), per circle Circles.helpAllowed
 // Stored in State "addons", one column per add-on. Without the row (or the column) channels
 // and guests are on, as before this patch; the others are off until the operator turns them on. Turning one off only rests it: channels, subscriptions, feed state and
 // guest links stay and work again as before once it is back on.
 const { table, getOrNull } = require('./clients');
 
-const ADDONS = ['channels', 'guests', 'images', 'tips', 'ui'];
-const OFF_AT_FIRST = ['images', 'tips', 'ui'];
+const ADDONS = ['channels', 'guests', 'images', 'tips', 'ui', 'help'];
+const OFF_AT_FIRST = ['images', 'tips', 'ui', 'help'];
 const ROW = 'addons';
 const CACHE_MS = 60_000;
 let cache = null;   // { value, at }

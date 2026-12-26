@@ -33,10 +33,11 @@ const PAGE = `<!doctype html>
 <script src="/api/assets/send-choice.js?v=4"></script>
 <script src="/api/assets/target-picker.js?v=2"></script>
 <script src="/api/assets/pager-display.js?v=1"></script>
-<script src="/api/assets/tips.js?v=2"></script>
-<script src="/api/assets/tip-sheet.js?v=2"></script>
+<script src="/api/assets/tips.js?v=3"></script>
+<script src="/api/assets/tip-sheet.js?v=3"></script>
 <script src="/api/assets/overview.js?v=1"></script>
 <script src="/api/assets/shell.js?v=1"></script>
+<script src="/api/assets/help.js?v=1"></script>
 <script src="/api/assets/image-crop.js?v=1"></script>
 <script src="/api/assets/image-editor.js?v=1"></script>
 <style>
@@ -285,6 +286,8 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
         <dt>Im Circle seit</dt><dd id="infoPaired"></dd>
       </dl>
     </div>
+    <div class="card hidden" id="faqCard" data-part="faq"><h2>Fragen und Antworten</h2></div>
+    <div class="card hidden" id="askCard" data-part="requests"><h2>Deine Anfragen</h2></div>
     <button class="ghostbtn hidden" id="tipsAgain" data-part="" style="margin-top:0;min-height:44px">Tipps nochmal ansehen</button>
   </section>
 </div>
@@ -508,6 +511,7 @@ function render() {
     $('send').disabled = (asImage() ? !editor.jpeg() : !n || n > r.maxLength || !preview.fits) || notHere || waitingFull || state.remainingToday <= 0;
   }
   renderQueue();
+  shell.dot(!!state.helpNews);
   if (!guest()) renderSettings();
 }
 
@@ -577,7 +581,10 @@ const shell = Shell.create({
         state && (state.channels || []).length ? { part: 'channels', label: 'Kanäle' } : null,
         opKey ? { part: 'operator', label: 'Betreiber-Pager' } : null,
       ] },
-      { title: 'Hilfe', rows: [$('tipsAgain').classList.contains('hidden') ? null : { label: 'Tipps nochmal ansehen', onClick: () => $('tipsAgain').click() }] },
+      { title: 'Hilfe', rows: [
+        state && state.addons && state.addons.help ? { part: 'faq', label: 'Fragen und Antworten' } : null,
+      state && state.addons && state.addons.help ? { part: 'requests', label: 'Deine Anfragen', note: state.helpNews ? 'Neue Antwort' : '' } : null,
+      $('tipsAgain').classList.contains('hidden') ? null : { label: 'Tipps nochmal ansehen', onClick: () => $('tipsAgain').click() }] },
       { title: 'Gerät', rows: [
         { part: 'info', label: 'Geräteinfo', value: state && state.device.connected === true ? 'online' : state && state.device.connected === false ? 'offline' : '' },
       ] },
@@ -603,6 +610,7 @@ function selectTab(name, which = 'more') {
   if (name === 'pager') { drawPagerTab(); loadLatest(); }
   if (name === 'settings') renderPush();
   shell.sync(name === 'settings' ? part : name);
+  if (name === 'settings') renderHelp();
 }
 for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => selectTab(b.dataset.tab));
 
@@ -918,17 +926,33 @@ $('send').addEventListener('click', async () => {
   render();
 });
 
+// ---------- Help (Patch 96, web/shared/help.js), only while the add-on is on in the circle ----------
+const help = Help.create({
+  faq: $('faqCard'), own: $('askCard'),
+  call: async (body) => { const { res, data } = await api('help', body); return { ok: res.ok, data }; },
+  openOwn() { if (shell.on) selectTab('settings', 'requests'); else $('askCard').scrollIntoView({ behavior: 'smooth' }); },
+});
+async function renderHelp() {
+  const on = !!(state && !guest() && state.addons && state.addons.help);
+  for (const id of ['faqCard', 'askCard']) $(id).classList.toggle('hidden', !on);
+  if (!on || (shell.on && !['faq', 'requests'].includes(part))) return;
+  await help.load();
+  // The answer is on screen now: the dot goes away
+  if (state.helpNews && (!shell.on || part === 'requests') && await help.seen()) { state.helpNews = false; shell.dot(false); }
+}
+
 // ---------- Tips "Neu in CircleCast" (Patch 94, web/shared/tips.js) ----------
 // Only when the page opens or comes back, never over a text or a picture someone has started
 const tipSheet = TipSheet.create({
   storageKey: 'circlecast-tips-' + device,
   context: async () => ({
-    images: imagesOn(), targets: (targets() || []).length, ui: shell.on,
+    images: imagesOn(), targets: (targets() || []).length, ui: shell.on, help: !!(state.addons && state.addons.help),
     push: !canPush || Notification.permission === 'denied' ? 'none' : (await currentSub()) ? 'on' : 'off',
   }),
   save: async (tipsSeen) => (await api('settings', { tipsSeen })).res.ok,
   // "Ausprobieren": goes there and returns what to mark
   actions: {
+    helpDesk() { selectTab('settings', 'faq'); return $('faqCard'); },
     newLook() { selectTab('settings'); return document.querySelector('.cc-menu'); },
     pagerView() { selectTab('pager'); return shell.on ? $('pagerView') : document.querySelector('#tabs button[data-tab="pager"]'); },
     pagerPush() { selectTab('settings', 'push'); return $('pushCard'); },

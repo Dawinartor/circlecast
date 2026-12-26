@@ -3,9 +3,14 @@
 //   GET  /api/manage/operator         everything across circles for that page (lib/operator.js; ?fresh=1: firmware facts read again)
 //   POST /api/manage/circle-create    { name, tag?, color? }  a new circle
 //   POST /api/manage/circle-update    { circleId, name?, tag?, color?, status?, appsAllowed?, maxPerDay?, maxLength?, maxWaiting?, welcomeText?,
-//                                     channelsAllowed?, guestsAllowed?, imagesAllowed?, tipsAllowed?, uiAllowed? }
-//   POST /api/manage/addon-set        { addon: "channels" | "guests" | "images" | "tips" | "ui", on }  an add-on for the whole platform (Patch 86)
+//                                     channelsAllowed?, guestsAllowed?, imagesAllowed?, tipsAllowed?, uiAllowed?, helpAllowed? }
+//   POST /api/manage/addon-set        { addon: "channels" | "guests" | "images" | "tips" | "ui" | "help", on }  an add-on for the whole platform (Patch 86)
 //   POST /api/manage/tip-release      { id, on }  a tip "Neu in CircleCast" from draft to everyone, or back (Patch 94)
+//   POST /api/manage/help-list        every request, the questions and answers (lib/help.js, Patch 96)
+//   POST /api/manage/help-history     { id }  the history of one request
+//   POST /api/manage/help-answer      { id, text }  answer (or change the answer), closes the request
+//   POST /api/manage/help-close|help-reopen|help-delete { id };  help-note { id, text } only for the operator
+//   POST /api/manage/faq-save         { id?, q, a, requestId? };  faq-delete|faq-up { id };  faq-suggest {}
 //   POST /api/manage/circle-delete    { circleId }  only an empty circle, never the last one
 //   POST /api/manage/circle-delete-force { circleId, confirm? }  a circle with its devices; without confirm only counts
 //   POST /api/manage/migrate-inner    { run? }  the first circle becomes a normal one (once, Patch 90); without run only counts

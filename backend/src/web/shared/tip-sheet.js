@@ -67,6 +67,18 @@
       ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(167, 120, 22, 0, Math.PI * 2); ctx.stroke();
       lines(167, 120, 26);
     },
+    // A question, then the answer
+    help(ctx, t) {
+      const p = ease((t % 5 - 1.2) / 0.5);
+      box(ctx, 44, 62, 112, 48, 16, '#2c2c2a');
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '600 30px "JetBrains Mono", ui-monospace, monospace'; ctx.fillText('?', 100, 87);
+      ctx.globalAlpha = p;
+      box(ctx, 78, 128 + 14 * (1 - p), 118, 50, 16, '#1d9e75');
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.lineCap = ctx.lineJoin = 'round';
+      const y = 14 * (1 - p); ctx.beginPath(); ctx.moveTo(124, 153 + y); ctx.lineTo(133, 162 + y); ctx.lineTo(151, 144 + y); ctx.stroke();
+      ctx.lineCap = 'butt'; ctx.globalAlpha = 1;
+    },
     // The bar at the bottom: pager, send, and the gear
     bar(ctx, t) {
       const p = t % 6;

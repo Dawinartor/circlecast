@@ -45,7 +45,10 @@ const shell = Shell.create({
       { part: 'standby', label: 'Anzeige in der Nachtruhe' },
       status && (status.channels || []).length ? { part: 'channels', label: 'Kanäle' } : null,
     ] },
-    { title: 'Hilfe', rows: [$('tipsAgain').classList.contains('hidden') ? null : { label: 'Tipps nochmal ansehen', onClick: () => $('tipsAgain').click() }] },
+    { title: 'Hilfe', rows: [
+      status && status.addons && status.addons.help ? { part: 'faq', label: 'Fragen und Antworten' } : null,
+      status && status.addons && status.addons.help ? { part: 'requests', label: 'Deine Anfragen', note: status.helpNews ? 'Neue Antwort' : '' } : null,
+      $('tipsAgain').classList.contains('hidden') ? null : { label: 'Tipps nochmal ansehen', onClick: () => $('tipsAgain').click() }] },
     { title: 'Gerät', rows: [
       { part: 'info', label: 'Geräteinfo' },
       { label: 'Circle verlassen', danger: true, onClick: () => $('leave').click() },
@@ -72,6 +75,7 @@ function show(name) {
   if (name === 'send') { renderSend(); if (!asImage()) $('text').focus(); }
   if (name === 'settings') renderSettings();
   shell.sync(placeOf(name));
+  if (name === 'settings') renderHelp();
 }
 $('back').addEventListener('click', () => show('home'));
 $('toSettings').addEventListener('click', () => { part = 'more'; show('settings'); });
@@ -161,6 +165,7 @@ function drawPager() {
   if (status) {
     $('today').textContent = 'Heute ' + status.sentToday + ' von ' + status.rules.maxPerDay + ' gesendet';
     renderWaiting();
+    shell.dot(!!status.helpNews);
     shell.circles(status, (c) => { picker.pick(c.id, targets()); show('send'); });
   }
 }
@@ -522,14 +527,30 @@ $('leave').addEventListener('click', async () => {
   show('join');
 });
 
+// ---------- Help (Patch 96, web/shared/help.js), only while the add-on is on in the circle ----------
+const help = Help.create({
+  faq: $('faqCard'), own: $('askCard'),
+  call: async (body) => { const { res, data } = await call('help', { body }); return { ok: res.ok, data }; },
+  openOwn() { if (shell.on) { part = 'requests'; show('settings'); } else $('askCard').scrollIntoView({ behavior: 'smooth' }); },
+});
+async function renderHelp() {
+  const on = !!(status && status.addons && status.addons.help);
+  for (const id of ['faqCard', 'askCard']) $(id).classList.toggle('hidden', !on);
+  if (!on || (shell.on && !['faq', 'requests'].includes(part))) return;
+  await help.load();
+  // The answer is on screen now: the dot goes away
+  if (status.helpNews && (!shell.on || part === 'requests') && await help.seen()) { status.helpNews = false; shell.dot(false); }
+}
+
 // ---------- Tips "Neu in CircleCast" (Patch 94, web/shared/tips.js) ----------
 // Only when the app opens or comes back to the start view, never while someone is doing something
 const tipSheet = TipSheet.create({
   storageKey: 'circlecast-app-tips',
-  context: () => ({ images: imagesOn(), targets: (targets() || []).length, ui: shell.on, push: 'none' }),
+  context: () => ({ images: imagesOn(), targets: (targets() || []).length, ui: shell.on, help: !!(status.addons && status.addons.help), push: 'none' }),
   save: async (tipsSeen) => (await call('settings', { body: { tipsSeen } })).res.ok,
   // "Ausprobieren": goes there and returns what to mark
   actions: {
+    helpDesk() { part = shell.on ? 'faq' : 'more'; show('settings'); return $('faqCard'); },
     newLook() { part = 'more'; show('settings'); return document.querySelector('.cc-menu'); },
     pictures() {
       kind = 'image';

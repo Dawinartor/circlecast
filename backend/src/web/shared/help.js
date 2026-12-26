@@ -1,0 +1,110 @@
+// "Fragen und Antworten" and "Deine Anfragen" (Patch 96) for the app and the pager's send page.
+// Fills the page's two cards from POST /api/help. Texts only ever as text, never as HTML.
+(function (root) {
+  'use strict';
+  const CSS = `
+.hp-list{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card)}
+.hp-list details+details{border-top:1px solid var(--line)}
+.hp-list summary{list-style:none;display:flex;align-items:center;gap:12px;min-height:56px;padding:12px 16px;font-size:16px;font-weight:600;line-height:1.35;cursor:pointer}
+.hp-list summary::-webkit-details-marker{display:none}
+.hp-list summary::after{content:"+";margin-left:auto;font-size:22px;font-weight:400;color:var(--muted)}
+.hp-list details[open] summary::after{content:"–"}
+.hp-list p{margin:0;padding:0 16px 16px;color:var(--soft);font-size:15px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
+.hp-more{margin:20px 0 10px;text-align:center;color:var(--soft);font-size:15px}
+.hp-topics{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;padding:0;border:0}
+.hp-topics legend,.hp-label{display:block;padding:0;margin:0 0 8px;font-size:15px;font-weight:600}
+.hp-topics label{position:relative;display:flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:99px;font-size:14px;color:var(--soft);cursor:pointer}
+.hp-topics input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.hp-topics label:has(input:checked){border-color:var(--teal);background:var(--teal-bg);color:var(--teal-fg);font-weight:600}
+.hp-topics label:has(input:focus-visible){outline:2px solid var(--fg)}
+.hp-ask textarea{height:120px;font:16px/1.45 system-ui,sans-serif}
+.hp-ask small{display:block;margin:8px 0 12px;font-size:13px;line-height:1.45;color:var(--muted)}
+.hp-own h3{margin:24px 0 10px;font-size:16px}
+.hp-item{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:14px 16px;font-size:15px;line-height:1.5;overflow-wrap:anywhere;white-space:pre-line}
+.hp-item+.hp-item{margin-top:10px}
+.hp-item header{display:flex;justify-content:space-between;margin:0 0 8px;font-size:13px;color:var(--muted)}
+.hp-item header b{color:var(--amber)}
+.hp-item div{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);color:var(--soft)}
+.hp-item div b{display:block;color:var(--fg)}
+.ui2 .hp-card.on{background:none!important;border:0!important;padding:0!important}`;
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  const day = (iso) => new Date(iso).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit' });
+
+  // faq, own: the two cards. call(body): POST /api/help -> { ok, data }. openOwn(): goes to the second card
+  function create({ faq, own, call, openOwn }) {
+    document.head.append(el('style', null, CSS));
+    for (const c of [faq, own]) c.classList.add('hp-card');
+    const faqBox = el('div');
+    const more = el('p', 'hp-more', 'Nichts dabei?');
+    const toAsk = el('button', 'primary', 'Frage stellen');
+    toAsk.addEventListener('click', openOwn);
+    faq.append(faqBox, more, toAsk);
+
+    const form = el('div', 'hp-ask');
+    const topics = el('fieldset', 'hp-topics');
+    topics.append(el('legend', null, 'Worum geht es?'));
+    const label = el('label', 'hp-label', 'Was klappt nicht?');
+    const text = el('textarea');
+    text.id = 'helpText'; label.htmlFor = 'helpText'; text.maxLength = 500; text.placeholder = 'Beschreib es kurz';
+    const send = el('button', 'primary', 'Absenden');
+    const msg = el('div', 'msg hidden');
+    msg.setAttribute('role', 'status');
+    form.append(topics, label, text, el('small', null, 'Geht an CircleCast, nicht an deinen Circle. Geräte-ID, Circle, Firmware, Online-Status und die Art deines Handys gehen mit. Die Anfrage bleibt gespeichert, auch wenn sie gelöst ist.'), send, msg);
+    const list = el('div', 'hp-own');
+    own.append(form, list);
+
+    let known = '';
+    function fill(data) {
+      const now = JSON.stringify(data);
+      if (now === known) return;   // an opened answer stays open
+      known = now;
+      const box = el('div', 'hp-list');
+      for (const f of data.faq) {
+        const d = el('details');
+        d.append(el('summary', null, f.q), el('p', null, f.a));
+        box.append(d);
+      }
+      faqBox.replaceChildren(...(data.faq.length ? [box] : [el('p', 'hp-more', 'Hier stehen bald die häufigsten Fragen.')]));
+      if (!topics.querySelector('input')) {
+        for (const [key, name] of Object.entries(data.topics)) {
+          const l = el('label');
+          const i = el('input');
+          i.type = 'radio'; i.name = 'helpTopic'; i.value = key;
+          l.append(i, name);
+          topics.append(l);
+        }
+      }
+      list.replaceChildren(...(data.requests.length ? [el('h3', null, 'Bisher')] : []), ...data.requests.map((r) => {
+        const item = el('article', 'hp-item');
+        const head = el('header');
+        const done = r.status !== 'open';
+        head.append(el('span', null, day(r.createdAt) + ' · ' + (data.topics[r.topic] || '')), el(done ? 'b' : 'span', null, r.status === 'answered' ? 'Beantwortet' : done ? 'Erledigt' : 'Offen'));
+        item.append(head, r.text);
+        if (r.answer) { const a = el('div'); a.append(el('b', null, 'Antwort von CircleCast'), r.answer); item.append(a); }
+        return item;
+      }));
+    }
+    const say = (t, ok) => { msg.textContent = t; msg.className = 'msg ' + (ok ? 'ok' : 'bad'); };
+    send.addEventListener('click', async () => {
+      const topic = topics.querySelector('input:checked');
+      if (!topic) return say('Bitte ein Thema wählen.', false);
+      send.disabled = true;
+      try {
+        const { ok, data } = await call({ ask: { topic: topic.value, text: text.value } });
+        if (ok) { text.value = ''; topic.checked = false; fill(data); }
+        say(ok ? 'Danke, deine Anfrage ist da. Die Antwort findest du hier.' : (data && data.error) || 'Absenden fehlgeschlagen.', ok);
+      } catch { say('Keine Verbindung. Dein Text bleibt stehen.', false); }
+      send.disabled = false;
+    });
+    return {
+      async load() { try { const { ok, data } = await call({}); if (ok) fill(data); } catch { /* the offline line says it */ } },
+      async seen() { try { return (await call({ seen: true })).ok; } catch { return false; } },
+    };
+  }
+  root.Help = { create };
+})(typeof self !== 'undefined' ? self : this);

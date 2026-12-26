@@ -6,6 +6,7 @@
 //   device-update   move a device to another circle, "receive every circle" for pagers
 //   announce-all    an announcement on every device of every circle, right now, 3 minutes
 //   addon-set       turn an add-on on or off for the whole platform (lib/addons.js, Patch 86)
+//   help-*, faq-*    the tab "Hilfe": requests with their history, questions and answers (lib/help.js, Patch 96)
 //   tip-release     show a tip "Neu in CircleCast" to everyone, or take it back (lib/tips.js, Patch 94)
 // Managing one circle (queue, pagers, rules) stays in lib/circle-admin.js; the operator page
 // opens the moderator page for that with the function key ("Moderieren").
@@ -27,6 +28,7 @@ const channelsLib = require('./channels');
 const iotBudget = require('./iot-budget');
 const addons = require('./addons');
 const tips = require('./tips');
+const help = require('./help');
 const { pagerContent } = require('./images');
 const CircleLayout = require('../web/shared/circle-layout');
 const {
@@ -130,6 +132,7 @@ async function view({ query, context }) {
       palette: CircleLayout.CIRCLE_COLORS,   // the colours a circle can have (hue slider and white)
       tagMax: CircleLayout.TAG_MAX,
       addons: await addons.getAddons(),   // platform switches of the tab "Add-Ons" (Patch 86)
+      helpOpen: await help.openCount(),   // open requests, for the tab "Hilfe" (Patch 96)
       tips: await tips.getReleased({ fresh: true }),   // { <tip id>: released at } (Patch 94)
       circles: circles.map((c) => ({
         id: c.id, name: c.name, tag: c.tag, color: c.color, status: c.status, createdAt: c.createdAt,
@@ -137,7 +140,7 @@ async function view({ query, context }) {
         modLinkAt: c.modLinkAt, welcomeText: c.welcomeText,
         // Add-ons (Patch 86): ...Allowed = what applies, ...Granted = the circle's own switch
         channelsAllowed: c.channelsAllowed, channelsGranted: c.channelsGranted, guestsAllowed: c.guestsAllowed, guestsGranted: c.guestsGranted,
-        imagesAllowed: c.imagesAllowed, imagesGranted: c.imagesGranted, tipsGranted: c.tipsGranted, uiGranted: c.uiGranted,
+        imagesAllowed: c.imagesAllowed, imagesGranted: c.imagesGranted, tipsGranted: c.tipsGranted, uiGranted: c.uiGranted, helpGranted: c.helpGranted,
         // The circle's channels (Patch 78b: the moderator runs them): how many, how many active
         channels: { total: channels.filter((ch) => ch.circleId === c.id).length, active: channels.filter((ch) => ch.circleId === c.id && ch.perDay > 0).length }, rules: { maxPerDay: c.maxPerDay, maxLength: c.maxLength, maxWaiting: c.maxWaiting },
         ...stats.get(c.id),
@@ -161,7 +164,7 @@ async function circleCreate({ body, context }) {
   return { jsonBody: { ok: true, circle } };
 }
 
-const UPDATE_KEYS = ['name', 'tag', 'color', 'status', 'appsAllowed', 'maxPerDay', 'maxLength', 'maxWaiting', 'welcomeText', 'channelsAllowed', 'guestsAllowed', 'imagesAllowed', 'tipsAllowed', 'uiAllowed'];
+const UPDATE_KEYS = ['name', 'tag', 'color', 'status', 'appsAllowed', 'maxPerDay', 'maxLength', 'maxWaiting', 'welcomeText', 'channelsAllowed', 'guestsAllowed', 'imagesAllowed', 'tipsAllowed', 'uiAllowed', 'helpAllowed'];
 async function circleUpdate({ body, context }) {
   const circle = await getCircle(String(body.circleId ?? ''), { fresh: true });
   if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
@@ -424,11 +427,33 @@ async function tipRelease({ body, context }) {
   return { jsonBody: { ok: true, tips: released } };
 }
 
+// The tab "Hilfe" (lib/help.js). run: returns what goes into the answer, or { status, error }.
+// The logs name the request, never its text.
+const helpAction = (done, run) => async ({ body, context }) => {
+  const { status, error, ...result } = await run(body);
+  if (error) return { status, jsonBody: { error } };
+  if (done) context.log(`Admin ${done} ${body.id ?? ''}`.trim());
+  return { jsonBody: { ok: true, ...result } };
+};
+const HELP_ACTIONS = {
+  'help-list': helpAction('', async () => ({ requests: await help.allRequests(), faq: await help.listFaq({ fresh: true }), topics: help.TOPICS })),
+  'help-history': helpAction('', async (b) => ({ history: await help.history(String(b.id ?? '')) })),
+  'help-answer': helpAction('answered request', (b) => help.answer(b.id, b.text)),
+  'help-close': helpAction('closed request', (b) => help.close(b.id)),
+  'help-reopen': helpAction('reopened request', (b) => help.reopen(b.id)),
+  'help-note': helpAction('added a note to request', (b) => help.note(b.id, b.text)),
+  'help-delete': helpAction('deleted request', (b) => help.remove(b.id)),
+  'faq-save': helpAction('saved question', (b) => help.saveFaq(b)),
+  'faq-delete': helpAction('deleted question', (b) => help.deleteFaq(b.id)),
+  'faq-up': helpAction('moved question', (b) => help.moveFaqUp(b.id)),
+  'faq-suggest': helpAction('added the suggested questions', () => help.suggestFaq()),
+};
+
 module.exports = {
   OPERATOR_ACTIONS: {
     'circle-create': circleCreate, 'circle-update': circleUpdate, 'circle-delete': circleDelete,
     'circle-delete-force': circleDeleteForce, 'migrate-inner': migrateAction, 'device-update': deviceUpdate,
-    'announce-all': announceAll, 'addon-set': addonSet, 'tip-release': tipRelease,
+    'announce-all': announceAll, 'addon-set': addonSet, 'tip-release': tipRelease, ...HELP_ACTIONS,
   },
   view,
 };

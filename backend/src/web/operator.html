@@ -14,8 +14,9 @@
 <link rel="manifest" href="/api/assets/manage.webmanifest">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/circle-layout.js?v=8"></script>
-<script src="/api/assets/tips.js?v=2"></script>
-<script src="/api/assets/tip-sheet.js?v=2"></script>
+<script src="/api/assets/tips.js?v=3"></script>
+<script src="/api/assets/tip-sheet.js?v=3"></script>
+<script src="/api/assets/help-desk.js?v=1"></script>
 <style>
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
 @font-face{font-family:"JetBrains Mono";font-weight:600;font-display:swap;src:url(/api/assets/JetBrainsMono-SemiBold.woff2) format("woff2")}
@@ -200,6 +201,7 @@ details.danger summary{padding:14px 20px;cursor:pointer;font-weight:600;color:va
     <button role="tab" data-tab="operator">Betreiber-Pager<span class="count hidden" id="tabOperator"></span></button>
     <button role="tab" data-tab="firmware">Firmware<span class="count hidden" id="tabFirmware"></span></button>
     <button role="tab" data-tab="addons">Add-Ons</button>
+    <button role="tab" data-tab="help">Hilfe<span class="count hidden" id="tabHelp"></span></button>
     <button role="tab" data-tab="system">System</button>
   </nav>
 </div></header>
@@ -302,6 +304,9 @@ details.danger summary{padding:14px 20px;cursor:pointer;font-weight:600;color:va
   <h2>Add-Ons <small>erst für alle einschalten, dann pro Circle freigeben</small></h2>
   <div class="stack" id="addonList"></div>
 </section>
+
+<!-- Help (Patch 96): filled by web/shared/help-desk.js -->
+<section class="panel stack hidden" id="panel-help"></section>
 
 <!-- System -->
 <section class="panel stack hidden" id="panel-system">
@@ -1427,6 +1432,14 @@ const ADDONS = [
     fact: () => 'neue Oberfläche',
   },
   {
+    // Patch 96: the requests and the questions are on the tab "Hilfe"
+    key: 'help', name: 'Hilfe', granted: 'helpGranted', field: 'helpAllowed',
+    text: 'Fragen und Antworten in der App und auf der Sende-Seite, dazu Anfragen an dich. Beides pflegst du im Tab Hilfe.',
+    off: 'Aus: Niemand sieht die Hilfe oder kann etwas fragen. Fragen, Antworten und Anfragen bleiben gespeichert.',
+    confirm: 'Hilfe für alle Circles ausschalten?\n\nWer auf eine Antwort wartet, sieht sie erst, wenn die Hilfe wieder an ist.',
+    fact: () => 'Hilfe sichtbar',
+  },
+  {
     // Patch 94/95: which tips there are is decided under System
     key: 'tips', name: 'Tutorial', granted: 'tipsGranted', field: 'tipsAllowed',
     text: 'Kurze Tipps zu neuen Funktionen, jeder kommt pro Gerät einmal. Welche Tipps erscheinen, gibst du unter System frei.',
@@ -1512,8 +1525,10 @@ function renderTips() {
   }));
 }
 
+const helpDesk = HelpDesk.create({ box: $('panel-help'), api, toast, onChange: () => load() });
+
 // ---------- Tabs, loading ----------
-const TABS = ['overview', 'circles', 'operator', 'firmware', 'addons', 'system'];
+const TABS = ['overview', 'circles', 'operator', 'firmware', 'addons', 'help', 'system'];
 function selectTab(name) {
   if (!TABS.includes(name)) name = 'overview';
   for (const t of TABS) show('panel-' + t, t === name);
@@ -1521,6 +1536,7 @@ function selectTab(name) {
   history.replaceState(null, '', '#' + name);
   window.scrollTo(0, 0);
   if (name === 'firmware' && data) load();   // fresh firmware facts
+  if (name === 'help' && data) helpDesk.load();
 }
 document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => selectTab(b.dataset.tab)));
 document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => {
@@ -1539,6 +1555,8 @@ function render() {
   renderTips();
   renderSystem();
   const count = (id, n) => { $(id).textContent = n; show(id, !!n); };
+  count('tabHelp', data.helpOpen);
+  if (!$('panel-help').classList.contains('hidden')) helpDesk.load();
   count('tabFirmware', data.devices.filter(needsRollout).length);
   count('tabCircles', data.devices.filter((d) => d.enabled === false && !d.operator).length);
   count('tabOperator', data.devices.filter((d) => d.enabled === false && d.operator).length);

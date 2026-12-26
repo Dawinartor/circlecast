@@ -214,7 +214,8 @@ async function statusFor(deviceId, sender, { details = false, operatorKey = '' }
   if (tips) status.tips = tips;
   // What the pages show differently in this circle (Patch 95)
   if (CAN_WRITE.includes(sender.type || 'pager')) {
-    status.addons = { ui: circle.uiAllowed };
+    status.addons = { ui: circle.uiAllowed, help: circle.helpAllowed };
+    if (circle.helpAllowed) status.helpNews = sender.helpNews === true;   // an answer not seen yet (Patch 96)
     status.waitingToday = queue.filter((m) => m.from === deviceId && m.day === berlinParts().day).length;
   }
   if (!details) return status;

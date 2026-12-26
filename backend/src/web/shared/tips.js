@@ -9,7 +9,7 @@
 //   for    'app' and/or 'pager' (the pager's send page)
 //   title, text   one thing, at most 26 / 110 characters
 //   when   whether this device can use it now. If not, it waits: the tip for pictures comes on the
-//          day the circle gets pictures. ctx: { images, targets, ui, push: 'off' | 'on' | 'none' }
+//          day the circle gets pictures. ctx: { images, targets, ui, help, push: 'off' | 'on' | 'none' }
 //   demo   the animation in tip-sheet.js
 // "Ausprobieren" runs the page's action with the same id (web/app/app.js, functions/page.js).
 (function (root, factory) {
@@ -20,6 +20,12 @@
   const MAX_STEPS = 3;   // per visit; the others come next time
 
   const TIPS = [
+    {
+      id: 'helpDesk', patch: '96', for: ['app', 'pager'], demo: 'help',
+      title: 'Hilfe ist jetzt dabei',
+      text: 'Die häufigsten Fragen sind schon beantwortet. Fehlt deine, schreib uns direkt von hier.',
+      when: (ctx) => ctx.help === true,
+    },
     {
       id: 'newLook', patch: '95', for: ['app', 'pager'], demo: 'bar',
       title: 'Alles an seinem Platz',
