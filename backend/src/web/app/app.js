@@ -562,6 +562,17 @@ async function renderHelp() {
 // Only when the app opens or comes back to the start view, never while someone is doing something
 const tipSheet = TipSheet.create({
   storageKey: 'circlecast-app-tips',
+  here: () => ({ view, part }),
+  back(place) {
+    previewing = false;   // a running preview of the quiet hours doesn't lead away again
+    picker.close();
+    if (kind === 'image' && !editor.jpeg()) {   // looked at "Bild" without choosing one
+      kind = 'text';
+      document.querySelector('input[name="kind"][value="text"]').checked = true;
+    }
+    part = place.part;
+    show(place.view);
+  },
   context: () => ({ images: imagesOn(), targets: (targets() || []).length, ui: shell.on, help: !!(status.addons && status.addons.help), push: 'none' }),
   save: async (tipsSeen) => (await call('settings', { body: { tipsSeen } })).res.ok,
   // "Ausprobieren": goes there and returns what to mark

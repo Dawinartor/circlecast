@@ -34,7 +34,7 @@ const PAGE = `<!doctype html>
 <script src="/api/assets/target-picker.js?v=2"></script>
 <script src="/api/assets/pager-display.js?v=2"></script>
 <script src="/api/assets/tips.js?v=4"></script>
-<script src="/api/assets/tip-sheet.js?v=4"></script>
+<script src="/api/assets/tip-sheet.js?v=5"></script>
 <script src="/api/assets/overview.js?v=2"></script>
 <script src="/api/assets/shell.js?v=1"></script>
 <script src="/api/assets/help.js?v=1"></script>
@@ -960,6 +960,17 @@ async function renderHelp() {
 // Only when the page opens or comes back, never over a text or a picture someone has started
 const tipSheet = TipSheet.create({
   storageKey: 'circlecast-tips-' + device,
+  here: () => ({ tab, part }),
+  back(place) {
+    previewing = false;   // a running preview of the quiet hours doesn't lead away again
+    picker.close();
+    if (kind === 'image' && !editor.jpeg()) {   // looked at "Bild" without choosing one
+      kind = 'text';
+      document.querySelector('input[name="kind"][value="text"]').checked = true;
+    }
+    selectTab(place.tab, place.part);
+    render();
+  },
   context: async () => ({
     images: imagesOn(), targets: (targets() || []).length, ui: shell.on, help: !!(state.addons && state.addons.help),
     push: !canPush || Notification.permission === 'denied' ? 'none' : (await currentSub()) ? 'on' : 'off',

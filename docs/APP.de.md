@@ -35,7 +35,7 @@ Betreiber- und Moderator-Seite zeigen die App mit Handy-Symbol und ihrer Geräte
 
 Mitteilungen ersetzen einander (nur die neueste, wie am Pager). In der Nachtruhe stellt die Warteschlange nichts zu, also gibt es auch keine Mitteilungen; Durchsagen vom Admin kommen trotzdem.
 
-**Neu in CircleCast:** Gibt es eine neue Funktion, zeigt die App beim Öffnen höchstens drei kurze Schritte mit *Ausprobieren*. Jeder Tipp kommt pro Gerät nur einmal und erst, wenn die Funktion im Circle an ist. Nochmal ansehen: *Einstellungen* → *Tipps nochmal ansehen*. Die Sende-Seite des Pagers macht es genauso.
+**Neu in CircleCast:** Gibt es eine neue Funktion, zeigt die App beim Öffnen höchstens drei kurze Schritte mit *Ausprobieren*. Dabei bleibt unten ein Balken stehen, der zum nächsten Tipp zurückführt. Jeder Tipp kommt pro Gerät nur einmal und erst, wenn die Funktion im Circle an ist. Nochmal ansehen: *Einstellungen* → *Tipps nochmal ansehen*. Die Sende-Seite des Pagers macht es genauso.
 
 **Neue Oberfläche (Add-On, Patch 95):** unten *Pager* und *Senden*, alles Weitere hinter dem Zahnrad. Ein Tipp auf einen Circle in der Übersicht öffnet *Senden* mit diesem Circle. Ohne Verbindung sagt die App, dass sie den letzten Stand zeigt. Mitteilungen lassen sich in den Einstellungen auch wieder ausschalten.
 

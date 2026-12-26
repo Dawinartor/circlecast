@@ -35,7 +35,7 @@ The operator and moderator pages list the app with a phone icon and its device I
 
 Notifications replace each other (only the newest, like the pager). During the quiet hours the queue doesn't deliver, so there are no notifications either; announcements from the admin still come.
 
-**New in CircleCast:** when there is a new function, the app shows at most three short steps with *Ausprobieren* (try it) when it opens. Every tip comes once per device, and only once the function is on in the circle. To see them again: *Einstellungen* → *Tipps nochmal ansehen*. The pager's send page does the same.
+**New in CircleCast:** when there is a new function, the app shows at most three short steps with *Ausprobieren* (try it) when it opens. Meanwhile a bar at the bottom leads back to the next tip. Every tip comes once per device, and only once the function is on in the circle. To see them again: *Einstellungen* → *Tipps nochmal ansehen*. The pager's send page does the same.
 
 **New look (add-on, Patch 95):** *Pager* and *Senden* at the bottom, everything else behind the gear. A tap on a circle in the overview opens *Senden* with that circle. Without a connection the app says that it shows the last state. Notifications can be switched off again in the settings.
 

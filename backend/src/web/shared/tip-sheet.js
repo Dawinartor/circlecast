@@ -1,5 +1,7 @@
 // Shows the tips "Neu in CircleCast" (Patch 94) as a sheet from the bottom, one step at a time:
 // a small animation on the round display, one sentence, "Ausprobieren" or "Weiter".
+// "Ausprobieren" goes there and leaves a small bar on screen; it leads back to the next tip, and
+// after the last one to where it all began (Patch 99).
 // Which tips: web/shared/tips.js. Used by the app, the pager's send page and, as a preview, the
 // operator page. Brings its own CSS; the colours are the variables all three pages have.
 (function (root) {
@@ -14,7 +16,15 @@
 .tipsheet p{margin:0 auto;max-width:320px;min-height:4.4em;color:var(--soft);font-size:15px;line-height:1.45}
 .tipsheet .tipdots{display:flex;justify-content:center;gap:7px;margin:6px 0 16px;height:8px}
 .tipsheet .tipdots i{width:8px;height:8px;border-radius:50%;background:var(--line)}
+.tipsheet .tipdots i.done{background:var(--teal)}
 .tipsheet .tipdots i.on{background:var(--amber)}
+.tipbar{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:15;box-sizing:border-box;width:min(calc(100% - 24px),416px);display:flex;align-items:center;gap:10px;padding:8px 8px 8px 16px;border:1px solid var(--amber);border-radius:16px;background:var(--card);color:var(--fg);box-shadow:0 8px 28px rgba(0,0,0,.5);animation:tipfade .2s}
+.tipbar span{flex:1;font-size:14px;color:var(--soft);white-space:nowrap}
+.tipbar button{min-height:44px;border-radius:11px;font:600 15px system-ui,sans-serif;cursor:pointer}
+.tipbar .tipon{padding:0 16px;border:0;background:var(--teal);color:#fff}
+.tipbar .tipend{padding:0 8px;border:0;background:transparent;color:var(--muted);font-size:14px}
+.ui2[data-place=pager] .tipbar,.ui2[data-place=send] .tipbar{bottom:calc(88px + env(safe-area-inset-bottom))}
+.tiptry main{padding-bottom:calc(180px + env(safe-area-inset-bottom))!important}
 .tipsheet .tipgo,.tipsheet .tipnext{display:block;width:100%;min-height:48px;border-radius:12px;font:600 16px system-ui,sans-serif;cursor:pointer}
 .tipsheet .tipgo{border:0;background:var(--teal);color:#fff}
 .tipsheet .tipnext{margin-top:10px;border:1px solid var(--line);background:transparent;color:var(--soft)}
@@ -149,10 +159,11 @@
     setTimeout(() => target.classList.remove('tipmark'), 3200);
   }
 
-  let current = null;   // the open sheet
+  let current = null;   // the open sheet, or the bar while someone tries a tip
   // tips: entries of web/shared/tips.js. onSeen([ids]): these need not come again.
-  // onTry(tip): "Ausprobieren"; does the page's action and returns the element to mark.
-  function open(tips, { onSeen = () => {}, onTry = () => null } = {}) {
+  // onTry(tip): "Ausprobieren"; does the page's action and returns the element to mark (without it,
+  // a preview: the button only goes on). onBack(): the page goes back to where the tips began.
+  function open(tips, { onSeen = () => {}, onTry = null, onBack = () => {} } = {}) {
     if (current || !tips.length) return false;
     style();
     const before = document.activeElement;
@@ -171,21 +182,31 @@
     card.append(top, canvas, title, text, dots, go, next);
     sheet.append(card);
     let i = 0;
+    const done = new Set();
     let stop = () => {};
     const step = () => {
       stop();
       const tip = tips[i];
       title.textContent = tip.title;
       text.textContent = tip.text;
-      dots.replaceChildren(...(tips.length > 1 ? tips.map((_, n) => el('i', n === i ? 'on' : '')) : []));
+      dots.replaceChildren(...(tips.length > 1 ? tips.map((_, n) => el('i', n === i ? 'on' : done.has(n) ? 'done' : '')) : []));
       next.textContent = i === tips.length - 1 ? 'Fertig' : 'Weiter';
       stop = play(canvas, tip.demo);
       card.focus();
     };
-    const close = () => {
+    const hide = () => {
       stop();
       sheet.remove();
       document.removeEventListener('keydown', keys);
+    };
+    const show = () => {
+      document.addEventListener('keydown', keys);
+      document.body.append(sheet);
+      current = sheet;
+      step();
+    };
+    const close = () => {
+      hide();
       current = null;
       if (before && before.focus && before !== document.body) before.focus({ preventScroll: true });
     };
@@ -200,23 +221,55 @@
       list[(at + (ev.shiftKey ? (at < 0 ? 0 : -1) : 1) + list.length) % list.length].focus();
     };
     skip.addEventListener('click', skipAll);
-    next.addEventListener('click', () => {
+    const last = () => i === tips.length - 1;
+    const goOn = () => {
       onSeen([tips[i].id]);
-      if (i === tips.length - 1) close(); else { i += 1; step(); }
+      done.add(i);
+      if (last()) close(); else { i += 1; step(); }
+    };
+    next.addEventListener('click', goOn);
+    go.addEventListener('click', () => {
+      if (!onTry) return goOn();
+      const tip = tips[i];
+      onSeen([tip.id]);
+      done.add(i);
+      hide();
+      tryBar();
+      mark(onTry(tip));
     });
-    // The rest comes with the next visit: first try this one
-    go.addEventListener('click', () => { const tip = tips[i]; onSeen([tip.id]); close(); mark(onTry(tip)); });
-    document.addEventListener('keydown', keys);
-    document.body.append(sheet);
-    current = sheet;
-    step();
+    // On screen while someone tries the tip, whatever they open meanwhile
+    function tryBar() {
+      const bar = el('div', 'tipbar');
+      bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Tipps');
+      const on = el('button', 'tipon', last() ? 'Fertig' : 'Nächster Tipp');
+      const leave = (then) => {
+        bar.remove();
+        document.documentElement.classList.remove('tiptry');
+        current = null;
+        onBack();
+        then();
+      };
+      on.addEventListener('click', () => leave(() => { if (!last()) { i += 1; show(); } }));
+      bar.append(el('span', null, (i + 1) + ' von ' + tips.length));
+      if (!last()) {
+        const end = el('button', 'tipend', 'Überspringen');
+        end.addEventListener('click', () => leave(() => onSeen(tips.map((t) => t.id))));
+        bar.append(end);
+      }
+      bar.append(on);
+      document.documentElement.classList.add('tiptry');
+      document.body.append(bar);
+      current = bar;
+    }
+    show();
     return true;
   }
 
   // The tips of one page. actions: { <tip id>: () => element to mark }; context(): what tips.js asks
   // in "when"; save(ids): stores them with the device (POST /api/settings { tipsSeen }), answers
   // true if that worked. Until then this browser remembers them, so a tip doesn't come twice.
-  function create({ actions, context, save, storageKey }) {
+  // here(): where the page is now; back(place): goes there again.
+  function create({ actions, context, save, storageKey, here, back }) {
     const T = root.Tips;
     let local = [];
     try { local = JSON.parse(localStorage.getItem(storageKey)) || []; } catch {}
@@ -227,7 +280,7 @@
       if (ok) { local = local.filter((id) => !ids.includes(id)); keep(); }
     };
     const seen = (ids) => { local = [...new Set([...local, ...ids])]; keep(); send(ids); };
-    const options = { onSeen: seen, onTry: (tip) => (actions[tip.id] ? actions[tip.id]() : null) };
+    const options = () => { const place = here(); return { onSeen: seen, onTry: (tip) => (actions[tip.id] ? actions[tip.id]() : null), onBack: () => back(place) }; };
     return {
       // status.tips = { open: [ids], all: [ids] } from POST /api/status
       async offer(tips) {
@@ -236,10 +289,10 @@
         const ctx = await context();
         const list = T.usable(tips.open, ctx).filter((t) => !missed.includes(t.id)).slice(0, T.MAX_STEPS);
         if (missed.length) send(missed);   // could not be saved last time
-        return open(list, options);
+        return open(list, options());
       },
       // Settings, "Tipps ansehen": every released tip that works here
-      async replay(tips) { return open(T.usable(tips && tips.all, await context()), options); },
+      async replay(tips) { return open(T.usable(tips && tips.all, await context()), options()); },
       async any(tips) { return T.usable(tips && tips.all, await context()).length > 0; },
     };
   }
