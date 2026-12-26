@@ -6,6 +6,7 @@
 //                                                         its key in the header x-operator-key, Patch 88)
 //                         { ..., image: <base64 JPEG> } -> a picture instead of a text (Patch 93, lib/images.js)
 //   POST /api/withdraw    { device, token, sendId }    -> takes back every waiting copy of one send (Patch 89)
+//                         { device, token, id, circleId? } -> only this waiting message (Patch 105)
 //   POST /api/brightness  { device, token, percent }   -> backlight of this pager (5-100 %)
 //   POST /api/rotation    { device, token, degrees }   -> turns this pager's display: 0, 90, 180, 270 (Patch 89c, firmware v0.8.1)
 //   POST /api/standby     { device, token, parts, clock, date, brightness } -> what this pager shows during the quiet hours
@@ -191,7 +192,7 @@ async function statusFor(deviceId, sender, { details = false, operatorKey = '' }
   const sentToday = await sentTodayCount(deviceId);
   // Every waiting message of this device with its place (Patch 85: until then only the first)
   const mine = (ordered ?? queue).filter((m) => m.from === deviceId)
-    .map((m) => ({ position: ordered ? ordered.indexOf(m) + 1 : null, text: m.text, ...(m.image ? { image: true } : {}), ...(m.sendId ? { sendId: m.sendId } : {}) }));
+    .map((m) => ({ id: m.rowKey, position: ordered ? ordered.indexOf(m) + 1 : null, text: m.text, ...(m.image ? { image: true } : {}), ...(m.sendId ? { sendId: m.sendId } : {}) }));
   const status = {
     rules: { maxLength: circle.maxLength, maxPerDay: circle.maxPerDay, maxWaiting: circle.maxWaiting },
     sentToday,
@@ -437,10 +438,12 @@ app.http('withdraw', {
   handler: async (request, context) => {
     const { body, sender, forbidden } = await readSender(request, context);
     if (!sender) return forbidden;
-    if (typeof body.sendId !== 'string' || !/^[0-9a-f]{12}$/.test(body.sendId)) {
+    const single = typeof body.id === 'string' && /^\d{13}-[\w-]{1,40}$/.test(body.id);
+    if (!single && (typeof body.sendId !== 'string' || !/^[0-9a-f]{12}$/.test(body.sendId))) {
       return { status: 400, jsonBody: { error: 'Diese Nachricht gibt es nicht.' } };
     }
-    const waiting = (await listMessages({ from: body.device, status: WAITING })).filter((m) => m.sendId === body.sendId);
+    const waiting = (await listMessages({ from: body.device, status: WAITING }))
+      .filter((m) => (single ? m.rowKey === body.id && (!body.circleId || circleOf(m) === body.circleId) : m.sendId === body.sendId));
     let withdrawn = 0;
     for (const m of waiting) {
       try {
@@ -450,7 +453,7 @@ app.http('withdraw', {
         if (err.statusCode !== 412) throw err;   // the timer is delivering it right now: it goes out
       }
     }
-    context.log(`${body.device} withdrew ${withdrawn} copies of ${body.sendId}`);
+    context.log(`${body.device} withdrew ${withdrawn} ${single ? `message ${body.id}` : `copies of ${body.sendId}`}`);
     const status = await statusFor(body.device, sender, { operatorKey: keyFrom(request) });
     return { jsonBody: { ok: true, withdrawn, status } };
   },

@@ -22,7 +22,6 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
 .ui2 .chip.add{min-height:44px;padding:4px 14px;color:var(--fg)}
 .ui2 main{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
 .ui2 main>header{margin-bottom:14px}
-.ui2 .pager{width:min(66vw,260px);height:min(66vw,260px);margin-top:18px}
 .ui2[data-place=other] main>header,.ui2[data-place=other] .cc-bar,.ui2[data-place=none] .cc-bar,.ui2[data-place=none] .cc-gear{display:none!important}
 .ui2 .cc-gear{display:flex;position:relative;margin-left:auto;width:48px;height:48px;align-items:center;justify-content:center;border:0;background:transparent;color:var(--soft);cursor:pointer;padding:0}
 .ui2 .cc-gear svg{width:25px;height:25px}
@@ -39,9 +38,9 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
 .cc-bar button[aria-current=page] span{background:var(--teal-bg)}
 .ui2 .cc-menu{display:flex;flex-direction:column;gap:22px}
 .cc-menu h2{margin:0 0 8px 4px;font-size:14px;font-weight:600;color:var(--muted)}
-.cc-list,.ov-card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.cc-list{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .cc-row{width:100%;min-height:54px;display:flex;align-items:center;gap:10px;padding:0 16px;border:0;border-radius:0;background:transparent;color:var(--fg);font:16px system-ui,sans-serif;text-align:left;cursor:pointer}
-.cc-row+.cc-row,.ov-row+.ov-row{border-top:1px solid var(--line)}
+.cc-row+.cc-row{border-top:1px solid var(--line)}
 .cc-row b{flex:1;font-weight:400}
 .cc-row small{font-size:14px;color:var(--muted)}
 .cc-row.note small{color:var(--amber);font-weight:600}
@@ -51,19 +50,6 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
 .cc-row i::after{content:"";width:24px;height:24px;border-radius:50%;background:#fff}
 .cc-row[aria-checked=true] i{background:var(--teal);justify-content:flex-end}
 .cc-row:disabled{opacity:.5}
-.ui2 .cc-circles{display:block;margin-top:34px}
-.ov-title{margin:0 0 8px 4px;font-size:14px;font-weight:600;color:var(--muted)}
-.ov-row{width:100%;min-height:64px;display:flex;align-items:center;gap:12px;padding:10px 16px;border:0;border-radius:0;background:transparent;color:var(--fg);text-align:left;cursor:pointer;font:600 16px system-ui,sans-serif}
-.ov-name{flex:1;min-width:0;overflow-wrap:anywhere}
-.ov-name small{display:block;margin-top:3px;font-size:13px;font-weight:400;color:var(--muted)}
-.ov-wait{color:var(--amber)}
-.ov-dots{display:flex;gap:6px}
-.ov-dots i{width:12px;height:12px;border-radius:50%;background:#3a3a36}
-.ov-bar{display:flex;gap:2px;width:96px;height:10px;border-radius:5px;overflow:hidden}
-.ov-bar i{background:#3a3a36}
-.ov-dots .sent,.ov-bar .sent{background:var(--c)}
-.ov-dots .wait{background:transparent;border:3px solid var(--amber)}
-.ov-bar .wait{background:var(--amber)}
 .cc-offline{margin:0 0 14px;padding:10px 12px;border-radius:10px;border:1px solid var(--amber);font-size:14px}
 .cc-offline[hidden]{display:none}`;
   const PATHS = {
@@ -85,10 +71,10 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
     return e;
   }
 
-  // settings: the element that holds the cards with data-part. circlesAfter: the overview goes behind it.
+  // settings: the element that holds the cards with data-part.
   // onGo(place): the page switches to 'pager', 'send', 'more' or a part, then calls sync(place).
   // groups(): [{ title, rows: [{ part, label, value?, note?, danger?, onClick?, toggle?: { on, set } }] }]
-  function create({ settings, circlesAfter, onGo, groups }) {
+  function create({ settings, onGo, groups }) {
     const html = document.documentElement;
     const main = document.querySelector('main');
     const header = main.querySelector('header');
@@ -115,8 +101,6 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
 
     const menu = el('div', 'cc-shell cc-menu');
     settings.prepend(menu);
-    const circles = el('div', 'cc-shell cc-circles');
-    circlesAfter.after(circles);
 
     const bar = el('nav', 'cc-shell cc-bar');
     bar.setAttribute('aria-label', 'Ansicht');
@@ -200,7 +184,6 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
         if (!on && d) d.remove();
         gear.setAttribute('aria-label', on ? 'Mehr: Einstellungen, es gibt etwas Neues' : 'Mehr: Einstellungen');
       },
-      circles(status, onPick) { root.Overview.render(circles, api.on ? root.Overview.items(status) : [], onPick); },
       offline(on) { offline.hidden = !on; },
     };
     return api;

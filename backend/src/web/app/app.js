@@ -32,7 +32,6 @@ let part = 'more';       // new look: the list "Mehr" or one card of the setting
 let pushState = 'none';  // 'on', 'off' (can be switched on) or 'none' (not possible, the card says why)
 const shell = Shell.create({
   settings: document.querySelector('[data-view="settings"]'),
-  circlesAfter: $('pagerHint'),
   onGo(place) {
     previewing = false;
     if (place === 'pager') show('home');
@@ -155,6 +154,13 @@ async function refresh({ details = false, tips = false } = {}) {
   if (tips) offerTips();
 }
 
+// The waiting messages around the display in the new look (Patch 105)
+const orbits = Orbits.create({
+  canvas: $('pager'), hint: $('pagerHint'),
+  onPick(c) { if (c.id !== 'home') picker.pick(c.id, targets()); show('send'); },
+  onWithdraw: (which) => withdraw(which),
+});
+
 // ---------- The round display (web/shared/pager-display.js, Patch 92) ----------
 const display = PagerDisplay.create($('pager'), {
   authHeader: () => 'Bearer ' + me.deviceId + ':' + me.token,
@@ -185,7 +191,7 @@ function drawPager() {
     $('today').textContent = 'Heute ' + status.sentToday + ' von ' + status.rules.maxPerDay + ' gesendet';
     renderWaiting();
     shell.dot(!!status.helpNews);
-    shell.circles(status, (c) => { picker.pick(c.id, targets()); show('send'); });
+    if (shell.on) orbits.render(status);
   }
 }
 
@@ -195,6 +201,7 @@ let placeShown = false;
 function renderWaiting() {
   const w = $('waiting');
   w.replaceChildren();
+  if (shell.on) return;   // there they circle around the display
   // Copies of a send into several circles (Patch 92): one card per send with "Zurückziehen"
   const several = !!(status && status.targets && status.targets.length > 1);
   if (several) TargetPicker.renderCopies(w, status.copies, withdraw);
@@ -224,10 +231,11 @@ function renderWaiting() {
   }
 }
 
-async function withdraw(sendId) {
+// which: { id, circleId? } for one message, or the sendId of a send into several circles
+async function withdraw(which) {
   try {
-    const { res, data } = await call('withdraw', { body: { sendId } });
-    if (data && data.status) status = { ...status, ...data.status, device: { ...(status.device || {}), ...(data.status.device || {}) } };
+    const { res, data } = await call('withdraw', { body: typeof which === 'string' ? { sendId: which } : which });
+    if (data && data.status) status = { ...status, ...data.status, targets: data.status.targets, copies: data.status.copies, device: { ...(status.device || {}), ...(data.status.device || {}) } };
     toast(res.ok ? 'Zurückgezogen' : (data && data.error) || 'Zurückziehen fehlgeschlagen');
   } catch (err) {
     if (err.message !== 'gone') toast('Keine Verbindung');
@@ -406,7 +414,8 @@ $('send').addEventListener('click', async () => {
       picker.reset();
       $('sendMsg').classList.add('hidden');
       const line = circles ? SendChoice.statusLine((status && status.copies) || [], data.sendId) : '';
-      toast(line || (circles ? 'Kommt in die Warteschlangen' : 'Kommt in die Warteschlange'));
+      if (shell.on) orbits.expect();   // the way onto the orbit says it all
+      else toast(line || (circles ? 'Kommt in die Warteschlangen' : 'Kommt in die Warteschlange'));
       show('home');
     } else {
       message('sendMsg', (data && data.error) || 'Senden fehlgeschlagen.', false);
@@ -600,6 +609,7 @@ const tipSheet = TipSheet.create({
     helpDesk() { part = shell.on ? 'faq' : 'more'; show('settings'); return $('faqCard'); },
     ideas() { part = shell.on ? 'requests' : 'more'; show('settings'); help.choose('idea'); return $('askCard'); },
     newLook() { show('home'); return [...document.querySelectorAll('.cc-gear, .cc-bar button')]; },
+    orbits() { show('home'); return orbits.element; },
     composer() { show('send'); return $('text').closest('.cmp-bar'); },
     pictures() {
       if (shell.on) { show('send'); return composer.photoButton; }

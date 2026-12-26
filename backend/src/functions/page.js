@@ -34,10 +34,10 @@ const PAGE = `<!doctype html>
 <script src="/api/assets/target-picker.js?v=3"></script>
 <script src="/api/assets/composer.js?v=1"></script>
 <script src="/api/assets/pager-display.js?v=2"></script>
-<script src="/api/assets/tips.js?v=6"></script>
-<script src="/api/assets/tip-sheet.js?v=8"></script>
-<script src="/api/assets/overview.js?v=2"></script>
-<script src="/api/assets/shell.js?v=2"></script>
+<script src="/api/assets/tips.js?v=7"></script>
+<script src="/api/assets/tip-sheet.js?v=9"></script>
+<script src="/api/assets/orbits.js?v=1"></script>
+<script src="/api/assets/shell.js?v=3"></script>
 <script src="/api/assets/help.js?v=2"></script>
 <script src="/api/assets/image-crop.js?v=1"></script>
 <script src="/api/assets/image-editor.js?v=2"></script>
@@ -345,19 +345,22 @@ function feedback(text, ok) {
   const f = $('feedback');
   f.textContent = text;
   f.className = 'msg ' + (ok ? 'ok' : 'bad');
-  if (shell.on) (tab === 'pager' ? $('queue') : document.querySelector('.cmp-bar')).before(f);
+  if (shell.on) (tab === 'pager' ? document.querySelector('.orb-list') : document.querySelector('.cmp-bar')).before(f);
 }
 const date = (iso) => new Date(iso).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });
 // Waiting copies of a send into several circles (Patch 89): one card per send (target-picker.js)
-async function withdraw(sendId) {
-  const { res, data } = await api('withdraw', { sendId });
+// which: { id, circleId? } for one message, or the sendId of a send into several circles
+async function withdraw(which) {
+  const { res, data } = await api('withdraw', typeof which === 'string' ? { sendId: which } : which);
   if (data.status) applyStatus(data.status);
-  feedback(res.ok ? 'Zurückgezogen.' : data.error || 'Zurückziehen fehlgeschlagen.', res.ok);
+  if (!shell.on || !res.ok) feedback(res.ok ? 'Zurückgezogen.' : data.error || 'Zurückziehen fehlgeschlagen.', res.ok);
   render();
+  drawPagerTab();
 }
 function renderQueue() {
   const q = $('queue');
   q.replaceChildren();
+  if (shell.on) return;   // the new look has them on the tab "Pager", around the display (Patch 105)
   if (targets()) TargetPicker.renderCopies(q, state.copies, withdraw);
   // Every waiting message with its own place (Patch 85); older backends only send "waiting".
   // Copies of a send into several circles are shown above instead.
@@ -382,7 +385,6 @@ function renderQueue() {
     }
     return;
   }
-  if (shell.on) return;   // the new look says nothing while nothing of yours waits
   const n = state.queueLength;
   const card = el('div', 'card line');
   card.append(el('span', 'dot'), n === 0 ? 'Warteschlange leer' : n === 1 ? '1 Nachricht in der Warteschlange' : n + ' Nachrichten in der Warteschlange');
@@ -570,7 +572,6 @@ const LOOK = 'circlecast-look-' + device;
 const STANDBY_NAMES = { logo: 'Logo', clock: 'Uhrzeit', date: 'Datum', countdown: 'Countdown' };
 const shell = Shell.create({
   settings: $('panel-settings'),
-  circlesAfter: $('pagerHint'),
   onGo(place) {
     previewing = false;
     if (place === 'pager' || place === 'send') selectTab(place);
@@ -608,8 +609,6 @@ function applyLook(first) {
   try { if (on) localStorage.setItem(LOOK, '1'); else localStorage.removeItem(LOOK); } catch {}
   if (!on) kind = 'text';
   composer.enable(on);
-  // The new look shows what waits on the tab "Pager" (Patch 104)
-  if (on) $('pagerHint').after($('queue')); else $('panel-send').append($('queue'));
   if (shell.enable(on) || first) selectTab(tab);
 }
 try { if (localStorage.getItem(LOOK) === '1') shell.enable(true); } catch {}
@@ -819,10 +818,16 @@ const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator
 const AUTH = 'Bearer ' + device + ':' + token;   // the send token in the header (lib/auth.js)
 let latest = null;
 let latestTag = null;
+// The waiting messages around the display in the new look (Patch 105)
+const orbits = Orbits.create({
+  canvas: $('pagerView'), hint: $('pagerHint'),
+  onPick(c) { if (c.id !== 'home') picker.pick(c.id, targets()); selectTab('send'); render(); },
+  onWithdraw: (which) => withdraw(which),
+});
 const display = PagerDisplay.create($('pagerView'), { authHeader: () => AUTH, onChange: () => drawPagerTab() });
 function drawPagerTab() {
   if (tab !== 'pager' || !state || guest()) return;
-  shell.circles(state, (c) => { picker.pick(c.id, targets()); selectTab('send'); render(); });
+  if (shell.on) orbits.render(state);
   const st = state.settings || {};
   const sb = st.standby || {};
   $('pagerHint').textContent = display.draw({
@@ -957,7 +962,7 @@ $('send').addEventListener('click', async () => {
     feedback('Gesendet. ' + (line || (image ? 'Dein Bild' : 'Deine Nachricht') + ' steht in den Warteschlangen.'), true);
   } else if (res.ok) { sent(); feedback('Gesendet. ' + (image ? 'Dein Bild' : 'Deine Nachricht') + ' steht in der Warteschlange.', true); }
   else if (!data.operatorKeyRejected) feedback(data.error || 'Senden fehlgeschlagen.', false);
-  if (res.ok && shell.on) selectTab('pager');
+  if (res.ok && shell.on) { $('feedback').className = 'msg hidden'; orbits.expect(); selectTab('pager'); }   // it flies onto its orbit
   render();
 });
 
@@ -1004,6 +1009,7 @@ const tipSheet = TipSheet.create({
     newLook() { selectTab('pager'); return [...document.querySelectorAll('.cc-gear, .cc-bar button')]; },
     pagerView() { selectTab('pager'); return shell.on ? $('pagerView') : document.querySelector('#tabs button[data-tab="pager"]'); },
     pagerPush() { selectTab('settings', 'push'); return $('pushCard'); },
+    orbits() { selectTab('pager'); return orbits.element; },
     composer() { selectTab('send'); render(); return $('text').closest('.cmp-bar'); },
     pictures() {
       if (shell.on) { selectTab('send'); render(); return composer.photoButton; }

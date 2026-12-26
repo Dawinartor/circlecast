@@ -94,7 +94,7 @@
       get chosen() { return chosen; },
       get open() { return open; },
       openList() { open = true; },
-      // One circle from the overview; its own circle is the choice without any chip
+      // One circle from the list on the tab "Pager"; its own circle is the choice without any chip
       pick(id, targets) { chosen = (targets || []).some((x) => x.id === id && !x.home) ? [id] : []; open = false; },
       close() { open = false; },
       reset() { chosen = []; open = false; },

@@ -74,7 +74,7 @@ test('a picture goes through the queue like a text and counts for the daily limi
   const res = await post('send', 'pager-t1', { image: IMAGE });
   assert.equal(res.status, 202);
   assert.equal(res.jsonBody.status.sentToday, 1);
-  assert.deepEqual(res.jsonBody.status.waitingList, [{ position: 1, text: 'Bild', image: true }]);
+  assert.deepEqual(res.jsonBody.status.waitingList.map(({ id, ...m }) => m), [{ position: 1, text: 'Bild', image: true }]);
   const [msg] = env.t('Messages').all();
   assert.deepEqual([msg.image, msg.text, msg.status], [true, 'Bild', 'queued']);
   const ref = `c-tic.${msg.rowKey}`;

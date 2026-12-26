@@ -21,6 +21,12 @@
 
   const TIPS = [
     {
+      id: 'orbits', patch: '105', for: ['app', 'pager'], demo: 'orbit',
+      title: 'Deine Nachricht kreist',
+      text: 'Jeder Circle hat seine Bahn. Die Zahl ist dein Platz, oben am Pfeil geht es ins Display.',
+      when: (ctx) => ctx.ui === true,
+    },
+    {
       id: 'composer', patch: '104', for: ['app', 'pager'], demo: 'write',
       title: 'Senden wie im Chat',
       text: 'Unten schreiben oder die Kamera antippen. Oben siehst du sofort, was dein Circle sieht.',

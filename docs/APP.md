@@ -37,7 +37,7 @@ Notifications replace each other (only the newest, like the pager). During the q
 
 **New in CircleCast:** when there is a new function, the app shows at most three short steps with *Ausprobieren* (try it) when it opens. Meanwhile a bar at the bottom leads back to the next tip. Every tip comes once per device, and only once the function is on in the circle. To see them again: *Einstellungen* → *Tipps nochmal ansehen*. The pager's send page does the same.
 
-**New look (add-on, Patch 95):** *Pager* and *Senden* at the bottom, everything else behind the gear. A tap on a circle in the overview opens *Senden* with that circle. Without a connection the app says that it shows the last state. Notifications can be switched off again in the settings.
+**New look (add-on, Patch 95):** *Pager* and *Senden* at the bottom, everything else behind the gear. What you sent circles around the display until it is its turn. A tap on a circle in the list opens *Senden* with that circle. Without a connection the app says that it shows the last state. Notifications can be switched off again in the settings.
 
 **Preview of the quiet hours (Patch 98):** the eye at *Anzeige in der Nachtruhe* shows the standby on the app's round display for 15 seconds and then goes back. On the send page the preview runs there and on the pager at the same time; with the pager offline only on the phone.
 

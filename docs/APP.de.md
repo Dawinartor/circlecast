@@ -37,7 +37,7 @@ Mitteilungen ersetzen einander (nur die neueste, wie am Pager). In der Nachtruhe
 
 **Neu in CircleCast:** Gibt es eine neue Funktion, zeigt die App beim Öffnen höchstens drei kurze Schritte mit *Ausprobieren*. Dabei bleibt unten ein Balken stehen, der zum nächsten Tipp zurückführt. Jeder Tipp kommt pro Gerät nur einmal und erst, wenn die Funktion im Circle an ist. Nochmal ansehen: *Einstellungen* → *Tipps nochmal ansehen*. Die Sende-Seite des Pagers macht es genauso.
 
-**Neue Oberfläche (Add-On, Patch 95):** unten *Pager* und *Senden*, alles Weitere hinter dem Zahnrad. Ein Tipp auf einen Circle in der Übersicht öffnet *Senden* mit diesem Circle. Ohne Verbindung sagt die App, dass sie den letzten Stand zeigt. Mitteilungen lassen sich in den Einstellungen auch wieder ausschalten.
+**Neue Oberfläche (Add-On, Patch 95):** unten *Pager* und *Senden*, alles Weitere hinter dem Zahnrad. Was du gesendet hast, kreist um das Display, bis es dran ist. Ein Tipp auf einen Circle in der Liste öffnet *Senden* mit diesem Circle. Ohne Verbindung sagt die App, dass sie den letzten Stand zeigt. Mitteilungen lassen sich in den Einstellungen auch wieder ausschalten.
 
 **Vorschau der Nachtruhe (Patch 98):** Das Auge bei *Anzeige in der Nachtruhe* zeigt den Standby 15 Sekunden lang auf dem runden Display der App und springt danach zurück. Auf der Sende-Seite läuft die Vorschau gleichzeitig dort und am Pager; ist der Pager offline, nur auf dem Handy.
 

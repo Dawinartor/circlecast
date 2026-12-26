@@ -1,9 +1,9 @@
-// Patch 95: add-ons "tips" and "ui" per circle, the overview of the circles
+// Patch 95: add-ons "tips" and "ui" per circle, the orbits of the waiting messages (Patch 105)
 const { setup, context, request, loadFunctions, src } = require('./helpers');
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const Overview = require(src('web/shared/overview'));
+const Orbits = require(src('web/shared/orbits'));
 const { hashToken } = require(src('lib/auth'));
 const { getCircle, resetCircle } = require(src('lib/circles'));
 const { setAccess } = require(src('lib/memberships'));
@@ -44,25 +44,55 @@ test('tips only in circles with the add-on; the release alone is not enough', as
   assert.deepEqual((await status()).tips.open, ['newLook']);
 });
 
-test('overview: sent, waiting and free per circle', async () => {
-  const day = berlinParts().day;
-  env.addMessage({ from: 'app-abc123', circleId: 'c-ooc', status: 'sent', day });
-  env.addMessage({ from: 'app-abc123', circleId: 'c-ooc', status: 'queued', day });
-  let list = Overview.items(await status());
-  assert.equal(list.length, 1, 'one circle, one line');
-  assert.deepEqual([list[0].name, list[0].sent, list[0].waiting, list[0].free], ['Only One Coffee', 1, 1, 3]);
-  await setAccess(env.t('Devices').get('device', 'app-abc123'), { write: ['c-tic'] });
-  list = Overview.items(await status());
-  assert.deepEqual(list.map((i) => [i.id, i.sent, i.waiting, i.free, i.home]), [['c-ooc', 1, 1, 3, true], ['c-tic', 0, 0, 3, false]]);
-  assert.equal(list[1].color, '#5AA9E6');
+test('orbits: one circle, its waiting messages with their places (Patch 105)', async () => {
+  env.addMessage({ from: 'app-abc123', circleId: 'c-ooc', status: 'queued', text: 'Eins', day: '2020-01-01' });
+  const list = Orbits.items(await status());
+  assert.equal(list.length, 1);
+  assert.deepEqual([list[0].name, list[0].free, list[0].mine.length], ['Only One Coffee', 5, 1], 'from yesterday: takes nothing from today');
+  assert.deepEqual([list[0].mine[0].place, list[0].mine[0].text], [1, 'Eins']);
+  assert.match(list[0].mine[0].id, /^\d{13}-/);
+  assert.equal(Orbits.summary(list), 'Deine Nachricht kreist');
+  assert.deepEqual(Orbits.items(null), []);
 });
 
-test('overview: a message still waiting from yesterday takes nothing from today', async () => {
-  env.addMessage({ from: 'app-abc123', circleId: 'c-ooc', status: 'queued', day: '2020-01-01' });
-  const [i] = Overview.items(await status());
-  assert.deepEqual([i.sent, i.waiting, i.free], [0, 1, 5]);
-  assert.deepEqual(Overview.text(i), ['0 gesendet', '1 wartet', '5 frei']);
-  assert.deepEqual(Overview.items(null), []);
+test('orbits: every circle its own queue, the ones with something waiting first', async () => {
+  await setAccess(env.t('Devices').get('device', 'app-abc123'), { write: ['c-tic'] });
+  env.addMessage({ from: 'pager-x', circleId: 'c-tic', status: 'queued', text: 'Fremd' });
+  const res = await handlers.get('send')(request({ body: { text: 'Hallo', circles: ['c-tic'] }, headers: { authorization: `Bearer app-abc123:${TOKEN}` } }), context());
+  assert.equal(res.status, 202);
+  const list = Orbits.items(await status());
+  assert.deepEqual(list.map((c) => [c.id, c.color, c.free, c.mine.map((m) => m.place)]), [['c-tic', '#5AA9E6', 2, [2]], ['c-ooc', '#1D9E75', 5, []]]);
+});
+
+test('orbits: the words and the places on the ring', () => {
+  assert.deepEqual([1, 3, null].map((place) => Orbits.placeText({ place })), ['als Nächste', 'Platz 3', 'per Los']);
+  const c = (...places) => ({ mine: places.map((place) => ({ place })) });
+  assert.equal(Orbits.summary([c()]), '');
+  assert.equal(Orbits.summary([c(1, 4)]), 'Deine Nachrichten kreisen');
+  assert.equal(Orbits.summary([c(1), c(2)]), 'Du kreist in 2 Circles');
+  for (const last of [1, 9, 10, 40]) assert.ok(last * Orbits.stepFor(last) <= 310, 'never past the start again');
+  for (const n of [1, 2, 4, 5, 8]) {
+    const g = Orbits.geometry(n);
+    assert.ok(g.radius(n - 1) <= 168.01 || n > 4, 'inside'); assert.ok(g.radius(0) - g.display >= 20 && g.display >= 70, n + ' orbits');
+    assert.ok(g.radius(n - 1) + g.dot <= 186, n + ' orbits stay inside the picture');
+  }
+});
+
+test('one waiting message is taken back by its id, only the own one and only there (Patch 105)', async () => {
+  const auth = { authorization: `Bearer app-abc123:${TOKEN}` };
+  const back = (body) => handlers.get('withdraw')(request({ body, headers: auth }), context());
+  await setAccess(env.t('Devices').get('device', 'app-abc123'), { write: ['c-tic'] });
+  await handlers.get('send')(request({ body: { text: 'Hallo', circles: ['c-ooc', 'c-tic'] }, headers: auth }), context());
+  env.addMessage({ from: 'pager-x', circleId: 'c-ooc', status: 'queued', text: 'Fremd' });
+  const tic = (await status()).copies.find((m) => m.circleId === 'c-tic');
+  let res = await back({ id: tic.id, circleId: 'c-tic' });
+  assert.equal(res.jsonBody.withdrawn, 1);
+  const queued = () => env.t('Messages').all().filter((m) => m.status === 'queued');
+  assert.deepEqual(queued().map((m) => m.text).sort(), ['Fremd', 'Hallo'], 'the copy in the other circle stays');
+  const strange = queued().find((m) => m.text === 'Fremd');
+  res = await back({ id: strange.rowKey });
+  assert.equal(res.jsonBody.withdrawn, 0, 'not its own');
+  assert.equal((await back({ id: 'x' })).status, 400);
 });
 
 test('both pages and the app shell load the new files', () => {

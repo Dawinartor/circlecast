@@ -87,6 +87,19 @@
       ctx.font = '600 38px "JetBrains Mono", ui-monospace, monospace'; ctx.fillText('22:15', 120, 121);
       ctx.globalAlpha = 1;
     },
+    // A message moves on its orbit, place by place, and goes into the display
+    orbit(ctx, t) {
+      const p = t % 6, place = Math.max(0, 3 - Math.floor(p / 1.4));
+      const at = 3 - Math.min(3, Math.floor(p / 1.4) + ease((p % 1.4 - 0.9) / 0.5));
+      const spot = (n) => { const a = (-90 - n * 42) * Math.PI / 180; return [120 + 84 * Math.cos(a), 120 + 84 * Math.sin(a)]; };
+      ctx.lineWidth = 3; ctx.strokeStyle = '#17473a'; ctx.beginPath(); ctx.arc(120, 120, 84, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#1d9e75'; ctx.beginPath(); ctx.arc(120, 120, 84, (-90 - at * 42) * Math.PI / 180, -Math.PI / 2); ctx.stroke();
+      ctx.strokeStyle = '#9a978e'; ctx.beginPath(); ctx.arc(120, 120, 56, 0, Math.PI * 2); ctx.stroke();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
+      if (!place) { ctx.font = '600 24px "JetBrains Mono", ui-monospace, monospace'; ctx.fillText('Hallo!', 120, 121); }
+      for (const n of [1, 2]) if (at - n > 0.3) { const [x, y] = spot(at - n); disc(ctx, x, y, 8, '#1d9e75'); disc(ctx, x, y, 5, '#000'); }
+      if (place) { const [x, y] = spot(at); disc(ctx, x, y, 15, '#1d9e75'); ctx.fillStyle = '#000'; ctx.font = '700 17px system-ui, sans-serif'; ctx.fillText(String(place), x, y + 1); }
+    },
     // Letters typed in the field below appear on the display above
     write(ctx, t) {
       const text = 'Hallo!'.slice(0, Math.min(6, Math.max(0, Math.floor((t % 5 - 0.5) / 0.35))));
