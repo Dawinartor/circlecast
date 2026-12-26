@@ -33,11 +33,11 @@ const PAGE = `<!doctype html>
 <script src="/api/assets/send-choice.js?v=4"></script>
 <script src="/api/assets/target-picker.js?v=2"></script>
 <script src="/api/assets/pager-display.js?v=2"></script>
-<script src="/api/assets/tips.js?v=4"></script>
-<script src="/api/assets/tip-sheet.js?v=6"></script>
+<script src="/api/assets/tips.js?v=5"></script>
+<script src="/api/assets/tip-sheet.js?v=7"></script>
 <script src="/api/assets/overview.js?v=2"></script>
-<script src="/api/assets/shell.js?v=1"></script>
-<script src="/api/assets/help.js?v=1"></script>
+<script src="/api/assets/shell.js?v=2"></script>
+<script src="/api/assets/help.js?v=2"></script>
 <script src="/api/assets/image-crop.js?v=1"></script>
 <script src="/api/assets/image-editor.js?v=1"></script>
 <style>
@@ -45,7 +45,7 @@ const PAGE = `<!doctype html>
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
 @font-face{font-family:"JetBrains Mono";font-weight:600;font-display:swap;src:url(/api/assets/JetBrainsMono-SemiBold.woff2) format("woff2")}
 :root{color-scheme:light dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#9a978e;--soft:#c8c5bc;--card:#1a1a19;--line:#2c2c2a;--teal:#1d9e75;--teal-fg:#3fbf93;--teal-bg:#0f3b2e;--amber:#ef9f27;--err:#e24b4a;--err-bg:#3a1515}
-@media (prefers-color-scheme:light){:root{--bg:#f6f5f2;--fg:#1f1f1d;--muted:#6b6962;--soft:#4a4843;--card:#fff;--line:#e2e0d8;--teal-fg:#13795a;--teal-bg:#e1f5ee;--err-bg:#fcebeb}}
+@media (prefers-color-scheme:light){:root{--bg:#f6f5f2;--fg:#1f1f1d;--muted:#6b6962;--soft:#4a4843;--card:#fff;--line:#e2e0d8;--teal-fg:#13795a;--teal-bg:#e1f5ee;--err-bg:#fcebeb;--idea-fg:#5f3fb0;--idea-bg:#ede6fb}}
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);line-height:1.45}
 main{max-width:440px;margin:0 auto;padding:20px 16px 40px}
@@ -980,6 +980,7 @@ const tipSheet = TipSheet.create({
   actions: {
     nightPreview() { selectTab('settings', 'standby'); return $('standbyPeek'); },
     helpDesk() { selectTab('settings', 'faq'); return $('faqCard'); },
+    ideas() { selectTab('settings', 'requests'); help.choose('idea'); return $('askCard'); },
     newLook() { selectTab('pager'); return [...document.querySelectorAll('.cc-gear, .cc-bar button')]; },
     pagerView() { selectTab('pager'); return shell.on ? $('pagerView') : document.querySelector('#tabs button[data-tab="pager"]'); },
     pagerPush() { selectTab('settings', 'push'); return $('pushCard'); },

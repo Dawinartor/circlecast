@@ -47,3 +47,8 @@ test('durations and search', () => {
   assert.equal(search(list, { text: 'display', topic: 'app' }).length, 0);
   assert.equal(search(list).length, 2);
 });
+
+test('open ideas are counted on their own (Patch 103)', () => {
+  const s = stats([r(1, { topic: 'idea' }), r(2), r(3, { topic: 'idea', done: 1 })], NOW);
+  assert.deepEqual([s.open, s.ideas], [2, 1]);
+});

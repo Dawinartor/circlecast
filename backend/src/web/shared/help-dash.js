@@ -1,11 +1,12 @@
 // The dashboard on top of the tab "Hilfe" (Patch 97): the round display with what is open, three
 // figures, the last weeks and the topics. Numbers: web/shared/help-stats.js.
 // The ring is CircleCast's own: teal fills up with what is solved, every open request is an amber
-// dot on it. With nothing open the sender dot goes round.
+// dot on it, an open idea a violet one. With nothing open the sender dot goes round.
 (function (root) {
   'use strict';
   const ASKED = '#C47F17';   // amber, one step darker than the page's: both bars equally heavy
   const DONE = '#1D9E75';
+  const IDEA = '#8F6FD6';
   const CSS = `
 .dash{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
 .dash .card{padding:18px 20px;min-width:0}
@@ -56,15 +57,16 @@
   function ring(s) {
     const card = el('div', 'card dash-ring');
     const share = s.asked ? s.solved / s.asked : 1;
-    const g = svg('svg', { viewBox: '0 0 240 240', role: 'img', 'aria-label': s.open + ' offen, ' + s.solved + ' von ' + s.asked + ' in ' + root.HelpStats.PERIOD + ' Tagen gelöst' });
+    const g = svg('svg', { viewBox: '0 0 240 240', role: 'img', 'aria-label': s.open + ' offen' + (s.ideas ? ', davon ' + s.ideas + (s.ideas === 1 ? ' Idee' : ' Ideen') : '') + ', ' + s.solved + ' von ' + s.asked + ' in ' + root.HelpStats.PERIOD + ' Tagen gelöst' });
     g.append(svg('circle', { cx: 120, cy: 120, r: 116, fill: '#000' }), svg('circle', { cx: 120, cy: 120, r: 92, fill: 'none', stroke: '#1f3a31', 'stroke-width': 9 }));
     const length = 2 * Math.PI * 92;
     if (share) g.append(svg('circle', { cx: 120, cy: 120, r: 92, fill: 'none', stroke: DONE, 'stroke-width': 9, 'stroke-dasharray': length * share + ' ' + length, transform: 'rotate(-90 120 120)' }));
     if (s.open) {
       const n = Math.min(s.open, 12);
+      const ideas = Math.round(s.ideas * n / s.open);
       for (let i = 0; i < n; i++) {
         const [x, y] = point(360 / n * i - 30, 92);
-        g.append(svg('circle', { cx: x, cy: y, r: 12, fill: '#EF9F27', stroke: '#000', 'stroke-width': 4 }));
+        g.append(svg('circle', { cx: x, cy: y, r: 12, fill: i < n - ideas ? '#EF9F27' : IDEA, stroke: '#000', 'stroke-width': 4 }));
       }
     } else {
       const [x, y] = point(-30, 92);
@@ -136,6 +138,7 @@
       line.append(names[key] || key, el('b', null, String(n)));
       const bar = el('i');
       bar.style.width = n / max * 100 + '%';
+      if (key === 'idea') bar.style.background = IDEA;
       t.append(line, bar);
       card.append(t);
     }

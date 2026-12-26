@@ -15,6 +15,8 @@
 .hd .hd-tab[aria-pressed=true]{background:var(--teal-bg);border-color:var(--teal);color:var(--teal-fg)}
 .hd-req{padding:18px 20px;display:flex;flex-direction:column;gap:12px}
 .hd-req.open{border-color:var(--amber)}
+.hd-req.open.idea{border-color:#8f6fd6}
+.hd .pill.idea{background:#2b2147;color:#c7b0f7}
 .hd-by{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;color:var(--muted)}
 .hd-by b{color:var(--fg)}
 .hd-by time{margin-left:auto}
@@ -120,11 +122,14 @@
       return wrap;
     }
 
+    // An idea (Patch 103) is violet, the other topics stay quiet
+    const topicPill = (r) => el('span', 'pill ' + (r.topic === 'idea' ? 'idea' : 'neutral'), data.topics[r.topic] || r.topic);
+
     function card(r) {
       const open = r.status === 'open';
-      const c = el('article', 'card hd-req' + (open ? ' open' : ''));
+      const c = el('article', 'card hd-req' + (open ? ' open' : '') + (r.topic === 'idea' ? ' idea' : ''));
       const by = el('div', 'hd-by');
-      by.append(el('b', null, r.nickname || r.deviceId), el('span', null, r.circleName), el('span', 'pill neutral', data.topics[r.topic] || r.topic), el('time', null, time(r.createdAt)));
+      by.append(el('b', null, r.nickname || r.deviceId), el('span', null, r.circleName), topicPill(r), el('time', null, time(r.createdAt)));
       const facts = [r.nickname ? r.deviceId : '', r.deviceType === 'app' ? 'App' : 'Pager', r.phone, r.firmware && 'Firmware ' + r.firmware, r.connected === null ? '' : r.connected ? 'war online' : 'war offline'].filter(Boolean);
       c.append(by, el('p', 'hd-text', r.text), el('div', 'meta', facts.join(' · ')));
       if (r.answer) c.append(el('p', 'hd-ans', r.answer));
@@ -165,7 +170,7 @@
     function line(r) {
       const c = el('article', 'card');
       const b = el('button', 'hd-row');
-      b.append(el('span', null, r.text.split('\n')[0]), el('span', 'pill neutral', data.topics[r.topic] || r.topic), el('time', null, time(r.doneAt || r.createdAt).slice(0, 8)));
+      b.append(el('span', null, r.text.split('\n')[0]), topicPill(r), el('time', null, time(r.doneAt || r.createdAt).slice(0, 8)));
       b.title = 'Aufklappen';
       b.addEventListener('click', async () => { opened.add(r.id); await loadLog(r.id); renderRequests(); });
       c.append(b);

@@ -15,7 +15,7 @@ const { odata } = require('@azure/data-tables');
 const { table, getOrNull, deleteWhere } = require('./clients');
 const { RULES } = require('./rules');
 
-const TOPICS = { pager: 'Pager', app: 'App', messages: 'Nachrichten', other: 'Sonstiges' };
+const TOPICS = { pager: 'Pager', app: 'App', messages: 'Nachrichten', other: 'Sonstiges', idea: 'Verbesserungsvorschlag' };   // idea: violet everywhere (Patch 103)
 const LIMITS = { text: [5, 500], answer: 1000, note: 500, open: 3, perDay: 5, faq: 30, q: 120, a: 800 };
 const OWN_MAX = 10;        // a device sees its newest requests
 const CACHE_MS = 60_000;

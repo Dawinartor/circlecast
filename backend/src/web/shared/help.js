@@ -17,6 +17,11 @@
 .hp-topics input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
 .hp-topics label:has(input:checked){border-color:var(--teal);background:var(--teal-bg);color:var(--teal-fg);font-weight:600}
 .hp-topics label:has(input:focus-visible){outline:2px solid var(--fg)}
+.hp-topics label.idea{border-color:var(--idea,#8f6fd6);color:var(--idea-fg,#c7b0f7)}
+.hp-topics label.idea svg{width:18px;height:18px;margin:0 7px 0 -3px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.hp-topics label.idea:has(input:checked){border-color:var(--idea,#8f6fd6);background:var(--idea-bg,#2b2147);color:var(--idea-fg,#c7b0f7)}
+.hp-item.idea{border-color:var(--idea,#8f6fd6)}
+.hp-item.idea header span:first-child{color:var(--idea-fg,#c7b0f7)}
 .hp-ask textarea{height:120px;font:16px/1.45 system-ui,sans-serif}
 .hp-ask small{display:block;margin:8px 0 12px;font-size:13px;line-height:1.45;color:var(--muted)}
 .hp-own h3{margin:24px 0 10px;font-size:16px}
@@ -33,6 +38,19 @@
     if (text != null) e.textContent = text;
     return e;
   }
+  // The topic "idea" (Patch 103) is no problem but a wish: violet, with a bulb and its own words
+  const WORDS = {
+    '': { label: 'Was klappt nicht?', hint: 'Beschreib es kurz', done: 'Danke, deine Anfrage ist da. Die Antwort findest du hier.' },
+    idea: { label: 'Was können wir besser machen?', hint: 'Beschreib deine Idee kurz', done: 'Danke für deine Idee! Die Antwort findest du hier.' },
+  };
+  function bulb() {
+    const NS = 'http://www.w3.org/2000/svg';
+    const s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
+    s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
+    p.setAttribute('d', 'M9.5 21h5M9 18h6M8.5 14.5a6 6 0 1 1 7 0c-.4.4-.5 1-.5 1.5H9c0-.5-.1-1.1-.5-1.5z');
+    s.append(p);
+    return s;
+  }
   const day = (iso) => new Date(iso).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit' });
 
   // faq, own: the two cards. call(body): POST /api/help -> { ok, data }. openOwn(): goes to the second card
@@ -48,9 +66,9 @@
     const form = el('div', 'hp-ask');
     const topics = el('fieldset', 'hp-topics');
     topics.append(el('legend', null, 'Worum geht es?'));
-    const label = el('label', 'hp-label', 'Was klappt nicht?');
+    const label = el('label', 'hp-label', WORDS[''].label);
     const text = el('textarea');
-    text.id = 'helpText'; label.htmlFor = 'helpText'; text.maxLength = 500; text.placeholder = 'Beschreib es kurz';
+    text.id = 'helpText'; label.htmlFor = 'helpText'; text.maxLength = 500; text.placeholder = WORDS[''].hint;
     const send = el('button', 'primary', 'Absenden');
     const msg = el('div', 'msg hidden');
     msg.setAttribute('role', 'status');
@@ -58,6 +76,18 @@
     const list = el('div', 'hp-own');
     own.append(form, list);
 
+    const words = (topic) => WORDS[topic] || WORDS[''];
+    function choice() {   // the words of the chosen topic
+      const i = topics.querySelector('input:checked');
+      label.textContent = words(i && i.value).label;
+      text.placeholder = words(i && i.value).hint;
+    }
+    let wanted = '';   // topic to choose once the topics are there
+    function choose(topic) {
+      wanted = topic;
+      const i = [...topics.querySelectorAll('input')].find((x) => x.value === topic);
+      if (i) { i.checked = true; wanted = ''; choice(); }
+    }
     let known = '';
     function fill(data) {
       const now = JSON.stringify(data);
@@ -75,12 +105,15 @@
           const l = el('label');
           const i = el('input');
           i.type = 'radio'; i.name = 'helpTopic'; i.value = key;
+          i.addEventListener('change', choice);
+          if (key === 'idea') { l.className = 'idea'; l.append(bulb()); }
           l.append(i, name);
           topics.append(l);
         }
+        if (wanted) choose(wanted);
       }
       list.replaceChildren(...(data.requests.length ? [el('h3', null, 'Bisher')] : []), ...data.requests.map((r) => {
-        const item = el('article', 'hp-item');
+        const item = el('article', 'hp-item' + (r.topic === 'idea' ? ' idea' : ''));
         const head = el('header');
         const done = r.status !== 'open';
         head.append(el('span', null, day(r.createdAt) + ' · ' + (data.topics[r.topic] || '')), el(done ? 'b' : 'span', null, r.status === 'answered' ? 'Beantwortet' : done ? 'Erledigt' : 'Offen'));
@@ -96,12 +129,13 @@
       send.disabled = true;
       try {
         const { ok, data } = await call({ ask: { topic: topic.value, text: text.value } });
-        if (ok) { text.value = ''; topic.checked = false; fill(data); }
-        say(ok ? 'Danke, deine Anfrage ist da. Die Antwort findest du hier.' : (data && data.error) || 'Absenden fehlgeschlagen.', ok);
+        if (ok) { text.value = ''; topic.checked = false; choice(); fill(data); }
+        say(ok ? words(topic.value).done : (data && data.error) || 'Absenden fehlgeschlagen.', ok);
       } catch { say('Keine Verbindung. Dein Text bleibt stehen.', false); }
       send.disabled = false;
     });
     return {
+      choose,
       async load() { try { const { ok, data } = await call({}); if (ok) fill(data); } catch { /* the offline line says it */ } },
       async seen() { try { return (await call({ seen: true })).ok; } catch { return false; } },
     };

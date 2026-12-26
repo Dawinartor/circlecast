@@ -99,6 +99,19 @@
       const y = 14 * (1 - p); ctx.beginPath(); ctx.moveTo(124, 153 + y); ctx.lineTo(133, 162 + y); ctx.lineTo(151, 144 + y); ctx.stroke();
       ctx.lineCap = 'butt'; ctx.globalAlpha = 1;
     },
+    // A bulb that lights up in violet
+    idea(ctx, t) {
+      const p = ease((t % 4 - 0.8) / 0.5);
+      ctx.lineCap = ctx.lineJoin = 'round'; ctx.lineWidth = 7;
+      ctx.globalAlpha = p; ctx.strokeStyle = '#c7b0f7'; ctx.beginPath();
+      for (let i = 0; i < 5; i++) { const a = (i * 45 - 180) * Math.PI / 180; ctx.moveTo(120 + 62 * Math.cos(a), 104 + 62 * Math.sin(a)); ctx.lineTo(120 + 78 * Math.cos(a), 104 + 78 * Math.sin(a)); }
+      ctx.stroke();
+      const bulb = () => { ctx.beginPath(); ctx.arc(120, 104, 42, 125 * Math.PI / 180, 55 * Math.PI / 180); ctx.lineTo(138, 156); ctx.lineTo(102, 156); ctx.closePath(); };
+      bulb(); ctx.fillStyle = '#8f6fd6'; ctx.fill();
+      ctx.globalAlpha = 1; ctx.strokeStyle = '#fff'; bulb(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(105, 172); ctx.lineTo(135, 172); ctx.moveTo(111, 187); ctx.lineTo(129, 187); ctx.stroke();
+      ctx.lineCap = 'butt';
+    },
     // The bar at the bottom: pager, send, and the gear
     bar(ctx, t) {
       const p = t % 6;

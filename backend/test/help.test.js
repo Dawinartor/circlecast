@@ -104,6 +104,14 @@ test('a solved request survives its device; deleting takes the history along', a
   assert.equal((await op('help-answer', { id, text: 'x' })).status, 404);
 });
 
+test('an idea is a topic of its own (Patch 103)', async () => {
+  const res = await help({ ask: { topic: 'idea', text: 'Ein Countdown bis Silvester wäre toll.' } });
+  assert.equal(res.jsonBody.ok, true);
+  assert.equal(res.jsonBody.topics.idea, 'Verbesserungsvorschlag');
+  assert.equal(res.jsonBody.requests[0].topic, 'idea');
+  assert.equal((await list())[0].topic, 'idea');
+});
+
 test('limits: three open, five a day, length and topic', async (t) => {
   assert.equal((await ask('kurz')).status, 400);
   assert.equal((await ask('x'.repeat(501))).status, 400);

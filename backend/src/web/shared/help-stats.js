@@ -45,6 +45,7 @@
     for (const r of recent) topics[r.topic] = (topics[r.topic] || 0) + 1;
     return {
       open: open.length,
+      ideas: open.filter((r) => r.topic === 'idea').length,   // of them, violet on the ring (Patch 103)
       oldest: open.length ? now - Math.min(...open.map((r) => at(r.createdAt))) : null,   // ms
       asked: recent.length,
       solved: recent.filter((r) => r.status !== 'open').length,

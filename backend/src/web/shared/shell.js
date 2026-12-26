@@ -9,7 +9,7 @@
   const CSS = `
 .cc-shell{display:none}
 .chip-to{color:var(--muted);font-size:14px;align-self:center}
-html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c5bc;--card:#1a1a19;--line:#2c2c2a;--teal-fg:#5fd3a8;--teal-bg:#0f3b2e;--err-bg:#3a1515}
+html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c5bc;--card:#1a1a19;--line:#2c2c2a;--teal-fg:#5fd3a8;--teal-bg:#0f3b2e;--err-bg:#3a1515;--idea-fg:#c7b0f7;--idea-bg:#2b2147}
 .ui2 .old-ui,.ui2 [data-part]{display:none!important}
 .ui2 [data-part].on:not(.hidden):not([hidden]){display:block!important;margin-top:0}
 .ui2 [data-part].on>h2:first-child{display:none}

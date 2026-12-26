@@ -21,6 +21,12 @@
 
   const TIPS = [
     {
+      id: 'ideas', patch: '103', for: ['app', 'pager'], demo: 'idea',
+      title: 'Hast du eine Idee?',
+      text: 'Wähle „Verbesserungsvorschlag“ und schreib uns, was CircleCast besser machen kann.',
+      when: (ctx) => ctx.help === true,
+    },
+    {
       id: 'nightPreview', patch: '98', for: ['app', 'pager'], demo: 'night',
       title: 'Nachtruhe zur Probe',
       text: 'Tippe auf das Auge und sieh 15 Sekunden lang, was nachts auf dem Display steht.',
