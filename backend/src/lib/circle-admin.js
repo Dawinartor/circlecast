@@ -105,6 +105,7 @@ async function recentHistory(circleId) {
       delivered: m.delivered ?? null,
       recipients: m.recipients ?? null,
       held: Number(m.held) || 0,   // own pagers that get it after a protection time (Patch 75)
+      heldUntil: Number(m.held) ? m.heldUntil || null : null,   // when that time is over (Patch 101)
       dropped: Number(m.dropped) || 0,   // channel messages: pagers that skipped it for a higher-ranked one (Patch 76)
       channel: sourceOf(m) === 'channel' ? { name: m.channelName || '', tag: m.channelTag || '', color: m.channelColor || '' } : null,
       instant: m.kind === 'instant',
@@ -257,8 +258,8 @@ async function sendNow(c) {
     return { status: 502, jsonBody: { error: 'Senden fehlgeschlagen, die Nachricht wartet weiter.' } };
   }
 
-  const { delivered, recipients, twins, held } = result;
-  await updateMessage(msg, { delivered, recipients, held });
+  const { delivered, recipients, twins, held, heldUntil } = result;
+  await updateMessage(msg, { delivered, recipients, held, heldUntil });
   c.context.log(`${who(c)} sent queued message ${rowKey} from ${msg.from} now to ${delivered}/${recipients} pagers, twin updated on ${twins}${held ? `, ${held} later` : ''}`);
   return { jsonBody: { ok: true, delivered, recipients } };
 }
@@ -319,7 +320,7 @@ async function instant(c) {
   ).catch((err) => c.context.warn(`Announcement not kept for app and Home Assistant: ${err.message}`));
 
   // Pagers within a higher protection (e.g. the operator's announcement) get it later (Patch 75)
-  const { delivered, recipients, held } = await deliverToAll(() => payload, c.context, {
+  const { delivered, recipients, held, heldUntil } = await deliverToAll(() => payload, c.context, {
     circleId, expiresInMs: INSTANT_SECONDS * 1000, appPayload: { type: 'announce', id: rowKey, text, until },
     msg: { rowKey, kind: 'instant', by, circleId },
   });
@@ -338,7 +339,7 @@ async function instant(c) {
     sentAt: new Date().toISOString(),
     delivered,
     recipients,
-    held,
+    held, heldUntil,
   });
   c.context.log(`${who(c)} sent an instant announcement to ${delivered}/${recipients} pagers${held ? `, ${held} later` : ''}`);
   return { jsonBody: { ok: true, delivered, recipients, held, seconds: INSTANT_SECONDS } };

@@ -1235,7 +1235,11 @@ function renderHistory() {
     const main = el('div', 'grow');
     let delivery = '';
     if (m.delivered != null) delivery = ' · an ' + m.delivered + (m.recipients != null ? '/' + m.recipients : '') + ' Pager';
-    if (m.held) delivery += ' (' + m.held + ' später)';   // pagers within the protection of a higher-ranked message
+    if (m.held) {   // pagers within the protection of an announcement: until when, while it lasts
+      const waits = Date.parse(m.heldUntil) > Date.now();
+      delivery += waits ? ' (' + m.held + (m.held === 1 ? ' wartet' : ' warten') + ' wegen einer Durchsage bis ' + new Date(m.heldUntil).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ')'
+        : ' (' + m.held + ' später)';
+    }
     if (m.dropped) delivery += ' (' + m.dropped + ' übersprungen)';   // channel message, a pager showed something more important
     const title = el('div', senderClass(m), m.sender);
     if (m.instant) title.append(el('span', 'badge amber', 'Durchsage'));   // same word as on the pager

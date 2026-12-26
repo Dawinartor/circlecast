@@ -50,10 +50,10 @@ async function sendDue(circle, { next, last, settings }, context, devices) {
     await releaseClaim(next);   // nothing went out: it waits again
     throw err;
   }
-  const { delivered, recipients, twins, twinOnly, listeners, held } = result;
+  const { delivered, recipients, twins, twinOnly, listeners, held, heldUntil } = result;
 
   const sentAt = new Date().toISOString();
-  await updateMessage(next, { sentAt, delivered, recipients, held });
+  await updateMessage(next, { sentAt, delivered, recipients, held, heldUntil });
   await saveLastSent(circle.id, { at: sentAt, from: next.from, turns: nextTurns(last.turns, next.from) });   // turns: for "fair"
 
   context.log(`Message from ${next.from} sent to ${delivered}/${recipients} pagers, twin updated on ${twins} ` +

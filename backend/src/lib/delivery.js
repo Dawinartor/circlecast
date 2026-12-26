@@ -27,7 +27,7 @@ const { mapLimit } = require('./concurrency');
 const { saveLatest, saveChannelLatest } = require('./latest');
 const { allMemberships, listenersFor } = require('./memberships');
 const push = require('./push');
-const { decide, rankOf, hold, markShown } = require('./priority');
+const { decide, rankOf, hold, markShown, heldUntil } = require('./priority');
 const { isSubscribed } = require('./channel-subs');
 const { twinMessage } = require('./twin-message');
 const { getMessage, updateMessage } = require('./messages');
@@ -289,6 +289,7 @@ async function sendCircleMessage(msg, context, { devices } = {}) {
   return {
     delivered, recipients: memberPagers.length + memberApps.length + memberHa.length, twins, twinOnly, listeners: listenerIds.size,
     held: held.filter((d) => memberIds.has(d.rowKey)).length,       // own pagers that get it later
+    heldUntil: heldUntil(held.filter((d) => memberIds.has(d.rowKey))),
     dropped: dropped.filter((d) => memberIds.has(d.rowKey)).length,
     reachedIds: [...members, ...listeners].map((d) => d.rowKey),
   };
@@ -337,6 +338,7 @@ async function deliverToAll(payloadFor, context, { circleId, expiresInMs, appPay
       + memberHa.filter((d) => haReached.has(d.rowKey)).length,
     recipients: own.length + memberApps.length + memberHa.length,
     held: held.filter((d) => ownIds.has(d.rowKey)).length,
+    heldUntil: heldUntil(held.filter((d) => ownIds.has(d.rowKey))),
   };
 }
 

@@ -207,8 +207,8 @@ Alle optional, als App-Einstellungen der Function App. Eine geänderte Einstellu
 | `QUIET_FROM` / `QUIET_UNTIL` | 22 / 7 | Nachtruhe (Stunde, Europe/Berlin). Gleiche Werte schalten sie ab. Die Pager gehen währenddessen in den Standby: mit eigener Helligkeit (20 %, sofern auf der Sende-Seite nicht anders gewählt), nur was von Logo, Uhrzeit und Datum gewählt ist, neue Nachrichten erscheinen danach. Geänderte Zeiten erfahren sie beim Koppeln, mit dem täglichen Aufräumen und sobald jemand die Nachtruhe-Anzeige speichert. |
 | `RETENTION_DAYS` | 14 | Tage, die eine Nachricht aufbewahrt wird: im Verlauf der Moderator-Seite, in den Device Twins und auf den Pagern |
 | `TWIN_ONLY` | false | `true`: Pager ab Firmware v0.6.0 bekommen Circle-Nachrichten nur noch über ihren Device Twin (`lastMessage`) statt als Cloud-to-Device-Nachricht plus Twin. Halbiert die IoT-Hub-Einheiten pro Nachricht und Pager (gemessen, siehe `monitoring/README.de.md`). Ältere Pager bekommen weiter beides. Erst nach dem Rollout von v0.6.0 einschalten, siehe [RELEASE.de.md](RELEASE.de.md#firmware-v060-zustellung-über-den-twin). |
-| `PROTECT_OPERATOR_MIN` | 60 | Vorrang am Pager (Patch 75): Minuten, die eine Betreiber-Durchsage das Display behält. Nachrichten mit niedrigerem Rang warten am Pager (App und Home Assistant bekommen sie sofort) und `dispatch` stellt sie danach zu. |
-| `PROTECT_MOD_MIN` | 30 | Dasselbe für eine Moderator-Durchsage (eine Betreiber-Durchsage kommt trotzdem sofort durch). |
+| `PROTECT_OPERATOR_MIN` | 5 | Vorrang am Pager (Patch 75): Minuten, die eine Betreiber-Durchsage das Display behält. Nachrichten mit niedrigerem Rang warten am Pager (App und Home Assistant bekommen sie sofort) und `dispatch` stellt sie danach zu. |
+| `PROTECT_MOD_MIN` | 5 | Dasselbe für eine Moderator-Durchsage (eine Betreiber-Durchsage kommt trotzdem sofort durch). |
 | `PROTECT_PRIORITY_MIN` | 30 | Dasselbe für Circle-Nachrichten und Kanäle, die das Gerät als wichtig markiert hat (Patch 78). |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | – | Mitteilungen für die App (Web Push), siehe [APP.de.md](APP.de.md) |
 

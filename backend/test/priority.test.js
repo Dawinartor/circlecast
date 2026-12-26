@@ -36,8 +36,10 @@ test('rankOf: announcements 4/3, circle 2, channels 2 if important, else 1 (Patc
   assert.equal(priority.rankOf({ source: 'channel', channelId: 'ch-aaaaaa' }, { priority: 'channel' }), 1, 'the old setting counts no more');
 });
 
-test('protection times: 60/30/30/0 minutes, from the app settings', (t) => {
-  assert.deepEqual([4, 3, 2, 1].map(priority.protectMinutes), [60, 30, 30, 0]);
+test('protection times: 5/5/30/0 minutes (Patch 101), from the app settings', (t) => {
+  delete process.env.PROTECT_OPERATOR_MIN;
+  delete process.env.PROTECT_MOD_MIN;
+  assert.deepEqual([4, 3, 2, 1].map(priority.protectMinutes), [5, 5, 30, 0]);
   process.env.PROTECT_OPERATOR_MIN = '3';
   t.after(() => delete process.env.PROTECT_OPERATOR_MIN);
   assert.equal(priority.protectMinutes(4), 3);
@@ -75,6 +77,9 @@ test('held place: higher rank wins, on the same rank the newer one', () => {
 
 let env;
 beforeEach((t) => {
+  // The flows below are written for long times; the defaults (5 min, Patch 101) have their own test
+  process.env.PROTECT_OPERATOR_MIN = '60';
+  process.env.PROTECT_MOD_MIN = '30';
   t.mock.timers.enable({ apis: ['Date'], now: T10 });
   env = setup();
   env.addDevice('pager-a1', { connected: true });   // inner
@@ -230,4 +235,29 @@ test('history shows how many pagers get it later', async (t) => {
   const c = { circle: await getCircle('inner'), body: {}, query: new URLSearchParams(), context: context(), role: 'moderator' };
   const h = (await ACTIONS.overview(c)).jsonBody.history.find((m) => m.text === 'Kaffee?');
   assert.equal(h.held, 2);
+  assert.equal(h.heldUntil, new Date(at(60)).toISOString(), 'until when (Patch 101)');
+
+  t.mock.timers.setTime(at(60));
+  await runDispatch(context());
+  const after = (await ACTIONS.overview(c)).jsonBody.history.find((m) => m.text === 'Kaffee?');
+  assert.deepEqual([after.held, after.heldUntil], [0, null], 'nothing waits any more');
 });
+
+for (const role of ['operator', 'moderator']) {
+  test(`by default a message waits 5 minutes for the ${role}'s announcement (Patch 101)`, async (t) => {
+    delete process.env.PROTECT_OPERATOR_MIN;
+    delete process.env.PROTECT_MOD_MIN;
+    await announce(role, 'Update um 15 Uhr');
+    t.mock.timers.setTime(at(1));
+    queueMessage(`${at(1)}-f`, 'Kaffee?');
+    await runDispatch(context());
+    assert.equal(env.message(`${at(1)}-f`).held, 2);
+    t.mock.timers.setTime(at(4));
+    await runDispatch(context());
+    assert.equal(lastText('pager-a1'), undefined, 'still within the 5 minutes');
+    t.mock.timers.setTime(at(5));
+    await runDispatch(context());
+    assert.equal(lastText('pager-a1'), 'Kaffee?');
+    assert.equal(lastText('pager-a2'), 'Kaffee?');
+  });
+}

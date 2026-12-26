@@ -6,8 +6,10 @@
 //   2  a message of the circle (queue, guests) and a channel the device marked as important
 //   1  a channel the device subscribed to without marking it important (Patch 78,
 //      lib/channel-subs.js; until then Devices.priority chose between circle and channels)
-// A message keeps the display for a protection time: rank 4 60 min, 3 30 min, 2 30 min, 1 none
-// (app settings PROTECT_OPERATOR_MIN, PROTECT_MOD_MIN, PROTECT_PRIORITY_MIN). Within it, only a
+// A message keeps the display for a protection time: rank 4 5 min, 3 5 min, 2 30 min, 1 none
+// (an announcement is only on the display for 3 minutes, delivery.js INSTANT_SECONDS: until Patch 101
+// it held friends' messages back for 60 or 30 min while the pager showed the logo again;
+// app settings PROTECT_OPERATOR_MIN, PROTECT_MOD_MIN, PROTECT_PRIORITY_MIN). Within it, only a
 // message of the same or a higher rank gets through; a lower one is held back (one place per
 // device, Devices.heldMessage: the higher rank wins, on a tie the newer) and dispatch delivers it
 // once the time is over. Channel messages are dropped for that device instead of held.
@@ -24,8 +26,8 @@ function minutes(name, fallback) {
 
 // Protection time of a rank in minutes
 function protectMinutes(rank) {
-  if (rank >= 4) return minutes('PROTECT_OPERATOR_MIN', 60);
-  if (rank === 3) return minutes('PROTECT_MOD_MIN', 30);
+  if (rank >= 4) return minutes('PROTECT_OPERATOR_MIN', 5);
+  if (rank === 3) return minutes('PROTECT_MOD_MIN', 5);
   if (rank === 2) return minutes('PROTECT_PRIORITY_MIN', 30);
   return 0;
 }
@@ -48,6 +50,9 @@ function decide(device, msg, now = Date.now()) {
   if (rank >= shownRank || now >= until) return 'deliver';
   return kindOf(msg) === 'channel' && !isAnnouncement(msg) ? 'drop' : 'hold';
 }
+
+// When the last of these pager rows is free again (ISO, "" without any), for the history
+const heldUntil = (rows) => rows.map((d) => d.shownUntil || '').sort().at(-1) ?? '';
 
 // Fields after a message of this rank was delivered (none for rank 1: it protects nothing)
 function shownFields(rank, now = Date.now()) {
@@ -130,4 +135,4 @@ function pickForDisplay(cands, device) {
   return pick;
 }
 
-module.exports = { pickForDisplay, protectMinutes, rankOf, decide, shownFields, parseHeld, better, markShown, hold, takeHeld };
+module.exports = { heldUntil, pickForDisplay, protectMinutes, rankOf, decide, shownFields, parseHeld, better, markShown, hold, takeHeld };
