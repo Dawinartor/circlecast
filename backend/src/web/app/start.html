@@ -15,10 +15,10 @@
 <script src="/api/assets/image-editor.js?v=1"></script>
 <script src="/api/assets/send-choice.js?v=4"></script>
 <script src="/api/assets/target-picker.js?v=2"></script>
-<script src="/api/assets/pager-display.js?v=1"></script>
-<script src="/api/assets/tips.js?v=3"></script>
-<script src="/api/assets/tip-sheet.js?v=3"></script>
-<script src="/api/assets/overview.js?v=1"></script>
+<script src="/api/assets/pager-display.js?v=2"></script>
+<script src="/api/assets/tips.js?v=4"></script>
+<script src="/api/assets/tip-sheet.js?v=4"></script>
+<script src="/api/assets/overview.js?v=2"></script>
 <script src="/api/assets/shell.js?v=1"></script>
 <script src="/api/assets/help.js?v=1"></script>
 <script src="/api/app/app.js" defer></script>
@@ -105,6 +105,8 @@ dl>div{display:contents}dl>div[hidden]{display:none}
 .menu button.opt{padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--soft);font:600 14px system-ui,sans-serif;cursor:pointer}
 .menu button.opt[aria-pressed="true"]{border-color:var(--teal);background:var(--teal-bg);color:var(--teal-fg)}
 .menu .done{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--fg);font:600 14px system-ui,sans-serif;cursor:pointer}
+.peek{position:absolute;top:10px;right:10px;width:40px;height:40px;display:flex;align-items:center;justify-content:center;padding:0;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;font:600 13px ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.ui2 #quietHours{min-height:40px;padding-right:48px}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 16px;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
 </style></head><body><main>
 <header>
@@ -175,8 +177,9 @@ dl>div{display:contents}dl>div[hidden]{display:none}
     <button class="ghost hidden" id="pushOff">Mitteilungen ausschalten</button>
     <div id="pushMsg" class="msg bad hidden" role="status"></div>
   </div>
-  <div class="card" data-part="standby">
+  <div class="card" data-part="standby" style="position:relative">
     <h2>Anzeige in der Nachtruhe</h2>
+    <button class="peek" id="standbyPeek" aria-label="Vorschau, 15 Sekunden" title="Vorschau (15 s)"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M1.5 9s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="9" cy="9" r="2.3" fill="currentColor"/></svg></button>
     <p class="sub" id="quietHours"></p>
     <div class="choice" role="group" aria-label="Anzeige in der Nachtruhe">
       <label><input type="checkbox" name="standbyPart" value="logo">Logo</label>

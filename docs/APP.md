@@ -39,6 +39,8 @@ Notifications replace each other (only the newest, like the pager). During the q
 
 **New look (add-on, Patch 95):** *Pager* and *Senden* at the bottom, everything else behind the gear. A tap on a circle in the overview opens *Senden* with that circle. Without a connection the app says that it shows the last state. Notifications can be switched off again in the settings.
 
+**Preview of the quiet hours (Patch 98):** the eye at *Anzeige in der Nachtruhe* shows the standby on the app's round display for 15 seconds and then goes back. On the send page the preview runs there and on the pager at the same time; with the pager offline only on the phone.
+
 ## Under the hood
 
 Joining redeems the PIN with `POST /api/claim` (`type: "app"`); the app keeps device ID and token on the phone and sends them as `Authorization: Bearer <deviceId>:<token>`. It uses `/api/status`, `/api/send`, `/api/device/latest` and `/api/device/push` (see [SETUP](SETUP.md), "Without a pager"). If the operator lets the app read along in other circles, their messages show that circle's tag and colour like on a pager, and the notification says "CircleCast · <tag>"; the device info lists them. Delivery is Web Push from the backend (`backend/src/lib/push.js`), not IoT Hub, so apps cost none of its 8,000 messages a day. Files: `backend/src/web/app/` (page, script, service worker, manifest), served by `backend/src/functions/app.js`.

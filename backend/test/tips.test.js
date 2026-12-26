@@ -97,7 +97,7 @@ test('nonsense is refused', async () => {
 test('a tip waits until the device can use the function', () => {
   const ids = TIPS.map((t) => t.id);
   const got = (ctx) => usable(ids, ctx).map((t) => t.id);
-  assert.deepEqual(got({ images: false, targets: 0, push: 'none' }), ['pagerView']);
+  assert.deepEqual(got({ images: false, targets: 0, push: 'none' }), ['nightPreview', 'pagerView']);
   assert.ok(got({ images: true, targets: 0, push: 'none' }).includes('pictures'));
   assert.ok(got({ images: false, targets: 2, push: 'none' }).includes('severalCircles'));
   assert.ok(!got({ images: false, targets: 0, push: 'on' }).includes('pagerPush'));

@@ -21,6 +21,12 @@
 
   const TIPS = [
     {
+      id: 'nightPreview', patch: '98', for: ['app', 'pager'], demo: 'night',
+      title: 'Nachtruhe zur Probe',
+      text: 'Tippe auf das Auge und sieh 15 Sekunden lang, was nachts auf dem Display steht.',
+      when: () => true,
+    },
+    {
       id: 'helpDesk', patch: '96', for: ['app', 'pager'], demo: 'help',
       title: 'Hilfe ist jetzt dabei',
       text: 'Die häufigsten Fragen sind schon beantwortet. Fehlt deine, schreib uns direkt von hier.',

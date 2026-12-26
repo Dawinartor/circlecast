@@ -34,6 +34,7 @@ const shell = Shell.create({
   settings: document.querySelector('[data-view="settings"]'),
   circlesAfter: $('pagerHint'),
   onGo(place) {
+    previewing = false;
     if (place === 'pager') show('home');
     else if (place === 'send') show('send');
     else { part = place; show('settings'); }
@@ -67,6 +68,7 @@ if (me && read(LOOK, false)) shell.enable(true);
 
 function show(name) {
   view = name;
+  if (name !== 'home') previewing = false;
   for (const s of document.querySelectorAll('section[data-view]')) s.classList.toggle('hidden', s.dataset.view !== name);
   $('toSettings').classList.toggle('hidden', name !== 'home');
   $('back').classList.toggle('hidden', !['send', 'settings'].includes(name));
@@ -153,15 +155,29 @@ async function refresh({ details = false, tips = false } = {}) {
 // ---------- The round display (web/shared/pager-display.js, Patch 92) ----------
 const display = PagerDisplay.create($('pager'), {
   authHeader: () => 'Bearer ' + me.deviceId + ':' + me.token,
-  onChange: () => { if (view === 'home') drawPager(); },
+  onChange: () => { if (view === 'home') drawDisplay(); },
 });
 // What the pager would show now: announcement, the newest message, or the logo
-function drawPager() {
+function drawDisplay() {
   $('pagerHint').textContent = display.draw({
     latest,
     settings: status && status.settings,
     standby: { parts: read(STANDBY, ['logo', 'clock']), countdown: status && status.countdown },
   });
+}
+// The eye in the settings (Patch 98): the standby on the round display for 15 seconds, then back
+let previewing = false;   // still where the eye led to
+$('standbyPeek').addEventListener('click', () => {
+  show('home');
+  scrollTo(0, 0);
+  previewing = true;
+  display.preview(15, () => {
+    if (previewing && view === 'home') { part = 'standby'; show('settings'); if (!shell.on) $('standbyPeek').scrollIntoView({ block: 'center' }); }
+    previewing = false;
+  });
+});
+function drawPager() {
+  drawDisplay();
   if (status) {
     $('today').textContent = 'Heute ' + status.sentToday + ' von ' + status.rules.maxPerDay + ' gesendet';
     renderWaiting();
@@ -550,6 +566,7 @@ const tipSheet = TipSheet.create({
   save: async (tipsSeen) => (await call('settings', { body: { tipsSeen } })).res.ok,
   // "Ausprobieren": goes there and returns what to mark
   actions: {
+    nightPreview() { part = 'standby'; show('settings'); return $('standbyPeek'); },
     helpDesk() { part = shell.on ? 'faq' : 'more'; show('settings'); return $('faqCard'); },
     newLook() { part = 'more'; show('settings'); return document.querySelector('.cc-menu'); },
     pictures() {

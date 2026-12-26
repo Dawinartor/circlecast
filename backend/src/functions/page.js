@@ -32,10 +32,10 @@ const PAGE = `<!doctype html>
 <script src="/api/assets/circle-layout.js?v=8"></script>
 <script src="/api/assets/send-choice.js?v=4"></script>
 <script src="/api/assets/target-picker.js?v=2"></script>
-<script src="/api/assets/pager-display.js?v=1"></script>
-<script src="/api/assets/tips.js?v=3"></script>
-<script src="/api/assets/tip-sheet.js?v=3"></script>
-<script src="/api/assets/overview.js?v=1"></script>
+<script src="/api/assets/pager-display.js?v=2"></script>
+<script src="/api/assets/tips.js?v=4"></script>
+<script src="/api/assets/tip-sheet.js?v=4"></script>
+<script src="/api/assets/overview.js?v=2"></script>
 <script src="/api/assets/shell.js?v=1"></script>
 <script src="/api/assets/help.js?v=1"></script>
 <script src="/api/assets/image-crop.js?v=1"></script>
@@ -214,7 +214,7 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
     </div>
 
     <div class="card corner" data-part="standby">
-      <button class="peek" id="standbyPeek" aria-pressed="false" aria-label="Vorschau am Pager, 15 Sekunden" title="Vorschau am Pager (15 s)"><svg id="peekIcon" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M1.5 9s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="9" cy="9" r="2.3" fill="currentColor"/></svg><span id="peekLeft" class="hidden"></span></button>
+      <button class="peek" id="standbyPeek" aria-pressed="false" aria-label="Vorschau hier und am Pager, 15 Sekunden" title="Vorschau hier und am Pager (15 s)"><svg id="peekIcon" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M1.5 9s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="9" cy="9" r="2.3" fill="currentColor"/></svg><span id="peekLeft" class="hidden"></span></button>
       <button class="fold" id="standbyFold" aria-expanded="false" aria-controls="standbyBody">
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span><strong>Anzeige in der Nachtruhe</strong><small id="standbyHours"></small></span>
@@ -424,14 +424,15 @@ function showFormatRows() {
 // ---------- Standby preview on the pager: small button in the corner of the card ----------
 let peekUntil = 0;     // end of a running preview (ms), 0 = none
 let peekTimer = null;
+let previewing = false;   // still on the tab the eye led to
 function renderPeek() {
   const b = $('standbyPeek');
   const left = Math.ceil((peekUntil - Date.now()) / 1000);
   const running = left > 0;
-  const offline = state && state.device.connected === false;
+  const offline = state && state.device.connected === false;   // then only here on the phone
   b.setAttribute('aria-pressed', String(running));
-  b.disabled = running || offline;
-  b.title = running ? 'Vorschau läuft am Pager' : offline ? 'Pager ist offline' : 'Vorschau am Pager (15 s)';
+  b.disabled = running;
+  b.title = running ? 'Vorschau läuft am Pager' : offline ? 'Vorschau nur hier, der Pager ist offline (15 s)' : 'Vorschau hier und am Pager (15 s)';
   $('peekLeft').textContent = running ? String(left) : '';
   $('peekLeft').classList.toggle('hidden', !running);
   $('peekIcon').classList.toggle('hidden', running);
@@ -562,6 +563,7 @@ const shell = Shell.create({
   settings: $('panel-settings'),
   circlesAfter: $('pagerHint'),
   onGo(place) {
+    previewing = false;
     if (place === 'pager' || place === 'send') selectTab(place);
     else selectTab('settings', place);
   },
@@ -612,7 +614,7 @@ function selectTab(name, which = 'more') {
   shell.sync(name === 'settings' ? part : name);
   if (name === 'settings') renderHelp();
 }
-for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => selectTab(b.dataset.tab));
+for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => { previewing = false; selectTab(b.dataset.tab); });
 
 // ---------- Brightness: folded away until someone has used it once ----------
 function setFold(open) {
@@ -703,15 +705,28 @@ for (const r of document.querySelectorAll('input[name="standbyPart"], input[name
 $('standbyPeek').addEventListener('click', async () => {
   const b = $('standbyPeek');
   b.disabled = true;
-  const { res, data } = await api('standby/preview');
-  if (!res.ok) {
+  let res = { ok: true };
+  let data = { seconds: 15 };
+  if (state.device.connected !== false) {
+    try { ({ res, data } = await api('standby/preview')); } catch { res = { ok: false }; data = { error: 'Keine Verbindung.' }; }
+  }
+  if (!res.ok && res.status !== 409) {   // 409: offline by now, the phone shows it anyway
     setStandbyFold(true);   // the message sits in the folded part
     $('standbyMsg').textContent = data.error || 'Vorschau fehlgeschlagen.';
     renderPeek();
     return;
   }
   $('standbyMsg').textContent = '';
-  peekUntil = Date.now() + data.seconds * 1000;
+  const seconds = data.seconds || 15;
+  peekUntil = Date.now() + seconds * 1000;
+  // At the same time on the round display here (Patch 98), then back to the card
+  selectTab('pager');
+  window.scrollTo(0, 0);
+  previewing = true;
+  display.preview(seconds, () => {
+    if (previewing && tab === 'pager') { selectTab('settings', 'standby'); if (!shell.on) $('standbyPeek').scrollIntoView({ block: 'center' }); }
+    previewing = false;
+  });
   clearInterval(peekTimer);
   peekTimer = setInterval(() => {
     renderPeek();
@@ -952,6 +967,7 @@ const tipSheet = TipSheet.create({
   save: async (tipsSeen) => (await api('settings', { tipsSeen })).res.ok,
   // "Ausprobieren": goes there and returns what to mark
   actions: {
+    nightPreview() { selectTab('settings', 'standby'); return $('standbyPeek'); },
     helpDesk() { selectTab('settings', 'faq'); return $('faqCard'); },
     newLook() { selectTab('settings'); return document.querySelector('.cc-menu'); },
     pagerView() { selectTab('pager'); return shell.on ? $('pagerView') : document.querySelector('#tabs button[data-tab="pager"]'); },

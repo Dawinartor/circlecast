@@ -67,6 +67,15 @@
       ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(167, 120, 22, 0, Math.PI * 2); ctx.stroke();
       lines(167, 120, 26);
     },
+    // The standby fades in: ring and clock
+    night(ctx, t) {
+      ctx.globalAlpha = ease((t % 5 - 0.6) / 0.8);
+      ctx.strokeStyle = '#1d9e75'; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(120, 120, 84, 0, Math.PI * 2); ctx.stroke();
+      for (let i = 0; i < 6; i++) { const a = (i * 60 - 120) * Math.PI / 180; disc(ctx, 120 + 84 * Math.cos(a), 120 + 84 * Math.sin(a), i ? 13 : 18, i ? '#1d9e75' : '#ef9f27'); }
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '600 38px "JetBrains Mono", ui-monospace, monospace'; ctx.fillText('22:15', 120, 121);
+      ctx.globalAlpha = 1;
+    },
     // A question, then the answer
     help(ctx, t) {
       const p = ease((t % 5 - 1.2) / 0.5);

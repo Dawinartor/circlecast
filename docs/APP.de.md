@@ -39,6 +39,8 @@ Mitteilungen ersetzen einander (nur die neueste, wie am Pager). In der Nachtruhe
 
 **Neue Oberfläche (Add-On, Patch 95):** unten *Pager* und *Senden*, alles Weitere hinter dem Zahnrad. Ein Tipp auf einen Circle in der Übersicht öffnet *Senden* mit diesem Circle. Ohne Verbindung sagt die App, dass sie den letzten Stand zeigt. Mitteilungen lassen sich in den Einstellungen auch wieder ausschalten.
 
+**Vorschau der Nachtruhe (Patch 98):** Das Auge bei *Anzeige in der Nachtruhe* zeigt den Standby 15 Sekunden lang auf dem runden Display der App und springt danach zurück. Auf der Sende-Seite läuft die Vorschau gleichzeitig dort und am Pager; ist der Pager offline, nur auf dem Handy.
+
 ## Unter der Haube
 
 Beitreten löst die PIN mit `POST /api/claim` (`type: "app"`) ein; die App behält Geräte-ID und Token auf dem Handy und schickt sie als `Authorization: Bearer <deviceId>:<token>`. Sie nutzt `/api/status`, `/api/send`, `/api/device/latest` und `/api/device/push` (siehe [SETUP](SETUP.de.md), „Ohne Pager“). Lässt der Betreiber die App in anderen Circles mitlesen, zeigen deren Nachrichten Kennung und Farbe des Circles wie am Pager, die Mitteilung heißt „CircleCast · <Kennung>“; die Geräteinfo listet sie auf. Zugestellt wird per Web Push aus dem Backend (`backend/src/lib/push.js`), nicht über IoT Hub; Apps kosten also keine der 8.000 Nachrichten am Tag. Dateien: `backend/src/web/app/` (Seite, Skript, Service Worker, Manifest), ausgeliefert von `backend/src/functions/app.js`.

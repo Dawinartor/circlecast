@@ -146,6 +146,23 @@
     }
     canvas.addEventListener('click', () => { if (picture && picture.failed) { picture = null; if (onChange) onChange(); } });
 
+    // The preview of the standby, also outside the quiet hours (Patch 98): draws every second until
+    // the time is up, then onEnd(). An announcement goes first, like on the pager.
+    let previewUntil = 0;
+    let previewTimer = null;
+    const previewLeft = () => Math.max(0, Math.ceil((previewUntil - Date.now()) / 1000));
+    function preview(seconds, onEnd) {
+      previewUntil = Date.now() + seconds * 1000;
+      clearInterval(previewTimer);
+      previewTimer = setInterval(() => {
+        const over = Date.now() >= previewUntil;
+        if (over) { clearInterval(previewTimer); previewUntil = 0; }
+        if (onChange) onChange();
+        if (over && onEnd) onEnd();
+      }, 1000);
+      if (onChange) onChange();
+    }
+
     // latest: GET /api/device/latest; settings: { quietFrom, quietUntil }; standby: options of
     // drawStandby. Returns the hint under the display ('' = none).
     function draw({ latest, settings, standby }) {
@@ -154,6 +171,10 @@
       if (announce) {
         root.CircleLayout.render(canvas, { text: announce.text, kind: 'announce', circle: announce.circle || null });
         return '';
+      }
+      if (previewLeft()) {
+        drawStandby(canvas, standby);
+        return 'Vorschau der Nachtruhe, noch ' + previewLeft() + ' s';
       }
       if (isQuiet(settings)) {
         drawStandby(canvas, standby);
@@ -168,7 +189,7 @@
       drawLogo(blank(canvas), 120, 120, 200);
       return '';
     }
-    return { draw };
+    return { draw, preview };
   }
 
   root.PagerDisplay = { create, drawStandby, drawLogo, blank, isQuiet, clockText, dateText, berlin };

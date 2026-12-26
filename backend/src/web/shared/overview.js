@@ -33,6 +33,10 @@
   }
   // onPick(item): a tap on the line goes to "Senden" with this circle chosen
   function render(box, list, onPick) {
+    // Unchanged: keep the buttons, the display may be drawn every second
+    const key = JSON.stringify(list);
+    if (box.dataset.shown === key) return;
+    box.dataset.shown = key;
     box.replaceChildren();
     if (!list.length) return;
     box.append(el('h2', 'ov-title', list.length > 1 ? 'Heute in deinen Circles' : 'Heute in deinem Circle'));
