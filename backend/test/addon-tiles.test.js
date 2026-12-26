@@ -35,7 +35,7 @@ test('facts at a circle: pagers without the update stand out', () => {
 
 test('the operator page loads the tiles', () => {
   const page = fs.readFileSync(src('web/operator.html'), 'utf8');
-  assert.match(page, /addon-tiles\.js\?v=4/);
+  assert.match(page, /addon-tiles\.js\?v=5/);
   assert.match(page, /id="addonList"/);
 });
 
@@ -52,4 +52,11 @@ test('released tips are behind one line, a row names only the tip (Patch 108)', 
   assert.match(tiles, /tipsShown \? 'Ausblenden' : 'Anzeigen'/);
   assert.match(tiles, /'Vorschau: ' \+ tip\.title/);
   assert.doesNotMatch(tiles, /tip\.patch|tip\.for/);
+});
+
+test('the operator page shows a circle as a tag with its colour everywhere (Patch 109)', () => {
+  const page = fs.readFileSync(src('web/operator.html'), 'utf8');
+  assert.ok(page.indexOf('/circle-tag.js?') > 0 && page.indexOf('/circle-tag.js?') < page.indexOf('/addon-tiles.js?'), 'the tiles need the tag');
+  assert.doesNotMatch(page, /swatch/);
+  for (const f of ['addon-tiles', 'help-desk']) assert.match(fs.readFileSync(src('web/shared/' + f + '.js'), 'utf8'), /CircleTag\.create/);
 });

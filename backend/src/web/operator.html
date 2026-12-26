@@ -18,8 +18,9 @@
 <script src="/api/assets/tip-sheet.js?v=10"></script>
 <script src="/api/assets/help-stats.js?v=2"></script>
 <script src="/api/assets/help-dash.js?v=2"></script>
-<script src="/api/assets/help-desk.js?v=3"></script>
-<script src="/api/assets/addon-tiles.js?v=4"></script>
+<script src="/api/assets/help-desk.js?v=4"></script>
+<script src="/api/assets/circle-tag.js?v=1"></script>
+<script src="/api/assets/addon-tiles.js?v=5"></script>
 <style>
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
 @font-face{font-family:"JetBrains Mono";font-weight:600;font-display:swap;src:url(/api/assets/JetBrainsMono-SemiBold.woff2) format("woff2")}
@@ -77,7 +78,6 @@ th:last-child,td:last-child{padding-right:20px;text-align:right}
 .pill.neutral{background:transparent;border:1px solid var(--line2);color:var(--soft)}
 .meta.warn{color:var(--amber)}
 .tag{display:inline-block;font:600 12px/1.6 ui-monospace,monospace;padding:0 7px;border-radius:6px;border:1px solid var(--line2);color:var(--soft)}
-.swatch{width:12px;height:12px;border-radius:50%;display:inline-block;vertical-align:-1px;margin-right:8px;border:1px solid var(--line2)}
 button{font:600 14px system-ui,sans-serif;cursor:pointer;border-radius:8px;border:0;padding:10px 16px;min-height:40px;background:var(--teal);color:var(--bg)}
 button:disabled{opacity:.45;cursor:default}
 button.amber{background:var(--amber);color:var(--bg)}
@@ -113,7 +113,6 @@ label.field{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(
 .devs .foreign{display:flex;align-items:center;gap:8px;padding:8px 14px}
 .devs .foreign + .foreign{border-top:1px solid var(--line2)}
 .devs .foreign .home{display:flex;align-items:center;font-size:13px;color:var(--soft)}
-.devs .foreign .home .swatch{width:9px;height:9px;margin-right:6px}
 .picker .prev{display:inline-flex;align-items:center;gap:8px;font-weight:600}
 .picker .ring{width:26px;height:26px;border-radius:50%;border:3px solid var(--c);display:grid;place-items:center}
 .picker .ring::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
@@ -147,6 +146,10 @@ nav button[data-tab="operator"][aria-selected="true"]{color:var(--amber);box-sha
 /* Narrow: home and reading are in the opened line anyway */
 @media (max-width:560px){.oparea .fold-head .home,.oparea .fold-head [class="pill"]{display:none}}
 .circle-card .top b{font-size:16px}
+.circle-card > .fold-head > b{min-width:0}
+.circle-card > .fold-head .ctag{font-size:14px}
+.ctag + .tag{margin-left:3px;vertical-align:middle}
+#firmwareList td:nth-child(4){min-width:170px}
 .actions{display:flex;gap:8px;flex-wrap:wrap}
 .edit{border-top:1px solid var(--line);margin-top:4px;padding-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
 .linkbox{background:var(--bg);border:1px dashed var(--amber);border-radius:8px;padding:10px 12px;font:13px ui-monospace,monospace;overflow-wrap:anywhere}
@@ -513,9 +516,7 @@ const circleById = (id) => data.circles.find((c) => c.id === id);
 const circleName = (id) => (circleById(id) || { name: id }).name;
 function circleLabel(c) {
   const span = el('span');
-  const sw = el('span', 'swatch');
-  sw.style.background = c.color || 'transparent';
-  span.append(sw, c.name);
+  span.append(CircleTag.create(c));
   if (c.tag) { span.append(' '); span.append(el('span', 'tag', c.tag)); }
   return span;
 }
@@ -881,9 +882,8 @@ function foreignItem(d, c) {
   const home = circleById(d.circleId);
   const main = el('div', 'grow');
   const from = el('div', 'home');
-  const sw = el('span', 'swatch'); sw.style.background = (home && home.color) || 'transparent';
   from.title = 'Heimat-Circle';
-  from.append(sw, circleName(d.circleId));
+  from.append(CircleTag.create(home || { name: d.circleId }));
   main.append(deviceName(d), from);
   row.append(dotFor(d.connected), main,
     accessOf(d, c.id) === 2 ? el('span', 'pill amber', 'Schreibt mit') : el('span', 'pill', 'Liest mit'),
@@ -896,9 +896,8 @@ function deviceItem(d, c) {
   const right = [];
   if (d.operator) {   // only in their own tab: where it lives and whether its key works
     const home = el('span', 'home');
-    const sw = el('span', 'swatch'); sw.style.background = c.color || 'transparent';
     home.title = 'Heimat-Circle';
-    home.append(sw, c.tag || c.name);
+    home.append(CircleTag.create(c));
     right.push(home, d.operatorKeyAt ? el('span', 'pill op', 'Schlüssel aktiv') : el('span', 'pill neutral', 'Kein Schlüssel'));
   }
   if (d.write && d.write.length) right.push(el('span', 'pill amber', 'schreibt ' + d.write.length));
@@ -1053,8 +1052,8 @@ function accessEditor(d) {
   const box = el('div', 'access');
   const line = (c, right) => {
     const head = el('div', 'who');
-    const sw = el('span', 'swatch'); sw.style.background = c.color || 'transparent';
-    head.append(sw, el('b', 'grow', c.name));
+    const name = el('span', 'grow'); name.append(CircleTag.create(c));
+    head.append(name);
     if (right) head.append(right);
     return head;
   };
@@ -1224,7 +1223,8 @@ function renderFirmware() {
     // Update only for this pager (Patch 89d), e.g. a test pager before everyone
     const act = el('td');
     if (needsRollout(d) && fw.channel === 'official') act.append(iconButton('reset', 'Update nur an diesen Pager', '', (b) => rollout([d], b)));
-    tr.append(name, el('td', 'meta', circleName(d.circleId)), ver, el('td', 'meta', st.text), act);
+    const home = el('td'); home.append(CircleTag.create(circleById(d.circleId) || { name: d.circleId }));
+    tr.append(name, home, ver, el('td', 'meta', st.text), act);
     return tr;
   }));
   renderDev();
@@ -1411,7 +1411,7 @@ const addonTiles = AddonTiles.create({
 });
 const renderAddons = () => addonTiles.render(data);
 
-const helpDesk = HelpDesk.create({ box: $('panel-help'), api, toast, onChange: () => load() });
+const helpDesk = HelpDesk.create({ box: $('panel-help'), api, toast, colorOf: (id) => ((data && circleById(id)) || {}).color, onChange: () => load() });
 
 // ---------- Tabs, loading ----------
 const TABS = ['overview', 'circles', 'operator', 'firmware', 'addons', 'help', 'system'];

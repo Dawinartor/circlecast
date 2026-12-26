@@ -15,10 +15,7 @@
 .tile .tile-top{display:flex;align-items:flex-start;justify-content:space-between}
 .tile .tap{z-index:1;margin:-10px}
 .tile b{font-size:18px;line-height:1.25}
-.tile .where{margin-top:auto;display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;color:var(--soft)}
-.tile .where > span{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%}
-.tile .where i,.addon-win .rowc i{flex:none;width:10px;height:10px;border-radius:50%;border:1px solid var(--line2)}
-.tile .where em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile .where{margin-top:auto;display:flex;flex-wrap:wrap;gap:6px;font-size:13px;color:var(--soft)}
 .tile.off{background:#0e1613;border-color:var(--line)}
 .tile.off b{color:var(--soft)}
 .tile.off .where{color:var(--muted)}
@@ -44,8 +41,8 @@ dialog.addon-win{width:min(92vw,860px);border-radius:18px;max-height:92vh;max-he
 .addon-win .rows.off{opacity:.55}
 .addon-win .rowc{display:flex;align-items:center;gap:10px;min-height:50px;padding:0 2px 0 14px}
 .addon-win .rowc + .rowc{border-top:1px solid var(--line)}
-.addon-win .rowc .name{flex:1;min-width:0;font-size:15px;overflow-wrap:anywhere}
-.addon-win .rowc .meta{text-align:right}
+.addon-win .rowc .name{flex:none;max-width:60%;display:flex}
+.addon-win .rowc .meta{flex:1;min-width:0;text-align:right}
 .addon-win .tips{border:1px solid var(--line2);border-radius:12px;padding:0 2px 0 14px}
 .addon-win .tips.off{opacity:.55}
 .addon-win .tips>*+*{border-top:1px solid var(--line)}
@@ -231,7 +228,6 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
       s.disabled = true;
       change([['addon-set', { addon: a.key, on: s.checked }]], a.name + (s.checked ? ' eingeschaltet' : ' ausgeschaltet'), k);
     });
-    const dot = (c) => { const i = el('i'); i.style.background = c.color || 'transparent'; return i; };
 
     function renderTiles() {
       if (summary) summary.textContent = ADDONS.filter(isOn).length + ' von ' + ADDONS.length + ' an';
@@ -245,7 +241,7 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
         head.append(svg('addon-icon', '0 0 24 24', '<path d="' + a.icon + '"/>'), globalSwitch(a, 'on-' + a.key));
         const line = el('div', 'where');
         const w = where(a, on, data.circles);
-        for (const c of w.shown) { const s = el('span'); s.append(dot(c), el('em', null, c.name)); line.append(s); }
+        line.append(...w.shown.map(root.CircleTag.create));
         if (w.rest) line.append(el('span', null, w.rest));
         tile.append(btn, head, el('b', null, a.name), line);
         return tile;
@@ -335,7 +331,8 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
         const has = !!c[a.granted];
         const row = el('div', 'rowc');
         const fact = has ? a.fact(c, data, oldPagers) : { text: '' };
-        row.append(dot(c), el('span', 'name', c.name), el('span', 'meta' + (fact.warn ? ' warn' : ''), fact.text),
+        const name = el('span', 'name'); name.append(root.CircleTag.create(c));
+        row.append(name, el('span', 'meta' + (fact.warn ? ' warn' : ''), fact.text),
           toggle('c-' + c.id, a.name + ' für ' + c.name, has, (s) => {
             s.disabled = true;
             change([['circle-update', { circleId: c.id, [a.field]: s.checked }]], a.name + ' für „' + c.name + '“ ' + (s.checked ? 'freigegeben' : 'gesperrt'), 'c-' + c.id);

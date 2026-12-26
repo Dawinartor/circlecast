@@ -58,7 +58,7 @@
   };
 
   // box: the tab's panel. api(path, body): the page's call. toast(text). onChange(): counts changed
-  function create({ box, api, toast, onChange }) {
+  function create({ box, api, toast, onChange, colorOf }) {
     document.head.append(el('style', null, CSS));
     let data = null;
     let tab = 'open';
@@ -129,7 +129,7 @@
       const open = r.status === 'open';
       const c = el('article', 'card hd-req' + (open ? ' open' : '') + (r.topic === 'idea' ? ' idea' : ''));
       const by = el('div', 'hd-by');
-      by.append(el('b', null, r.nickname || r.deviceId), el('span', null, r.circleName), topicPill(r), el('time', null, time(r.createdAt)));
+      by.append(el('b', null, r.nickname || r.deviceId), root.CircleTag.create({ name: r.circleName, color: colorOf(r.circleId) }), topicPill(r), el('time', null, time(r.createdAt)));
       const facts = [r.nickname ? r.deviceId : '', r.deviceType === 'app' ? 'App' : 'Pager', r.phone, r.firmware && 'Firmware ' + r.firmware, r.connected === null ? '' : r.connected ? 'war online' : 'war offline'].filter(Boolean);
       c.append(by, el('p', 'hd-text', r.text), el('div', 'meta', facts.join(' · ')));
       if (r.answer) c.append(el('p', 'hd-ans', r.answer));
