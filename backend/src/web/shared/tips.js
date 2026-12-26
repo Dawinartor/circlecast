@@ -1,0 +1,54 @@
+// The tips "Neu in CircleCast" (Patch 94): one short step per new function, shown once per device.
+// This list is all a new tip needs; web/shared/tip-sheet.js shows it, lib/tips.js knows which ones
+// are released and which a device has seen. Shared by the pages, the backend and the tests.
+//
+// A patch with something new for users adds its tip here (newest first). It stays a draft until the
+// patch is accepted and the operator releases it (operator page, System), so no second deploy.
+//   id     letters and digits only, never reused (it is stored with every device)
+//   patch  the patch it came with
+//   for    'app' and/or 'pager' (the pager's send page)
+//   title, text   one thing, at most 26 / 110 characters
+//   when   whether this device can use it now. If not, it waits: the tip for pictures comes on the
+//          day the circle gets pictures. ctx: { images, targets, push: 'off' | 'on' | 'none' }
+//   demo   the animation in tip-sheet.js
+// "Ausprobieren" runs the page's action with the same id (web/app/app.js, functions/page.js).
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.Tips = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  const MAX_STEPS = 3;   // per visit; the others come next time
+
+  const TIPS = [
+    {
+      id: 'pagerView', patch: '92', for: ['pager'], demo: 'pager',
+      title: 'Dein Pager auf dem Handy',
+      text: 'Im Tab „Pager“ siehst du unterwegs, was dein Pager zu Hause gerade zeigt.',
+      when: () => true,
+    },
+    {
+      id: 'pagerPush', patch: '92', for: ['pager'], demo: 'push',
+      title: 'Dein Handy sagt Bescheid',
+      text: 'Schalte Mitteilungen ein, dann verpasst du auch unterwegs keine Nachricht.',
+      when: (ctx) => ctx.push === 'off',
+    },
+    {
+      id: 'pictures', patch: '93', for: ['app', 'pager'], demo: 'picture',
+      title: 'Schick mal ein Bild',
+      text: 'Oben auf „Bild“ tippen, Foto auswählen und zurechtschieben. Fertig.',
+      when: (ctx) => ctx.images === true,
+    },
+    {
+      id: 'severalCircles', patch: '91', for: ['app', 'pager'], demo: 'circles',
+      title: 'Ein @ für andere Circles',
+      text: 'Tippe @ als erstes Zeichen und wähle, welche Circles deine Nachricht bekommen.',
+      when: (ctx) => ctx.targets > 1,
+    },
+  ];
+
+  const byId = (id) => TIPS.find((t) => t.id === id) || null;
+  // The tips of these IDs this device can use now, in the order of the list
+  const usable = (ids, ctx) => TIPS.filter((t) => (ids || []).includes(t.id) && t.when(ctx));
+
+  return { TIPS, MAX_STEPS, byId, usable };
+});

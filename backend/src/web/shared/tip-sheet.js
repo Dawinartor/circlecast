@@ -1,0 +1,211 @@
+// Shows the tips "Neu in CircleCast" (Patch 94) as a sheet from the bottom, one step at a time:
+// a small animation on the round display, one sentence, "Ausprobieren" or "Weiter".
+// Which tips: web/shared/tips.js. Used by the app, the pager's send page and, as a preview, the
+// operator page. Brings its own CSS; the colours are the variables all three pages have.
+(function (root) {
+  'use strict';
+  const CSS = `
+.tipsheet{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.6);animation:tipfade .2s}
+.tipsheet>div{width:100%;max-width:440px;max-height:100%;overflow:auto;background:var(--card);color:var(--fg);border:1px solid var(--line);border-bottom:0;border-radius:20px 20px 0 0;padding:14px 20px calc(20px + env(safe-area-inset-bottom));text-align:center;outline:none;animation:tipup .25s ease-out}
+.tipsheet .tiptop{display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:13px;color:var(--muted)}
+.tipsheet .tipskip{min-height:44px;padding:0 0 0 16px;border:0;background:transparent;color:var(--muted);font:600 14px system-ui,sans-serif;cursor:pointer}
+.tipsheet canvas{display:block;width:176px;height:176px;margin:6px auto 18px;border-radius:50%;box-shadow:0 0 0 8px #161615,0 0 0 9px var(--line)}
+.tipsheet h2{display:block;margin:0 0 6px;font-size:20px}
+.tipsheet p{margin:0 auto;max-width:320px;min-height:4.4em;color:var(--soft);font-size:15px;line-height:1.45}
+.tipsheet .tipdots{display:flex;justify-content:center;gap:7px;margin:6px 0 16px;height:8px}
+.tipsheet .tipdots i{width:8px;height:8px;border-radius:50%;background:var(--line)}
+.tipsheet .tipdots i.on{background:var(--amber)}
+.tipsheet .tipgo,.tipsheet .tipnext{display:block;width:100%;min-height:48px;border-radius:12px;font:600 16px system-ui,sans-serif;cursor:pointer}
+.tipsheet .tipgo{border:0;background:var(--teal);color:#fff}
+.tipsheet .tipnext{margin-top:10px;border:1px solid var(--line);background:transparent;color:var(--soft)}
+.tipmark{border-radius:12px;animation:tipmark 1s ease-in-out 3}
+@keyframes tipfade{from{opacity:0}}
+@keyframes tipup{from{transform:translateY(40px);opacity:0}}
+@keyframes tipmark{50%{box-shadow:0 0 0 4px var(--amber)}}
+@media (prefers-reduced-motion:reduce){.tipsheet,.tipsheet>div{animation:none}.tipmark{animation:none;outline:3px solid var(--amber)}}`;
+  const calm = () => root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  const ease = (x) => { const v = Math.min(1, Math.max(0, x)); return v * v * (3 - 2 * v); };
+  const disc = (ctx, x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
+  const box = (ctx, x, y, w, h, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill(); };
+
+  // ---------- The animations: 240 x 240 units, t = seconds since the step opened ----------
+  const DEMOS = {
+    // A photo is moved until its motif sits in the middle
+    picture(ctx, t) {
+      const x = -70 * (1 - ease((t % 4 - 0.6) / 1.4));
+      ctx.fillStyle = '#26425c'; ctx.fillRect(0, 0, 240, 240);
+      disc(ctx, 120 + x, 96, 34, '#ef9f27');
+      ctx.fillStyle = '#17614a'; ctx.beginPath(); ctx.moveTo(-80 + x, 240); ctx.lineTo(50 + x, 112); ctx.lineTo(170 + x, 240); ctx.fill();
+      ctx.fillStyle = '#1d9e75'; ctx.beginPath(); ctx.moveTo(60 + x, 240); ctx.lineTo(190 + x, 128); ctx.lineTo(330 + x, 240); ctx.fill();
+    },
+    // "@" in the middle, the message goes out to the other circles
+    circles(ctx, t) {
+      const p = ease((t % 3 - 0.5) / 1.1);
+      const others = [[120, 46, '#ef9f27'], [56, 164, '#5aa9e6'], [184, 164, '#1d9e75']];
+      for (const [x, y, color] of others) {
+        ctx.lineWidth = 5; ctx.strokeStyle = color; ctx.beginPath(); ctx.arc(x, y, 25, 0, Math.PI * 2); ctx.stroke();
+        if (p > 0) disc(ctx, 120 + (x - 120) * p, 125 + (y - 125) * p, 9, color);
+      }
+      disc(ctx, 120, 125, 26, '#0b0b0b');
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '600 40px "JetBrains Mono", ui-monospace, monospace'; ctx.fillText('@', 120, 125);
+    },
+    // The same message on the pager and on the phone
+    pager(ctx, t) {
+      const lit = ease((t % 4 - 0.5) / 0.6);
+      const lines = (x, y, w) => { ctx.globalAlpha = lit; box(ctx, x - w / 2, y - 9, w, 6, 3, '#fff'); box(ctx, x - w / 3, y + 4, w / 1.5, 6, 3, '#fff'); ctx.globalAlpha = 1; };
+      ctx.lineWidth = 5; ctx.strokeStyle = '#1d9e75'; ctx.beginPath(); ctx.arc(76, 120, 38, 0, Math.PI * 2); ctx.stroke();
+      lines(76, 120, 42);
+      box(ctx, 136, 66, 62, 108, 11, '#9a978e'); box(ctx, 140, 71, 54, 98, 7, '#0b0b0b');
+      ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(167, 120, 22, 0, Math.PI * 2); ctx.stroke();
+      lines(167, 120, 26);
+    },
+    // A notification slides into the phone
+    push(ctx, t) {
+      const p = ease((t % 4 - 0.5) / 0.5);
+      box(ctx, 70, 34, 100, 172, 16, '#9a978e'); box(ctx, 76, 41, 88, 158, 11, '#171716');
+      ctx.save(); ctx.beginPath(); ctx.roundRect(76, 41, 88, 158, 11); ctx.clip();
+      const y = 6 + 48 * p;
+      box(ctx, 81, y, 78, 34, 8, '#0f3b2e'); disc(ctx, 95, y + 17, 7, '#ef9f27');
+      box(ctx, 108, y + 9, 42, 5, 2, '#fff'); box(ctx, 108, y + 20, 30, 5, 2, '#9a978e');
+      ctx.restore();
+    },
+  };
+
+  let styled = false;
+  function style() {
+    if (styled) return;
+    styled = true;
+    document.head.append(el('style', null, CSS));
+  }
+
+  // Draws a demo until stop() is called; without motion one picture of its end
+  function play(canvas, name) {
+    const ctx = canvas.getContext('2d');
+    const s = canvas.width / 240;
+    const start = performance.now();
+    let frame = 0;
+    const draw = (t) => {
+      ctx.setTransform(s, 0, 0, s, 0, 0);
+      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 240, 240);
+      (DEMOS[name] || (() => {}))(ctx, t);
+    };
+    if (calm()) { draw(2.4); return () => {}; }
+    const loop = (now) => { draw(Math.max(0, now - start) / 1000); frame = requestAnimationFrame(loop); };
+    frame = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(frame);
+  }
+
+  // Marks where to go on after "Ausprobieren"
+  function mark(target) {
+    if (!target) return;
+    style();
+    target.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+    target.classList.add('tipmark');
+    setTimeout(() => target.classList.remove('tipmark'), 3200);
+  }
+
+  let current = null;   // the open sheet
+  // tips: entries of web/shared/tips.js. onSeen([ids]): these need not come again.
+  // onTry(tip): "Ausprobieren"; does the page's action and returns the element to mark.
+  function open(tips, { onSeen = () => {}, onTry = () => null } = {}) {
+    if (current || !tips.length) return false;
+    style();
+    const before = document.activeElement;
+    const sheet = el('div', 'tipsheet');
+    const card = el('div');
+    card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true'); card.setAttribute('aria-labelledby', 'tipTitle'); card.tabIndex = -1;
+    const top = el('div', 'tiptop');
+    const skip = el('button', 'tipskip', 'Überspringen');
+    top.append(el('span', null, 'Neu in CircleCast'), skip);
+    const canvas = el('canvas'); canvas.width = canvas.height = 480; canvas.setAttribute('aria-hidden', 'true');
+    const title = el('h2'); title.id = 'tipTitle';
+    const text = el('p');
+    const dots = el('div', 'tipdots'); dots.setAttribute('aria-hidden', 'true');
+    const go = el('button', 'tipgo', 'Ausprobieren');
+    const next = el('button', 'tipnext');
+    card.append(top, canvas, title, text, dots, go, next);
+    sheet.append(card);
+    let i = 0;
+    let stop = () => {};
+    const step = () => {
+      stop();
+      const tip = tips[i];
+      title.textContent = tip.title;
+      text.textContent = tip.text;
+      dots.replaceChildren(...(tips.length > 1 ? tips.map((_, n) => el('i', n === i ? 'on' : '')) : []));
+      next.textContent = i === tips.length - 1 ? 'Fertig' : 'Weiter';
+      stop = play(canvas, tip.demo);
+      card.focus();
+    };
+    const close = () => {
+      stop();
+      sheet.remove();
+      document.removeEventListener('keydown', keys);
+      current = null;
+      if (before && before.focus && before !== document.body) before.focus({ preventScroll: true });
+    };
+    const skipAll = () => { onSeen(tips.map((t) => t.id)); close(); };
+    const keys = (ev) => {
+      if (ev.key === 'Escape') skipAll();
+      if (ev.key !== 'Tab') return;
+      // The focus stays in the sheet
+      const list = [skip, go, next];
+      const at = list.indexOf(document.activeElement);
+      ev.preventDefault();
+      list[(at + (ev.shiftKey ? (at < 0 ? 0 : -1) : 1) + list.length) % list.length].focus();
+    };
+    skip.addEventListener('click', skipAll);
+    next.addEventListener('click', () => {
+      onSeen([tips[i].id]);
+      if (i === tips.length - 1) close(); else { i += 1; step(); }
+    });
+    // The rest comes with the next visit: first try this one
+    go.addEventListener('click', () => { const tip = tips[i]; onSeen([tip.id]); close(); mark(onTry(tip)); });
+    document.addEventListener('keydown', keys);
+    document.body.append(sheet);
+    current = sheet;
+    step();
+    return true;
+  }
+
+  // The tips of one page. actions: { <tip id>: () => element to mark }; context(): what tips.js asks
+  // in "when"; save(ids): stores them with the device (POST /api/settings { tipsSeen }), answers
+  // true if that worked. Until then this browser remembers them, so a tip doesn't come twice.
+  function create({ actions, context, save, storageKey }) {
+    const T = root.Tips;
+    let local = [];
+    try { local = JSON.parse(localStorage.getItem(storageKey)) || []; } catch {}
+    if (!Array.isArray(local)) local = [];
+    const keep = () => { try { localStorage.setItem(storageKey, JSON.stringify(local)); } catch {} };
+    const send = async (ids) => {
+      const ok = await Promise.resolve(save(ids)).catch(() => false);
+      if (ok) { local = local.filter((id) => !ids.includes(id)); keep(); }
+    };
+    const seen = (ids) => { local = [...new Set([...local, ...ids])]; keep(); send(ids); };
+    const options = { onSeen: seen, onTry: (tip) => (actions[tip.id] ? actions[tip.id]() : null) };
+    return {
+      // status.tips = { open: [ids], all: [ids] } from POST /api/status
+      async offer(tips) {
+        if (!tips) return false;
+        const missed = local.filter((id) => (tips.open || []).includes(id));
+        const ctx = await context();
+        const list = T.usable(tips.open, ctx).filter((t) => !missed.includes(t.id)).slice(0, T.MAX_STEPS);
+        if (missed.length) send(missed);   // could not be saved last time
+        return open(list, options);
+      },
+      // Settings, "Tipps ansehen": every released tip that works here
+      async replay(tips) { return open(T.usable(tips && tips.all, await context()), options); },
+      async any(tips) { return T.usable(tips && tips.all, await context()).length > 0; },
+    };
+  }
+
+  root.TipSheet = { create, open, get isOpen() { return !!current; } };
+})(typeof self !== 'undefined' ? self : this);

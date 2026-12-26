@@ -35,6 +35,8 @@ Betreiber- und Moderator-Seite zeigen die App mit Handy-Symbol und ihrer Geräte
 
 Mitteilungen ersetzen einander (nur die neueste, wie am Pager). In der Nachtruhe stellt die Warteschlange nichts zu, also gibt es auch keine Mitteilungen; Durchsagen vom Admin kommen trotzdem.
 
+**Neu in CircleCast:** Gibt es eine neue Funktion, zeigt die App beim Öffnen höchstens drei kurze Schritte mit *Ausprobieren*. Jeder Tipp kommt pro Gerät nur einmal und erst, wenn die Funktion im Circle an ist. Nochmal ansehen: *Einstellungen* → *Tipps nochmal ansehen*. Die Sende-Seite des Pagers macht es genauso.
+
 ## Unter der Haube
 
 Beitreten löst die PIN mit `POST /api/claim` (`type: "app"`) ein; die App behält Geräte-ID und Token auf dem Handy und schickt sie als `Authorization: Bearer <deviceId>:<token>`. Sie nutzt `/api/status`, `/api/send`, `/api/device/latest` und `/api/device/push` (siehe [SETUP](SETUP.de.md), „Ohne Pager“). Lässt der Betreiber die App in anderen Circles mitlesen, zeigen deren Nachrichten Kennung und Farbe des Circles wie am Pager, die Mitteilung heißt „CircleCast · <Kennung>“; die Geräteinfo listet sie auf. Zugestellt wird per Web Push aus dem Backend (`backend/src/lib/push.js`), nicht über IoT Hub; Apps kosten also keine der 8.000 Nachrichten am Tag. Dateien: `backend/src/web/app/` (Seite, Skript, Service Worker, Manifest), ausgeliefert von `backend/src/functions/app.js`.

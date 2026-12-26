@@ -12,6 +12,7 @@
 //   POST /api/standby/preview { device, token }        -> shows that standby on this pager for 15 s
 //   POST /api/settings    { device, token, channels: { <channelId>: { subscribed, important } } }
 //                         -> the device's channel subscriptions (Patch 78, lib/channel-subs.js)
+//                         { ..., tipsSeen: [ids] }     -> tips this device need not see again (Patch 94, lib/tips.js)
 // Delivery does not happen here but in the timer in dispatch.js.
 // status and send also take an app or Home Assistant device: header "Authorization: Bearer
 // <deviceId>:<token>" instead of device/token in the body (lib/auth.js). Brightness and standby
@@ -34,6 +35,7 @@ const { activeChannelsFor } = require('../lib/channels');
 const { subsOf, withChoice } = require('../lib/channel-subs');
 const { keyFrom, operatorKeyValid, isOperatorPager, sendTargets, newSendId, createSendState } = require('../lib/send-targets');
 const { LABEL, readImage, saveImage } = require('../lib/images');
+const { tipsFor, markSeen } = require('../lib/tips');
 
 const BRIGHTNESS_MIN = 5;
 const BRIGHTNESS_DEFAULT = 60;   // same as the firmware
@@ -202,6 +204,10 @@ async function statusFor(deviceId, sender, { details = false, operatorKey = '' }
     device: { deviceId, connected: sender.connected ?? null },
   };
   await addTargets(status, deviceId, sender, operatorKey);
+  // Tips for new functions (Patch 94); an operator pager with its key also gets the drafts.
+  // Never a reason for the status to fail.
+  const tips = await tipsFor(sender, { drafts: Boolean(operatorKey) && operatorKeyValid(sender, operatorKey) }).catch(() => null);
+  if (tips) status.tips = tips;
   if (!details) return status;
   if (sender.type === 'guest') {
     // Only sending: no settings, the page hides that tab
@@ -452,6 +458,10 @@ app.http('settings', {
     const { body, sender, forbidden } = await readSender(request, context);
     if (!sender) return forbidden;
     if (sender.type === 'guest') return { status: 400, jsonBody: { error: 'Diese Einstellung gibt es für Gäste nicht.' } };
+    if (body.tipsSeen !== undefined) {
+      if (!(await markSeen(body.device, sender, body.tipsSeen))) return { status: 400, jsonBody: { error: 'Diese Tipps gibt es nicht.' } };
+      if (body.channels === undefined) return { jsonBody: { ok: true } };
+    }
     const choice = body.channels;
     if (choice === undefined && body.priority !== undefined) return { jsonBody: { ok: true } };
     if (!choice || typeof choice !== 'object' || Array.isArray(choice) || !Object.keys(choice).length) {

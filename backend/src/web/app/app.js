@@ -75,7 +75,7 @@ function gone() {
   show('gone');
 }
 
-async function refresh({ details = false } = {}) {
+async function refresh({ details = false, tips = false } = {}) {
   if (!me) return;
   try {
     const [s, l] = await Promise.all([
@@ -99,6 +99,7 @@ async function refresh({ details = false } = {}) {
   if (view === 'home') drawPager();
   if (view === 'send') renderSend();
   if (view === 'settings') renderInfo();
+  if (tips) offerTips();
 }
 
 // ---------- The round display (web/shared/pager-display.js, Patch 92) ----------
@@ -167,7 +168,7 @@ async function withdraw(sendId) {
 
 // ---------- Joining ----------
 function start() {
-  if (me) { show('home'); refresh({ details: true }); return; }
+  if (me) { show('home'); refresh({ details: true, tips: true }); return; }
   show(isIOS && !standalone ? 'install' : 'join');
 }
 
@@ -345,6 +346,7 @@ async function renderSettings() {
   $('cdInfo').textContent = cd ? cd.label + ' · ' + CircleLayout.countdownText(cd.days) : '';
   $('cdInfo').hidden = !cd;
   renderInfo();
+  tipSheet.any(status && status.tips).then((any) => $('tipsAgain').classList.toggle('hidden', !any));
 
   let state = 'Dieses Handy kann keine Mitteilungen bekommen. Neue Nachrichten siehst du beim Öffnen.';
   let offer = false;
@@ -449,10 +451,39 @@ $('leave').addEventListener('click', async () => {
   show('join');
 });
 
+// ---------- Tips "Neu in CircleCast" (Patch 94, web/shared/tips.js) ----------
+// Only when the app opens or comes back to the start view, never while someone is doing something
+const tipSheet = TipSheet.create({
+  storageKey: 'circlecast-app-tips',
+  context: () => ({ images: imagesOn(), targets: (targets() || []).length, push: 'none' }),
+  save: async (tipsSeen) => (await call('settings', { body: { tipsSeen } })).res.ok,
+  // "Ausprobieren": goes there and returns what to mark
+  actions: {
+    pictures() {
+      kind = 'image';
+      document.querySelector('input[name="kind"][value="image"]').checked = true;
+      show('send');
+      return $('kind');
+    },
+    severalCircles() {
+      kind = 'text';
+      document.querySelector('input[name="kind"][value="text"]').checked = true;
+      picker.openList();
+      show('send');
+      $('text').blur();   // no keyboard over the list
+      return $('targetMenu');
+    },
+  },
+});
+function offerTips() {
+  if (me && status && view === 'home' && !document.hidden) tipSheet.offer(status.tips);
+}
+$('tipsAgain').addEventListener('click', () => tipSheet.replay(status && status.tips));
+
 // ---------- Keeping it current ----------
 setInterval(() => { if (!document.hidden && me) refresh(); }, 60_000);
 setInterval(() => { if (!document.hidden && view === 'home' && PagerDisplay.isQuiet(status && status.settings)) drawPager(); }, 30_000);   // the clock
-document.addEventListener('visibilitychange', () => { if (!document.hidden && me) refresh(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && me) refresh({ tips: true }); });
 // The service worker says a notification arrived
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (ev) => { if (ev.data === 'refresh' && me) refresh(); });
 

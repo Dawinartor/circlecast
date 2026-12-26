@@ -14,6 +14,8 @@
 <link rel="manifest" href="/api/assets/manage.webmanifest">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/circle-layout.js?v=8"></script>
+<script src="/api/assets/tips.js?v=1"></script>
+<script src="/api/assets/tip-sheet.js?v=1"></script>
 <style>
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
 @font-face{font-family:"JetBrains Mono";font-weight:600;font-display:swap;src:url(/api/assets/JetBrainsMono-SemiBold.woff2) format("woff2")}
@@ -313,6 +315,10 @@ details.danger summary{padding:14px 20px;cursor:pointer;font-weight:600;color:va
         <div class="row"><span class="meta" id="announceCount"></span><span class="grow"></span><button class="amber" id="announce" disabled>Sofort an alle (3 Min.)</button></div>
         <div id="announceMsg" class="msg hidden"></div></div></div>
   </div>
+
+  <!-- Tips (Patch 94): a draft until its patch is accepted -->
+  <h2>Tipps für Nutzer <small>nach der Abnahme eines Patches freigeben</small></h2>
+  <div class="card pad devs" id="tipList"></div>
 
   <h2>Regeln für alle</h2>
   <div class="card pad stack">
@@ -1468,6 +1474,28 @@ function renderAddons() {
   }
 }
 
+// ---------- Tips "Neu in CircleCast" (Patch 94, web/shared/tips.js) ----------
+function renderTips() {
+  $('tipList').replaceChildren(...Tips.TIPS.map((tip) => {
+    const at = data.tips && data.tips[tip.id];
+    const row = el('div', 'addon-circle');
+    const name = el('div', 'grow');
+    const where = tip.for.map((f) => (f === 'app' ? 'App' : 'Pager-Seite')).join(' + ');
+    name.append(el('b', null, tip.title), el('div', 'meta', 'Patch ' + tip.patch + ' · ' + where + ' · ' + (at ? 'freigegeben' : 'Entwurf')));
+    const look = el('button', 'ghost', 'Ansehen');
+    look.addEventListener('click', () => TipSheet.open([tip]));   // only the preview: nothing is stored
+    const sw = switchInput(!!at, async (s) => {
+      s.disabled = true;
+      const { res, body } = await api('tip-release', { id: tip.id, on: s.checked });
+      toast(res.ok ? (s.checked ? 'Tipp freigegeben' : 'Tipp zurückgenommen') : body.error || 'Fehlgeschlagen');
+      load();
+    });
+    sw.setAttribute('aria-label', tip.title + ' freigeben');
+    row.append(name, look, sw);
+    return row;
+  }));
+}
+
 // ---------- Tabs, loading ----------
 const TABS = ['overview', 'circles', 'operator', 'firmware', 'addons', 'system'];
 function selectTab(name) {
@@ -1492,6 +1520,7 @@ function render() {
   renderDevices();
   renderFirmware();
   renderAddons();
+  renderTips();
   renderSystem();
   const count = (id, n) => { $(id).textContent = n; show(id, !!n); };
   count('tabFirmware', data.devices.filter(needsRollout).length);

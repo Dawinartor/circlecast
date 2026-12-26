@@ -31,6 +31,8 @@ const PAGE = `<!doctype html>
 <script src="/api/assets/send-choice.js?v=3"></script>
 <script src="/api/assets/target-picker.js?v=1"></script>
 <script src="/api/assets/pager-display.js?v=1"></script>
+<script src="/api/assets/tips.js?v=1"></script>
+<script src="/api/assets/tip-sheet.js?v=1"></script>
 <script src="/api/assets/image-crop.js?v=1"></script>
 <script src="/api/assets/image-editor.js?v=1"></script>
 <style>
@@ -279,6 +281,7 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
         <dt>Im Circle seit</dt><dd id="infoPaired"></dd>
       </dl>
     </div>
+    <button class="ghostbtn hidden" id="tipsAgain" style="margin-top:0;min-height:44px">Tipps nochmal ansehen</button>
   </section>
 </div>
 </main>
@@ -452,6 +455,7 @@ function renderSettings() {
   $('infoCircle').textContent = d.circle || 'unbekannt';
   $('opCard').classList.toggle('hidden', !opKey);
   if (tab === 'settings') renderPush();
+  tipSheet.any(state.tips).then((any) => $('tipsAgain').classList.toggle('hidden', !any));
 }
 $('opForget').addEventListener('click', () => {
   if (!confirm('Betreiber-Schlüssel aus diesem Browser entfernen? Für alle Circles brauchst du dann wieder den Link von der Betreiber-Seite.')) return;
@@ -521,7 +525,7 @@ function applyStatus(s) {
   state.targets = s.targets;
   state.copies = s.copies;
 }
-async function load() {
+async function load({ tips = false } = {}) {
   if (!device || !token) { $('who').textContent = 'Kein Sende-Link. Bitte den QR-Code am Pager scannen.'; return; }
   const first = !state;
   const { res, data } = await api('status', first ? { details: true } : undefined);
@@ -530,6 +534,7 @@ async function load() {
   if (first && !guest() && STANDALONE) selectTab('pager');
   render();
   if (!guest()) loadLatest();
+  if (first || tips) offerTips();
 }
 
 // ---------- Tabs (not in the URL: the hash holds the send link) ----------
@@ -853,12 +858,46 @@ $('send').addEventListener('click', async () => {
   render();
 });
 
+// ---------- Tips "Neu in CircleCast" (Patch 94, web/shared/tips.js) ----------
+// Only when the page opens or comes back, never over a text or a picture someone has started
+const tipSheet = TipSheet.create({
+  storageKey: 'circlecast-tips-' + device,
+  context: async () => ({
+    images: imagesOn(), targets: (targets() || []).length,
+    push: !canPush || Notification.permission === 'denied' ? 'none' : (await currentSub()) ? 'on' : 'off',
+  }),
+  save: async (tipsSeen) => (await api('settings', { tipsSeen })).res.ok,
+  // "Ausprobieren": goes there and returns what to mark
+  actions: {
+    pagerView() { selectTab('pager'); return document.querySelector('nav button[data-tab="pager"]'); },
+    pagerPush() { selectTab('settings'); return $('pushCard'); },
+    pictures() {
+      kind = 'image';
+      document.querySelector('input[name="kind"][value="image"]').checked = true;
+      selectTab('send'); render();
+      return $('kind');
+    },
+    severalCircles() {
+      kind = 'text';
+      document.querySelector('input[name="kind"][value="text"]').checked = true;
+      picker.openList();
+      selectTab('send'); render();
+      return $('targetMenu');
+    },
+  },
+});
+function offerTips() {
+  if (!state || guest() || document.hidden || tab === 'settings' || $('text').value || picker.open || asImage()) return;
+  tipSheet.offer(state.tips);
+}
+$('tipsAgain').addEventListener('click', () => tipSheet.replay(state && state.tips));
+
 load();
 // Opening another send link while this page is open only changes the part after "#" (e.g. the
 // operator link with "&k=" on iOS): load the page again, so it reads the new link
 window.addEventListener('hashchange', () => location.reload());
 setInterval(() => { if (!document.hidden) load(); }, 60000);   // paused in a background tab (also loads "latest")
-document.addEventListener('visibilitychange', () => { if (!document.hidden && state) load(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && state) load({ tips: true }); });
 </script></body></html>`;
 
 const PAGE_HEADERS = htmlHeaders(PAGE, { blobImages: true });

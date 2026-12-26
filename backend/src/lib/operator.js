@@ -6,6 +6,7 @@
 //   device-update   move a device to another circle, "receive every circle" for pagers
 //   announce-all    an announcement on every device of every circle, right now, 3 minutes
 //   addon-set       turn an add-on on or off for the whole platform (lib/addons.js, Patch 86)
+//   tip-release     show a tip "Neu in CircleCast" to everyone, or take it back (lib/tips.js, Patch 94)
 // Managing one circle (queue, pagers, rules) stays in lib/circle-admin.js; the operator page
 // opens the moderator page for that with the function key ("Moderieren").
 const crypto = require('node:crypto');
@@ -25,6 +26,7 @@ const { twinValue } = require('./countdown');
 const channelsLib = require('./channels');
 const iotBudget = require('./iot-budget');
 const addons = require('./addons');
+const tips = require('./tips');
 const { pagerContent } = require('./images');
 const CircleLayout = require('../web/shared/circle-layout');
 const {
@@ -128,6 +130,7 @@ async function view({ query, context }) {
       palette: CircleLayout.CIRCLE_COLORS,   // the colours a circle can have (hue slider and white)
       tagMax: CircleLayout.TAG_MAX,
       addons: await addons.getAddons(),   // platform switches of the tab "Add-Ons" (Patch 86)
+      tips: await tips.getReleased({ fresh: true }),   // { <tip id>: released at } (Patch 94)
       circles: circles.map((c) => ({
         id: c.id, name: c.name, tag: c.tag, color: c.color, status: c.status, createdAt: c.createdAt,
         appsAllowed: c.appsAllowed,
@@ -413,11 +416,19 @@ async function addonSet({ body, context }) {
   return { jsonBody: { ok: true, addons: now } };
 }
 
+// { id, on }: after its patch is accepted, a tip goes from draft to everyone
+async function tipRelease({ body, context }) {
+  const { released, error } = await tips.setReleased(String(body.id ?? ''), body.on);
+  if (error) return { status: 400, jsonBody: { error } };
+  context.log(`Admin ${body.on ? 'released' : 'took back'} tip ${body.id}`);
+  return { jsonBody: { ok: true, tips: released } };
+}
+
 module.exports = {
   OPERATOR_ACTIONS: {
     'circle-create': circleCreate, 'circle-update': circleUpdate, 'circle-delete': circleDelete,
     'circle-delete-force': circleDeleteForce, 'migrate-inner': migrateAction, 'device-update': deviceUpdate,
-    'announce-all': announceAll, 'addon-set': addonSet,
+    'announce-all': announceAll, 'addon-set': addonSet, 'tip-release': tipRelease,
   },
   view,
 };

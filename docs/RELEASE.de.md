@@ -79,3 +79,7 @@ Im Monitor muss `CircleCast <version> (official, esp32c3)` stehen. Ein normaler 
 - **Vor einem USB-Upload den Serial Monitor schließen**, sonst ist der Port belegt.
 - `-d firmware` funktioniert nur im Hauptordner des Repos. Im Ordner `firmware/` weglassen.
 - Schlägt ein Update fehl, behält der Pager die alte Version oder fällt auf sie zurück. Den Grund zeigt der Tab *Firmware*, die Fehlercodes auf dem Display stehen in [ERRORS.de.md](ERRORS.de.md). Beheben, neue Version taggen, erneut verteilen.
+
+## Tipps für neue Funktionen
+
+Bringt ein Patch etwas Neues für Nutzer, gehört ein Tipp dazu: ein Eintrag in `backend/src/web/shared/tips.js` und eine gleichnamige Aktion in `web/app/app.js` und/oder `functions/page.js`. Ein Test prüft, dass beides da ist. Nach dem Deploy ist der Tipp ein Entwurf. Erst nach der Abnahme: Betreiber-Seite → *System* → *Tipps für Nutzer* → einschalten. Ein zweites Deployment ist nicht nötig.
