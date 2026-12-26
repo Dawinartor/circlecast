@@ -25,6 +25,43 @@ let view = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/api/app/sw.js', { scope: '/api/app/' }).catch(() => {});
 
 // ---------- Views ----------
+// The new look (Patch 95, web/shared/shell.js) while the add-on is on in the circle. This phone
+// remembers it, so the app doesn't open in the old look first.
+const LOOK = 'circlecast-look';
+let part = 'more';       // new look: the list "Mehr" or one card of the settings
+let pushState = 'none';  // 'on', 'off' (can be switched on) or 'none' (not possible, the card says why)
+const shell = Shell.create({
+  settings: document.querySelector('[data-view="settings"]'),
+  circlesAfter: $('pagerHint'),
+  onGo(place) {
+    if (place === 'pager') show('home');
+    else if (place === 'send') show('send');
+    else { part = place; show('settings'); }
+  },
+  groups: () => [
+    { title: 'Handy', rows: [
+      pushState === 'none' ? { part: 'push', label: 'Mitteilungen', value: 'nicht möglich' }
+        : { part: 'push', label: 'Mitteilungen', toggle: { on: pushState === 'on', set: setPush } },
+      { part: 'standby', label: 'Anzeige in der Nachtruhe' },
+      status && (status.channels || []).length ? { part: 'channels', label: 'Kanäle' } : null,
+    ] },
+    { title: 'Hilfe', rows: [$('tipsAgain').classList.contains('hidden') ? null : { label: 'Tipps nochmal ansehen', onClick: () => $('tipsAgain').click() }] },
+    { title: 'Gerät', rows: [
+      { part: 'info', label: 'Geräteinfo' },
+      { label: 'Circle verlassen', danger: true, onClick: () => $('leave').click() },
+    ] },
+  ],
+});
+const placeOf = (name) => ({ home: 'pager', send: 'send', settings: part })[name] ?? null;
+function applyLook() {
+  const on = !!(status && status.addons && status.addons.ui);
+  write(LOOK, on);
+  if (!shell.enable(on)) return;
+  part = 'more';
+  shell.sync(placeOf(view));
+}
+if (me && read(LOOK, false)) shell.enable(true);
+
 function show(name) {
   view = name;
   for (const s of document.querySelectorAll('section[data-view]')) s.classList.toggle('hidden', s.dataset.view !== name);
@@ -34,9 +71,10 @@ function show(name) {
   if (name === 'home') drawPager();
   if (name === 'send') { renderSend(); if (!asImage()) $('text').focus(); }
   if (name === 'settings') renderSettings();
+  shell.sync(placeOf(name));
 }
 $('back').addEventListener('click', () => show('home'));
-$('toSettings').addEventListener('click', () => show('settings'));
+$('toSettings').addEventListener('click', () => { part = 'more'; show('settings'); });
 $('toSend').addEventListener('click', () => show('send'));
 
 let toastTimer = null;
@@ -71,12 +109,15 @@ async function call(path, { method = 'POST', body, headers = {} } = {}) {
 function gone() {
   me = null;
   status = latest = etag = null;
-  try { localStorage.removeItem(STORE); } catch {}
+  try { localStorage.removeItem(STORE); localStorage.removeItem(LOOK); } catch {}
+  shell.enable(false);
+  shell.offline(false);
   show('gone');
 }
 
 async function refresh({ details = false, tips = false } = {}) {
   if (!me) return;
+  let reached = false;
   try {
     const [s, l] = await Promise.all([
       call('status', { body: details || !status ? { details: true } : {} }),
@@ -92,10 +133,13 @@ async function refresh({ details = false, tips = false } = {}) {
       status.targets = s.data.targets;
       status.copies = s.data.copies;
     }
+    reached = s.res.ok;
     if (l.res.status === 200) { latest = l.data; etag = l.res.headers.get('ETag'); }
   } catch (err) {
     if (err.message === 'gone') return;
   }
+  shell.offline(!reached);
+  if (reached) applyLook();
   if (view === 'home') drawPager();
   if (view === 'send') renderSend();
   if (view === 'settings') renderInfo();
@@ -117,6 +161,7 @@ function drawPager() {
   if (status) {
     $('today').textContent = 'Heute ' + status.sentToday + ' von ' + status.rules.maxPerDay + ' gesendet';
     renderWaiting();
+    shell.circles(status, (c) => { picker.pick(c.id, targets()); show('send'); });
   }
 }
 
@@ -223,7 +268,29 @@ async function allow(msgId) {
 }
 $('allow').addEventListener('click', async () => { if (await allow('notifyMsg')) start(); });
 $('later').addEventListener('click', start);
-$('pushOn').addEventListener('click', async () => { await allow('pushState'); renderSettings(); });
+$('pushOn').addEventListener('click', () => setPush(true));
+$('pushOff').addEventListener('click', () => setPush(false));
+// On and off in the settings. What went wrong stays on the card (its own line), and the new look
+// opens that card.
+async function setPush(on) {
+  $('pushMsg').classList.add('hidden');
+  let ok = true;
+  if (on) ok = await allow('pushMsg');
+  else {
+    try {
+      const { res } = await call('device/push', { method: 'DELETE' });
+      if (!res.ok) throw new Error('push');
+      const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+      if (sub) await sub.unsubscribe();
+    } catch (err) {
+      if (err.message === 'gone') return;
+      ok = false;
+      message('pushMsg', 'Ausschalten hat nicht geklappt. Bitte gleich nochmal versuchen.', false);
+    }
+  }
+  await renderSettings();
+  if (!ok && shell.on) { part = 'push'; show('settings'); }
+}
 
 // ---------- Sending ----------
 const chars = (s) => CircleLayout.length(CircleLayout.normalize(s));
@@ -246,12 +313,12 @@ for (const r of document.querySelectorAll('input[name="kind"]')) r.addEventListe
 
 function renderSend() {
   if (!status) return;
-  picker.render(targets(), { image: asImage() });
+  picker.render(targets(), { image: asImage(), always: shell.on });
   const chosen = picker.chosen;
   $('kind').classList.toggle('hidden', !imagesOn());
   for (const id of ['textPart', 'previewBox', 'count']) $(id).classList.toggle('hidden', asImage());
   $('imagePart').classList.toggle('hidden', !asImage());
-  $('text').placeholder = targets() ? 'Nachricht an deinen Circle, @ für andere' : 'Nachricht an die Runde';
+  $('text').placeholder = shell.on ? 'Nachricht' : targets() ? 'Nachricht an deinen Circle, @ für andere' : 'Nachricht an die Runde';
   const r = chosen.length ? { ...status.rules, maxLength: SendChoice.maxLength(chosen, targets()) } : status.rules;
   const n = chars($('text').value);
   $('limit').textContent = status.remainingToday === 1 ? 'Heute noch 1 Nachricht' : 'Heute noch ' + status.remainingToday + ' Nachrichten';
@@ -266,7 +333,7 @@ function renderSend() {
   if (chosen.length) {
     // Into several circles: each chosen circle's own limits (send-choice.js)
     const block = SendChoice.blocked(chosen, targets(), { image: asImage() });
-    $('limit').textContent = block || (chosen.length === 1 ? 'An 1 Circle' : 'An ' + chosen.length + ' Circles');
+    $('limit').textContent = block || (chosen.length > 1 ? 'An ' + chosen.length + ' Circles' : shell.on ? SendChoice.left(targets().find((t) => t.id === chosen[0])) : 'An 1 Circle');
     $('send').textContent = SendChoice.buttonText(chosen, targets());
     $('send').disabled = content || !!block;
     return;
@@ -346,21 +413,23 @@ async function renderSettings() {
   $('cdInfo').textContent = cd ? cd.label + ' · ' + CircleLayout.countdownText(cd.days) : '';
   $('cdInfo').hidden = !cd;
   renderInfo();
-  tipSheet.any(status && status.tips).then((any) => $('tipsAgain').classList.toggle('hidden', !any));
+  tipSheet.any(status && status.tips).then((any) => $('tipsAgain').classList.toggle('hidden', !any)).then(shell.refresh);
 
   let state = 'Dieses Handy kann keine Mitteilungen bekommen. Neue Nachrichten siehst du beim Öffnen.';
   let offer = false;
+  pushState = 'none';
   if (canPush) {
     const sub = Notification.permission === 'granted' ? await navigator.serviceWorker.ready.then((r) => r.pushManager.getSubscription()).catch(() => null) : null;
-    if (sub) state = 'An: Du bekommst eine Mitteilung bei neuen Nachrichten.';
+    if (sub) { state = 'An: Du bekommst eine Mitteilung bei neuen Nachrichten.'; pushState = 'on'; }
     else if (Notification.permission === 'denied') state = 'Blockiert. In den Einstellungen des Handys für CircleCast erlauben.';
-    else { state = 'Aus.'; offer = true; }
+    else { state = 'Aus.'; offer = true; pushState = 'off'; }
   } else if (isIOS && !standalone) {
     state = 'Nur in der App vom Home-Bildschirm.';
   }
   $('pushState').textContent = state;
-  $('pushState').className = 'sub';
   $('pushOn').classList.toggle('hidden', !offer);
+  $('pushOff').classList.toggle('hidden', pushState !== 'on');
+  shell.refresh();
 }
 for (const c of document.querySelectorAll('input[name="standbyPart"]')) {
   c.addEventListener('change', () => {
@@ -447,7 +516,9 @@ $('leave').addEventListener('click', async () => {
   } catch {}
   me = null;
   status = latest = etag = null;
-  try { localStorage.removeItem(STORE); } catch {}
+  try { localStorage.removeItem(STORE); localStorage.removeItem(LOOK); } catch {}
+  shell.enable(false);
+  shell.offline(false);
   show('join');
 });
 
@@ -455,10 +526,11 @@ $('leave').addEventListener('click', async () => {
 // Only when the app opens or comes back to the start view, never while someone is doing something
 const tipSheet = TipSheet.create({
   storageKey: 'circlecast-app-tips',
-  context: () => ({ images: imagesOn(), targets: (targets() || []).length, push: 'none' }),
+  context: () => ({ images: imagesOn(), targets: (targets() || []).length, ui: shell.on, push: 'none' }),
   save: async (tipsSeen) => (await call('settings', { body: { tipsSeen } })).res.ok,
   // "Ausprobieren": goes there and returns what to mark
   actions: {
+    newLook() { part = 'more'; show('settings'); return document.querySelector('.cc-menu'); },
     pictures() {
       kind = 'image';
       document.querySelector('input[name="kind"][value="image"]').checked = true;
@@ -483,6 +555,8 @@ $('tipsAgain').addEventListener('click', () => tipSheet.replay(status && status.
 // ---------- Keeping it current ----------
 setInterval(() => { if (!document.hidden && me) refresh(); }, 60_000);
 setInterval(() => { if (!document.hidden && view === 'home' && PagerDisplay.isQuiet(status && status.settings)) drawPager(); }, 30_000);   // the clock
+addEventListener('offline', () => { if (me) shell.offline(true); });
+addEventListener('online', () => { if (me) refresh(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && me) refresh({ tips: true }); });
 // The service worker says a notification arrived
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (ev) => { if (ev.data === 'refresh' && me) refresh(); });

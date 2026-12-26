@@ -140,10 +140,12 @@ async function targetsOf(deviceId, sender, operatorKey) {
   for (const id of await sendTargets(sender, { operatorKey })) {
     const c = await getCircle(id);
     if (!c) continue;
-    const waiting = (await queuedMessages(id)).filter((m) => m.from === deviceId).length;
+    const mine = (await queuedMessages(id)).filter((m) => m.from === deviceId);
+    const waiting = mine.length;
+    const waitingToday = mine.filter((m) => m.day === berlinParts().day).length;   // these count in sentToday too
     const sentToday = await sentTodayCount(deviceId, { circleId: id });
     list.push({
-      id, name: c.name, tag: c.tag, color: c.color, home: id === home, waiting, sentToday,
+      id, name: c.name, tag: c.tag, color: c.color, home: id === home, waiting, waitingToday, sentToday,
       maxPerDay: c.maxPerDay, maxWaiting: c.maxWaiting, maxLength: c.maxLength, images: c.imagesAllowed,
     });
   }
@@ -206,8 +208,15 @@ async function statusFor(deviceId, sender, { details = false, operatorKey = '' }
   await addTargets(status, deviceId, sender, operatorKey);
   // Tips for new functions (Patch 94); an operator pager with its key also gets the drafts.
   // Never a reason for the status to fail.
-  const tips = await tipsFor(sender, { drafts: Boolean(operatorKey) && operatorKeyValid(sender, operatorKey) }).catch(() => null);
+  // Only while the add-on is on in the home circle (Patch 95).
+  const drafts = Boolean(operatorKey) && operatorKeyValid(sender, operatorKey);
+  const tips = circle.tipsAllowed || drafts ? await tipsFor(sender, { drafts }).catch(() => null) : null;
   if (tips) status.tips = tips;
+  // What the pages show differently in this circle (Patch 95)
+  if (CAN_WRITE.includes(sender.type || 'pager')) {
+    status.addons = { ui: circle.uiAllowed };
+    status.waitingToday = queue.filter((m) => m.from === deviceId && m.day === berlinParts().day).length;
+  }
   if (!details) return status;
   if (sender.type === 'guest') {
     // Only sending: no settings, the page hides that tab

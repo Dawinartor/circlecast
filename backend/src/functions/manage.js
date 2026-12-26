@@ -3,8 +3,8 @@
 //   GET  /api/manage/operator         everything across circles for that page (lib/operator.js; ?fresh=1: firmware facts read again)
 //   POST /api/manage/circle-create    { name, tag?, color? }  a new circle
 //   POST /api/manage/circle-update    { circleId, name?, tag?, color?, status?, appsAllowed?, maxPerDay?, maxLength?, maxWaiting?, welcomeText?,
-//                                     channelsAllowed?, guestsAllowed?, imagesAllowed? }
-//   POST /api/manage/addon-set        { addon: "channels" | "guests", on }  an add-on for the whole platform (Patch 86)
+//                                     channelsAllowed?, guestsAllowed?, imagesAllowed?, tipsAllowed?, uiAllowed? }
+//   POST /api/manage/addon-set        { addon: "channels" | "guests" | "images" | "tips" | "ui", on }  an add-on for the whole platform (Patch 86)
 //   POST /api/manage/tip-release      { id, on }  a tip "Neu in CircleCast" from draft to everyone, or back (Patch 94)
 //   POST /api/manage/circle-delete    { circleId }  only an empty circle, never the last one
 //   POST /api/manage/circle-delete-force { circleId, confirm? }  a circle with its devices; without confirm only counts

@@ -125,7 +125,7 @@ test('the service worker may cover /api/ and the pages load the shared modules',
   for (const f of ['send-choice.js', 'target-picker.js', 'pager-display.js']) assert.match(start, new RegExp('/api/assets/' + f.replace('.', '\\.')));
   assert.match(start, /id="targetChips"/);
   const appSw = fs.readFileSync(src('web/app/sw.js'), 'utf8');
-  for (const f of ['send-choice.js?v=3', 'target-picker.js?v=1', 'pager-display.js?v=1']) assert.ok(appSw.includes('/api/assets/' + f), f);
+  for (const f of ['send-choice.js?v=4', 'target-picker.js?v=2', 'pager-display.js?v=1']) assert.ok(appSw.includes('/api/assets/' + f), f);
 });
 
 test('standby texts like the firmware', () => {

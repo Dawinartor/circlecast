@@ -67,6 +67,22 @@
       ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(167, 120, 22, 0, Math.PI * 2); ctx.stroke();
       lines(167, 120, 26);
     },
+    // The bar at the bottom: pager, send, and the gear
+    bar(ctx, t) {
+      const p = t % 6;
+      const at = p < 2 ? 0 : p < 4 ? 1 : 2;
+      box(ctx, 62, 30, 116, 180, 16, '#9a978e'); box(ctx, 68, 37, 104, 166, 11, '#0b0b0b');
+      box(ctx, 68, 166, 104, 37, 8, '#1a1a19');
+      const spot = [[94, 183], [146, 183], [154, 54]][at];
+      box(ctx, spot[0] - 17, spot[1] - 11, 34, 22, 11, '#0f3b2e');
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = at === 0 ? '#5fd3a8' : '#9a978e'; ctx.beginPath(); ctx.arc(94, 183, 7, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = at === 1 ? '#5fd3a8' : '#9a978e'; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(139, 183); ctx.lineTo(153, 176); ctx.lineTo(148, 190); ctx.closePath(); ctx.stroke();
+      ctx.strokeStyle = at === 2 ? '#5fd3a8' : '#9a978e'; ctx.setLineDash([4, 2.3]); ctx.beginPath(); ctx.arc(154, 54, 6, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      if (at === 0) { ctx.strokeStyle = '#1d9e75'; ctx.beginPath(); ctx.arc(120, 108, 30, 0, Math.PI * 2); ctx.stroke(); }
+      if (at === 1) { box(ctx, 80, 82, 80, 40, 7, '#2c2c2a'); box(ctx, 80, 130, 80, 16, 7, '#1d9e75'); }
+      if (at === 2) for (let i = 0; i < 4; i++) box(ctx, 80, 74 + i * 22, 80, 15, 5, '#2c2c2a');
+    },
     // A notification slides into the phone
     push(ctx, t) {
       const p = ease((t % 4 - 0.5) / 0.5);

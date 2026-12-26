@@ -137,7 +137,7 @@ async function view({ query, context }) {
         modLinkAt: c.modLinkAt, welcomeText: c.welcomeText,
         // Add-ons (Patch 86): ...Allowed = what applies, ...Granted = the circle's own switch
         channelsAllowed: c.channelsAllowed, channelsGranted: c.channelsGranted, guestsAllowed: c.guestsAllowed, guestsGranted: c.guestsGranted,
-        imagesAllowed: c.imagesAllowed, imagesGranted: c.imagesGranted,
+        imagesAllowed: c.imagesAllowed, imagesGranted: c.imagesGranted, tipsGranted: c.tipsGranted, uiGranted: c.uiGranted,
         // The circle's channels (Patch 78b: the moderator runs them): how many, how many active
         channels: { total: channels.filter((ch) => ch.circleId === c.id).length, active: channels.filter((ch) => ch.circleId === c.id && ch.perDay > 0).length }, rules: { maxPerDay: c.maxPerDay, maxLength: c.maxLength, maxWaiting: c.maxWaiting },
         ...stats.get(c.id),
@@ -161,7 +161,7 @@ async function circleCreate({ body, context }) {
   return { jsonBody: { ok: true, circle } };
 }
 
-const UPDATE_KEYS = ['name', 'tag', 'color', 'status', 'appsAllowed', 'maxPerDay', 'maxLength', 'maxWaiting', 'welcomeText', 'channelsAllowed', 'guestsAllowed', 'imagesAllowed'];
+const UPDATE_KEYS = ['name', 'tag', 'color', 'status', 'appsAllowed', 'maxPerDay', 'maxLength', 'maxWaiting', 'welcomeText', 'channelsAllowed', 'guestsAllowed', 'imagesAllowed', 'tipsAllowed', 'uiAllowed'];
 async function circleUpdate({ body, context }) {
   const circle = await getCircle(String(body.circleId ?? ''), { fresh: true });
   if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };

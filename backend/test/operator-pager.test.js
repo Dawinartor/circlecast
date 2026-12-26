@@ -99,7 +99,7 @@ test('switching the flag off drops the key; only pagers can have it', async () =
 test('status: targets only with a valid key; a revoked key is reported', async () => {
   assert.equal((await status('pager-op')).targets, undefined);
   const s = await status('pager-op', key);
-  assert.deepEqual(s.targets[0], { id: 'c-tic', name: 'The Inner Circle', tag: 'TIC', color: '', home: true, waiting: 0, sentToday: 0, maxPerDay: 3, maxWaiting: 1, maxLength: s.targets[0].maxLength, images: false });
+  assert.deepEqual(s.targets[0], { id: 'c-tic', name: 'The Inner Circle', tag: 'TIC', color: '', home: true, waiting: 0, waitingToday: 0, sentToday: 0, maxPerDay: 3, maxWaiting: 1, maxLength: s.targets[0].maxLength, images: false });
   assert.deepEqual(s.targets.map((x) => x.id).sort(), ['c-ooc', 'c-tic', 'inner'], 'not the paused circle');
   assert.equal((await status('pager-t1', key)).targets, undefined, 'a normal pager never');
   await call('manage-operator-key-revoke', { body: { deviceId: 'pager-op' } });

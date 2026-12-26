@@ -22,11 +22,21 @@
 
     // targets: from the status ([] or null: this device writes only into its home circle).
     // image: a picture is being sent; there is no "@" to type, so a button opens the list.
-    function render(targets, { image = false } = {}) {
+    // always (new look, Patch 95): "An <own circle>  + Circle" is there from the start, no "@" needed.
+    function render(targets, { image = false, always = false } = {}) {
       const t = targets && targets.length > 1 ? targets : null;
       if (!t) { chosen = []; open = false; }
       chosen = t ? chosen.filter((id) => t.some((x) => x.id === id)) : [];
       chips.replaceChildren();
+      if (t && always) {
+        chips.append(el('span', 'chip-to', 'An'));
+        const home = t.find((x) => x.home);
+        if (!chosen.length && home) {
+          const own = el('span', 'chip own', C.label(home));
+          if (home.color) own.style.setProperty('--c', home.color);
+          chips.append(own);
+        }
+      }
       for (const id of chosen) {
         const target = t.find((x) => x.id === id);
         const chip = el('button', 'chip', C.label(target));
@@ -36,7 +46,7 @@
         chip.addEventListener('click', () => { chosen = chosen.filter((x) => x !== id); onChange(); });
         chips.append(chip);
       }
-      const withButton = chosen.length || (t && image);
+      const withButton = chosen.length || (t && (image || always));
       if (withButton && !open) {
         const add = el('button', 'chip add', '+ Circle');
         add.addEventListener('click', () => { open = true; onChange(); });
@@ -84,6 +94,8 @@
       get chosen() { return chosen; },
       get open() { return open; },
       openList() { open = true; },
+      // One circle from the overview; its own circle is the choice without any chip
+      pick(id, targets) { chosen = (targets || []).some((x) => x.id === id && !x.home) ? [id] : []; open = false; },
       close() { open = false; },
       reset() { chosen = []; open = false; },
     };

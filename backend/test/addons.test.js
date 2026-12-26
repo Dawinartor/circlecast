@@ -42,7 +42,7 @@ afterEach(() => setFetchForTests(null));
 // ---------- Platform switches ----------
 
 test('without a setting channels and guests are on as before, pictures off', async () => {
-  assert.deepEqual(await addons.getAddons(), { channels: true, guests: true, images: false });
+  assert.deepEqual(await addons.getAddons(), { channels: true, guests: true, images: false, tips: false, ui: false });
   const ooc = await getCircle('c-ooc', { fresh: true });
   assert.equal(ooc.channelsAllowed, true);
   assert.equal(ooc.guestsAllowed, true, 'circles from before Patch 86 keep their guest links');
@@ -53,7 +53,7 @@ test('addon-set: only known add-ons, only true or false; turning off rests, turn
   assert.equal((await op('addon-set', { addon: 'rss', on: false })).status, 400);
   assert.equal((await op('addon-set', { addon: 'channels', on: 'nein' })).status, 400);
   const off = await op('addon-set', { addon: 'channels', on: false });
-  assert.deepEqual(off.jsonBody.addons, { channels: false, guests: true, images: false });
+  assert.deepEqual(off.jsonBody.addons, { channels: false, guests: true, images: false, tips: false, ui: false });
   const ooc = await getCircle('c-ooc');
   assert.equal(ooc.channelsAllowed, false, 'the circle cache follows at once');
   assert.equal(ooc.channelsGranted, true, 'the circle keeps its own switch');
@@ -65,7 +65,7 @@ test('addon-set: only known add-ons, only true or false; turning off rests, turn
 test('operator view: platform switches and both values per circle', async () => {
   await op('addon-set', { addon: 'guests', on: false });
   const { jsonBody } = await call('manage-operator', { method: 'GET' });
-  assert.deepEqual(jsonBody.addons, { channels: true, guests: false, images: false });
+  assert.deepEqual(jsonBody.addons, { channels: true, guests: false, images: false, tips: false, ui: false });
   const ooc = jsonBody.circles.find((c) => c.id === 'c-ooc');
   assert.equal(ooc.guestsGranted, true);
   assert.equal(ooc.guestsAllowed, false);

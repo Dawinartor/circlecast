@@ -14,7 +14,8 @@ const TOKEN = 'T'.repeat(43);
 let env;
 beforeEach(() => {
   env = setup();
-  env.addCircle('c-ooc', { name: 'Only One Coffee' });
+  env.t('State').put({ partitionKey: 'state', rowKey: 'addons', tips: true });
+  env.addCircle('c-ooc', { name: 'Only One Coffee', tipsAllowed: true });
   env.addDevice('app-abc123', { circleId: 'c-ooc', type: 'app', tokenHash: hashToken(TOKEN) });
   env.addDevice('ha-abc123', { circleId: 'c-ooc', type: 'ha', tokenHash: hashToken(TOKEN) });
   env.addDevice('pager-a1', { circleId: 'c-ooc', connected: true });
@@ -77,10 +78,11 @@ test('an operator pager with its key gets the drafts, without or with a wrong ke
   const key = 'K'.repeat(43);
   const row = env.t('Devices').get('device', 'pager-a1');
   env.t('Devices').put({ ...row, operator: true, operatorKeyHash: hashToken(key) });
-  const get = async (headers) => (await call('status', { body: pager(), headers })).jsonBody.tips.all;
+  env.t('State').put({ partitionKey: 'state', rowKey: 'addons', tips: false });
+  const get = async (headers) => (await call('status', { body: pager(), headers })).jsonBody.tips?.all;
   assert.equal((await get({ 'x-operator-key': key })).length, TIPS.length);
-  assert.deepEqual(await get({ 'x-operator-key': 'X'.repeat(43) }), []);
-  assert.deepEqual(await get({}), []);
+  assert.deepEqual(await get({ 'x-operator-key': 'X'.repeat(43) }), undefined);
+  assert.deepEqual(await get({}), undefined);
 });
 
 test('nonsense is refused', async () => {

@@ -37,6 +37,8 @@ Notifications replace each other (only the newest, like the pager). During the q
 
 **New in CircleCast:** when there is a new function, the app shows at most three short steps with *Ausprobieren* (try it) when it opens. Every tip comes once per device, and only once the function is on in the circle. To see them again: *Einstellungen* → *Tipps nochmal ansehen*. The pager's send page does the same.
 
+**New look (add-on, Patch 95):** *Pager* and *Senden* at the bottom, everything else behind the gear. A tap on a circle in the overview opens *Senden* with that circle. Without a connection the app says that it shows the last state. Notifications can be switched off again in the settings.
+
 ## Under the hood
 
 Joining redeems the PIN with `POST /api/claim` (`type: "app"`); the app keeps device ID and token on the phone and sends them as `Authorization: Bearer <deviceId>:<token>`. It uses `/api/status`, `/api/send`, `/api/device/latest` and `/api/device/push` (see [SETUP](SETUP.md), "Without a pager"). If the operator lets the app read along in other circles, their messages show that circle's tag and colour like on a pager, and the notification says "CircleCast · <tag>"; the device info lists them. Delivery is Web Push from the backend (`backend/src/lib/push.js`), not IoT Hub, so apps cost none of its 8,000 messages a day. Files: `backend/src/web/app/` (page, script, service worker, manifest), served by `backend/src/functions/app.js`.

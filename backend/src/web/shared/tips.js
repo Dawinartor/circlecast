@@ -9,7 +9,7 @@
 //   for    'app' and/or 'pager' (the pager's send page)
 //   title, text   one thing, at most 26 / 110 characters
 //   when   whether this device can use it now. If not, it waits: the tip for pictures comes on the
-//          day the circle gets pictures. ctx: { images, targets, push: 'off' | 'on' | 'none' }
+//          day the circle gets pictures. ctx: { images, targets, ui, push: 'off' | 'on' | 'none' }
 //   demo   the animation in tip-sheet.js
 // "Ausprobieren" runs the page's action with the same id (web/app/app.js, functions/page.js).
 (function (root, factory) {
@@ -20,6 +20,12 @@
   const MAX_STEPS = 3;   // per visit; the others come next time
 
   const TIPS = [
+    {
+      id: 'newLook', patch: '95', for: ['app', 'pager'], demo: 'bar',
+      title: 'Alles an seinem Platz',
+      text: 'Unten wechselst du zwischen Pager und Senden. Alles Weitere liegt hinter dem Zahnrad.',
+      when: (ctx) => ctx.ui === true,
+    },
     {
       id: 'pagerView', patch: '92', for: ['pager'], demo: 'pager',
       title: 'Dein Pager auf dem Handy',

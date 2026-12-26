@@ -43,6 +43,12 @@
   // The tightest length limit of the chosen circles
   const maxLength = (chosen, targets) => Math.min(...targets.filter((t) => chosen.includes(t.id)).map((t) => t.maxLength));
 
+  // "Heute noch 2 Nachrichten" in one circle
+  function left(t) {
+    const n = Math.max(0, t.maxPerDay - t.sentToday);
+    return n === 1 ? 'Heute noch 1 Nachricht' : 'Heute noch ' + n + ' Nachrichten';
+  }
+
   // Line under a circle in the list: "Dein Circle · heute noch 4"
   function note(t) {
     const left = Math.max(0, t.maxPerDay - t.sentToday);
@@ -78,5 +84,5 @@
     return [...map.values()];
   }
 
-  return { label, opensList, withoutAt, choose, shortcut, buttonText, maxLength, note, blocked, statusLine, groups };
+  return { label, opensList, withoutAt, choose, shortcut, buttonText, maxLength, left, note, blocked, statusLine, groups };
 });
