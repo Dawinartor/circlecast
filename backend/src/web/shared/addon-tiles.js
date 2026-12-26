@@ -2,6 +2,7 @@
 // and the circles it is on in. A click on the tile opens a window with a picture of what the
 // add-on does and one switch per circle. The switch on the tile turns the add-on on or off for
 // the whole platform; off only rests it, the circles' choice stays (lib/addons.js).
+// The window of "Tutorial" also releases the tips of web/shared/tips.js (Patch 94, here since 107).
 (function (root) {
   'use strict';
 
@@ -35,8 +36,8 @@ dialog.addon-win{width:min(92vw,860px);border-radius:18px;max-height:92vh;max-he
 .addon-win .art{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px}
 .addon-win .art svg{display:block;width:100%;height:auto;font-family:system-ui,sans-serif}
 .addon-win .art .disp{font-family:"JetBrains Mono",ui-monospace,monospace;font-weight:600}
-.addon-win p{margin:12px 0 0;font-size:15px;line-height:1.5}
-.addon-win p.meta{font-size:13px}
+.addon-win .in p{margin:12px 0 0;font-size:15px;line-height:1.5}
+.addon-win .in p.meta{font-size:13px}
 .addon-win .sub{display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:15px}
 .addon-win .sub .link{min-height:44px;text-decoration:none;font-weight:600}
 .addon-win .rows{border:1px solid var(--line2);border-radius:12px}
@@ -45,12 +46,24 @@ dialog.addon-win{width:min(92vw,860px);border-radius:18px;max-height:92vh;max-he
 .addon-win .rowc + .rowc{border-top:1px solid var(--line)}
 .addon-win .rowc .name{flex:1;min-width:0;font-size:15px;overflow-wrap:anywhere}
 .addon-win .rowc .meta{text-align:right}
+.addon-win .tiplist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;border:1px solid var(--line2);border-radius:12px;padding:0 2px 0 14px}
+.addon-win .tiplist.off{opacity:.55}
+.addon-win .tiprow{display:flex;align-items:center;min-height:58px;border-top:1px solid var(--line)}
+.addon-win .tiprow:nth-child(-n+2){border-top:0}
+.addon-win .tiprow .tiplook{display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:58px;padding:6px 8px 6px 0;border-radius:8px;background:transparent;color:var(--fg);text-align:left;font:400 15px/1.3 system-ui,sans-serif;cursor:pointer}
+.addon-win .tiprow .tiplook:hover b{text-decoration:underline;text-underline-offset:3px}
+.addon-win .tiprow b{display:block;font-weight:600}
+.addon-win .tiprow .meta{font-size:13px}
+.addon-win .tiprow .eye{flex:none;margin-left:auto;color:var(--muted)}
+.addon-win .tiprow .tiplook:hover .eye{color:var(--fg)}
+.addon-win .tiprow .eye svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.addon-win .tiprow .pill{flex:none}
 body:has(dialog.addon-win[open]){overflow:hidden}
 @media (max-width:860px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:600px){
 .tiles{gap:12px}.tile{min-height:188px;padding:14px}.tile b{font-size:16px}
 dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 18px 0 0;border-width:1px 0 0}
-.addon-win .in{padding:16px 16px calc(16px + env(safe-area-inset-bottom))}.addon-win .cols{grid-template-columns:minmax(0,1fr)}
+.addon-win .in{padding:16px 16px calc(16px + env(safe-area-inset-bottom))}.addon-win .cols,.addon-win .tiplist{grid-template-columns:minmax(0,1fr)}.addon-win .tiprow:nth-child(2){border-top:1px solid var(--line)}
 }`;
 
   // ---------- Pictures (360 x 170): constants of this file, never text from the backend ----------
@@ -67,7 +80,7 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
       + '<rect x="218" y="8" width="84" height="146" rx="13" fill="#141d1a" stroke="#1d9e75" stroke-width="2"/><circle cx="260" cy="66" r="30" fill="#050807" stroke="#33433e" stroke-width="3"/><circle cx="289" cy="21" r="4" fill="none" stroke="#c2cec9" stroke-width="2"/><path d="M219 122h82" stroke="#33433e" stroke-width="2"/><circle cx="240" cy="133" r="5" fill="none" stroke="#5fd3a8" stroke-width="2"/><path d="M274 128l12 5-12 5 2-5z" fill="none" stroke="#c2cec9" stroke-width="2" stroke-linejoin="round"/><text x="240" y="149" font-size="8" text-anchor="middle" fill="#5fd3a8">Pager</text><text x="280" y="149" font-size="8" text-anchor="middle" fill="#c2cec9">Senden</text>',
     help: '<path d="M36 22h206a12 12 0 0 1 12 12v24a12 12 0 0 1-12 12H60l-14 12V70H36a12 12 0 0 1-12-12V34a12 12 0 0 1 12-12z" fill="#24302c"/><text x="40" y="43" font-size="12" fill="#e8efec">Kann ich den Pager auch im</text><text x="40" y="60" font-size="12" fill="#e8efec">Büro-WLAN nutzen?</text>'
       + '<path d="M118 92h206a12 12 0 0 1 12 12v24a12 12 0 0 1-12 12h-10v12l-14-12H118a12 12 0 0 1-12-12v-24a12 12 0 0 1 12-12z" fill="#ef9f27"/><text x="122" y="113" font-size="12" font-weight="600" fill="#0b1210">Ja, wenn es keine Anmelde-</text><text x="122" y="130" font-size="12" font-weight="600" fill="#0b1210">seite hat.</text>',
-    tips: '<rect x="62" y="12" width="236" height="146" rx="16" fill="#141d1a" stroke="#1d9e75" stroke-width="2"/><text x="82" y="38" font-size="11" font-weight="700" fill="#5fd3a8">NEU IN CIRCLECAST</text><text x="82" y="62" font-size="16" font-weight="700" fill="#e8efec">Bilder senden</text><text x="82" y="82" font-size="12" fill="#c2cec9">Schalte oben auf „Bild“ um.</text><rect x="82" y="100" width="112" height="30" rx="8" fill="#1d9e75"/><text x="138" y="119.5" font-size="12" font-weight="700" text-anchor="middle" fill="#0b1210">Ausprobieren</text><text x="232" y="119.5" font-size="12" text-anchor="middle" fill="#c2cec9">Weiter</text><circle cx="168" cy="145" r="3.5" fill="#5fd3a8"/><circle cx="180" cy="145" r="3.5" fill="#33433e"/><circle cx="192" cy="145" r="3.5" fill="#33433e"/>',
+    tips: '<rect x="62" y="12" width="236" height="146" rx="16" fill="#141d1a" stroke="#1d9e75" stroke-width="2"/><text x="82" y="38" font-size="11" font-weight="700" fill="#5fd3a8">NEU IN CIRCLECAST</text><text x="82" y="62" font-size="16" font-weight="700" fill="#e8efec">Bilder senden</text><text x="82" y="82" font-size="12" fill="#c2cec9">Kamera antippen, Foto wählen.</text><rect x="82" y="100" width="112" height="30" rx="8" fill="#1d9e75"/><text x="138" y="119.5" font-size="12" font-weight="700" text-anchor="middle" fill="#0b1210">Ausprobieren</text><text x="232" y="119.5" font-size="12" text-anchor="middle" fill="#c2cec9">Weiter</text><circle cx="168" cy="145" r="3.5" fill="#5fd3a8"/><circle cx="180" cy="145" r="3.5" fill="#33433e"/><circle cx="192" cy="145" r="3.5" fill="#33433e"/>',
   };
 
   // granted / field: the circle's own switch in GET operator and in circle-update.
@@ -132,10 +145,10 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
       icon: 'M9.5 21h5M9 18h6M8.5 14.5a6 6 0 1 1 7 0c-.4.4-.5 1-.5 1.5H9c0-.5-.1-1.1-.5-1.5z',
       picture: 'Eine Tipp-Karte mit dem Knopf Ausprobieren',
       text: 'Kurze Tipps zeigen neue Funktionen, jeden einmal pro Gerät.',
-      hint: 'Welche Tipps erscheinen, gibst du unter System frei.',
+      hint: 'Jeder Patch bringt seinen Tipp als Entwurf mit. Nach der Abnahme gibst du ihn unten frei.',
       off: 'Aus: Niemand sieht Tipps. Wer einen schon kennt, bekommt ihn auch später nicht nochmal.',
       confirm: 'Tutorial für alle Circles ausschalten?\n\nWas schon gesehen wurde, bleibt gemerkt.',
-      fact: (c, data) => { const n = Object.keys(data.tips || {}).length; return { text: n + (n === 1 ? ' Tipp freigegeben' : ' Tipps freigegeben') }; },
+      fact: () => ({ text: '' }),
     },
   ];
 
@@ -158,6 +171,12 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
     const win = el('dialog', 'addon-win');
     win.setAttribute('aria-labelledby', 'addonWinName');
     win.addEventListener('click', (e) => { if (e.target === win) win.close(); });   // the backdrop
+    // Escape over a tip card closes only the card
+    let card = false;
+    win.addEventListener('keydown', (e) => { card = e.key === 'Escape' && root.TipSheet.isOpen; }, true);
+    win.addEventListener('cancel', (e) => { if (card) { card = false; e.preventDefault(); } });
+    const content = el('div');   // a tip card opens beside it and survives the minute's refresh
+    win.append(content);
     win.addEventListener('close', () => { const k = open; open = null; focus(box, 'open-' + k); });
     doc.body.append(win);
     let data = null;
@@ -227,6 +246,35 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
       }));
     }
 
+    // The tips for the users: a tap on the title shows the card as they see it, the switch releases it
+    function tipSection(on) {
+      const tips = root.Tips.TIPS;
+      const released = tips.filter((t) => data.tips && data.tips[t.id]).length;
+      const sub = el('div', 'sub');
+      sub.append(el('b', null, 'Tipps'), el('span', 'meta', released + ' von ' + tips.length + ' freigegeben'));
+      const list = el('div', 'tiplist' + (on ? '' : ' off'));
+      for (const tip of tips) {
+        const at = !!(data.tips && data.tips[tip.id]);
+        const row = el('div', 'tiprow');
+        const look = el('button', 'tiplook'); look.type = 'button'; look.dataset.k = 'look-' + tip.id;
+        look.setAttribute('aria-label', tip.title + ', ansehen');
+        const name = el('span');
+        name.append(el('b', null, tip.title), el('span', 'meta', 'Patch ' + tip.patch + ' · ' + tip.for.map((f) => (f === 'app' ? 'App' : 'Pager-Seite')).join(' + ')));
+        look.append(name, svg('eye', '0 0 24 24', '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>'));
+        look.addEventListener('click', () => root.TipSheet.open([tip], { into: win }));   // only the preview: nothing is stored
+        row.append(look);
+        if (!at) row.append(el('span', 'pill amber', 'Entwurf'));
+        row.append(toggle('tip-' + tip.id, tip.title + ' freigeben', at, (s) => {
+          s.disabled = true;
+          change([['tip-release', { id: tip.id, on: s.checked }]], s.checked ? 'Tipp freigegeben' : 'Tipp zurückgenommen', 'tip-' + tip.id);
+        }));
+        list.append(row);
+      }
+      const box = el('div');
+      box.append(sub, list);
+      return [box];
+    }
+
     function renderWindow() {
       const a = ADDONS.find((x) => x.key === open);
       if (!a) return;
@@ -275,8 +323,9 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
       if (error) { const m = el('div', 'msg bad', error); m.setAttribute('role', 'alert'); right.append(m); }
       const cols = el('div', 'cols'); cols.append(left, right);
       inner.append(top, cols);
+      if (a.key === 'tips') inner.append(...tipSection(on));
       const y = win.scrollTop;
-      fill(win, [inner]);
+      fill(content, [inner]);
       win.scrollTop = y;
     }
 

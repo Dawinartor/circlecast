@@ -82,4 +82,4 @@ The monitor must show `CircleCast <version> (official, esp32c3)`. A plain upload
 
 ## Tips for new functions
 
-A patch with something new for users brings a tip: an entry in `backend/src/web/shared/tips.js` and an action with the same name in `web/app/app.js` and/or `functions/page.js`. A test checks that both are there. After the deploy the tip is a draft. Once the patch is accepted: operator page → *System* → *Tipps für Nutzer* → switch it on. No second deploy needed.
+A patch with something new for users brings a tip: an entry in `backend/src/web/shared/tips.js` and an action with the same name in `web/app/app.js` and/or `functions/page.js`. A test checks that both are there. After the deploy the tip is a draft. Once the patch is accepted: operator page → *Add-Ons* → *Tutorial* → switch the tip on. No second deploy needed.

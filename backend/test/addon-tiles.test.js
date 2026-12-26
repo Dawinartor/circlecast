@@ -35,6 +35,14 @@ test('facts at a circle: pagers without the update stand out', () => {
 
 test('the operator page loads the tiles', () => {
   const page = fs.readFileSync(src('web/operator.html'), 'utf8');
-  assert.match(page, /addon-tiles\.js\?v=2/);
+  assert.match(page, /addon-tiles\.js\?v=3/);
   assert.match(page, /id="addonList"/);
+});
+
+test('the tips are released in the window of "Tutorial", no longer under "System" (Patch 107)', () => {
+  const page = fs.readFileSync(src('web/operator.html'), 'utf8');
+  assert.doesNotMatch(page, /tipList|Tipps für Nutzer/);
+  assert.ok(page.indexOf('/tips.js?') < page.indexOf('/addon-tiles.js?'), 'the tiles need the tips');
+  const tiles = fs.readFileSync(src('web/shared/addon-tiles.js'), 'utf8');
+  assert.match(tiles, /'tip-release'/);
 });

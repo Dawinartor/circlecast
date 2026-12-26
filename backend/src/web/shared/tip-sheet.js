@@ -206,7 +206,8 @@
   // tips: entries of web/shared/tips.js. onSeen([ids]): these need not come again.
   // onTry(tip): "Ausprobieren"; does the page's action and returns the element to mark (without it,
   // a preview: the button only goes on). onBack(): the page goes back to where the tips began.
-  function open(tips, { onSeen = () => {}, onTry = null, onBack = () => {} } = {}) {
+  // into: where the sheet goes; an open <dialog> would cover it anywhere else (Patch 107).
+  function open(tips, { onSeen = () => {}, onTry = null, onBack = () => {}, into = document.body } = {}) {
     if (current || !tips.length) return false;
     style();
     const before = document.activeElement;
@@ -244,7 +245,7 @@
     };
     const show = () => {
       document.addEventListener('keydown', keys);
-      document.body.append(sheet);
+      into.append(sheet);
       current = sheet;
       step();
     };
@@ -255,7 +256,7 @@
     };
     const skipAll = () => { onSeen(tips.map((t) => t.id)); close(); };
     const keys = (ev) => {
-      if (ev.key === 'Escape') skipAll();
+      if (ev.key === 'Escape') { ev.preventDefault(); skipAll(); }
       if (ev.key !== 'Tab') return;
       // The focus stays in the sheet
       const list = [skip, go, next];
