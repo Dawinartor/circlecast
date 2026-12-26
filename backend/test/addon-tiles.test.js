@@ -16,17 +16,15 @@ test('every add-on of the backend has a tile with icon, picture and texts', () =
   }
 });
 
-test('the tile names the circles: off, none, some, more than fit, all', () => {
+test('the tile names the circles: off, none, some, all (Patch 106)', () => {
   const a = ADDONS.find((x) => x.key === 'images');
   const circles = (on) => ['A', 'B', 'C', 'D', 'E'].map((name) => ({ id: name, name, imagesGranted: on.includes(name) }));
-  const line = (on, list, max = 3) => { const w = where(a, on, circles(list), max); return [w.shown.map((c) => c.name).join(','), w.rest]; };
+  const line = (on, list) => { const w = where(a, on, circles(list)); return [w.shown.map((c) => c.name).join(','), w.rest]; };
   assert.deepEqual(line(false, 'AB'), ['', 'Aus']);
   assert.deepEqual(line(true, ''), ['', 'Noch kein Circle']);
   assert.deepEqual(line(true, 'ABC'), ['A,B,C', '']);
-  assert.deepEqual(line(true, 'ABC', 2), ['A,B', '+1']);
-  assert.deepEqual(line(true, 'ABCDE'), ['', 'Alle 5 Circles']);
-  assert.deepEqual(where(a, true, circles('A').slice(0, 1), 3).shown.length, 1, 'the only circle by its name');
-  assert.deepEqual(where(a, true, [], 3).rest, 'Noch kein Circle', 'no circle at all');
+  assert.deepEqual(line(true, 'ABCDE'), ['A,B,C,D,E', '']);
+  assert.deepEqual(where(a, true, []).rest, 'Noch kein Circle', 'no circle at all');
 });
 
 test('facts at a circle: pagers without the update stand out', () => {
@@ -37,6 +35,6 @@ test('facts at a circle: pagers without the update stand out', () => {
 
 test('the operator page loads the tiles', () => {
   const page = fs.readFileSync(src('web/operator.html'), 'utf8');
-  assert.match(page, /addon-tiles\.js\?v=1/);
+  assert.match(page, /addon-tiles\.js\?v=2/);
   assert.match(page, /id="addonList"/);
 });

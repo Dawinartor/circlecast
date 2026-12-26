@@ -6,7 +6,7 @@
   'use strict';
 
   const CSS = `
-.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.tiles{display:grid;grid-auto-rows:1fr;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .tile{position:relative;min-width:0;min-height:196px;padding:20px;border-radius:16px;border-color:var(--line2);display:flex;flex-direction:column;gap:14px}
 .tile .open{position:absolute;inset:0;min-height:0;padding:0;border-radius:16px;background:transparent}
 .tile:hover{border-color:var(--muted)}
@@ -140,14 +140,11 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
   ];
 
   // What a tile says about its circles: { shown: circles by name, rest: text after them }.
-  // Everything on = one short line, otherwise the first max names and how many more.
-  function where(addon, on, circles, max) {
+  // Always every circle by its name (Patch 106), a count says nothing.
+  function where(addon, on, circles) {
     if (!on) return { shown: [], rest: 'Aus' };
     const mine = circles.filter((c) => c[addon.granted]);
-    if (!mine.length) return { shown: [], rest: 'Noch kein Circle' };
-    if (mine.length === circles.length && mine.length > 1) return { shown: [], rest: 'Alle ' + mine.length + ' Circles' };
-    const shown = mine.slice(0, max);
-    return { shown, rest: mine.length > shown.length ? '+' + (mine.length - shown.length) : '' };
+    return { shown: mine, rest: mine.length ? '' : 'Noch kein Circle' };
   }
 
   // box: gets the tiles; summary: element for "5 von 6 an"; api, toast, reload: the page's own;
@@ -163,8 +160,6 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
     win.addEventListener('click', (e) => { if (e.target === win) win.close(); });   // the backdrop
     win.addEventListener('close', () => { const k = open; open = null; focus(box, 'open-' + k); });
     doc.body.append(win);
-    const narrow = root.matchMedia('(max-width:600px)');
-    narrow.addEventListener('change', () => data && renderTiles());
     let data = null;
     let open = null;    // key of the add-on in the window
     let busy = false;   // a change is on its way: the window waits for its result
@@ -224,7 +219,7 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
         const head = el('div', 'tile-top');
         head.append(svg('addon-icon', '0 0 24 24', '<path d="' + a.icon + '"/>'), globalSwitch(a, 'on-' + a.key));
         const line = el('div', 'where');
-        const w = where(a, on, data.circles, narrow.matches ? 2 : 3);
+        const w = where(a, on, data.circles);
         for (const c of w.shown) { const s = el('span'); s.append(dot(c), el('em', null, c.name)); line.append(s); }
         if (w.rest) line.append(el('span', null, w.rest));
         tile.append(btn, head, el('b', null, a.name), line);
