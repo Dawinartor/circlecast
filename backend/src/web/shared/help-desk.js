@@ -1,5 +1,6 @@
 // The operator page's tab "Hilfe" (Patch 96): requests with their history on the left, the
-// questions and answers on the right. Talks to POST /api/manage/help-* and faq-* (lib/help.js).
+// questions and answers on the right, the dashboard above (Patch 97, web/shared/help-dash.js).
+// Solved requests are one line each until opened, with a search. Talks to POST /api/manage/help-* and faq-* (lib/help.js).
 // Holds no secrets: the page hands in api(), which carries the function key.
 (function (root) {
   'use strict';
@@ -31,6 +32,11 @@
 .hd-faq span{flex:1;min-width:0;overflow-wrap:anywhere}
 .hd-form{padding:16px;display:flex;flex-direction:column;gap:10px}
 .hd-form input{width:100%}
+.hd-row{width:100%;display:flex;align-items:center;gap:12px;padding:12px 16px;border:0;border-radius:12px;background:transparent;color:var(--fg);font:14px system-ui,sans-serif;text-align:left}
+.hd-row>span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hd-row time{color:var(--muted);white-space:nowrap}
+.hd-find{display:flex;flex-wrap:wrap;gap:10px}
+.hd-find input{flex:1 1 200px;min-width:0}
 .hd-none{padding:26px 20px;text-align:center;color:var(--soft)}`;
   const LOG = {
     asked: ['Gefragt', 'var(--amber)'], answered: ['Beantwortet', 'var(--teal)'], changed: ['Antwort geändert', 'var(--teal)'],
@@ -57,11 +63,14 @@
     let form = null;                // the question being written: { id?, q, a, requestId? }
     const drafts = new Map();       // answers not sent yet survive a reload of the list
     const logs = new Map();         // opened histories: id -> list
+    const opened = new Set();       // solved requests shown in full
+    const find = { text: '', topic: '' };
+    const dash = el('div');
     const root_ = el('div', 'hd');
     const reqs = el('section', 'reqs');
     const faqs = el('section', 'faqs');
     root_.append(reqs, faqs);
-    box.append(root_);
+    box.append(dash, root_);
 
     async function run(path, body, done) {
       let res, answer;
@@ -141,6 +150,7 @@
         if (!editing) actions.append(button(r.answer ? 'Antwort ändern' : 'Doch antworten', 'ghost', () => { drafts.set(r.id, r.answer); render(); }));
         actions.append(button('Wieder öffnen', 'ghost', () => act('help-reopen', r, {}, 'Wieder offen')));
       }
+      if (!open) actions.append(button('Zuklappen', 'ghost', () => { opened.delete(r.id); logs.delete(r.id); drafts.delete(r.id); renderRequests(); }));
       if (r.answer) actions.append(button('Als FAQ übernehmen', 'ghost', () => { form = { q: r.text.split('\n')[0].slice(0, 120), a: r.answer, requestId: r.id }; renderFaq(); faqs.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }));
       actions.append(button(logs.has(r.id) ? 'Verlauf zu' : 'Verlauf', 'ghost', async () => { if (logs.has(r.id)) logs.delete(r.id); else await loadLog(r.id); render(); }));
       if (!open) actions.append(button('Löschen', 'ghost danger', async () => {
@@ -149,6 +159,32 @@
       c.append(actions);
       if (logs.has(r.id)) c.append(history(r));
       return c;
+    }
+
+    // A solved request as one line
+    function line(r) {
+      const c = el('article', 'card');
+      const b = el('button', 'hd-row');
+      b.append(el('span', null, r.text.split('\n')[0]), el('span', 'pill neutral', data.topics[r.topic] || r.topic), el('time', null, time(r.doneAt || r.createdAt).slice(0, 8)));
+      b.title = 'Aufklappen';
+      b.addEventListener('click', async () => { opened.add(r.id); await loadLog(r.id); renderRequests(); });
+      c.append(b);
+      return c;
+    }
+    const solved = (r) => (opened.has(r.id) ? card(r) : line(r));
+
+    function finder(update) {
+      const row = el('div', 'hd-find');
+      const text = el('input');
+      text.type = 'search'; text.placeholder = 'Suchen: Text, Gerät, Circle'; text.setAttribute('aria-label', 'In gelösten Anfragen suchen'); text.value = find.text;
+      text.addEventListener('input', () => { find.text = text.value; update(); });
+      const topic = el('select');
+      topic.setAttribute('aria-label', 'Thema');
+      for (const [key, name] of [['', 'Alle Themen'], ...Object.entries(data.topics)]) { const o = el('option', null, name); o.value = key; topic.append(o); }
+      topic.value = find.topic;
+      topic.addEventListener('change', () => { find.topic = topic.value; update(); });
+      row.append(text, topic);
+      return row;
     }
 
     function renderRequests() {
@@ -162,8 +198,18 @@
         b.addEventListener('click', () => { tab = key; renderRequests(); });
         head.append(b);
       }
-      const list = tab === 'open' ? [...open].reverse() : done;   // the oldest open one first
-      reqs.replaceChildren(head, ...(list.length ? list.map(card) : [el('div', 'card hd-none', tab === 'open' ? 'Alles beantwortet. Gerade wartet niemand auf dich.' : 'Noch nichts gelöst.')]));
+      if (tab === 'open') {
+        const list = [...open].reverse();   // the oldest first
+        reqs.replaceChildren(head, ...(list.length ? list.map(card) : [el('div', 'card hd-none', 'Alles beantwortet. Gerade wartet niemand auf dich.')]));
+        return;
+      }
+      const results = el('div', 'stack');
+      const update = () => {
+        const list = root.HelpStats.search(done, find);
+        results.replaceChildren(...(list.length ? list.map(solved) : [el('div', 'card hd-none', done.length ? 'Nichts gefunden.' : 'Noch nichts gelöst.')]));
+      };
+      update();
+      reqs.replaceChildren(head, ...(done.length ? [finder(update)] : []), results);
     }
 
     function renderFaq() {
@@ -213,7 +259,7 @@
       parts.push(el('div', 'meta', 'Änderungen sind spätestens nach einer Minute in der App und auf der Sende-Seite.'));
       faqs.replaceChildren(...parts);
     }
-    function render() { renderRequests(); renderFaq(); }
+    function render() { root.HelpDash.render(dash, data.requests, data.topics); renderRequests(); renderFaq(); }
 
     return { load };
   }
