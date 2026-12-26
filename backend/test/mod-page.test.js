@@ -104,3 +104,9 @@ test('Patch 111: the danger zone asks for the words the server checks', () => {
   const admin = fs.readFileSync(src('lib/circle-admin.js'), 'utf8');
   for (const word of ['ENTFERNEN', 'ZURÜCKSETZEN']) assert.ok(PAGE.includes(`'${word}'`) && admin.includes(`'${word}'`), word);
 });
+
+test('Patch 114: "Später" takes no room from the display, the date line only turns invisible', () => {
+  assert.match(PAGE, /class="later off" id="later"/);
+  assert.match(PAGE, /\.later\.off\{visibility:hidden\}/);
+  assert.doesNotMatch(PAGE, /show\('later'/);
+});
