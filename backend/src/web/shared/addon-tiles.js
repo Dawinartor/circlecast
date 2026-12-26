@@ -183,12 +183,12 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
     doc.body.append(win);
     let data = null;
     let open = null;    // key of the add-on in the window
-    let tipsShown = false;   // the released tips are unfolded
+    let tipsShown = new Set();   // groups whose released tips are unfolded
     let busy = false;   // a change is on its way: the window waits for its result
     let error = '';
 
     const isOn = (a) => !!(data.addons && data.addons[a.key]);
-    const focus = (where_, k) => { const e = where_.querySelector('[data-k="' + k + '"]') || (k.startsWith('tip-') && where_.querySelector('[data-k=tipfold]')); if (e) e.focus({ preventScroll: true }); };
+    const focus = (where_, k) => { const e = where_.querySelector('[data-k="' + k + '"]') || (k.startsWith('tip-') && where_.querySelector('[data-k=tipfold-' + root.Tips.groupOf(root.Tips.byId(k.slice(4))).key + ']')); if (e) e.focus({ preventScroll: true }); };
     // Fills a box again without losing the keyboard's place
     function fill(target, nodes) {
       const at = target.contains(doc.activeElement) ? doc.activeElement.dataset.k : null;
@@ -236,7 +236,7 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
         const tile = el('article', 'card tile' + (on ? '' : ' off'));
         const btn = el('button', 'open'); btn.type = 'button'; btn.dataset.k = 'open-' + a.key;
         btn.setAttribute('aria-label', a.name + ' öffnen'); btn.setAttribute('aria-haspopup', 'dialog');
-        btn.addEventListener('click', () => { open = a.key; tipsShown = false; error = ''; renderWindow(); win.showModal(); win.scrollTop = 0; });
+        btn.addEventListener('click', () => { open = a.key; tipsShown = new Set(); error = ''; renderWindow(); win.showModal(); win.scrollTop = 0; });
         const head = el('div', 'tile-top');
         head.append(svg('addon-icon', '0 0 24 24', '<path d="' + a.icon + '"/>'), globalSwitch(a, 'on-' + a.key));
         const line = el('div', 'where');
@@ -265,25 +265,29 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
       return row;
     }
 
-    function tipSection(on) {
+    // Two lists: what everyone who sends gets, and what the moderator gets (Patch 113)
+    const tipSection = (on) => root.Tips.GROUPS.map((g) => tipGroup(g, on));
+    function tipGroup(group, on) {
+      const tips = root.Tips.TIPS.filter((t) => root.Tips.groupOf(t) === group);
+      const shown = tipsShown.has(group.key);
       const isOut = (t) => !!(data.tips && data.tips[t.id]);
-      const drafts = root.Tips.TIPS.filter((t) => !isOut(t));
-      const released = root.Tips.TIPS.filter(isOut);
+      const drafts = tips.filter((t) => !isOut(t));
+      const released = tips.filter(isOut);
       const sub = el('div', 'sub');
-      sub.append(el('b', null, 'Tipps'));
+      sub.append(el('b', null, group.name), el('span', 'meta', group.where));
       const list = el('div', 'tips' + (on ? '' : ' off'));
       for (const tip of drafts) list.append(tipRow(tip, false));
       if (released.length) {
-        const fold = el('button', 'tipfold'); fold.type = 'button'; fold.dataset.k = 'tipfold';
-        fold.setAttribute('aria-expanded', String(tipsShown));
-        const show = el('span', 'show', tipsShown ? 'Ausblenden' : 'Anzeigen');
+        const fold = el('button', 'tipfold'); fold.type = 'button'; fold.dataset.k = 'tipfold-' + group.key;
+        fold.setAttribute('aria-expanded', String(shown));
+        const show = el('span', 'show', shown ? 'Ausblenden' : 'Anzeigen');
         show.append(svg('', '0 0 24 24', '<path d="M6 9l6 6 6-6"/>'));
         const all = !drafts.length;
         fold.append(svg('done', '0 0 24 24', '<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
           el('span', null, (all && released.length > 1 ? 'Alle ' : '') + released.length + (released.length === 1 ? ' Tipp' : ' Tipps') + ' freigegeben'), show);
-        fold.addEventListener('click', () => { tipsShown = !tipsShown; renderWindow(); focus(win, 'tipfold'); });
+        fold.addEventListener('click', () => { if (!tipsShown.delete(group.key)) tipsShown.add(group.key); renderWindow(); focus(win, 'tipfold-' + group.key); });
         list.append(fold);
-        if (tipsShown) {
+        if (shown) {
           const rows = el('div', 'tiplist');
           for (const tip of released) rows.append(tipRow(tip, true));
           list.append(rows);
@@ -291,7 +295,7 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
       }
       const box = el('div');
       box.append(sub, list);
-      return [box];
+      return box;
     }
 
     function renderWindow() {

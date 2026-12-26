@@ -35,7 +35,7 @@ test('facts at a circle: pagers without the update stand out', () => {
 
 test('the operator page loads the tiles', () => {
   const page = fs.readFileSync(src('web/operator.html'), 'utf8');
-  assert.match(page, /addon-tiles\.js\?v=5/);
+  assert.match(page, /addon-tiles\.js\?v=6/);
   assert.match(page, /id="addonList"/);
 });
 
@@ -49,7 +49,7 @@ test('the tips are released in the window of "Tutorial", no longer under "System
 
 test('released tips are behind one line, a row names only the tip (Patch 108)', () => {
   const tiles = fs.readFileSync(src('web/shared/addon-tiles.js'), 'utf8');
-  assert.match(tiles, /tipsShown \? 'Ausblenden' : 'Anzeigen'/);
+  assert.match(tiles, /shown \? 'Ausblenden' : 'Anzeigen'/);
   assert.match(tiles, /'Vorschau: ' \+ tip\.title/);
   assert.doesNotMatch(tiles, /tip\.patch|tip\.for/);
 });
@@ -59,4 +59,13 @@ test('the operator page shows a circle as a tag with its colour everywhere (Patc
   assert.ok(page.indexOf('/circle-tag.js?') > 0 && page.indexOf('/circle-tag.js?') < page.indexOf('/addon-tiles.js?'), 'the tiles need the tag');
   assert.doesNotMatch(page, /swatch/);
   for (const f of ['addon-tiles', 'help-desk']) assert.match(fs.readFileSync(src('web/shared/' + f + '.js'), 'utf8'), /CircleTag\.create/);
+});
+
+test('tips in two lists, for senders and for moderators (Patch 113)', () => {
+  const { TIPS, GROUPS, groupOf } = require(src('web/shared/tips'));
+  assert.deepEqual(GROUPS.map((g) => g.name), ['Sender-Tipps', 'Moderator-Tipps']);
+  for (const t of TIPS) {
+    assert.equal(groupOf(t).key, t.for.includes('mod') ? 'mod' : 'send', t.id);
+    assert.ok(!t.for.includes('mod') || t.for.length === 1, t.id + ': belongs to one list only');
+  }
 });

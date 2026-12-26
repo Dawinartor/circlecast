@@ -108,9 +108,16 @@
     },
   ];
 
+  // Who a tip is for (Patch 113): the operator releases them in two lists, the sheet names it on top
+  const GROUPS = [
+    { key: 'send', name: 'Sender-Tipps', where: 'App und Sende-Seite', top: 'Neu in CircleCast' },
+    { key: 'mod', name: 'Moderator-Tipps', where: 'Moderator-Seite', top: 'Neu für Moderatoren' },
+  ];
+  const groupOf = (tip) => GROUPS[tip.for.includes('mod') ? 1 : 0];
+
   const byId = (id) => TIPS.find((t) => t.id === id) || null;
   // The tips of these IDs this device can use now, in the order of the list
   const usable = (ids, ctx) => TIPS.filter((t) => (ids || []).includes(t.id) && t.when(ctx));
 
-  return { TIPS, MAX_STEPS, byId, usable };
+  return { TIPS, GROUPS, MAX_STEPS, groupOf, byId, usable };
 });

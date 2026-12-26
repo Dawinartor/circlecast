@@ -255,7 +255,8 @@
     card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true'); card.setAttribute('aria-labelledby', 'tipTitle'); card.tabIndex = -1;
     const top = el('div', 'tiptop');
     const skip = el('button', 'tipskip', 'Überspringen');
-    top.append(el('span', null, 'Neu in CircleCast'), skip);
+    const about = el('span');
+    top.append(about, skip);
     const canvas = el('canvas'); canvas.width = canvas.height = 480; canvas.setAttribute('aria-hidden', 'true');
     const title = el('h2'); title.id = 'tipTitle';
     const text = el('p');
@@ -270,6 +271,7 @@
     const step = () => {
       stop();
       const tip = tips[i];
+      about.textContent = root.Tips.groupOf(tip).top;
       title.textContent = tip.title;
       text.textContent = tip.text;
       dots.replaceChildren(...(tips.length > 1 ? tips.map((_, n) => el('i', n === i ? 'on' : done.has(n) ? 'done' : '')) : []));
