@@ -19,7 +19,7 @@ Ohne die VAPID-Einstellungen funktioniert die App trotzdem: Sie zeigt die neuest
 
 ## Beitreten
 
-1. Auf der Betreiber-Seite (Tab *Pager*, Circle wählen) oder der Moderator-Seite (Tab *Pager*): **PIN erzeugen**. Der Circle muss App und Home Assistant erlauben (Schalter am Circle).
+1. Auf der Betreiber-Seite (Tab *Pager*, Circle wählen) oder der Moderator-Seite (*Geräte*): **PIN erzeugen**. Der Circle muss App und Home Assistant erlauben (Schalter am Circle).
 2. Den Link auf dem Handy öffnen:
    - **iPhone:** in Safari auf *Teilen* → *Zum Home-Bildschirm*, dann CircleCast vom Home-Bildschirm öffnen. Mitteilungen gibt es auf dem iPhone nur in der App vom Home-Bildschirm (ab iOS 16.4), und dort wird auch der Zugang gespeichert.
    - **Android:** Chrome bietet die Installation an; Beitreten geht auch im Browser.

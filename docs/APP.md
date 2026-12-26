@@ -19,7 +19,7 @@ Without the VAPID settings the app still works: it shows the newest message when
 
 ## Join
 
-1. On the operator page (tab *Pager*, choose the circle) or the moderator page (tab *Pager*): **PIN erzeugen**. The circle must allow app and Home Assistant (switch on the circle).
+1. On the operator page (tab *Pager*, choose the circle) or the moderator page (*Geräte*): **PIN erzeugen**. The circle must allow app and Home Assistant (switch on the circle).
 2. Open the link on the phone:
    - **iPhone:** in Safari tap *Share* → *Add to Home Screen*, then open CircleCast from the home screen. Notifications on the iPhone only work in the app on the home screen (iOS 16.4 or newer), and the access is stored there.
    - **Android:** Chrome offers to install it; joining works in the browser too.

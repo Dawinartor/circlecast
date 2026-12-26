@@ -2,8 +2,10 @@
 <!-- Moderator page (GET /api/mod): manage one circle with its moderator link. Started as a copy of
      manage.html (Patch 69) without firmware, developer tools and system details.
      /api/mod?circle=<id> opens it for the operator ("Moderieren" on the operator page): then it
-     calls /api/manage with the function key the operator page keeps in this browser. -->
-<html lang="de"><head><meta charset="utf-8">
+     calls /api/manage with the function key the operator page keeps in this browser.
+     Since Patch 110 in the look of the app: a bar with "Circle", "Senden" and "Geräte", everything
+     else behind the gear (web/shared/shell.js); what it says is in web/shared/mod-view.js. -->
+<html lang="de" class="ui2" data-place="none"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b0b0b">
 <meta name="robots" content="noindex">
@@ -15,6 +17,10 @@
 <link rel="manifest" href="/api/assets/mod.webmanifest">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/circle-layout.js?v=8"></script>
+<script src="/api/assets/pager-display.js?v=2"></script>
+<script src="/api/assets/orbits.js?v=2"></script>
+<script src="/api/assets/shell.js?v=4"></script>
+<script src="/api/assets/mod-view.js?v=1"></script>
 <style>
 /* The CircleCast emojis (Twemoji and the two circles) in the text, instead of the system's own (only for these characters) */
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
@@ -22,13 +28,12 @@
 :root{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#9a978e;--card:#1a1a19;--line:#2c2c2a;--teal:#1d9e75;--teal-bg:#0f3b2e;--amber:#ef9f27;--err:#e24b4a;--err-bg:#3a1515}
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);line-height:1.45}
-main{max-width:560px;margin:0 auto;padding:20px 16px 48px}
+main{max-width:480px;margin:0 auto;padding:16px 14px 48px}
 header{display:flex;align-items:center;gap:12px;margin-bottom:6px}
 header svg{flex:none}
 h1{font-size:22px;margin:0}
 h2{font-size:15px;margin:28px 0 8px;color:var(--muted);font-weight:600;display:flex;justify-content:space-between;align-items:baseline}
 h2 small{font-weight:400;font-size:13px}
-h2{scroll-margin-top:56px}   /* not under the sticky tabs */
 .status{color:var(--muted);font-size:14px;margin:0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .row{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-top:1px solid var(--line)}
@@ -37,7 +42,6 @@ h2{scroll-margin-top:56px}   /* not under the sticky tabs */
 .title{font-weight:600}
 .kind{display:inline-flex;vertical-align:-3px;margin-right:6px;color:var(--muted)}.kind svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .id{font-family:ui-monospace,monospace;font-size:14px;overflow-wrap:anywhere}
-.tile b.id{font-size:15px}
 .meta{color:var(--muted);font-size:13px}
 .text{font-family:"CircleCast Emoji",ui-monospace,monospace;font-size:14px;word-break:break-word}
 .dot{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none;background:var(--muted)}
@@ -74,45 +78,20 @@ button:disabled{opacity:.45;cursor:default}
 #appHint{margin-top:10px}#appHint a{color:var(--teal)}
 .msg{padding:10px 12px;border-radius:10px;font-size:14px;margin-top:10px}
 .ok{background:var(--teal-bg);color:var(--teal)}.bad{background:var(--err-bg);color:var(--err)}
-.hidden{display:none}
-footer{margin-top:32px;text-align:center}
-nav{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;gap:4px;margin:16px -16px 0;padding:0 16px;border-bottom:1px solid var(--line);overflow-x:auto}
-nav button{flex:1 1 auto;background:transparent;color:var(--muted);border-radius:0;padding:12px 4px 10px;font-size:14px;font-weight:600;border-bottom:2px solid transparent;white-space:nowrap}
-nav button .count{font-weight:500;font-size:11px;margin-left:3px;padding:0 5px;border-radius:99px;background:var(--line);color:var(--fg)}
-nav button[aria-selected="true"]{color:var(--tab);border-bottom-color:var(--tab)}
-nav button[aria-selected="true"] .count{background:var(--tab);color:#fff}
-.tab-teal{--tab:var(--teal)}.tab-amber{--tab:var(--amber)}.tab-neutral{--tab:var(--fg)}
-.panel>h2:first-child{margin-top:20px}
+.hidden{display:none!important}
 button.amber{background:var(--amber);color:#2c1a00}
-.card.amber{border-color:var(--amber)}
 .lead{font-size:14px;color:var(--muted);margin:0 0 4px}
 .actions{display:flex;flex-direction:column;gap:6px;flex:none}
 .actions button{padding:6px 8px;font-size:13px}
 button.ghost.teal{color:var(--teal);border-color:var(--teal)}
 button.ghost.amber{background:transparent;color:var(--amber);border-color:var(--amber)}
 button.ghost.danger{color:var(--err);border-color:var(--err)}
-.danger-head .foldbtn{color:var(--err)}
 .card.danger{border-color:var(--err)}
 .danger-row{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;justify-content:space-between}
 .danger-row .grow{flex:1 1 220px}
 .danger-row+.danger-row{border-top:1px solid var(--line);padding-top:12px}
 .danger-row button{flex:none;width:190px;font-size:14px;padding:9px 12px}
-button.danger{background:var(--err);color:#fff}
-.previews{display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:center}
-.previews canvas{width:100%;max-width:200px;aspect-ratio:1;display:block;margin:0 auto 4px}
-.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}
-.tile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-weight:400;font-size:14px}
-.tile b{font-size:18px}
-.quick{display:flex;gap:10px;margin-top:14px}
-.quick button{flex:1}
-.attn{display:flex;gap:10px;align-items:flex-start;margin-top:20px;padding:10px 12px;border:1px solid var(--amber);border-radius:12px;font-size:14px}
-.attn ul{margin:0;padding-left:18px}
-/* System status: a tile on the overview, the services one below the other in Wartung */
-.tile.wide{grid-column:1/-1}
-.tile.warn{border-color:var(--amber)}
-.tile.fail{border-color:var(--err)}
-.dot.warn{background:var(--amber)}
-.dot.fail{background:var(--err)}
+button.danger:not(.ghost):not(.icon):not(.cc-row){background:var(--err);color:#fff}
 .icons{display:flex;gap:6px;flex:none;align-self:center}
 button.icon{width:30px;height:30px;padding:0;display:grid;place-items:center;background:transparent;border:1px solid var(--line);border-radius:8px;color:var(--muted)}
 button.icon svg,button.badge svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -120,32 +99,20 @@ button.icon:hover,button.icon:focus-visible{color:var(--fg);border-color:var(--f
 button.icon.danger:hover,button.icon.danger:focus-visible{color:var(--err);border-color:var(--err)}
 button.badge.action{border:0;cursor:pointer;display:inline-flex;align-items:center;gap:4px;vertical-align:middle}
 button.badge.action svg{width:12px;height:12px}
-button.wide{width:100%;padding:10px}
 .rules{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0;font-size:14px}
 .rules dt{color:var(--muted)}.rules dd{margin:0}
 code{font-size:12px}
-.foldbtn{background:none;border:0;padding:0;color:inherit;font:inherit;display:inline-flex;align-items:center;gap:6px;cursor:pointer;border-radius:0}
-.foldbtn .chev{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
-.foldbtn[aria-expanded="true"] .chev{transform:rotate(90deg)}
-.foldbtn:hover{color:var(--fg)}
-h2.tools{align-items:center}
-.headtools{display:flex;align-items:center;gap:10px}
-.headtools button.icon{width:26px;height:26px}
-.headtools button.icon[aria-expanded="true"]{color:var(--teal);border-color:var(--teal);background:var(--teal-bg)}
-.queue-settings{margin-bottom:10px}
-.more-row{display:block;width:100%;background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:10px;color:var(--muted);font-size:13px;font-weight:500}
 .choice{display:flex;gap:6px}
 .choice label{flex:1;position:relative;text-align:center;padding:8px 4px;border:1px solid var(--line);border-radius:10px;font-size:14px;cursor:pointer;color:var(--muted)}
 .choice input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
 .choice label:has(input:checked){border-color:var(--teal);color:var(--teal);font-weight:600;background:var(--teal-bg)}
-.arrows{display:flex;flex-direction:column;gap:4px;flex:none}
-.arrows button.icon{width:26px;height:26px}
-.arrows button.icon svg{width:14px;height:14px}
-button.icon.amber:hover,button.icon.amber:focus-visible{color:var(--amber);border-color:var(--amber)}
 .card+.card{margin-top:10px}
 button.icon:disabled{opacity:.3}
-dialog{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:0;width:min(92vw,380px)}
+/* Windows come from the bottom on a phone, in the middle on a bigger screen */
+dialog{background:var(--card);color:var(--fg);border:1px solid var(--line);border-width:1px 0 0;border-radius:20px 20px 0 0;padding:0;width:100%;max-width:480px;max-height:88dvh;margin:auto auto 0;padding-bottom:env(safe-area-inset-bottom)}
 dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h3{margin:0;font-size:18px;line-height:1.3}
+@media (min-width:700px){dialog{width:400px;margin:auto;border-width:1px;border-radius:18px}}
 dialog input{color-scheme:dark}
 .iconpick{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .iconpick button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px;min-height:0;background:transparent;border:1px solid var(--line);border-radius:10px;color:var(--muted);font-size:11px;font-weight:500}
@@ -166,9 +133,6 @@ dialog input{color-scheme:dark}
 .tag:active{border-color:var(--fg)}
 button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px;font-weight:400;text-decoration:underline;cursor:pointer}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:8px 16px;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.3);z-index:5;white-space:nowrap}
-.attn a{color:var(--fg)}
-.attn b{color:var(--amber)}
-h1 .badge{font-size:12px;vertical-align:4px;margin-left:8px}
 .field{display:grid;grid-template-columns:1fr 96px;gap:12px;align-items:center;font-size:14px}
 .field input{text-align:center;padding:9px 8px}
 /* Channels (Patch 78b): the moderator's own feeds and text channels */
@@ -198,11 +162,86 @@ h1 .badge{font-size:12px;vertical-align:4px;margin-left:8px}
 /* Pictures (Patch 93): round thumbnail in queue and history, a tap opens it big */
 button.pic{width:56px;height:56px;min-height:0;padding:0;border-radius:50%;border:1px solid var(--line);background:#000;color:var(--muted);font-size:12px;font-weight:500;overflow:hidden;margin:6px 0;display:block;cursor:pointer}
 button.pic img{width:100%;height:100%;display:block}
-#picDialog{text-align:center;width:min(92vw,340px)}
+#picDialog{text-align:center}
 #picDialog .form{align-items:center}
 #picDialog img{width:min(74vw,260px);height:min(74vw,260px);border-radius:50%;background:#000;display:block}
 button.revoke{background:transparent;color:var(--err);flex:none;min-height:44px}
-.tile.static{cursor:default}
+.ui2 .status{color:var(--teal-fg);font-weight:600}
+.ui2 .status.amber{color:var(--amber)}
+.status a{color:inherit}
+/* Circle: the display with the queue around it, below it the same queue as a list */
+.pager{border-radius:50%;background:#000}
+#view-circle .orb{width:min(100%,310px)}
+.ui2 .orb-line:not(:empty){margin:2px 0 14px}
+#pagerHint{display:none}
+.todo{margin-bottom:12px;border:1px solid #6b4a17;border-radius:14px;background:#241a0a;overflow:hidden}
+.todo div{display:flex;align-items:center;gap:8px;min-height:48px;padding:4px 4px 4px 14px;font-size:14px}
+.todo div+div{border-top:1px solid #6b4a17}
+.todo span{flex:1;min-width:0;overflow-wrap:anywhere}
+.todo button{min-height:44px;padding:0 12px;background:transparent;color:var(--amber);font-size:14px}
+.qrow{display:flex;align-items:center;gap:12px;min-height:58px;padding:6px 2px 6px 14px}
+.qrow+.qrow{border-top:1px solid var(--line)}
+.qrow>b{flex:none;min-width:18px;text-align:center;font-size:16px;color:var(--c,var(--teal-fg))}
+.qrow .meta .badge{margin-left:6px}
+.qrow .text{font-family:"CircleCast Emoji",system-ui,sans-serif;font-size:16px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.qrow button.pic{width:48px;height:48px;margin:2px 0}
+button.dots{flex:none;width:48px;height:48px;padding:0;display:grid;place-items:center;background:transparent;color:var(--soft)}
+button.dots svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:3.2;stroke-linecap:round}
+.golist{margin-top:10px}
+.golist svg{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+/* The window of one message or device: what can be done, one below the other */
+.sheet .form{gap:0;padding:10px 16px 18px}
+.sheet .top{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.sheet .top h3{flex:1;min-width:0;overflow-wrap:anywhere}
+.sheet .big{font:600 18px/1.4 "CircleCast Emoji","JetBrains Mono",ui-monospace,monospace;overflow-wrap:anywhere;white-space:pre-line}
+.sheet .big+.meta,.sheet .pic+.meta{margin:2px 0 14px;font-size:14px}
+.sheet .pair2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.sheet .pair2 button,button.line{min-height:48px;border:1px solid #3a3a37;border-radius:12px;background:transparent;color:var(--fg);font-size:15px}
+button.act{width:100%;min-height:54px;padding:6px 2px;border-top:1px solid var(--line);border-radius:0;background:transparent;color:var(--fg);text-align:left}
+button.act small{display:block;font-size:13px;font-weight:400;color:var(--muted)}
+button.act.amber{background:transparent;color:var(--amber)}
+button.act.red,button.askbad{color:#ff8d88;background:transparent}
+.ask2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+.ask2 button{min-height:48px;border-radius:12px}
+.ask2 .no{background:transparent;border:1px solid #3a3a37;color:var(--fg)}
+#askYes.bad{background:var(--err);color:#fff}
+#askText{white-space:pre-line;font-size:15px;color:var(--soft)}
+/* Segments: one of a few */
+.choice{gap:4px;padding:4px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.choice label{padding:0 4px;min-height:44px;display:flex;align-items:center;justify-content:center;border:0;font-size:15px;font-weight:600}
+.choice label:has(input:checked){color:var(--teal-fg)}
+.choice label.now:has(input:checked){background:#3a2a0c;color:var(--amber)}
+.choice label:has(input:focus-visible){outline:2px solid var(--fg)}
+/* Senden: the display is the stage, at the bottom one line to write in */
+#view-send:not(.hidden){display:flex;flex-direction:column;min-height:calc(100dvh - 210px)}
+.stage{flex:1;display:grid;place-items:center;padding:20px 0 14px}
+.stage canvas{display:block;width:min(76vw,290px);aspect-ratio:1;border-radius:50%;background:#000;box-shadow:0 0 0 1px #3a3a37,0 0 0 9px #161615}
+.stage{position:relative}
+.ghost-text{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:15px;pointer-events:none}
+.later{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:10px}
+.later input{width:auto;min-width:0;height:48px;color-scheme:dark}
+.later button{flex:none;padding:0 12px;font-size:14px}
+.later button[aria-pressed="true"]{border-color:var(--teal);color:var(--teal-fg);background:var(--teal-bg)}
+#sendNote{min-height:42px;margin:0 6px 10px;text-align:center;font-size:15px;color:var(--soft)}
+#sendNote.bad{background:none;color:#ff8d88}
+.sendbar{display:flex;align-items:flex-end;gap:8px}
+.sendbar .emoji-wrap{flex:1;min-width:0}
+.sendbar textarea{display:block;height:48px;max-height:116px;padding:12px 48px 10px 18px;border-radius:24px;font:16px/1.5 "CircleCast Emoji",system-ui,sans-serif}
+.sendbar textarea:focus{outline:none;border-color:var(--teal)}
+.sendbar .emoji-toggle{bottom:5px}
+.sendbar .emoji-pop{top:auto;bottom:calc(100% + 10px)}
+#sendGo{flex:none;width:48px;height:48px;padding:0;display:grid;place-items:center;border-radius:50%;color:#06110d}
+#sendGo.now{background:var(--amber)}
+#sendGo:disabled{background:var(--card);color:var(--muted);opacity:1}
+#sendGo svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+@media (pointer:coarse){.typing .cc-bar{display:none!important}.typing .stage canvas{width:170px}.typing #view-send{min-height:0}.typing .stage{padding:12px 0}}
+.ui2 .toast{bottom:calc(92px + env(safe-area-inset-bottom));width:max-content;max-width:calc(100vw - 28px);white-space:normal;border-radius:14px;background:#2c2c2a;text-align:center}
+.ui2[data-place=other] .toast{bottom:calc(24px + env(safe-area-inset-bottom))}
+.ui2[data-place=send] .toast{bottom:auto;top:calc(12px + env(safe-area-inset-top))}   /* not over the text field */
+.hist .meta{display:flex;justify-content:space-between;gap:10px}
+.hist .to{font-size:13px;color:var(--muted)}
+.hist .to.warn{color:var(--amber)}
+.hist .text{font-family:"CircleCast Emoji",system-ui,sans-serif;font-size:16px;white-space:pre-line}
 </style></head><body><main>
 
 <header>
@@ -212,7 +251,7 @@ button.revoke{background:transparent;color:var(--err);flex:none;min-height:44px}
     <circle cx="31" cy="18" r="2.6" fill="#1d9e75"/><circle cx="24.5" cy="29.3" r="2.6" fill="#1d9e75"/>
     <circle cx="11.5" cy="29.3" r="2.6" fill="#1d9e75"/><circle cx="5" cy="18" r="2.6" fill="#1d9e75"/>
   </svg>
-  <div><h1><span id="circleName">CircleCast</span><span class="badge">Moderator</span></h1><p class="status" id="status">Circle verwalten</p></div>
+  <div><h1 id="circleName">CircleCast</h1><p class="status" id="status">Moderator</p></div>
 </header>
 
 <section id="login" class="hidden">
@@ -226,33 +265,30 @@ button.revoke{background:transparent;color:var(--err);flex:none;min-height:44px}
 </section>
 
 <div id="app" class="hidden">
-  <nav role="tablist">
-    <button role="tab" class="tab-neutral" data-tab="overview">Übersicht</button>
-    <button role="tab" class="tab-teal" data-tab="pager">Pager<span class="count" id="tabPager"></span></button>
-    <button role="tab" class="tab-teal" data-tab="messages">Nachrichten<span class="count" id="tabMessages"></span></button>
-    <button role="tab" class="tab-teal" data-tab="circle">Circle</button>
-  </nav>
-
-  <!-- Overview: the state of the circle at a glance; every card leads to its tab -->
-  <section class="panel" id="panel-overview">
-  <div id="attention"></div>
-  <div class="tiles">
-    <div class="tile wide static" id="ovSystemTile"><span class="meta">Status</span><b id="ovSystem"></b><span class="meta" id="ovSystemSub"></span></div>
-    <button class="tile" data-goto="pager"><span class="meta">Pager</span><b id="ovCircle"></b><span class="meta" id="ovCircleSub"></span></button>
-    <button class="tile" data-goto="messages"><span class="meta">Warteschlange</span><b id="ovQueue"></b><span class="meta" id="ovQueueSub"></span></button>
-    <button class="tile" data-goto="messages" data-scroll="historyHead"><span class="meta">Zuletzt gesendet</span><b id="ovLast"></b><span class="meta" id="ovLastSub"></span></button>
-    <button class="tile" data-goto="messages" data-scroll="queueHead" data-open="queueSettings"><span class="meta">Reihenfolge</span><b id="ovMode"></b><span class="meta" id="ovModeSub"></span></button>
-    <button class="tile" data-goto="messages" data-scroll="queueHead" data-open="queueSettings"><span class="meta">Abstand</span><b id="ovGap"></b><span class="meta">zwischen zwei Nachrichten</span></button>
-    <button class="tile wide" data-goto="circle"><span class="meta">Regeln</span><b id="ovRules"></b><span class="meta" id="ovRulesSub"></span></button>
-  </div>
-  <div class="quick">
-    <button class="amber" data-goto="messages" data-scroll="sendHead">Nachricht an alle</button>
-    <button data-goto="pager" data-scroll="pairHead">Pager hinzufügen</button>
-  </div>
+  <!-- Circle: what the pagers show, the queue around it and as a list -->
+  <section id="view-circle">
+    <div id="todo" class="todo hidden"></div>
+    <canvas class="pager" id="pager" width="480" height="480" aria-label="Was die Pager gerade zeigen" role="img"></canvas>
+    <p id="pagerHint"></p>
+    <div class="card" id="queue"></div>
+    <div class="cc-list golist" id="golist"></div>
   </section>
 
-  <!-- Pager: the devices of the circle and adding new ones -->
-  <section class="panel hidden" id="panel-pager">
+  <!-- Senden: into the queue, right now for 3 minutes, or put aside for later -->
+  <section id="view-send" class="hidden">
+    <div class="choice" role="radiogroup" aria-label="Wann">
+      <label><input type="radio" name="sendMode" value="queue" checked>Einreihen</label>
+      <label class="now"><input type="radio" name="sendMode" value="now">Sofort</label>
+      <label><input type="radio" name="sendMode" value="later">Später</label>
+    </div>
+    <div class="stage"><canvas id="stage" width="580" height="580" role="img" aria-label="Vorschau"></canvas><div class="ghost-text" id="ghost">So sieht es dein Circle</div></div>
+    <div class="later hidden" id="later"><input id="laterAt" type="datetime-local" aria-label="Ab wann"><button class="line" id="laterOpen" aria-pressed="false">Ohne Zeitpunkt</button></div>
+    <p id="sendNote" role="status"></p>
+    <div class="sendbar"><textarea id="broadcastText" placeholder="Nachricht an alle" aria-label="Nachricht an alle" autocomplete="off" rows="1"></textarea><button id="sendGo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4.500L21 12L4 19.500L7 12zM7 12h7"/></svg></button></div>
+  </section>
+
+  <!-- Geräte: the devices of the circle and adding new ones -->
+  <section id="view-devices" class="hidden">
   <h2>Pager <small id="deviceCount"></small></h2>
   <div class="card" id="devices"></div>
 
@@ -294,29 +330,11 @@ button.revoke{background:transparent;color:var(--err);flex:none;min-height:44px}
   </div></div>
   </section>
 
-  <!-- Messages: send to everyone, the queue, the history -->
-  <section class="panel hidden" id="panel-messages">
-  <h2 id="sendHead">Nachricht an alle</h2>
+  <!-- Behind the gear: the shell lists them, one is shown at a time -->
+  <section id="parts" class="hidden">
+  <div data-part="rules">
+  <h2>Reihenfolge und Abstand</h2>
   <div class="card"><div class="form">
-    <textarea id="broadcastText" placeholder="Nachricht an alle Pager" autocomplete="off"></textarea>
-    <div class="hint"><span>Enter = neue Zeile</span><span id="broadcastCount">0/75</span></div>
-    <div class="previews">
-      <div><canvas id="previewInstant" width="480" height="480"></canvas><span class="meta">Sofort</span></div>
-      <div><canvas id="previewQueue" width="480" height="480"></canvas><span class="meta">Warteschlange</span></div>
-    </div>
-    <div id="previewError" class="msg bad hidden"></div>
-    <button class="amber" id="instant">Sofort anzeigen (3 Min.)</button>
-    <p class="lead">Erscheint jetzt auf allen Pagern, die online sind, und verschwindet nach 3 Minuten. Die aktuelle Nachricht bleibt danach erhalten.</p>
-    <button id="broadcast">In die Warteschlange</button>
-    <p class="lead">Wird wie jede Nachricht eingereiht, mit Abstand und Nachtruhe, und bleibt bis zur nächsten stehen.</p>
-    <button class="ghost wide" id="broadcastPark">Für später vormerken …</button>
-    <p class="lead">Erscheint ab einem Zeitpunkt, z. B. für einen Geburtstagsgruß, und kommt dann als Nächste dran.</p>
-    <div id="broadcastMsg" class="msg hidden"></div>
-  </div></div>
-
-  <h2 id="queueHead" class="tools"><button class="foldbtn" data-fold="queue" aria-expanded="false"><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>Warteschlange</button><span class="headtools"><small id="queueInfo"></small><button class="icon" id="queueGear" title="Reihenfolge und Abstand" aria-label="Reihenfolge und Abstand" aria-expanded="false"></button></span></h2>
-  <div class="foldbody" data-fold-body="queue">
-  <div class="card queue-settings" data-fold-body="queueSettings"><div class="form">
     <div class="meta">Reihenfolge</div>
     <div class="choice" role="radiogroup" aria-label="Reihenfolge">
       <label><input type="radio" name="queueMode" value="order">Fest</label>
@@ -332,20 +350,6 @@ button.revoke{background:transparent;color:var(--err);flex:none;min-height:44px}
     </div>
     <p class="lead" id="queueModeHint"></p>
   </div></div>
-  <div class="card" id="queue"></div>
-  </div>
-
-  <div id="parkedBox" class="hidden">
-  <h2>Vorgemerkt <small id="parkedInfo"></small></h2>
-  <div class="card" id="parked"></div>
-  </div>
-
-  <h2 id="historyHead"><button class="foldbtn" data-fold="history" aria-expanded="false"><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>Verlauf</button><small id="historyHint">zuletzt gesendet</small></h2>
-  <div class="card" id="history"></div>
-  </section>
-
-  <!-- Circle: rules, app switch, danger zone, sign-out -->
-  <section class="panel hidden" id="panel-circle">
   <h2 id="rulesHead">Regeln des Circles <small id="rulesInfo"></small></h2>
   <div class="card"><div class="form">
     <label class="field"><span>Tageslimit pro Pager</span><input id="ruleMaxPerDay" type="number" inputmode="numeric" min="1" max="50"></label>
@@ -354,10 +358,16 @@ button.revoke{background:transparent;color:var(--err);flex:none;min-height:44px}
     <button id="saveRules" disabled>Regeln speichern</button>
     <div id="rulesMsg" class="msg hidden"></div>
     <dl class="rules" id="rules"></dl>
-    <div class="meta">Reihenfolge und Abstand stellst du im Tab Nachrichten ein. Nachtruhe und Aufbewahrung gelten für alle Circles, die legt der Betreiber fest. Ob eine Nachricht aufs Display passt, prüft CircleCast immer zusätzlich.</div>
+    <div class="meta">Nachtruhe und Aufbewahrung gelten für alle Circles, die legt der Betreiber fest. Ob eine Nachricht aufs Display passt, prüft CircleCast immer zusätzlich.</div>
   </div></div>
 
+  </div>
+
+  <div data-part="parked"><h2>Vorgemerkt</h2><div class="card" id="parked"></div></div>
+  <div data-part="history"><h2>Verlauf</h2><div class="card hist" id="history"></div></div>
+
   <!-- Countdown in the standby (Patch 74): label and date for every pager of the circle -->
+  <div data-part="countdown">
   <h2>Countdown <small id="cdState"></small></h2>
   <div class="card"><div class="form">
     <label class="field"><span>Bezeichnung</span><input id="cdLabel" autocomplete="off" placeholder="z. B. Silvester"></label>
@@ -367,30 +377,26 @@ button.revoke{background:transparent;color:var(--err);flex:none;min-height:44px}
     <div class="meta">Erscheint in der Nachtruhe auf jedem Pager eures Circles, der auf seiner Sende-Seite „Countdown“ einschaltet (ab Firmware v0.7.0), und in der App. Nach dem Datum blendet er sich von selbst aus.</div>
   </div></div>
 
+  </div>
+
   <!-- Channels (Patch 76/78b): the circle's own, run here once the operator allows them -->
-  <div id="channelsBox" class="hidden">
+  <div id="channelsBox" class="hidden" data-part="channels">
   <h2>Kanäle <small id="channelsInfo"></small></h2>
   <div class="card" id="channels"></div>
   <div class="card hidden" id="newChannelBox"><div class="form" id="newChannelForm"></div></div>
   <button class="ghost newch" id="newChannel">+ Kanal anlegen</button>
   </div>
 
-  <h2>App und Home Assistant</h2>
-  <div class="card"><div class="row">
-    <div class="grow"><div class="title">Beitreten ohne Pager erlauben</div>
-      <div class="meta" id="appsText"></div></div>
-    <input type="checkbox" class="switch" id="appsAllowed" aria-label="App und Home Assistant erlauben">
-  </div></div>
 
   <!-- Guest send links (Patch 73): the operator creates them, moderator and operator revoke -->
-  <div id="guestsBox">
+  <div id="guestsBox" data-part="guests">
   <h2>Gäste-Links <small id="guestInfo"></small></h2>
   <div class="card" id="guests"></div>
   </div>
 
-  <!-- Gefahrenzone: only this circle (POST /api/mod/reset), folded like the rest -->
-  <h2 class="danger-head"><button class="foldbtn" data-fold="danger" aria-expanded="false"><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>Gefahrenzone</button></h2>
-  <div class="foldbody" data-fold-body="danger"><div class="card danger"><div class="form">
+
+  <!-- Gefahrenzone: only this circle (POST /api/mod/reset) -->
+  <div data-part="danger"><h2>Gefahrenzone</h2><div class="card danger"><div class="form">
     <div class="danger-row">
       <div class="grow"><div class="title">Alle Geräte entfernen</div>
         <div class="meta">Alle Pager, Apps und Home Assistant verlassen diesen Circle. Online-Pager setzen sich selbst zurück: Sie behalten ihr WLAN und zeigen den Setup-QR-Code für eine neue PIN. Pager, die gerade offline sind, danach am Pager zurücksetzen (BOOT 8 s). Offene PINs werden gelöscht, der Verlauf bleibt.</div></div>
@@ -403,16 +409,20 @@ button.revoke{background:transparent;color:var(--err);flex:none;min-height:44px}
     </div>
     <div id="resetResult" class="msg hidden"></div>
   </div></div></div>
-
-  <h2>Sitzung</h2>
-  <div class="card"><div class="form">
-    <div class="meta">Der Moderator-Link bleibt in diesem Browser gespeichert, bis du dich abmeldest. Holt der Betreiber einen neuen Link, gilt der alte nicht mehr.</div>
-    <button class="ghost wide" id="logout">Abmelden</button>
-  </div></div>
   </section>
 </div>
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
+<!-- What can be done with one message; filled by openMessage() -->
+<dialog id="msgDialog" class="sheet"><form method="dialog" class="form" id="msgBody"></form></dialog>
+<!-- Our own question instead of the browser's; ask() -->
+<dialog id="askDialog">
+  <form method="dialog" class="form">
+    <h3 id="askTitle"></h3>
+    <div id="askText"></div>
+    <div class="ask2"><button class="no" value="">Abbrechen</button><button id="askYes" value="yes"></button></div>
+  </form>
+</dialog>
 <!-- Nickname and icon of a device (Patch 81): only for this list -->
 <dialog id="labelDialog">
   <form method="dialog" class="form">
@@ -465,17 +475,7 @@ let pinTimer = null;
 function readKey() { try { return localStorage.getItem(KEY_STORE); } catch { return null; } }
 function writeKey(k) { try { k ? localStorage.setItem(KEY_STORE, k) : localStorage.removeItem(KEY_STORE); } catch {} }
 
-const TZ = 'Europe/Berlin';
-const fmtTime = (iso) => new Date(iso).toLocaleTimeString('de-DE', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
-const dayKey = (d) => d.toLocaleDateString('de-DE', { timeZone: TZ });
-function when(iso) {
-  if (!iso) return '';
-  const d = new Date(iso), now = new Date();
-  const yesterday = new Date(now.getTime() - 86400000);
-  if (dayKey(d) === dayKey(now)) return 'heute ' + fmtTime(iso);
-  if (dayKey(d) === dayKey(yesterday)) return 'gestern ' + fmtTime(iso);
-  return d.toLocaleDateString('de-DE', { timeZone: TZ, day: 'numeric', month: 'numeric' }) + ' ' + fmtTime(iso);
-}
+const { when, nameOf } = ModView;
 const chars = (s) => CircleLayout.length(CircleLayout.normalize(s));
 
 function el(tag, cls, text) {
@@ -485,6 +485,19 @@ function el(tag, cls, text) {
   return e;
 }
 function show(id, on) { $(id).classList.toggle('hidden', !on); }
+// A question in our own window; true when confirmed. bad: red, something gets lost
+function ask({ title, text = '', yes, bad = false }) {
+  const d = $('askDialog');
+  $('askTitle').textContent = title;
+  $('askText').textContent = text;
+  $('askYes').textContent = yes;
+  $('askYes').classList.toggle('bad', bad);
+  d.returnValue = '';
+  d.showModal();
+  return new Promise((done) => { d.onclose = () => done(d.returnValue === 'yes'); });
+}
+// A tap beside a window closes it
+document.querySelectorAll('dialog').forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) d.close(''); }));
 function message(id, text, ok) {
   const m = $(id);
   m.textContent = text;
@@ -507,45 +520,13 @@ async function api(action, options = {}) {
 }
 
 // ---------- Rendering ----------
-// Device IDs in monospace, the admin's own messages (CircleCast) as normal text
-const senderClass = (m) => (m.admin || m.from === 'admin' || m.source === 'guest' ? 'title' : 'title id');
 const guestBadge = (m, title) => { if (m.source === 'guest') title.append(el('span', 'badge neutral', 'Gast')); };
-// ---------- Folding sections (state kept in this browser) ----------
-// Closed by default. The history is never empty when closed: it shows the newest HISTORY_SHORT.
-const FOLD_STORE = 'circlecast-folds';
-const HISTORY_SHORT = 5;
-function foldState() { try { return JSON.parse(localStorage.getItem(FOLD_STORE) || '{}'); } catch { return {}; } }
-function foldOpen(name) { return foldState()[name] === true; }
-function setFold(name, open) {
-  const st = foldState();
-  st[name] = open;
-  try { localStorage.setItem(FOLD_STORE, JSON.stringify(st)); } catch {}
-  applyFolds();
-  if (data) renderHistory();   // the history shows 5 or all
-}
-function applyFolds() {
-  for (const b of document.querySelectorAll('.foldbtn')) b.setAttribute('aria-expanded', String(foldOpen(b.dataset.fold)));
-  for (const body of document.querySelectorAll('[data-fold-body]')) body.classList.toggle('hidden', !foldOpen(body.dataset.foldBody));
-  applyGear();
-}
-document.querySelectorAll('.foldbtn').forEach((b) => b.addEventListener('click', () => setFold(b.dataset.fold, !foldOpen(b.dataset.fold))));
-// Queue settings (order and gap) stay hidden behind the gear until needed
-function applyGear() {
-  $('queueGear').setAttribute('aria-expanded', String(foldOpen('queue') && foldOpen('queueSettings')));
-}
-$('queueGear').addEventListener('click', () => {
-  const open = foldOpen('queue') && foldOpen('queueSettings');
-  if (!foldOpen('queue')) setFold('queue', true);
-  setFold('queueSettings', !open);
-});
-applyFolds();
-
 let toastTimer = null;
 function toast(text) {
   $('toast').textContent = text;
   show('toast', true);
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => show('toast', false), 2000);
+  toastTimer = setTimeout(() => show('toast', false), 3000);
 }
 
 // Small square icon buttons (24x24 grid, stroked like the logo)
@@ -567,11 +548,13 @@ const ICONS = {
   pager: ['M12 3.5a8.5 8.5 0 1 0 .01 0z', 'M12 9a3 3 0 1 0 .01 0z'],   // round pager
   edit: ['M4 20h4L19 9l-4-4L4 16z', 'M13.5 6.5l4 4'],          // pencil: nickname and icon
   chevron: ['M6 9l6 6 6-6'],
+  next: ['M9 5l7 7-7 7'],
+  dots: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
+  close: ['M6 6l12 12M18 6L6 18'],
   ha: ['M4 11l8-7 8 7', 'M6 9.5V20h12V9.5', 'M10 20v-5h4v5'],   // house: Home Assistant
   app: ['M7 3h10v18H7z', 'M11 18h2'],                          // phone: the CircleCast app
 };
 const KIND_LABELS = { app: 'App', ha: 'Home Assistant' };
-$('queueGear').append(svgIcon('gear'));
 function svgIcon(name) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
@@ -674,10 +657,10 @@ function renderWriters() {
   $('readers').textContent = !readers ? '' : (writers.length ? 'Dazu ' : 'Hier ') + (readers === 1 ? 'liest 1 Gerät nur mit.' : 'lesen ' + readers + ' Geräte nur mit.');
 }
 async function revokeWriter(d, button) {
-  if (!confirm((d.nickname || d.deviceId) + ' nicht mehr mitschreiben lassen?\n\nWartende Nachrichten von diesem Gerät werden gelöscht. Es liest weiter mit. Wieder erlauben kann es nur der Betreiber.')) return;
+  if (!(await ask({ title: (d.nickname || d.deviceId) + ' nicht mehr mitschreiben lassen?', yes: 'Entziehen', bad: true, text: 'Wartende Nachrichten von diesem Gerät werden gelöscht. Es liest weiter mit. Wieder erlauben kann es nur der Betreiber.' }))) return;
   button.disabled = true;
   const { res, body } = await api('writer-revoke', { body: JSON.stringify({ deviceId: d.deviceId }) });
-  if (!res.ok) alert(body.error || 'Entziehen fehlgeschlagen.');
+  if (!res.ok) toast(body.error || 'Entziehen fehlgeschlagen');
   else toast('Schreibt nicht mehr mit' + (body.cancelled ? ', ' + body.cancelled + ' wartende Nachricht(en) gelöscht' : ''));
   load();
 }
@@ -714,18 +697,10 @@ function openLabelDialog(d) {
     return b;
   }));
   paint();
-  // The operator page also edits which circles a pager reads along in (Patch 82)
-  const extra = typeof listenEditor === 'function' ? listenEditor(d) : null;
-  if (extra) $('labelListen').replaceChildren(...extra.parts);
   dialog.onclose = async () => {
     if (dialog.returnValue !== 'save') return;
     const { res, body } = await saveLabel(d, { nickname: $('labelName').value, icon });
-    let error = res.ok ? null : body.error || 'Speichern fehlgeschlagen';
-    if (!error && extra && extra.changed()) {
-      const saved = await api('device-update', { deviceId: d.deviceId, listen: extra.value() });
-      if (!saved.res.ok) error = saved.body.error || 'Mitlesen nicht gespeichert';
-    }
-    toast(error || 'Gespeichert');
+    toast(res.ok ? 'Gespeichert' : body.error || 'Speichern fehlgeschlagen');
     load();
   };
   dialog.returnValue = '';
@@ -734,72 +709,149 @@ function openLabelDialog(d) {
 }
 const saveLabel = (d, patch) => api('device-label', { body: JSON.stringify({ deviceId: d.deviceId, ...patch }) });
 
-// ---------- Status ----------
-// The moderator only sees whether CircleCast runs; the details are the operator's
 const ownDevices = () => data.devices;
-function renderSystem() {
-  const status = data.health && data.health.status;
-  $('ovSystem').textContent = { ok: 'CircleCast läuft', degraded: 'Eingeschränkt', fail: 'Störung' }[status] || '–';
-  $('ovSystemSub').textContent = status === 'ok' ? 'alles in Ordnung' : status ? 'der Betreiber kümmert sich' : 'Status nicht verfügbar';
-  $('ovSystemTile').className = 'tile wide static' + ({ degraded: ' warn', fail: ' fail' }[status] || '');
-  return status && status !== 'ok' ? [['CircleCast läuft gerade nicht rund', null]] : [];
+
+// ---------- Circle ----------
+const orbits = Orbits.create({ canvas: $('pager'), hint: $('pagerHint') });
+let shownPicture = null;   // { rowKey, img }: the picture on the display
+async function drawDisplay() {
+  const canvas = $('pager');
+  const { kind, message: m } = ModView.onDisplay(data);
+  canvas.setAttribute('aria-label', { standby: 'Die Pager zeigen die Nachtruhe', logo: 'Die Pager zeigen das Logo' }[kind] || 'Auf den Pagern: ' + (m.image ? 'ein Bild' : m.text));
+  if (kind === 'standby') { PagerDisplay.drawStandby(canvas); return; }
+  if (kind === 'logo') { PagerDisplay.drawLogo(PagerDisplay.blank(canvas), 120, 120, 200); return; }
+  if (!m.image) { CircleLayout.render(canvas, { text: m.text, kind: kind === 'announce' ? 'announce' : 'message' }); return; }
+  if (!shownPicture || shownPicture.rowKey !== m.rowKey) {
+    shownPicture = { rowKey: m.rowKey, img: null };
+    const mine = shownPicture;
+    PagerDisplay.blank(canvas);
+    try {
+      const img = new Image();
+      img.src = await pictureUrl(m.rowKey);
+      await img.decode();
+      mine.img = img;
+    } catch { if (shownPicture === mine) shownPicture = null; return; }   // the next refresh tries again
+    if (shownPicture === mine) drawDisplay();
+    return;
+  }
+  if (!shownPicture.img) return;
+  const ctx = PagerDisplay.blank(canvas);
+  ctx.save();
+  ctx.beginPath(); ctx.arc(120, 120, 120, 0, Math.PI * 2); ctx.clip();
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(shownPicture.img, 0, 0, 240, 240);
+  ctx.restore();
 }
 
-// ---------- Overview ----------
-function renderOverview() {
-  const r = data.rules;
-  const own = ownDevices();
-  const online = own.filter((d) => d.connected).length;
-  $('ovCircle').textContent = own.length ? online + ' von ' + own.length + ' online' : 'keine Pager';
-  const offline = own.filter((d) => d.connected === false).map((d) => d.deviceId);
-  $('ovCircleSub').textContent = offline.length ? 'offline: ' + offline.join(', ') : own.length ? 'alle erreichbar' : 'Pager hinzufügen';
+function dotsButton(label, onClick) {
+  const b = el('button', 'dots');
+  b.setAttribute('aria-label', label);
+  b.append(svgIcon('dots'));
+  b.addEventListener('click', onClick);
+  return b;
+}
+// "Lena", "CircleCast" (written on this page) or the guest's name
+const senderOf = (m) => (m.from === 'admin' || m.admin || m.source !== 'member' ? m.sender : nameOf(data, m.sender));
 
-  const parkedN = (data.parked || []).length;
-  $('ovQueue').textContent = data.queue.length ? data.queue.length + ' wartend' : 'leer';
-  const MODE_NAMES = { order: 'in Reihenfolge der Liste', fair: 'alle abwechselnd', random: 'ausgelost, ältere zuerst' };
-  $('ovQueueSub').textContent = (data.queue.length
-    ? (data.queueSettings.mode === 'random' ? 'nächste frühestens ' : 'nächste ') + when(data.queue[0].eta) + (data.quietNow ? ' · Nachtruhe' : '')
-    : data.quietNow ? 'Nachtruhe bis ' + r.quietUntil + ' Uhr' : 'nächste ginge sofort raus')
-    + (parkedN ? ' · ' + parkedN + ' vorgemerkt' : '');
-  $('ovMode').textContent = { order: 'Fest', fair: 'Reihum', random: 'Zufall' }[data.queueSettings.mode];
-  $('ovModeSub').textContent = MODE_NAMES[data.queueSettings.mode];
-  $('ovGap').textContent = data.queueSettings.gap + ' Min.';
-
-  const last = data.history[0];
-  $('ovLast').textContent = last ? last.sender : '–';
-  $('ovLast').className = last && !last.admin ? 'id' : '';   // device ID in monospace
-  $('ovLastSub').textContent = last ? when(last.sentAt) : 'in den letzten ' + r.retentionDays + ' Tagen nichts';
-
-  $('ovRules').textContent = r.maxPerDay + ' pro Tag · max. ' + r.maxLength + ' Zeichen';
-  $('ovRulesSub').textContent = 'höchstens ' + r.maxWaiting + ' wartend pro Pager' + (data.appsAllowed ? ' · App und Home Assistant erlaubt' : '');
-
-  // Things that need the admin, each with the tab to fix it (null: nothing to click)
-  const items = renderSystem();
-  for (const d of ownDevices()) {
-    if (d.enabled === false) items.push([d.deviceId + ' ist gesperrt, bitte dem Betreiber Bescheid geben', null]);
-    if (d.sentToday >= r.maxPerDay) items.push([d.deviceId + ' hat das Tageslimit erreicht', 'pager']);
-  }
-  const box = $('attention');
-  box.replaceChildren();
-  if (!items.length) return;
-  const card = el('div', 'attn');
-  const list = el('ul');
-  for (const [text, tab] of items) {
-    const li = el('li');
-    if (!tab) {
-      li.textContent = text;
-      list.append(li);
-      continue;
+function renderCircle() {
+  const items = ModView.attention(data);
+  show('todo', items.length > 0);
+  $('todo').replaceChildren(...items.map((it) => {
+    const row = el('div');
+    row.append(el('span', null, it.text));
+    if (it.deviceId) {
+      const b = el('button', null, 'Freigeben');
+      b.setAttribute('aria-label', nameOf(data, it.deviceId) + ' heute weiter schreiben lassen');
+      b.addEventListener('click', () => resetLimit(it, b));
+      row.append(b);
     }
-    const link = el('a', null, text);
-    link.href = '#' + tab;
-    link.addEventListener('click', (e) => { e.preventDefault(); selectTab(tab); });
-    li.append(link);
-    list.append(li);
+    return row;
+  }));
+  drawDisplay();
+  orbits.showQueue({ name: data.circle.name, color: data.circle.color, line: ModView.line(data), messages: ModView.dots(data) });
+
+  const chance = data.queueSettings.mode === 'random';
+  show('queue', data.queue.length > 0);
+  $('queue').style.setProperty('--c', data.circle.color || 'var(--teal-fg)');
+  $('queue').replaceChildren(...data.queue.map((m, i) => {
+    const row = el('div', 'qrow');
+    const main = el('div', 'grow');
+    const meta = el('div', 'meta', [senderOf(m), ModView.timeOf(data, i)].filter(Boolean).join(' · '));
+    guestBadge(m, meta);
+    main.append(content(m), meta);
+    row.append(el('b', null, chance ? '?' : String(i + 1)), main, dotsButton('Optionen für die Nachricht von ' + senderOf(m), () => openMessage(m.rowKey)));
+    return row;
+  }));
+
+  const line = (part, label, value) => {
+    const b = el('button', 'cc-row');
+    b.append(el('b', null, label), el('small', null, value), svgIcon('next'));
+    b.addEventListener('click', () => go(part));
+    return b;
+  };
+  const parked = (data.parked || []).length;
+  $('golist').replaceChildren(...(parked ? [line('parked', 'Vorgemerkt', String(parked))] : []), line('history', 'Verlauf', 'letzte ' + data.rules.retentionDays + ' Tage'));
+}
+
+// ---------- One message ----------
+let openKey = null;   // rowKey of the message whose window is open
+function openMessage(rowKey) {
+  openKey = rowKey;
+  renderMessage();
+  if (!$('msgDialog').open) $('msgDialog').showModal();
+}
+$('msgDialog').addEventListener('close', () => { openKey = null; });
+// A line of the window; run() gets the button. again: the first tap only asks
+function action(label, { sub, cls, again, run }) {
+  const b = el('button', 'act' + (cls ? ' ' + cls : ''), label);
+  b.type = 'button';
+  if (sub) b.append(el('small', null, sub));
+  let sure = !again;
+  b.addEventListener('click', () => { if (sure) return run(b); sure = true; b.textContent = again; });
+  return b;
+}
+function sheetTop(dialog, title) {
+  const top = el('div', 'top');
+  const close = el('button', 'dots');
+  close.type = 'button';
+  close.setAttribute('aria-label', 'Schließen');
+  close.append(svgIcon('close'));
+  close.lastChild.style.strokeWidth = 2;
+  close.addEventListener('click', () => dialog.close());
+  top.append(el('h3', null, title), close);
+  return top;
+}
+function renderMessage() {
+  const dialog = $('msgDialog');
+  const i = data.queue.findIndex((x) => x.rowKey === openKey);
+  const parked = i < 0;
+  const m = parked ? (data.parked || []).find((x) => x.rowKey === openKey) : data.queue[i];
+  if (!m) { if (dialog.open) dialog.close(); return; }   // it went out meanwhile
+  const mode = data.queueSettings.mode;
+  const done = (promise) => { dialog.close(); return promise; };
+  const parts = [
+    sheetTop(dialog, parked ? 'Vorgemerkt' : mode === 'random' ? 'Wird ausgelost' : i === 0 ? 'Als Nächste dran' : 'Platz ' + (i + 1) + ' von ' + data.queue.length),
+    m.image ? content(m) : el('div', 'big', m.text),
+    el('div', 'meta', 'von ' + senderOf(m) + ' · ' + (parked ? (m.parkedUntil ? 'erscheint ab ' + when(m.parkedUntil) : 'ohne Zeitpunkt') : ModView.timeOf(data, i) || 'geschrieben ' + when(m.createdAt))),
+  ];
+  if (!parked && mode === 'order' && data.queue.length > 1) {   // only where the list order is the send order
+    const two = el('div', 'pair2');
+    const step = (label, direction, off) => {
+      const b = el('button', null, label);
+      b.type = 'button';
+      b.disabled = off;
+      b.addEventListener('click', () => { two.querySelectorAll('button').forEach((x) => { x.disabled = true; }); move(m, direction); });
+      return b;
+    };
+    two.append(step('Nach vorn', 'up', i === 0), step('Nach hinten', 'down', i === data.queue.length - 1));
+    parts.push(two);
   }
-  card.append(el('b', null, 'Zu tun'), list);
-  card.style.flexDirection = 'column';
-  box.append(card);
+  if (parked) parts.push(action('Freigeben', { sub: 'Kommt als Nächste dran', run: () => done(unpark(m)) }));
+  parts.push(action('Jetzt zeigen', { cls: 'amber', sub: 'Überspringt die Warteschlange und die Nachtruhe', again: 'Wirklich jetzt allen zeigen?', run: () => done(sendNow(m)) }));
+  // Only messages from this page can be put aside: what friends write is never held back
+  if (!parked && m.from === 'admin') parts.push(action('Für später vormerken', { run: () => done(park(m)) }));
+  parts.push(action('Löschen', { cls: 'red', again: 'Wirklich löschen?', run: () => done(cancel(m)) }));
+  $('msgBody').replaceChildren(...parts);
 }
 
 // Rules: the three numbers can be changed (POST /api/mod/circle-save), the rest is only shown
@@ -818,16 +870,12 @@ function renderRules() {
   rulesShown = values;
   updateRulesButton();
   const rows = [
-    ['Abstand', data.queueSettings.gap + ' Min. zwischen zwei Nachrichten'],
-    ['Reihenfolge', { order: 'fest', fair: 'reihum', random: 'Zufall mit Garantie nach ' + data.queueOptions.guaranteeHours + ' h' }[data.queueSettings.mode]],
     ['Nachtruhe', r.quietFrom === r.quietUntil ? 'aus' : r.quietFrom + '–' + r.quietUntil + ' Uhr'],
     ['Aufbewahrung', r.retentionDays + ' Tage'],
   ];
   $('rulesInfo').textContent = r.maxPerDay + ' pro Tag · ' + data.queueSettings.gap + ' Min. · max. ' + r.maxLength + ' Zeichen';
   $('rules').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', null, k), el('dd', null, v)]));
 
-  $('appsAllowed').checked = !!data.appsAllowed;
-  $('appsText').textContent = 'Dann gilt die PIN aus „Pager hinzufügen“ auch für die CircleCast-App und Home Assistant. Wer schon drin ist, bleibt drin, wenn du es wieder ausschaltest.';
 }
 
 async function saveRules() {
@@ -974,7 +1022,7 @@ function renderChannels() {
       n.disabled = true;
       const { res, body } = await api('channel-set', { body: JSON.stringify({ channelId: c.id, perDay: Number(n.value) }) });
       n.disabled = false;
-      if (!res.ok) alert(body.error || 'Speichern fehlgeschlagen.');
+      if (!res.ok) toast(body.error || 'Speichern fehlgeschlagen');
       else toast(body.warning || (Number(n.value) ? Number(n.value) + ' pro Tag' : c.name + ' aus'));
       n.blur();
       load();
@@ -993,7 +1041,7 @@ function renderChannels() {
     });
     const del = el('button', 'ghost danger', 'Löschen');
     del.addEventListener('click', async () => {
-      if (!confirm('„' + c.name + '“ löschen? Gesendete Nachrichten bleiben im Verlauf, bis sie ablaufen.')) return;
+      if (!(await ask({ title: '„' + c.name + '“ löschen?', yes: 'Löschen', bad: true, text: 'Gesendete Nachrichten bleiben im Verlauf, bis sie ablaufen.' }))) return;
       del.disabled = true;
       const { res, body } = await api('channel-delete', { body: JSON.stringify({ channelId: c.id }) });
       toast(res.ok ? 'Kanal gelöscht' : body.error || 'Löschen fehlgeschlagen');
@@ -1091,17 +1139,16 @@ async function saveCountdown(label, date) {
   load();
 }
 
-async function saveApps() {
-  const on = $('appsAllowed').checked;
-  $('appsAllowed').disabled = true;
+async function saveApps(on) {
   const { res, body } = await api('circle-save', { body: JSON.stringify({ appsAllowed: on }) });
-  toast(res.ok ? (on ? 'App und Home Assistant erlaubt' : 'Nur noch Pager können beitreten') : body.error || 'Speichern fehlgeschlagen');
+  if (res.ok) data.appsAllowed = on;   // the switch is drawn again right away
+  toast(res.ok ? (on ? 'Die PIN gilt jetzt auch für App und Home Assistant' : 'Nur noch Pager können beitreten') : body.error || 'Speichern fehlgeschlagen');
   load();
 }
 
 const QUEUE_HINTS = {
-  order: 'Nachrichten gehen in der Reihenfolge der Liste raus. Mit den Pfeilen änderst du sie, neue kommen ans Ende.',
-  fair: 'Alle sind reihum dran: Wer am längsten keine Nachricht mehr hatte, ist als Nächstes dran. Die Liste zeigt die erwartete Reihenfolge.',
+  order: 'Nachrichten gehen in der Reihenfolge der Liste raus. Über die drei Punkte änderst du sie, neue kommen ans Ende.',
+  fair: 'Wer am längsten nicht dran war, ist als Nächstes dran. Die Liste zeigt die erwartete Reihenfolge.',
   random: 'Die nächste Nachricht wird ausgelost, ältere sind wahrscheinlicher. Spätestens nach {h} Stunden ist jede dran.',
 };
 
@@ -1142,120 +1189,47 @@ function content(m) {
   const b = el('button', 'pic', 'Bild');
   b.type = 'button';
   b.dataset.row = m.rowKey;
-  b.setAttribute('aria-label', 'Bild von ' + m.sender + ' groß ansehen');
+  b.setAttribute('aria-label', 'Bild von ' + senderOf(m) + ' groß ansehen');
   b.addEventListener('click', () => openPicture(m));
   picSeen.observe(b);
   return b;
 }
 async function openPicture(m) {
   try { $('picImg').src = await pictureUrl(m.rowKey); } catch (err) { toast(err.message); return; }
-  $('picSender').textContent = m.sender;
+  $('picSender').textContent = senderOf(m);
   $('picMeta').textContent = m.sentAt ? 'gesendet ' + when(m.sentAt) : 'wartet, eingegangen ' + when(m.createdAt);
   $('picDialog').showModal();
 }
-const quoted = (m) => (m.image ? 'Bild' : '„' + m.text + '“');
 
-function renderQueue() {
-  const box = $('queue');
-  box.replaceChildren();
-  const mode = data.queueSettings.mode;
-  // Summary in the header, so a closed section still says what's going on
-  const summary = [data.queue.length ? data.queue.length + ' wartend' : 'leer',
-    { order: 'Fest', fair: 'Reihum', random: 'Zufall' }[mode], data.queueSettings.gap + ' Min.'];
-  if (data.quietNow) summary.push('Nachtruhe bis ' + data.rules.quietUntil + ' Uhr');
-  $('queueInfo').textContent = summary.join(' · ');
-  if (!data.queue.length) {
-    const next = data.nextSlot ? new Date(data.nextSlot) : null;
-    const free = !next || next < new Date() ? 'Die nächste Nachricht geht sofort raus.' : 'Nächster freier Platz ' + when(next.toISOString()) + '.';
-    box.append(el('div', 'empty', 'Keine wartenden Nachrichten. ' + free));
-  }
-  data.queue.forEach((m, i) => {
-    const row = el('div', 'row');
-    if (mode === 'order') {   // arrows only where the list order is the send order
-      const arrows = el('div', 'arrows');
-      const up = iconButton('up', 'Nach oben', '', (b) => move(m, 'up', b));
-      const down = iconButton('down', 'Nach unten', '', (b) => move(m, 'down', b));
-      up.disabled = i === 0;
-      down.disabled = i === data.queue.length - 1;
-      arrows.append(up, down);
-      row.append(arrows);
-    }
-    const main = el('div', 'grow');
-    const title = el('div', senderClass(m), (mode === 'random' ? '' : (i + 1) + '. ') + m.sender);
-    if (m.from === 'admin') title.append(el('span', 'badge neutral', 'Verwaltung'));   // "Durchsage" is only the 3-minute kind
-    guestBadge(m, title);
-    const time = mode === 'random'
-      ? (i === 0 && data.queue.length ? 'Zufall · nächste frühestens ' + when(m.eta) : 'Zufall')
-      : 'erscheint ' + when(m.eta);
-    main.append(title, content(m), el('div', 'meta', time + ' · eingegangen ' + when(m.createdAt)));
-    const icons = el('div', 'icons');
-    // Only the admin's own messages can be parked: what friends write is never held back
-    if (m.from === 'admin') icons.append(iconButton('park', 'Vormerken', '', (b) => park(m, b)));
-    icons.append(
-      iconButton('sendNow', 'Jetzt senden', 'amber', (b) => sendNow(m, b)),
-      iconButton('remove', 'Löschen', 'danger', (b) => cancel(m, b)),
-    );
-    row.append(main, icons);
-    box.append(row);
-  });
-
+function renderParked() {
   const parked = data.parked || [];
-  show('parkedBox', parked.length > 0);
-  $('parkedInfo').textContent = parked.length ? parked.length + (parked.length === 1 ? ' Nachricht' : ' Nachrichten') : '';
-  const pbox = $('parked');
-  pbox.replaceChildren();
-  for (const m of parked) {
-    const row = el('div', 'row');
+  $('parked').replaceChildren(...(parked.length ? parked.map((m) => {
+    const row = el('div', 'qrow');
     const main = el('div', 'grow');
-    const title = el('div', senderClass(m), m.sender);   // no Admin badge: only the admin's own messages can be put aside
-    const until = m.parkedUntil ? 'erscheint ab ' + when(m.parkedUntil) : 'ohne Zeitpunkt, bis du sie freigibst';
-    main.append(title, el('div', 'text', m.text), el('div', 'meta', until));
-    const icons = el('div', 'icons');
-    icons.append(
-      iconButton('release', 'Freigeben (als Nächste)', '', (b) => unpark(m, b)),
-      iconButton('sendNow', 'Jetzt senden', 'amber', (b) => sendNow(m, b)),
-      iconButton('remove', 'Löschen', 'danger', (b) => cancel(m, b)),
-    );
-    row.append(main, icons);
-    pbox.append(row);
-  }
+    main.append(content(m), el('div', 'meta', m.parkedUntil ? 'erscheint ab ' + when(m.parkedUntil) : 'ohne Zeitpunkt, bis du sie freigibst'));
+    row.append(main, dotsButton('Optionen für diese Nachricht', () => openMessage(m.rowKey)));
+    return row;
+  }) : [el('div', 'empty', 'Nichts vorgemerkt. Unter „Senden“ geht das mit „Später“.')]));
 }
 
 function renderHistory() {
   const box = $('history');
-  box.replaceChildren();
-  const days = data.rules.retentionDays;   // older messages are deleted by the daily cleanup
-  $('historyHint').textContent = 'letzte ' + days + ' Tage';
-  if (!data.history.length) { box.append(el('div', 'empty', 'In den letzten ' + days + ' Tagen nichts gesendet.')); return; }
-  const open = foldOpen('history');
-  const list = open ? data.history : data.history.slice(0, HISTORY_SHORT);
-  $('historyHint').textContent = (open || data.history.length <= HISTORY_SHORT ? data.history.length : HISTORY_SHORT + ' von ' + data.history.length) + ' · letzte ' + days + ' Tage';
-  for (const m of list) {
+  if (!data.history.length) { box.replaceChildren(el('div', 'empty', 'In den letzten ' + data.rules.retentionDays + ' Tagen nichts gesendet.')); return; }
+  box.replaceChildren(...data.history.map((m) => {
     const row = el('div', 'row');
     const main = el('div', 'grow');
-    let delivery = '';
-    if (m.delivered != null) delivery = ' · an ' + m.delivered + (m.recipients != null ? '/' + m.recipients : '') + ' Pager';
-    if (m.held) {   // pagers within the protection of an announcement: until when, while it lasts
-      const waits = Date.parse(m.heldUntil) > Date.now();
-      delivery += waits ? ' (' + m.held + (m.held === 1 ? ' wartet' : ' warten') + ' wegen einer Durchsage bis ' + new Date(m.heldUntil).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ')'
-        : ' (' + m.held + ' später)';
-    }
-    if (m.dropped) delivery += ' (' + m.dropped + ' übersprungen)';   // channel message, a pager showed something more important
-    const title = el('div', senderClass(m), m.sender);
-    if (m.instant) title.append(el('span', 'badge amber', 'Durchsage'));   // same word as on the pager
-    else if (m.admin) title.append(el('span', 'badge neutral', 'Verwaltung'));
-    guestBadge(m, title);
-    if (m.channel) title.append(el('span', 'badge neutral', 'Kanal'));
-    if (m.priority) title.append(el('span', 'badge amber', 'Vorgezogen'));
-    main.append(title, content(m), el('div', 'meta', when(m.sentAt) + delivery));
+    const from = el('span', null, senderOf(m));
+    if (m.instant) from.append(el('span', 'badge amber', 'Durchsage'));   // same word as on the pager
+    guestBadge(m, from);
+    if (m.channel) from.append(el('span', 'badge neutral', 'Kanal'));
+    if (m.priority) from.append(el('span', 'badge amber', 'Vorgezogen'));
+    const head = el('div', 'meta');
+    head.append(from, el('span', null, when(m.sentAt)));
+    const to = ModView.delivery(m);
+    main.append(head, content(m), el('div', 'to' + (to.warn ? ' warn' : ''), to.text));
     row.append(main);
-    box.append(row);
-  }
-  if (!open && data.history.length > HISTORY_SHORT) {
-    const more = el('button', 'more-row', 'Alle ' + data.history.length + ' anzeigen');
-    more.addEventListener('click', () => setFold('history', true));
-    box.append(more);
-  }
+    return row;
+  }));
 }
 
 function renderGuests() {
@@ -1279,10 +1253,10 @@ function renderGuests() {
 }
 
 async function revokeGuest(g, button) {
-  if (!confirm('Gäste-Link „' + g.label + '“ widerrufen?\n\nDer Link funktioniert sofort nicht mehr. Schon wartende Nachrichten bleiben in der Warteschlange.')) return;
+  if (!(await ask({ title: 'Gäste-Link „' + g.label + '“ widerrufen?', yes: 'Widerrufen', bad: true, text: 'Der Link funktioniert sofort nicht mehr. Schon wartende Nachrichten bleiben in der Warteschlange.' }))) return;
   button.disabled = true;
   const { res, body } = await api('guest-revoke', { body: JSON.stringify({ deviceId: g.deviceId }) });
-  if (!res.ok) alert(body.error || 'Widerrufen fehlgeschlagen.');
+  if (!res.ok) toast(body.error || 'Widerrufen fehlgeschlagen');
   else toast('Gäste-Link widerrufen');
   load();
 }
@@ -1291,48 +1265,72 @@ function render() {
   const r = data.rules;
   $('circleName').textContent = data.circle.name;
   document.title = data.circle.name + ' – CircleCast';
-  $('status').textContent = data.circle.status === 'paused' ? 'Pausiert: nichts wird zugestellt'
-    : data.quietNow ? 'Nachtruhe bis ' + r.quietUntil + ' Uhr' : 'Circle verwalten';
-  renderOverview();
+  roleLine(data.circle.status === 'paused' ? 'pausiert, nichts wird zugestellt' : '');
+  renderCircle();
   renderDevices();
   renderRules();
   renderQueueSettings();
-  renderQueue();
+  renderParked();
   renderHistory();
   renderGuests();
   renderCountdown();
   renderChannels();
-  updateBroadcastCount();
-  const count = (id, n, text) => { $(id).textContent = text ?? n; $(id).classList.toggle('hidden', !n); };
-  const own = ownDevices();
-  count('tabPager', own.length, own.filter((d) => d.connected).length + '/' + own.length);
-  count('tabMessages', data.queue.length);   // waiting messages
+  updateSend();
+  if (openKey) renderMessage();
+  shell.refresh();
+}
+// Under the name: who is here, and what is special right now
+function roleLine(extra) {
+  const line = $('status');
+  line.textContent = (AS_OPERATOR ? 'Betreiber' : 'Moderator') + (extra ? ' · ' + extra : '');
+  line.classList.toggle('amber', AS_OPERATOR);
+  if (AS_OPERATOR && !extra) { const a = el('a', null, 'zur Betreiber-Seite'); a.href = '/api/manage#circles'; line.append(' · ', a); }
 }
 
-// ---------- Tabs ----------
-const TABS = ['overview', 'pager', 'messages', 'circle'];
-// Names from the admin page still land in the right place
-const OLD_TABS = { devices: 'pager', queue: 'messages', send: 'messages', history: 'messages' };
-function selectTab(name, scrollTo) {
-  name = OLD_TABS[name] || name;
-  if (!TABS.includes(name)) name = 'overview';
-  for (const t of TABS) show('panel-' + t, t === name);
-  document.querySelectorAll('nav button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === name));
-  history.replaceState(null, '', '#' + name);
-  const fold = scrollTo && $(scrollTo).querySelector('.foldbtn');
-  if (fold && !foldOpen(fold.dataset.fold)) setFold(fold.dataset.fold, true);   // e.g. tile "Abstand" -> queue
-  if (scrollTo) $(scrollTo).scrollIntoView({ behavior: 'smooth', block: 'start' });
-  else window.scrollTo(0, 0);
+// ---------- Places: the bar, and what is behind the gear ----------
+const TABS = [['circle', 'Circle'], ['send', 'Senden'], ['devices', 'Geräte']];
+// Addresses of the page before Patch 110 still land in the right place
+const OLD_PLACES = { overview: 'circle', pager: 'devices', messages: 'circle', queue: 'circle', history: 'history' };
+let place = null;
+const MODES = { order: 'Fest', fair: 'Reihum', random: 'Zufall' };
+const shell = Shell.create({
+  settings: $('parts'), tabs: TABS, direct: true, onGo: (p) => go(p),
+  groups: () => {
+    if (!data) return [];
+    const channels = data.channels || [];
+    return [
+      { title: 'Nachrichten', rows: [
+        { part: 'rules', label: 'Regeln', value: MODES[data.queueSettings.mode] + ', ' + data.queueSettings.gap + ' Min.' },
+        { part: 'parked', label: 'Vorgemerkt', value: String((data.parked || []).length || 'nichts') },
+        { part: 'history', label: 'Verlauf', value: data.rules.retentionDays + ' Tage' },
+      ] },
+      { title: 'Circle', rows: [
+        { part: 'countdown', label: 'Countdown', value: !data.countdown ? 'keiner' : data.countdown.running ? data.countdown.label : 'abgelaufen' },
+        data.channelsAllowed ? { part: 'channels', label: 'Kanäle', value: channels.filter((c) => c.perDay > 0).length + ' aktiv' } : null,
+        data.guestsAllowed !== false ? { part: 'guests', label: 'Gäste-Links', value: String((data.guests || []).length || 'keine') } : null,
+        { label: 'App und Home Assistant', toggle: { on: !!data.appsAllowed, set: saveApps } },
+      ] },
+      { title: 'Gefahrenzone', rows: [{ part: 'danger', label: 'Geräte entfernen, Circle zurücksetzen', danger: true }] },
+      { title: 'Dieser Browser', rows: [AS_OPERATOR ? { label: 'Zur Betreiber-Seite', onClick: () => { location.href = '/api/manage#circles'; } } : { label: 'Abmelden', onClick: signOut }] },
+    ];
+  },
+});
+const PARTS = [...$('parts').querySelectorAll('[data-part]')].map((e) => e.dataset.part);
+function go(next) {
+  next = OLD_PLACES[next] || next;
+  const tab = TABS.some(([p]) => p === next);
+  if (!tab && next !== 'more' && !PARTS.includes(next)) next = 'circle';
+  place = next;
+  for (const [p] of TABS) show('view-' + p, p === next);
+  show('parts', !TABS.some(([p]) => p === next));
+  history.replaceState(null, '', '#' + next);
+  shell.sync(next);
 }
-document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => selectTab(b.dataset.tab)));
-document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => {
-  if (b.dataset.open) setFold(b.dataset.open, true);   // tiles "Reihenfolge" and "Abstand" open the queue settings
-  selectTab(b.dataset.goto, b.dataset.scroll);
-}));
-// Opened with the link: keep the token, and selectTab replaces it in the address bar (and history)
+// Opened with the link: keep the token, and take it out of the address bar (and history) at once
 const fromLink = tokenFrom(location.hash);
-if (fromLink) writeKey(fromLink);
-selectTab(fromLink ? 'overview' : location.hash.slice(1));
+const firstPlace = fromLink ? 'circle' : location.hash.slice(1);
+if (fromLink) { writeKey(fromLink); history.replaceState(null, '', location.pathname + location.search); }
+shell.sync(null);
 
 async function load() {
   try {
@@ -1341,9 +1339,11 @@ async function load() {
     data = body;
     show('login', false);
     show('app', true);
+    if (!place) go(firstPlace);
     render();
+    shell.offline(false);
   } catch (err) {
-    if (err.message !== 'unauthorized' && err.message !== 'paused') $('status').textContent = 'Keine Verbindung zu CircleCast.';
+    if (err.message !== 'unauthorized' && err.message !== 'paused') { if (data) shell.offline(true); else $('status').textContent = 'Keine Verbindung zu CircleCast.'; }
   }
 }
 
@@ -1364,20 +1364,20 @@ async function operatorApi(action, options) {
 function paused(text) {
   show('app', false);
   show('login', false);
+  place = null;
+  shell.sync(null);
   $('status').textContent = text || 'Dieser Circle ist pausiert.';
 }
 
 // ---------- Actions ----------
-async function cancel(m, button) {
-  if (!confirm('Nachricht von ' + m.sender + ' löschen?\n\n' + quoted(m))) return;
-  button.disabled = true;
+async function cancel(m) {
+  orbits.gone(m.rowKey);
   const { res, body } = await api('cancel', { body: JSON.stringify({ rowKey: m.rowKey }) });
-  if (!res.ok) alert(body.error || 'Löschen fehlgeschlagen.');
+  toast(res.ok ? 'Nachricht gelöscht' : body.error || 'Löschen fehlgeschlagen');
   load();
 }
 
-async function move(m, direction, button) {
-  button.disabled = true;
+async function move(m, direction) {
   const { res, body } = await api('move', { body: JSON.stringify({ rowKey: m.rowKey, direction }) });
   if (!res.ok) toast(body.error || 'Verschieben fehlgeschlagen');
   load();
@@ -1402,35 +1402,15 @@ function openParkDialog(title, text, onPark) {
   dialog.showModal();
 }
 
-function park(m, button) {
+function park(m) {
   openParkDialog('Nachricht vormerken', '„' + m.text + '“', async (until) => {
-    button.disabled = true;
     const { res, body } = await api('park', { body: JSON.stringify({ rowKey: m.rowKey, until }) });
     toast(res.ok ? (until ? 'Vorgemerkt ab ' + when(until) : 'Vorgemerkt') : body.error || 'Vormerken fehlgeschlagen');
     load();
   });
 }
 
-// A new message from the admin, parked right away instead of queued
-function broadcastPark() {
-  const text = $('broadcastText').value;
-  openParkDialog('Für später vormerken', '„' + text.trim() + '“', async (until) => {
-    $('broadcastPark').disabled = true;
-    const { res, body } = await api('broadcast', { body: JSON.stringify({ text, park: { until } }) });
-    show('broadcastMsg', true);
-    if (res.ok) {
-      $('broadcastText').value = '';
-      message('broadcastMsg', until ? 'Vorgemerkt ab ' + when(until) + ', kommt dann als Nächste dran.' : 'Vorgemerkt, bis du sie freigibst.', true);
-    } else {
-      message('broadcastMsg', body.error || 'Vormerken fehlgeschlagen.', false);
-    }
-    updateBroadcastCount();
-    load();
-  });
-}
-
-async function unpark(m, button) {
-  button.disabled = true;
+async function unpark(m) {
   const { res, body } = await api('unpark', { body: JSON.stringify({ rowKey: m.rowKey }) });
   toast(res.ok ? 'Freigegeben, kommt als Nächste dran' : body.error || 'Freigeben fehlgeschlagen');
   load();
@@ -1444,31 +1424,27 @@ async function saveQueueSettings() {
   load();
 }
 
-async function sendNow(m, button) {
-  const quiet = data.quietNow ? '\n\nEs ist gerade Nachtruhe. Die Pager zeigen sie trotzdem an.' : '';
-  if (!confirm('Nachricht von ' + m.sender + ' jetzt an alle Pager senden?\n\n' + quoted(m) + '\n\nAbstand und Nachtruhe werden übersprungen, der Rest der Warteschlange bleibt im Takt.' + quiet)) return;
-  button.disabled = true;
+async function sendNow(m) {
   const { res, body } = await api('send-now', { body: JSON.stringify({ rowKey: m.rowKey }) });
-  if (!res.ok) alert(body.error || 'Senden fehlgeschlagen.');
+  toast(res.ok ? 'Wird jetzt angezeigt' : body.error || 'Senden fehlgeschlagen');
   load();
 }
 
 async function resetLimit(d, button) {
-  if (!confirm(d.deviceId + ' darf heute wieder ' + data.rules.maxPerDay + ' Nachrichten senden. Zurücksetzen?')) return;
   button.disabled = true;
   const { res, body } = await api('reset-limit', { body: JSON.stringify({ deviceId: d.deviceId }) });
-  if (!res.ok) alert(body.error || 'Zurücksetzen fehlgeschlagen.');
+  toast(res.ok ? nameOf(data, d.deviceId) + ' darf heute wieder ' + data.rules.maxPerDay + ' Nachrichten schreiben' : body.error || 'Zurücksetzen fehlgeschlagen');
   load();
 }
 
 async function removeDevice(d, button) {
   const pager = !KIND_LABELS[d.type];
-  if (!confirm(d.deviceId + ' aus dem Circle entfernen?\n\n' + (pager
+  if (!(await ask({ title: nameOf(data, d.deviceId) + ' entfernen?', yes: 'Entfernen', bad: true, text: pager
     ? 'Ist der Pager online, setzt er sich selbst zurück: Er behält sein WLAN und zeigt den Setup-QR-Code für eine neue PIN. Sein Sende-Link wird ungültig, wartende Nachrichten von ihm werden gelöscht. Ist er offline, danach am Pager BOOT 8 s halten und „Pager zurücksetzen“ wählen.'
-    : KIND_LABELS[d.type] + ' verliert den Zugang sofort, wartende Nachrichten davon werden gelöscht. Zum Wiederkommen braucht es eine neue PIN.'))) return;
+    : KIND_LABELS[d.type] + ' verliert den Zugang sofort, wartende Nachrichten davon werden gelöscht. Zum Wiederkommen braucht es eine neue PIN.' }))) return;
   button.disabled = true;
   const { res, body } = await api('remove', { body: JSON.stringify({ deviceId: d.deviceId }) });
-  if (!res.ok) alert(body.error || 'Entfernen fehlgeschlagen.');
+  if (!res.ok) toast(body.error || 'Entfernen fehlgeschlagen');
   else toast(!pager ? d.deviceId + ' entfernt' : body.reset ? d.deviceId + ' entfernt, zeigt jetzt den Setup-QR-Code' : d.deviceId + ' entfernt, am Pager zurücksetzen');
   load();
 }
@@ -1556,54 +1532,73 @@ async function pair() {
   }
 }
 
-function updateBroadcastCount() {
+// ---------- Senden ----------
+const sendMode = () => document.querySelector('input[name="sendMode"]:checked').value;
+const laterOpen = () => $('laterOpen').getAttribute('aria-pressed') === 'true';
+function localInput(d) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+const tomorrowNine = () => { const d = new Date(Date.now() + 24 * 3600_000); d.setHours(9, 0, 0, 0); return localInput(d); };
+$('laterAt').value = tomorrowNine();
+let sending = false;
+// The preview, the line under it and the button
+function updateSend() {
+  const mode = sendMode();
+  const text = $('broadcastText').value;
   const max = data ? data.rules.maxLength : 75;
-  const text = $('broadcastText').value;
   const n = chars(text);
-  const preview = CircleLayout.render($('previewInstant'), { text, kind: 'announce', admin: AS_OPERATOR });
-  CircleLayout.render($('previewQueue'), { text, admin: AS_OPERATOR });
-  show('previewError', !preview.fits);
-  $('previewError').textContent = preview.unsupported
-    ? 'Kann der Pager nicht zeigen: ' + preview.unsupported.join(' ') + '. Emojis gehen nur über das Smiley im Textfeld.'
-    : 'Passt so nicht aufs Display. Bitte kürzer fassen oder weniger Zeilen.';
-  $('broadcastCount').textContent = n + '/' + max;
-  $('broadcastCount').className = n > max ? 'over' : '';
-  $('broadcast').disabled = !n || n > max || !preview.fits;
-  $('broadcastPark').disabled = !n || n > max || !preview.fits;
-  $('instant').disabled = !n || n > max || !preview.fits;
+  const now = mode === 'now';
+  const preview = CircleLayout.render($('stage'), { text, kind: now ? 'announce' : 'message', admin: AS_OPERATOR });
+  show('ghost', !n);
+  show('later', mode === 'later');
+  $('laterAt').disabled = laterOpen();
+  const at = $('laterAt').value ? new Date($('laterAt').value) : null;
+  const badTime = mode === 'later' && !laterOpen() && (!at || at <= new Date());
+  const error = preview.unsupported ? 'Kann der Pager nicht zeigen: ' + preview.unsupported.join(' ')
+    : n > max ? n + ' von ' + max + ' Zeichen, bitte kürzen'
+    : n && !preview.fits ? 'Passt so nicht aufs Display, bitte kürzen' : '';
+  const waiting = data ? data.queue.length : 0;
+  const hint = now ? 'Erscheint 3 Minuten auf allen Geräten' + (data && data.quietNow ? ', auch jetzt in der Nachtruhe.' : ', danach ist die vorige Nachricht wieder da.')
+    : mode === 'later' ? (laterOpen() ? 'Wartet, bis du sie freigibst.' : badTime ? 'Bitte einen Zeitpunkt in der Zukunft wählen.' : 'Ist ab ' + when(at) + ' als Nächste dran.')
+    : data && data.queueSettings.mode === 'order' ? 'Kommt auf Platz ' + (waiting + 1) + ' der Warteschlange.' : 'Kommt in die Warteschlange.';
+  $('sendNote').textContent = error || hint;
+  $('sendNote').className = error ? 'bad' : '';
+  const go = $('sendGo');
+  go.disabled = sending || !n || !!error || badTime;
+  go.classList.toggle('now', now);
+  go.setAttribute('aria-label', { queue: 'Einreihen', now: 'Sofort zeigen', later: 'Vormerken' }[mode]);
+  const t = $('broadcastText');
+  t.style.height = '48px';
+  if (t.scrollHeight > 50) t.style.height = Math.min(116, t.scrollHeight + 2) + 'px';
 }
-
-async function broadcast() {
-  $('broadcast').disabled = true;
-  const { res, body } = await api('broadcast', { body: JSON.stringify({ text: $('broadcastText').value }) });
-  show('broadcastMsg', true);
-  if (res.ok) {
-    $('broadcastText').value = '';
-    message('broadcastMsg', 'Nachricht steht in der Warteschlange.', true);
-  } else {
-    message('broadcastMsg', body.error || 'Senden fehlgeschlagen.', false);
-  }
-  updateBroadcastCount();
-  load();
-}
-
-async function instant() {
+async function send() {
+  const mode = sendMode();
   const text = $('broadcastText').value;
-  const quiet = data && data.quietNow ? '\n\nEs ist gerade Nachtruhe. Die Pager zeigen sie trotzdem an.' : '';
-  if (!confirm('Jetzt 3 Minuten lang auf allen Pagern anzeigen?\n\n„' + text.trim() + '“' + quiet)) return;
-  $('instant').disabled = true;
-  const { res, body } = await api('instant', { body: JSON.stringify({ text }) });
-  show('broadcastMsg', true);
-  if (res.ok) {
+  const until = laterOpen() ? null : new Date($('laterAt').value || NaN);
+  sending = true;
+  updateSend();
+  try {
+    const { res, body } = mode === 'now' ? await api('instant', { body: JSON.stringify({ text }) })
+      : await api('broadcast', { body: JSON.stringify({ text, ...(mode === 'later' ? { park: { until: until && until.toISOString() } } : {}) }) });
+    if (!res.ok) { toast(body.error || 'Senden fehlgeschlagen'); return; }
     $('broadcastText').value = '';
-    message('broadcastMsg', 'Wird jetzt angezeigt, auf ' + body.delivered + ' von ' + body.recipients + ' Pagern.' + (body.held ? ' ' + body.held + ' zeigen sie nach einer laufenden Durchsage.' : ''), true);
-  } else {
-    message('broadcastMsg', body.error || 'Senden fehlgeschlagen.', false);
+    $('broadcastText').blur();
+    if (mode === 'now') toast('Wird jetzt angezeigt, auf ' + body.delivered + ' von ' + body.recipients + ' Geräten' + (body.held ? ', ' + body.held + ' später' : ''));
+    else if (mode === 'later') toast(until ? 'Vorgemerkt ab ' + when(until) : 'Vorgemerkt, bis du sie freigibst');
+    await load();
+    if (mode === 'queue') go('circle');   // there it circles with the others
+  } catch (err) {
+    if (err.message !== 'unauthorized' && err.message !== 'paused') toast('Keine Verbindung, bitte nochmal versuchen');
+  } finally {
+    sending = false;
+    if (data) updateSend();
   }
-  updateBroadcastCount();
-  load();
 }
 
+async function signOut() {
+  if (await ask({ title: 'Abmelden?', yes: 'Abmelden', text: 'Dieser Browser vergisst den Moderator-Link. Zum Wiederkommen brauchst du ihn noch einmal.' })) logout();
+}
 function logout(reason) {
   pairState('idle');
   key = null;
@@ -1612,7 +1607,10 @@ function logout(reason) {
   show('app', false);
   show('login', true);
   $('circleName').textContent = 'CircleCast';
-  $('status').textContent = 'Circle verwalten';
+  $('status').textContent = 'Moderator';
+  place = null;
+  shell.sync(null);
+  document.querySelectorAll('dialog[open]').forEach((d) => d.close());
   if (reason) { message('loginError', reason, false); show('loginError', true); }
 }
 
@@ -1631,35 +1629,26 @@ $('pairAgain').addEventListener('click', pair);
 $('pairNext').addEventListener('click', () => pairState('idle'));
 $('resetPagers').addEventListener('click', (e) => resetCircle('pagers', e.currentTarget));
 $('resetCircle').addEventListener('click', (e) => resetCircle('circle', e.currentTarget));
-$('broadcastText').addEventListener('input', updateBroadcastCount);
-CircleLayout.loadEmojis(updateBroadcastCount);
-CircleLayout.emojiPicker($('broadcastText'), updateBroadcastCount, { admin: AS_OPERATOR });   // the operator also has the two circles
-if (document.fonts) document.fonts.ready.then(updateBroadcastCount);   // redraw previews in the real font
-$('broadcast').addEventListener('click', broadcast);
-$('broadcastPark').addEventListener('click', broadcastPark);
-$('instant').addEventListener('click', instant);
-$('logout').addEventListener('click', () => logout());
+$('broadcastText').addEventListener('input', updateSend);
+$('broadcastText').addEventListener('focus', () => document.documentElement.classList.add('typing'));
+$('broadcastText').addEventListener('blur', () => document.documentElement.classList.remove('typing'));
+document.querySelectorAll('input[name="sendMode"], #laterAt').forEach((e) => e.addEventListener('input', updateSend));
+$('laterOpen').addEventListener('click', () => { $('laterOpen').setAttribute('aria-pressed', String(!laterOpen())); updateSend(); });
+$('sendGo').addEventListener('pointerdown', (e) => e.preventDefault());   // the keyboard must not move the button away
+$('sendGo').addEventListener('click', send);
+const redraw = () => { updateSend(); if (data) drawDisplay(); };
+CircleLayout.loadEmojis(redraw);
+CircleLayout.emojiPicker($('broadcastText'), updateSend, { admin: AS_OPERATOR });   // the operator also has the two circles
+if (document.fonts) document.fonts.ready.then(redraw);   // draw again in the real font
 document.querySelectorAll('input[name="queueMode"], input[name="queueGap"]').forEach((r) => r.addEventListener('change', saveQueueSettings));
 $('saveRules').addEventListener('click', saveRules);
 for (const id of ['cdLabel', 'cdDate']) $(id).addEventListener('input', () => { $('cdSave').disabled = !cdEdited(); });
 $('cdSave').addEventListener('click', () => saveCountdown($('cdLabel').value, $('cdDate').value));
-$('cdRemove').addEventListener('click', () => { if (confirm('Countdown entfernen?')) saveCountdown('', ''); });
+$('cdRemove').addEventListener('click', async () => { if (await ask({ title: 'Countdown entfernen?', yes: 'Entfernen', bad: true })) saveCountdown('', ''); });
 Object.keys(RULE_FIELDS).forEach((id) => $(id).addEventListener('input', updateRulesButton));
-$('appsAllowed').addEventListener('change', saveApps);
 
 if (AS_OPERATOR) {
-  // Amber badge, a way back, no sign-out (the key belongs to the operator page)
-  const badge = document.querySelector('h1 .badge');
-  badge.textContent = 'Betreiber';
-  badge.classList.add('amber');
-  const back = el('a', null, '← Betreiber-Seite');
-  back.href = '/api/manage#circles';
-  back.style.cssText = 'color:var(--amber);font-size:14px';
-  document.querySelector('header > div').append(el('br'), back);
-  $('logout').textContent = 'Zur Betreiber-Seite';
-  $('logout').previousElementSibling.textContent = 'Du bist als Betreiber hier, mit dem Function Key der Betreiber-Seite.';
-  $('logout').onclick = null;
-  $('logout').addEventListener('click', (e) => { e.stopImmediatePropagation(); location.href = '/api/manage#circles'; }, true);
+  roleLine('');
   key = 'operator';
   load();
 } else {
@@ -1667,5 +1656,6 @@ if (AS_OPERATOR) {
   if (key) load(); else show('login', true);
 }
 setInterval(() => { if (key && !document.hidden) load(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (key && data && !document.hidden) load(); });
 </script>
 </main></body></html>

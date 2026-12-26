@@ -4,6 +4,7 @@
 // is off nothing changes: every rule below hangs on the class "ui2" of <html>.
 //   A page marks its settings cards with data-part="…"; "Mehr" lists them, a tap shows one alone.
 //   A card with data-part="" never shows in the new look (its action is a line in the list).
+// The moderator page uses it too (Patch 110), with its own three places in the bar.
 (function (root) {
   'use strict';
   const CSS = `
@@ -54,6 +55,8 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
 .cc-offline[hidden]{display:none}`;
   const PATHS = {
     pager: '<circle cx="12" cy="12" r="9"/><path d="M8.5 10.5h7M10 14h4"/>',
+    circle: '<circle cx="12" cy="13" r="8"/><circle cx="12" cy="5" r="2.4" fill="currentColor"/>',
+    devices: '<circle cx="9" cy="10" r="6"/><path d="M16.5 8.500H21V21h-7v-3.500M17.5 18h.01"/>',
     send: '<path d="M20.5 3.5L10.5 13.5M20.5 3.5L14.2 20.5L10.5 13.5L3.5 9.8z"/>',
     gear: '<path d="M19 10L21.7 10.5L21.7 13.5L19 14L18.4 15.5L19.9 17.8L17.8 19.9L15.5 18.4L14 19L13.5 21.7L10.5 21.7L10 19L8.5 18.4L6.2 19.9L4.1 17.8L5.6 15.5L5 14L2.3 13.5L2.3 10.5L5 10L5.6 8.5L4.1 6.2L6.2 4.1L8.5 5.6L10 5L10.5 2.3L13.5 2.3L14 5L15.5 5.6L17.8 4.1L19.9 6.2L18.4 8.5z"/><circle cx="12" cy="12" r="3"/>',
     back: '<path d="M15 5l-7 7 7 7"/>',
@@ -72,9 +75,12 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
   }
 
   // settings: the element that holds the cards with data-part.
-  // onGo(place): the page switches to 'pager', 'send', 'more' or a part, then calls sync(place).
+  // onGo(place): the page switches to a tab, 'more' or a part, then calls sync(place).
   // groups(): [{ title, rows: [{ part, label, value?, note?, danger?, onClick?, toggle?: { on, set } }] }]
-  function create({ settings, onGo, groups }) {
+  // tabs: [[place, label]] of the bar, each with an icon in PATHS. direct: a part opened from a tab
+  // goes back to that tab, not to the list.
+  function create({ settings, onGo, groups, tabs = [['pager', 'Pager'], ['send', 'Senden']], direct = false }) {
+    const isTab = (p) => tabs.some(([name]) => name === p);
     const html = document.documentElement;
     const main = document.querySelector('main');
     const header = main.querySelector('header');
@@ -104,7 +110,7 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
 
     const bar = el('nav', 'cc-shell cc-bar');
     bar.setAttribute('aria-label', 'Ansicht');
-    for (const [name, label] of [['pager', 'Pager'], ['send', 'Senden']]) {
+    for (const [name, label] of tabs) {
       const b = el('button');
       const s = el('span');
       s.append(icon(name));
@@ -116,9 +122,10 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
     document.body.append(bar);
 
     let place = null;
-    let before = 'pager';   // where the gear was tapped
+    let before = tabs[0][0];   // where the gear was tapped
+    let origin = 'more';       // where the open part goes back to
     const labels = new Map();
-    back.addEventListener('click', () => onGo(place === 'more' ? before : 'more'));
+    back.addEventListener('click', () => onGo(place === 'more' ? before : origin));
 
     function renderMenu() {
       menu.replaceChildren();
@@ -152,9 +159,10 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
     // What is on screen now; null: a view without the bar (joining, removed, a guest)
     function sync(next) {
       const moved = next !== place;
-      if (next === 'pager' || next === 'send') before = next;
+      if (moved) origin = direct && isTab(place) ? place : 'more';
+      if (isTab(next)) before = next;
       place = next;
-      html.dataset.place = next === null ? 'none' : ['pager', 'send'].includes(next) ? next : 'other';
+      html.dataset.place = next === null ? 'none' : isTab(next) ? next : 'other';
       if (!api.on) return;
       for (const b of bar.children) {
         if (b.dataset.place === next) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');

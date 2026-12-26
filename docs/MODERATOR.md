@@ -15,12 +15,24 @@ The link works like a password for the circle: don't pass it on, don't show it i
 
 ## What you can do
 
-| Tab | Content |
+At the bottom is a bar with three views, everything else is behind the gear at the top right.
+
+| View | What it has |
 |---|---|
-| **Übersicht** (overview) | Whether CircleCast runs, how many devices are online, what is waiting, what came last, order, gap, rules. "Zu tun" lists what needs attention. |
-| **Pager** | Every device of the circle (pager, app with a phone icon, Home Assistant with a house icon): reset the daily limit, remove. **Pager hinzufügen** creates a PIN (valid for 15 minutes). "Liest mit: n Geräte aus anderen Circles" (n devices of other circles read along) counts devices the operator lets read along in your circle; they get your messages with your tag but don't send into your circle. Only the operator can change that. |
-| **Nachrichten** (messages) | A message to everyone (queued, put aside for later, or shown right away for 3 minutes), the queue with order and gap (gear), messages put aside, and the history. While a pager is within the protection time of an announcement (5 minutes), it shows a new message only afterwards; the history then says e.g. "an 3/5 Pager (2 warten wegen einer Durchsage bis 13:05)" (2 wait for an announcement until 13:05). Pictures show as a round thumbnail in queue and history, a tap opens them big; a waiting picture is deleted like a message. |
-| **Circle** | Change the daily limit, waiting messages per pager and the maximum length. The switch **Beitreten ohne Pager erlauben** (allow joining without a pager) makes the PIN work for the CircleCast app and Home Assistant too. **Kanäle** (channels): if the operator granted your circle channels, you set per channel how many messages a day come (0 = off, up to the grant, at most 5 channels at once). Only your own devices get channel messages. **Countdown**: a label (at most 12 characters) and a date, e.g. "Silvester" and 31 December; every pager of your circle can show it during the quiet hours (on its send page under *Pager Hintergrund*, from firmware v0.7.0), the app too. After the date it hides by itself. In the **Gefahrenzone** (danger zone): remove every device or reset the circle (only this circle; its name, welcome text and moderator link stay). **Gäste-Links** (guest links): send links for guests without a device, created by the operator (valid for at most 3 days, the circle's daily limit per link). You see name, expiry and today's messages and can **revoke** a link at once. Messages from guests carry the badge "Gast" in queue and history. |
+| **Circle** | The round display shows what the pagers show right now. The waiting messages circle around it, the number is their place; below it is the same queue as a list with name and time. **⋯** moves a message forward or back (with the order "Fest"), shows it right away or deletes it; your own can be put aside for later. On top stands what needs attention, e.g. a reached daily limit with **Freigeben** (allow more today). |
+| **Senden** (send) | A message to everyone: **Einreihen** (into the queue), **Sofort** (right away for 3 minutes as an announcement, also in the quiet hours) or **Später** (from a point in time, or until you release it). The display shows how it will look while you type. |
+| **Geräte** (devices) | Every device of the circle (pager, app with a phone icon, Home Assistant with a house icon): change name and icon, reset the daily limit, remove. For a new device you create a PIN here (valid for 15 minutes). **Schreiben außerdem mit** lists devices of other circles the operator lets write here; you can take that away. Devices only reading along are a number below it. |
+| **Gear** | Everything rarely needed: rules, messages put aside, history, countdown, channels, guest links, app and Home Assistant, danger zone, sign out. |
+
+**Behind the gear:**
+
+- **Regeln** (rules): order (Fest = as listed, Reihum = taking turns, Zufall = by chance) and gap of the queue, and per device the daily limit, waiting messages and length.
+- **Verlauf** (history): who wrote what and when, and how many devices got it. While a pager is within the protection time of an announcement (5 minutes), it shows a new message only afterwards; then it says e.g. "an 3 von 5 Geräten (2 warten wegen einer Durchsage bis 13:05)" (2 wait for an announcement until 13:05). Pictures show as a round thumbnail, a tap opens them big.
+- **Countdown:** a label (at most 12 characters) and a date, e.g. "Silvester" and 31 December; every pager of your circle can show it during the quiet hours (on its send page under *Pager Hintergrund*, from firmware v0.7.0), the app too. After the date it hides by itself.
+- **Kanäle** (channels): messages from feeds or texts for everyone who subscribes; you set how many come a day (0 = off, at most 5 channels at once). They only go to your own devices.
+- **Gäste-Links** (guest links): send links for guests without a device, created by the operator (valid for at most 3 days, the circle's daily limit per link). You can **revoke** a link at once. Messages from guests carry the badge "Gast".
+- **App und Home Assistant:** turned on, the PIN works for the CircleCast app and Home Assistant too. Whoever is in already stays when you turn it off again.
+- **Gefahrenzone** (danger zone): remove every device or reset the circle (only this circle; its name, welcome text and moderator link stay).
 
 Channels, guest links and pictures are add-ons: they only show when the operator has turned them on for your circle.
 

@@ -5,6 +5,7 @@
 // stays a surprise: only the place is shown, never a time. Without a place (the circle draws by
 // chance) the orbit is dotted and the dot says "?". Below it one line per circle with the place or
 // what is left today; a tap opens the text and "Zurückziehen", or goes to "Senden".
+// The moderator page draws its whole queue on one orbit with showQueue() (Patch 110).
 // items() and geometry() are pure, shared with the backend tests; the data is POST /api/status.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -60,6 +61,7 @@
 .ui2 .orb .pager{position:absolute;inset:0;margin:auto;width:var(--d);height:var(--d);box-shadow:0 0 0 1px #3a3a37;transition:width .9s cubic-bezier(.3,.9,.3,1),height .9s cubic-bezier(.3,.9,.3,1)}
 .orb g,.orb circle{transform-origin:${MID}px ${MID}px;transition:transform 1.1s cubic-bezier(.3,.9,.3,1),opacity .5s,stroke-dasharray 1.1s cubic-bezier(.3,.9,.3,1),r .9s,cy .9s}
 .orb text{font:700 13px system-ui,sans-serif;fill:#0b0b0b;text-anchor:middle}
+.ui2 .orb-list:empty{display:none}
 .orb.tipmark{border-radius:50%}
 .ui2 .orb+#pagerHint{margin-top:4px;min-height:0}
 .ui2 .orb-line:not(:empty){display:block;margin:6px 0 12px;text-align:center;font-size:15px;color:var(--soft)}
@@ -130,14 +132,14 @@
       setTimeout(() => e.g.remove(), 1200);
     }
 
-    function draw(list) {
+    function draw(list, none = 'Nichts von dir wartet') {
       const active = list.filter((c) => c.mine.length);
       const geo = geometry(active.length);
       orb.style.setProperty('--d', geo.display * 2 / SIZE * 100 + '%');
       set(ramp, { d: 'M' + MID + ' 4V' + (MID - geo.display - 15) });
       set(arrow, { d: 'M' + (MID - 7) + ' ' + (MID - geo.display - 12) + 'l7 8 7-8' });
       for (const e of [ramp, arrow]) e.style.opacity = active.length ? '' : '0';
-      sky.setAttribute('aria-label', active.map((c) => c.name + ': ' + c.mine.map(placeText).join(', ')).join('. ') || 'Nichts von dir wartet');
+      sky.setAttribute('aria-label', active.map((c) => c.name + ': ' + c.mine.map(placeText).join(', ')).join('. ') || none);
 
       for (const [id, ring] of rings) {
         if (active.some((c) => c.id === id)) continue;
@@ -196,6 +198,9 @@
           set(d.text, { y: MID - r + 4.6 });
           d.text.textContent = m.place ? String(m.place) : '?';
           d.text.style.fontSize = geo.dot < 10 ? '10px' : '';
+          set(d.ball, { fill: m.hollow ? '#0b0b0b' : c.color, stroke: m.hollow ? c.color : 'none', 'stroke-width': 2 });
+          set(d.halo, { opacity: m.hollow ? 0 : 0.25 });
+          d.text.style.fill = m.hollow ? '#f1efe8' : '';
           turn(d.g, -angle);
           d.fly.style.transform = 'translateY(0px)';
           d.upright.style.transformOrigin = MID + 'px ' + (MID - r) + 'px';
@@ -248,6 +253,15 @@
       element: orb,
       // The next new message flies, also if nothing was drawn before
       expect() { first = false; },
+      // This message was deleted: its dot fades instead of flying into the display
+      gone(id) { taken.add(id); },
+      // One circle's whole queue (moderator page). queue: { name, color, line, messages: [{ id, place }] }
+      showQueue({ name, color, line: text, messages }) {
+        const list = [{ id: 'queue', name, color: color || TEAL, mine: messages }];
+        const key = JSON.stringify([name, color, messages]);
+        if (key !== shown) { shown = key; draw(list, 'Nichts wartet'); first = false; }
+        if (line.textContent !== text) line.textContent = text;
+      },
       render(status) {
         const list = items(status);
         const key = JSON.stringify(list.map((c) => [c.id, c.color, c.mine.map((m) => [m.id, m.place])]));

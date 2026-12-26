@@ -15,12 +15,24 @@ Der Link ist wie ein Passwort für den Circle: nicht weitergeben, nicht auf Scre
 
 ## Was du kannst
 
-| Tab | Inhalt |
+Unten liegt eine Leiste mit drei Ansichten, alles andere liegt oben rechts hinter dem Zahnrad.
+
+| Ansicht | Inhalt |
 |---|---|
-| **Übersicht** | Läuft CircleCast, wie viele Geräte online sind, was wartet, was zuletzt kam, Reihenfolge, Abstand, Regeln. Unter „Zu tun“ steht, was Aufmerksamkeit braucht. |
-| **Pager** | Alle Geräte des Circles (Pager, App mit Handy-Symbol, Home Assistant mit Haus-Symbol): Tageslimit zurücksetzen, entfernen. **Pager hinzufügen** erzeugt eine PIN (15 Minuten gültig). „Liest mit: n Geräte aus anderen Circles“ zählt Geräte, die der Betreiber in deinem Circle mitlesen lässt; sie bekommen eure Nachrichten mit eurer Kennung, senden aber nicht in euren Circle. Ändern kann das nur der Betreiber. |
-| **Nachrichten** | Nachricht an alle (in die Warteschlange, für später vormerken oder 3 Minuten sofort anzeigen), die Warteschlange mit Reihenfolge und Abstand (Zahnrad), Vorgemerktes und der Verlauf. Läuft auf einem Pager gerade eine Durchsage (5 Minuten Schutzzeit), zeigt er eine neue Nachricht erst danach; im Verlauf steht dann z. B. „an 3/5 Pager (2 warten wegen einer Durchsage bis 13:05)“. Bilder erscheinen in Warteschlange und Verlauf als runde Vorschau, ein Tipp zeigt sie groß; ein wartendes Bild löschst du wie eine Nachricht. |
-| **Circle** | Tageslimit, wartende Nachrichten pro Pager und maximale Länge ändern. Der Schalter **Beitreten ohne Pager erlauben** lässt die PIN auch für die CircleCast-App und Home Assistant gelten. **Kanäle**: Hat der Betreiber eurem Circle Kanäle freigegeben, stellst du pro Kanal ein, wie viele Nachrichten am Tag kommen (0 = aus, höchstens bis zur Freigabe, höchstens 5 Kanäle gleichzeitig). Kanal-Nachrichten bekommen nur eure eigenen Geräte. **Countdown**: Bezeichnung (höchstens 12 Zeichen) und Datum, z. B. „Silvester“ und 31.12.; jeder Pager eures Circles kann ihn in der Nachtruhe zeigen (auf seiner Sende-Seite unter *Pager Hintergrund*, ab Firmware v0.7.0), die App ebenso. Nach dem Datum blendet er sich von selbst aus. In der **Gefahrenzone**: alle Geräte entfernen oder den Circle zurücksetzen (nur dieser Circle; Name, Willkommensnachricht und Moderator-Link bleiben). **Gäste-Links**: Sende-Links für Gäste ohne Gerät, die der Betreiber erstellt hat (höchstens 3 Tage gültig, Tageslimit des Circles pro Link). Du siehst Name, Ablauf und heutige Nachrichten und kannst einen Link sofort **widerrufen**. Nachrichten von Gästen tragen in Warteschlange und Verlauf das Kennzeichen „Gast“. |
+| **Circle** | Das runde Display zeigt, was die Pager gerade zeigen. Die wartenden Nachrichten kreisen darum, die Zahl ist ihr Platz; darunter steht dieselbe Warteschlange als Liste mit Name und Uhrzeit. Über **⋯** schiebst du eine Nachricht nach vorn oder hinten (bei der Reihenfolge „Fest“), zeigst sie sofort oder löschst sie; eigene lassen sich für später vormerken. Ganz oben steht, was Aufmerksamkeit braucht, z. B. ein erreichtes Tageslimit mit **Freigeben**. |
+| **Senden** | Nachricht an alle: **Einreihen** (Warteschlange), **Sofort** (3 Minuten als Durchsage, auch in der Nachtruhe) oder **Später** (ab einem Zeitpunkt oder bis du sie freigibst). Das Display zeigt beim Schreiben, wie es aussieht. |
+| **Geräte** | Alle Geräte des Circles (Pager, App mit Handy-Symbol, Home Assistant mit Haus-Symbol): Name und Symbol ändern, Tageslimit zurücksetzen, entfernen. Für ein neues Gerät erzeugst du hier eine PIN (15 Minuten gültig). **Schreiben außerdem mit** nennt Geräte aus anderen Circles, die der Betreiber hier mitschreiben lässt; das kannst du entziehen. Geräte, die nur mitlesen, stehen als Zahl darunter. |
+| **Zahnrad** | Alles, was man selten braucht: Regeln, Vorgemerkt, Verlauf, Countdown, Kanäle, Gäste-Links, App und Home Assistant, Gefahrenzone, Abmelden. |
+
+**Hinter dem Zahnrad:**
+
+- **Regeln:** Reihenfolge (Fest, Reihum, Zufall) und Abstand der Warteschlange, dazu Tageslimit, wartende Nachrichten und Länge pro Gerät.
+- **Verlauf:** Wer was wann geschrieben hat und auf wie vielen Geräten es ankam. Läuft auf einem Pager gerade eine Durchsage (5 Minuten Schutzzeit), zeigt er eine neue Nachricht erst danach; dann steht dort z. B. „an 3 von 5 Geräten (2 warten wegen einer Durchsage bis 13:05)“. Bilder erscheinen als runde Vorschau, ein Tipp zeigt sie groß.
+- **Countdown:** Bezeichnung (höchstens 12 Zeichen) und Datum, z. B. „Silvester“ und 31.12.; jeder Pager eures Circles kann ihn in der Nachtruhe zeigen (auf seiner Sende-Seite unter *Pager Hintergrund*, ab Firmware v0.7.0), die App ebenso. Nach dem Datum blendet er sich von selbst aus.
+- **Kanäle:** Nachrichten aus Feeds oder Texten für alle, die sie abonnieren; du stellst ein, wie viele am Tag kommen (0 = aus, höchstens 5 Kanäle gleichzeitig). Sie gehen nur an eure eigenen Geräte.
+- **Gäste-Links:** Sende-Links für Gäste ohne Gerät, die der Betreiber erstellt hat (höchstens 3 Tage gültig, Tageslimit des Circles pro Link). Du kannst einen Link sofort **widerrufen**. Nachrichten von Gästen tragen das Kennzeichen „Gast“.
+- **App und Home Assistant:** Eingeschaltet gilt die PIN auch für die CircleCast-App und Home Assistant. Wer schon drin ist, bleibt drin, wenn du es wieder ausschaltest.
+- **Gefahrenzone:** alle Geräte entfernen oder den Circle zurücksetzen (nur dieser Circle; Name, Willkommensnachricht und Moderator-Link bleiben).
 
 Kanäle, Gäste-Links und Bilder sind Add-Ons: Sie erscheinen nur, wenn der Betreiber sie für euren Circle eingeschaltet hat.
 

@@ -36,8 +36,8 @@ const PAGE = `<!doctype html>
 <script src="/api/assets/pager-display.js?v=2"></script>
 <script src="/api/assets/tips.js?v=7"></script>
 <script src="/api/assets/tip-sheet.js?v=10"></script>
-<script src="/api/assets/orbits.js?v=1"></script>
-<script src="/api/assets/shell.js?v=3"></script>
+<script src="/api/assets/orbits.js?v=2"></script>
+<script src="/api/assets/shell.js?v=4"></script>
 <script src="/api/assets/help.js?v=2"></script>
 <script src="/api/assets/image-crop.js?v=1"></script>
 <script src="/api/assets/image-editor.js?v=2"></script>
