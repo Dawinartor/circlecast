@@ -87,3 +87,20 @@ test('what needs the moderator, and how many devices got a message', async () =>
   assert.deepEqual(View.delivery({ delivered: 3, recipients: 5, held: 2, heldUntil: until }, Date.parse(until) - 1), { text: 'an 3 von 5 Geräten (2 warten wegen einer Durchsage bis 13:05)', warn: false });
   assert.equal(View.delivery({ delivered: null }).text, '');
 });
+
+test('Patch 111: the limits of the plus and minus buttons are what the server takes', async () => {
+  const limits = [...PAGE.matchAll(/\{ key: '(\w+)', label: '[^']+', min: (\d+), max: (\d+), step: \d+ \}/g)];
+  assert.equal(limits.length, 3);
+  for (const [, key, min, max] of limits) {
+    for (const [value, status] of [[+min, 200], [+max, 200], [+min - 1, 400], [+max + 1, 400]]) {
+      const req = request({ body: { [key]: value }, headers: { 'x-circle-token': 'c-ooc.' + SECRET } });
+      req.params = { action: 'circle-save' };
+      assert.equal((await handlers.get('mod')(req, context())).status ?? 200, status, key + ' ' + value);
+    }
+  }
+});
+
+test('Patch 111: the danger zone asks for the words the server checks', () => {
+  const admin = fs.readFileSync(src('lib/circle-admin.js'), 'utf8');
+  for (const word of ['ENTFERNEN', 'ZURÜCKSETZEN']) assert.ok(PAGE.includes(`'${word}'`) && admin.includes(`'${word}'`), word);
+});

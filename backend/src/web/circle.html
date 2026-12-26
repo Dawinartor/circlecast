@@ -40,13 +40,8 @@ h2 small{font-weight:400;font-size:13px}
 .row:first-child{border-top:0}
 .grow{flex:1;min-width:0}
 .title{font-weight:600}
-.kind{display:inline-flex;vertical-align:-3px;margin-right:6px;color:var(--muted)}.kind svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.id{font-family:ui-monospace,monospace;font-size:14px;overflow-wrap:anywhere}
 .meta{color:var(--muted);font-size:13px}
 .text{font-family:"CircleCast Emoji",ui-monospace,monospace;font-size:14px;word-break:break-word}
-.dot{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none;background:var(--muted)}
-.dot.on{background:var(--teal)}
-.dot.off{background:transparent;border:2px solid var(--muted)}
 .badge{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;background:var(--teal-bg);color:var(--teal);margin-left:6px;font-weight:600}
 .badge.amber{background:transparent;border:1px solid var(--amber);color:var(--amber)}
 .badge.neutral{background:transparent;border:1px solid var(--line);color:var(--muted)}
@@ -61,7 +56,6 @@ button:disabled{opacity:.45;cursor:default}
 .inline input{flex:1}
 .hint{font-size:13px;color:var(--muted);display:flex;justify-content:space-between}
 .over{color:var(--err);font-weight:600}
-#pairResult:not(.hidden){display:flex;flex-direction:column;gap:10px}
 .pair-row{display:flex;gap:12px;align-items:center}
 .pair-icon{width:38px;height:38px;border-radius:50%;border:2px solid var(--teal);color:var(--teal);display:flex;align-items:center;justify-content:center;flex:none}
 .pair-icon.done{background:var(--teal-bg)}
@@ -75,7 +69,6 @@ button:disabled{opacity:.45;cursor:default}
 .pin-steps{list-style:none;margin:2px 0 0;padding:12px 0 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
 .pin-steps li{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--muted)}
 .pin-steps b{width:20px;height:20px;border-radius:50%;background:var(--teal-bg);color:var(--teal);font-size:11px;display:flex;align-items:center;justify-content:center;flex:none}
-#appHint{margin-top:10px}#appHint a{color:var(--teal)}
 .msg{padding:10px 12px;border-radius:10px;font-size:14px;margin-top:10px}
 .ok{background:var(--teal-bg);color:var(--teal)}.bad{background:var(--err-bg);color:var(--err)}
 .hidden{display:none!important}
@@ -83,24 +76,14 @@ button.amber{background:var(--amber);color:#2c1a00}
 .lead{font-size:14px;color:var(--muted);margin:0 0 4px}
 .actions{display:flex;flex-direction:column;gap:6px;flex:none}
 .actions button{padding:6px 8px;font-size:13px}
-button.ghost.teal{color:var(--teal);border-color:var(--teal)}
-button.ghost.amber{background:transparent;color:var(--amber);border-color:var(--amber)}
 button.ghost.danger{color:var(--err);border-color:var(--err)}
 .card.danger{border-color:var(--err)}
-.danger-row{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;justify-content:space-between}
-.danger-row .grow{flex:1 1 220px}
-.danger-row+.danger-row{border-top:1px solid var(--line);padding-top:12px}
-.danger-row button{flex:none;width:190px;font-size:14px;padding:9px 12px}
 button.danger:not(.ghost):not(.icon):not(.cc-row){background:var(--err);color:#fff}
 .icons{display:flex;gap:6px;flex:none;align-self:center}
 button.icon{width:30px;height:30px;padding:0;display:grid;place-items:center;background:transparent;border:1px solid var(--line);border-radius:8px;color:var(--muted)}
 button.icon svg,button.badge svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 button.icon:hover,button.icon:focus-visible{color:var(--fg);border-color:var(--fg)}
 button.icon.danger:hover,button.icon.danger:focus-visible{color:var(--err);border-color:var(--err)}
-button.badge.action{border:0;cursor:pointer;display:inline-flex;align-items:center;gap:4px;vertical-align:middle}
-button.badge.action svg{width:12px;height:12px}
-.rules{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0;font-size:14px}
-.rules dt{color:var(--muted)}.rules dd{margin:0}
 code{font-size:12px}
 .choice{display:flex;gap:6px}
 .choice label{flex:1;position:relative;text-align:center;padding:8px 4px;border:1px solid var(--line);border-radius:10px;font-size:14px;cursor:pointer;color:var(--muted)}
@@ -118,30 +101,50 @@ dialog input{color-scheme:dark}
 .iconpick button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px;min-height:0;background:transparent;border:1px solid var(--line);border-radius:10px;color:var(--muted);font-size:11px;font-weight:500}
 .iconpick button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .iconpick button[aria-checked="true"]{border-color:var(--teal);color:var(--fg)}
-.devitem+.devitem,.devitem+.row{border-top:1px solid var(--line)}
-.devitem .row.device{border-top:0;cursor:pointer;align-items:center}
-.devitem .dot{margin-top:0}
-.devitem .chev{display:inline-flex;flex:none}
-.devitem .chev svg{width:18px;height:18px;fill:none;stroke:var(--muted);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
-.devitem[data-unfolded] .chev svg{transform:rotate(180deg)}
-.devitem .devbody{display:none;border-top:0;padding-top:0;padding-left:34px;align-items:center}
-.devitem[data-unfolded] .devbody{display:flex}
-.nick{font-weight:600;font-family:system-ui,sans-serif;margin-right:6px}
-.nick+.devid{font-size:12px;color:var(--muted)}
 
-.tag{display:inline-block;font:600 12px/1.6 ui-monospace,monospace;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--soft);cursor:pointer;vertical-align:middle}
-.tag:active{border-color:var(--fg)}
 button.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px;font-weight:400;text-decoration:underline;cursor:pointer}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:8px 16px;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.3);z-index:5;white-space:nowrap}
 .field{display:grid;grid-template-columns:1fr 96px;gap:12px;align-items:center;font-size:14px}
+input:focus-visible{outline:none;border-color:var(--teal)}
+[data-part="countdown"] .field{grid-template-columns:1fr 170px}
 .field input{text-align:center;padding:9px 8px}
+.big-add{width:100%;min-height:50px;margin-top:20px;border-radius:14px;color:#06110d}
+#view-devices>h2:first-child{margin-top:4px}
+[data-part] .first{margin-top:0}
+.lead{margin:8px 4px 0;color:var(--soft);min-height:40px}
+.dtext{font-size:15px;color:var(--soft)}
+.drow{display:flex;align-items:center;gap:12px;min-height:62px;padding:0 2px 0 14px}
+.drow+.drow{border-top:1px solid var(--line)}
+.face{position:relative;flex:none;width:40px;height:40px;border-radius:50%;background:#262624;display:grid;place-items:center}
+.face svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.face i{position:absolute;right:-1px;bottom:-1px;box-sizing:content-box;width:10px;height:10px;border-radius:50%;background:#77746c;border:2px solid var(--card)}
+.drow.on .face i{background:var(--teal)}
+.drow:not(.on) .face{color:#8f8c83}
+.drow .meta.warn{color:var(--amber)}
+.drow .title{overflow-wrap:anywhere}
+.sheet.devsheet .form{gap:10px}
+.devsheet .form>.meta{margin-bottom:-4px}
+#labelSave{min-height:48px}
+#labelActions .act:first-child{border-top:0}
+.steprow{display:flex;align-items:center;gap:6px;min-height:64px;padding:0 10px 0 14px}
+.steprow+.steprow,.fixrow+.fixrow{border-top:1px solid var(--line)}
+.steprow span,.fixrow span{flex:1}
+.steprow b{width:42px;text-align:center;font-size:18px}
+.steprow button{width:44px;height:44px;padding:0;display:grid;place-items:center;border:1px solid #3a3a37;border-radius:50%;background:transparent;color:var(--fg)}
+.steprow button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+.fixrow{display:flex;padding:14px}
+.fixrow small{font-size:15px;color:var(--muted)}
+.id{font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+#pairOpen{display:flex;flex-direction:column;gap:14px}
+#pairOpen .pin-left{margin-top:-6px}
+#pairDialog .pin-steps{border-top:0;padding-top:0;margin:0}
 /* Channels (Patch 78b): the moderator's own feeds and text channels */
 .newch{margin-top:10px}
 .chform{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-top:1px solid var(--line)}
 .chform label.l{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted)}
 .chform select{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:16px system-ui,sans-serif}
 .chform textarea{height:60px}
-.chform .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chform .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
 .chtag{display:inline-block;font:600 12px "JetBrains Mono",ui-monospace,monospace;padding:1px 7px;border-radius:6px;border:1px solid currentColor;margin-left:6px}
 .picker{display:flex;flex-direction:column;gap:8px}
 .picker .hue{-webkit-appearance:none;appearance:none;width:100%;height:18px;border-radius:9px;padding:0;border:1px solid var(--line);cursor:pointer}
@@ -165,7 +168,6 @@ button.pic img{width:100%;height:100%;display:block}
 #picDialog{text-align:center}
 #picDialog .form{align-items:center}
 #picDialog img{width:min(74vw,260px);height:min(74vw,260px);border-radius:50%;background:#000;display:block}
-button.revoke{background:transparent;color:var(--err);flex:none;min-height:44px}
 .ui2 .status{color:var(--teal-fg);font-weight:600}
 .ui2 .status.amber{color:var(--amber)}
 .status a{color:inherit}
@@ -289,78 +291,40 @@ button.act.red,button.askbad{color:#ff8d88;background:transparent}
 
   <!-- Geräte: the devices of the circle and adding new ones -->
   <section id="view-devices" class="hidden">
-  <h2>Pager <small id="deviceCount"></small></h2>
+  <h2>In deinem Circle <small id="deviceCount"></small></h2>
   <div class="card" id="devices"></div>
 
   <!-- Devices of other circles that may write here (Patch 91); those only reading along just as a number -->
   <div id="guestDevices" class="hidden">
-    <h2>Schreiben außerdem mit</h2>
+    <h2 id="writersHead">Schreiben außerdem mit</h2>
     <div class="card" id="writers"></div>
     <p class="meta" id="readers"></p>
   </div>
-
-  <h2 id="pairHead">Pager hinzufügen</h2>
-  <div class="card"><div class="form">
-    <div class="pair-row" id="pairIdle">
-      <div class="pair-icon"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></div>
-      <div class="grow"><div class="title">Neuen Pager koppeln</div><div class="meta">PIN gilt 15 Minuten.</div></div>
-      <button id="pair">PIN erzeugen</button>
-    </div>
-    <div id="pairResult" class="hidden">
-      <div class="pair-row">
-        <div class="grow"><div class="title">PIN für den neuen Pager</div><div class="meta id" id="pinFor"></div></div>
-        <button class="ghost" id="pairAgain">Neue PIN</button>
-      </div>
-      <div class="pin-digits" id="pinValue" aria-live="polite"></div>
-      <div class="pin-bar"><i id="pinBar"></i></div>
-      <div class="meta pin-left" id="pinTimer"></div>
-      <ol class="pin-steps">
-        <li><b>1</b>Am Pager BOOT 8 Sekunden halten</li>
-        <li><b>2</b>QR-Code auf dem Display scannen</li>
-        <li><b>3</b>PIN eintragen – fertig</li>
-      </ol>
-      <div class="meta hidden" id="appHint">Ohne Pager: <a id="appLink" target="_blank" rel="noopener">CircleCast-App</a> öffnen und dort dieselbe PIN eingeben.</div>
-    </div>
-    <div id="pairDone" class="pair-row hidden">
-      <div class="pair-icon done"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-      <div class="grow"><div class="title" id="pairedTitle">Pager gekoppelt</div><div class="meta"><span class="id" id="pairedId"></span> ist jetzt im Circle.</div></div>
-      <button class="ghost" id="pairNext">Noch einen</button>
-    </div>
-    <div id="pairError" class="msg bad hidden"></div>
-  </div></div>
+  <button class="big-add" id="pair">Gerät hinzufügen</button>
   </section>
 
   <!-- Behind the gear: the shell lists them, one is shown at a time -->
   <section id="parts" class="hidden">
   <div data-part="rules">
-  <h2>Reihenfolge und Abstand</h2>
-  <div class="card"><div class="form">
-    <div class="meta">Reihenfolge</div>
-    <div class="choice" role="radiogroup" aria-label="Reihenfolge">
-      <label><input type="radio" name="queueMode" value="order">Fest</label>
-      <label><input type="radio" name="queueMode" value="fair">Reihum</label>
-      <label><input type="radio" name="queueMode" value="random">Zufall</label>
-    </div>
-    <div class="meta">Abstand</div>
-    <div class="choice" role="radiogroup" aria-label="Abstand">
-      <label><input type="radio" name="queueGap" value="15">15 Min.</label>
-      <label><input type="radio" name="queueGap" value="30">30 Min.</label>
-      <label><input type="radio" name="queueGap" value="45">45 Min.</label>
-      <label><input type="radio" name="queueGap" value="60">60 Min.</label>
-    </div>
-    <p class="lead" id="queueModeHint"></p>
-  </div></div>
-  <h2 id="rulesHead">Regeln des Circles <small id="rulesInfo"></small></h2>
-  <div class="card"><div class="form">
-    <label class="field"><span>Tageslimit pro Pager</span><input id="ruleMaxPerDay" type="number" inputmode="numeric" min="1" max="50"></label>
-    <label class="field"><span>Wartende Nachrichten pro Pager</span><input id="ruleMaxWaiting" type="number" inputmode="numeric" min="1" max="10"></label>
-    <label class="field"><span>Maximale Länge in Zeichen</span><input id="ruleMaxLength" type="number" inputmode="numeric" min="10" max="100"></label>
-    <button id="saveRules" disabled>Regeln speichern</button>
-    <div id="rulesMsg" class="msg hidden"></div>
-    <dl class="rules" id="rules"></dl>
-    <div class="meta">Nachtruhe und Aufbewahrung gelten für alle Circles, die legt der Betreiber fest. Ob eine Nachricht aufs Display passt, prüft CircleCast immer zusätzlich.</div>
-  </div></div>
-
+  <h2>Regeln</h2>
+  <h2 class="first">Wer kommt als Nächstes dran?</h2>
+  <div class="choice" role="radiogroup" aria-label="Reihenfolge">
+    <label><input type="radio" name="queueMode" value="order">Fest</label>
+    <label><input type="radio" name="queueMode" value="fair">Reihum</label>
+    <label><input type="radio" name="queueMode" value="random">Zufall</label>
+  </div>
+  <p class="lead" id="queueModeHint"></p>
+  <h2>Minuten zwischen zwei Nachrichten</h2>
+  <div class="choice" role="radiogroup" aria-label="Minuten zwischen zwei Nachrichten">
+    <label><input type="radio" name="queueGap" value="15">15</label>
+    <label><input type="radio" name="queueGap" value="30">30</label>
+    <label><input type="radio" name="queueGap" value="45">45</label>
+    <label><input type="radio" name="queueGap" value="60">60</label>
+  </div>
+  <h2>Für jedes Gerät</h2>
+  <div class="card" id="limits"></div>
+  <h2>Vom Betreiber festgelegt</h2>
+  <div class="card" id="fixed"></div>
   </div>
 
   <div data-part="parked"><h2>Vorgemerkt</h2><div class="card" id="parked"></div></div>
@@ -372,7 +336,7 @@ button.act.red,button.askbad{color:#ff8d88;background:transparent}
   <div class="card"><div class="form">
     <label class="field"><span>Bezeichnung</span><input id="cdLabel" autocomplete="off" placeholder="z. B. Silvester"></label>
     <label class="field"><span>Datum</span><input id="cdDate" type="date"></label>
-    <div class="row"><button id="cdSave" disabled>Countdown speichern</button><button class="ghost" id="cdRemove">Entfernen</button></div>
+    <button id="cdSave" disabled>Speichern</button><button class="line" id="cdRemove">Countdown entfernen</button>
     <div id="cdMsg" class="msg hidden"></div>
     <div class="meta">Erscheint in der Nachtruhe auf jedem Pager eures Circles, der auf seiner Sende-Seite „Countdown“ einschaltet (ab Firmware v0.7.0), und in der App. Nach dem Datum blendet er sich von selbst aus.</div>
   </div></div>
@@ -396,18 +360,19 @@ button.act.red,button.askbad{color:#ff8d88;background:transparent}
 
 
   <!-- Gefahrenzone: only this circle (POST /api/mod/reset) -->
-  <div data-part="danger"><h2>Gefahrenzone</h2><div class="card danger"><div class="form">
-    <div class="danger-row">
-      <div class="grow"><div class="title">Alle Geräte entfernen</div>
-        <div class="meta">Alle Pager, Apps und Home Assistant verlassen diesen Circle. Online-Pager setzen sich selbst zurück: Sie behalten ihr WLAN und zeigen den Setup-QR-Code für eine neue PIN. Pager, die gerade offline sind, danach am Pager zurücksetzen (BOOT 8 s). Offene PINs werden gelöscht, der Verlauf bleibt.</div></div>
-      <button class="ghost amber" id="resetPagers">Alle Geräte entfernen</button>
-    </div>
-    <div class="danger-row">
-      <div class="grow"><div class="title">Circle zurücksetzen</div>
-        <div class="meta">Wie oben, dazu werden alle Nachrichten des Circles gelöscht (Warteschlange, Vorgemerktes, Verlauf) und Regeln, Reihenfolge und Abstand auf Standard gesetzt. Name und Moderator-Link bleiben.</div></div>
-      <button class="danger" id="resetCircle">Circle zurücksetzen</button>
-    </div>
-    <div id="resetResult" class="msg hidden"></div>
+  <div data-part="clear"><h2>Alle Geräte entfernen</h2><div class="card danger"><div class="form">
+    <div class="dtext">Alle Pager, Apps und Home Assistant verlassen diesen Circle. Pager, die online sind, setzen sich selbst zurück: Sie behalten ihr WLAN und zeigen den Setup-QR-Code für eine neue PIN. Pager, die gerade offline sind, danach am Pager zurücksetzen (BOOT 8 s). Wartende Nachrichten und offene PINs werden gelöscht, der Verlauf bleibt.</div>
+    <label class="meta" for="resetPagersWord">Zum Bestätigen ENTFERNEN eintippen</label>
+    <input id="resetPagersWord" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <button class="danger" id="resetPagers" disabled>Alle Geräte entfernen</button>
+    <div id="resetPagersResult" class="msg hidden"></div>
+  </div></div></div>
+  <div data-part="reset"><h2>Circle zurücksetzen</h2><div class="card danger"><div class="form">
+    <div class="dtext">Entfernt alle Geräte und löscht alle Nachrichten: Warteschlange, Vorgemerktes und Verlauf. Regeln, Reihenfolge und Abstand stehen danach auf Standard. Name und Moderator-Link bleiben.</div>
+    <label class="meta" for="resetCircleWord">Zum Bestätigen ZURÜCKSETZEN eintippen</label>
+    <input id="resetCircleWord" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <button class="danger" id="resetCircle" disabled>Circle zurücksetzen</button>
+    <div id="resetCircleResult" class="msg hidden"></div>
   </div></div></div>
   </section>
 </div>
@@ -423,17 +388,38 @@ button.act.red,button.askbad{color:#ff8d88;background:transparent}
     <div class="ask2"><button class="no" value="">Abbrechen</button><button id="askYes" value="yes"></button></div>
   </form>
 </dialog>
-<!-- Nickname and icon of a device (Patch 81): only for this list -->
-<dialog id="labelDialog">
+<!-- A PIN for a new device: open, redeemed, or an error -->
+<dialog id="pairDialog" class="sheet"><form method="dialog" class="form">
+  <div id="pairTop"></div>
+  <div id="pairOpen">
+    <div class="pin-digits" id="pinValue" aria-live="polite"></div>
+    <div class="pin-bar"><i id="pinBar"></i></div>
+    <div class="meta pin-left" id="pinTimer"></div>
+    <div class="choice" id="pairKind" role="radiogroup" aria-label="Art des Geräts">
+      <label><input type="radio" name="pairKind" value="pager" checked>Pager</label>
+      <label><input type="radio" name="pairKind" value="app">App oder HA</label>
+    </div>
+    <ol class="pin-steps" id="pairSteps"></ol>
+    <button type="button" class="line hidden" id="pairAgain">Neue PIN</button>
+  </div>
+  <div id="pairDone" class="pair-row hidden">
+    <div class="pair-icon done"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    <div class="grow"><div class="title" id="pairedTitle">Pager gekoppelt</div><div class="meta"><span class="id" id="pairedId"></span> ist jetzt im Circle.</div></div>
+    <button type="button" class="line" id="pairNext">Noch eins</button>
+  </div>
+  <div id="pairError" class="msg bad hidden"></div>
+</form></dialog>
+<!-- One device: nickname and icon (Patch 81), and what can be done with it -->
+<dialog id="labelDialog" class="sheet devsheet">
   <form method="dialog" class="form">
-    <b>Gerät bearbeiten</b>
+    <div id="labelTop"></div>
     <div class="meta" id="labelId"></div>
     <label class="meta" for="labelName">Nickname</label>
     <input id="labelName" maxlength="24" autocomplete="off" placeholder="z. B. Küche">
     <div class="meta">Symbol</div>
     <div class="iconpick" id="labelIcons" role="radiogroup" aria-label="Symbol"></div>
     <button id="labelSave" value="save">Speichern</button>
-    <button class="ghost wide" value="cancel">Abbrechen</button>
+    <div id="labelActions"></div>
   </form>
 </dialog>
 <dialog id="picDialog">
@@ -575,61 +561,24 @@ function iconButton(name, label, cls, onClick) {
   return b;
 }
 
-// Which device lines are open (kept in this browser)
-const DEV_OPEN = 'circlecast-mod-devices-open';
-function devOpen() { try { return new Set(JSON.parse(localStorage.getItem(DEV_OPEN) || '[]')); } catch { return new Set(); } }
-function setDevOpen(id, on) {
-  const set = devOpen();
-  if (on) set.add(id); else set.delete(id);
-  try { localStorage.setItem(DEV_OPEN, JSON.stringify([...set])); } catch {}
+// One line per device: icon with the online state, name, what it wrote today
+function deviceRow(d, writer) {
+  const row = el('div', 'drow' + (d.connected ? ' on' : ''));
+  const face = el('span', 'face');
+  face.append(svgIcon(iconOf(d)), el('i'));
+  const main = el('div', 'grow');
+  const full = d.sentToday >= data.rules.maxPerDay;
+  const state = d.enabled === false ? 'Gesperrt' : full ? 'Tageslimit erreicht' : 'Heute ' + d.sentToday + ' von ' + data.rules.maxPerDay;
+  const online = d.connected === null ? 'Status unbekannt' : d.connected ? '' : 'Offline';
+  main.append(el('div', 'title' + (d.nickname ? '' : ' id'), d.nickname || d.deviceId),
+    el('div', 'meta' + (full || d.enabled === false ? ' warn' : ''), [online, online && !full && d.enabled !== false && !d.sentToday ? '' : state].filter(Boolean).join(' · ')));
+  row.append(face, main, dotsButton('Optionen für ' + (d.nickname || d.deviceId), () => openDevice(d, writer)));
+  return row;
 }
-
 function renderDevices() {
-  const box = $('devices');
-  box.replaceChildren();
   const own = ownDevices();
-  const online = own.filter((d) => d.connected).length;
-  $('deviceCount').textContent = own.length ? online + ' von ' + own.length + ' online' : '';
-  if (!data.devices.length) box.append(el('div', 'empty', 'Noch keine Pager gekoppelt.'));
-  const open = devOpen();
-  for (const d of data.devices) {
-    // Patch 82: one line per device; opened it shows today's count and the actions
-    const item = el('div', 'devitem');
-    const row = el('div', 'row device');
-    row.setAttribute('role', 'button');
-    row.tabIndex = 0;
-    const dot = el('span', 'dot ' + (d.connected === null ? '' : d.connected ? 'on' : 'off'));
-    dot.title = d.connected === null ? 'Status unbekannt' : d.connected ? 'online' : 'offline';
-    const main = el('div', 'grow');
-    const title = el('div', 'title');
-    title.append(deviceName(d));   // icon, nickname and ID (Patch 81)
-    if (d.sentToday >= data.rules.maxPerDay) {
-      // The badge itself resets the limit: no extra button that only sometimes exists
-      const limit = el('button', 'badge action', 'Tageslimit erreicht');
-      limit.title = 'Limit zurücksetzen';
-      limit.append(svgIcon('reset'));
-      limit.addEventListener('click', () => resetLimit(d, limit));
-      title.append(limit);
-    }
-    if (d.enabled === false) title.append(el('span', 'badge amber', 'gesperrt'));
-    main.append(title);
-    const chev = el('span', 'chev'); chev.append(svgIcon('chevron'));
-    row.append(dot, main, chev);
-
-    const body = el('div', 'row devbody');
-    const icons = el('div', 'icons');
-    icons.append(
-      iconButton('edit', 'Bearbeiten', '', () => openLabelDialog(d)),
-      iconButton('remove', 'Entfernen', 'danger', (b) => removeDevice(d, b)),
-    );
-    body.append(el('div', 'grow meta', 'heute ' + d.sentToday + ' von ' + data.rules.maxPerDay + ' gesendet'), icons);
-    item.toggleAttribute('data-unfolded', open.has(d.deviceId));
-    const toggle = () => { const on = !item.hasAttribute('data-unfolded'); item.toggleAttribute('data-unfolded', on); setDevOpen(d.deviceId, on); };
-    row.addEventListener('click', (e) => { if (!e.target.closest('button')) toggle(); });
-    row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
-    item.append(row, body);
-    box.append(item);
-  }
+  $('deviceCount').textContent = own.length ? own.filter((d) => d.connected).length + ' von ' + own.length + ' online' : '';
+  $('devices').replaceChildren(...(own.length ? own.map((d) => deviceRow(d, false)) : [el('div', 'empty', 'Noch kein Gerät im Circle.')]));
   renderWriters();
 }
 
@@ -638,50 +587,27 @@ function renderWriters() {
   const writers = data.writers || [];
   const readers = data.listeners || 0;
   show('guestDevices', writers.length > 0 || readers > 0);
-  $('writers').replaceChildren(...(writers.length ? writers.map((d) => {
-    const row = el('div', 'row');
-    row.style.alignItems = 'center';
-    const dot = el('span', 'dot ' + (d.connected === null ? '' : d.connected ? 'on' : 'off'));
-    dot.title = d.connected === null ? 'Status unbekannt' : d.connected ? 'online' : 'offline';
-    dot.style.marginTop = '0';
-    const main = el('div', 'grow');
-    const title = el('div', 'title');
-    title.append(deviceName(d));
-    main.append(title, el('div', 'meta', 'heute ' + d.sentToday + ' von ' + data.rules.maxPerDay + ' gesendet'));
-    const revoke = el('button', 'revoke', 'Entziehen');
-    revoke.setAttribute('aria-label', 'Schreiben entziehen: ' + (d.nickname || d.deviceId));
-    revoke.addEventListener('click', () => revokeWriter(d, revoke));
-    row.append(dot, main, revoke);
-    return row;
-  }) : [el('div', 'empty', 'Niemand aus anderen Circles.')]));
-  $('readers').textContent = !readers ? '' : (writers.length ? 'Dazu ' : 'Hier ') + (readers === 1 ? 'liest 1 Gerät nur mit.' : 'lesen ' + readers + ' Geräte nur mit.');
+  show('writers', writers.length > 0);
+  show('writersHead', writers.length > 0);
+  $('writers').replaceChildren(...writers.map((d) => deviceRow(d, true)));
+  $('readers').textContent = !readers ? '' : (writers.length ? 'Dazu ' : 'Außerdem ') + (readers === 1 ? 'liest 1 Gerät nur mit.' : 'lesen ' + readers + ' Geräte nur mit.');
 }
-async function revokeWriter(d, button) {
-  if (!(await ask({ title: (d.nickname || d.deviceId) + ' nicht mehr mitschreiben lassen?', yes: 'Entziehen', bad: true, text: 'Wartende Nachrichten von diesem Gerät werden gelöscht. Es liest weiter mit. Wieder erlauben kann es nur der Betreiber.' }))) return;
-  button.disabled = true;
+async function revokeWriter(d) {
   const { res, body } = await api('writer-revoke', { body: JSON.stringify({ deviceId: d.deviceId }) });
-  if (!res.ok) toast(body.error || 'Entziehen fehlgeschlagen');
-  else toast('Schreibt nicht mehr mit' + (body.cancelled ? ', ' + body.cancelled + ' wartende Nachricht(en) gelöscht' : ''));
+  toast(!res.ok ? body.error || 'Entziehen fehlgeschlagen' : 'Schreibt nicht mehr mit' + (body.cancelled ? ', ' + body.cancelled + ' wartende Nachricht(en) gelöscht' : ''));
   load();
 }
 
-// ---------- Nickname and icon (Patch 81): only in the device lists of operator and moderator ----------
+// ---------- Nickname and icon (Patch 81): only on the operator and the moderator page ----------
 const DEVICE_ICONS = { phone: 'Smartphone', laptop: 'Laptop', tablet: 'Tablet', ha: 'Home Assistant', pager: 'Pager' };
 const iconOf = (d) => (DEVICE_ICONS[d.icon] ? d.icon : d.type === 'app' ? 'phone' : d.type === 'ha' ? 'ha' : 'pager');
-// Icon, nickname (if any) and the device ID
-function deviceName(d) {
-  const t = el('span');
-  const k = el('span', 'kind');
-  k.title = DEVICE_ICONS[iconOf(d)];
-  k.append(svgIcon(iconOf(d)));
-  t.append(k);
-  if (d.nickname) t.append(el('span', 'nick', d.nickname), el('span', 'id devid', d.deviceId));
-  else t.append(el('span', 'id', d.deviceId));
-  return t;
-}
-function openLabelDialog(d) {
+// The window of one device. A device of another circle that writes here belongs to the operator:
+// only its right to write can be taken away.
+function openDevice(d, writer) {
   const dialog = $('labelDialog');
+  $('labelTop').replaceChildren(sheetTop(dialog, d.nickname || 'Gerät'));
   $('labelId').textContent = d.deviceId;
+  for (const e of [$('labelName'), $('labelName').previousElementSibling, $('labelIcons'), $('labelIcons').previousElementSibling, $('labelSave')]) e.classList.toggle('hidden', writer);
   $('labelName').value = d.nickname || '';
   let icon = iconOf(d);
   const box = $('labelIcons');
@@ -697,6 +623,13 @@ function openLabelDialog(d) {
     return b;
   }));
   paint();
+  const done = (promise) => { dialog.close(''); return promise; };
+  $('labelActions').replaceChildren(...(writer
+    ? [action('Schreiben entziehen', { cls: 'red', sub: 'Wartende Nachrichten davon werden gelöscht, es liest weiter mit. Wieder erlauben kann es nur der Betreiber.', again: 'Wirklich entziehen?', run: () => done(revokeWriter(d)) })]
+    : [
+      ...(d.sentToday >= data.rules.maxPerDay ? [action('Tageslimit zurücksetzen', { cls: 'amber', sub: 'Darf heute wieder ' + data.rules.maxPerDay + ' Nachrichten schreiben', run: (b) => done(resetLimit(d, b)) })] : []),
+      action('Aus dem Circle entfernen', { cls: 'red', run: () => { dialog.close(''); removeDevice(d); } }),
+    ]));
   dialog.onclose = async () => {
     if (dialog.returnValue !== 'save') return;
     const { res, body } = await saveLabel(d, { nickname: $('labelName').value, icon });
@@ -705,7 +638,6 @@ function openLabelDialog(d) {
   };
   dialog.returnValue = '';
   dialog.showModal();
-  $('labelName').focus();
 }
 const saveLabel = (d, patch) => api('device-label', { body: JSON.stringify({ deviceId: d.deviceId, ...patch }) });
 
@@ -854,41 +786,67 @@ function renderMessage() {
   $('msgBody').replaceChildren(...parts);
 }
 
-// Rules: the three numbers can be changed (POST /api/mod/circle-save), the rest is only shown
-let rulesShown = null;   // values last shown, to tell whether the fields were edited
-const RULE_FIELDS = { ruleMaxPerDay: 'maxPerDay', ruleMaxWaiting: 'maxWaiting', ruleMaxLength: 'maxLength' };
-function rulesEdited() {
-  return !!rulesShown && Object.keys(RULE_FIELDS).some((id) => Number($(id).value) !== rulesShown[id]);
-}
-function updateRulesButton() { $('saveRules').disabled = !rulesEdited(); }
-
+// ---------- Rules ----------
+// Three numbers with minus and plus, saved a moment after the last tap (POST /api/mod/circle-save)
+const LIMITS = [
+  { key: 'maxPerDay', label: 'Nachrichten pro Tag', min: 1, max: 50, step: 1 },
+  { key: 'maxWaiting', label: 'Gleichzeitig wartend', min: 1, max: 10, step: 1 },
+  { key: 'maxLength', label: 'Zeichen pro Nachricht', min: 10, max: 100, step: 5 },
+];
+let limitEdits = {};      // tapped, not saved yet: the refresh must not take it back
+let limitTimer = null;
+const limitOf = (l) => limitEdits[l.key] ?? data.rules[l.key];
+const plusMinus = (d) => { const svg = svgIcon('close'); svg.replaceChildren(svg.firstChild); svg.firstChild.setAttribute('d', d); return svg; };
+const limitRows = LIMITS.map((l) => {
+  const row = el('div', 'steprow');
+  const value = el('b');
+  const button = (label, d, dir) => {
+    const b = el('button');
+    b.setAttribute('aria-label', l.label + ': ' + label);
+    b.append(plusMinus(d));
+    b.addEventListener('click', () => {
+      const v = limitOf(l);
+      // On the grid of the step, also from a value beside it (e.g. 53 -> 55 or 50)
+      limitEdits = { ...limitEdits, [l.key]: Math.max(l.min, Math.min(l.max, dir > 0 ? (Math.floor(v / l.step) + 1) * l.step : (Math.ceil(v / l.step) - 1) * l.step)) };
+      clearTimeout(limitTimer);
+      limitTimer = setTimeout(saveLimits, 900);
+      renderRules();
+    });
+    return b;
+  };
+  const less = button('weniger', 'M5 12h14', -1);
+  const more = button('mehr', 'M5 12h14M12 5v14', 1);
+  value.setAttribute('aria-live', 'polite');
+  row.append(el('span', null, l.label), less, value, more);
+  return { l, row, value, less, more };
+});
+$('limits').append(...limitRows.map((r) => r.row));
 function renderRules() {
-  const r = data.rules;
-  const values = { ruleMaxPerDay: r.maxPerDay, ruleMaxWaiting: r.maxWaiting, ruleMaxLength: r.maxLength };
-  // The page refreshes itself every minute: don't overwrite what someone is typing
-  if (!rulesEdited()) for (const [id, v] of Object.entries(values)) $(id).value = v;
-  rulesShown = values;
-  updateRulesButton();
-  const rows = [
-    ['Nachtruhe', r.quietFrom === r.quietUntil ? 'aus' : r.quietFrom + '–' + r.quietUntil + ' Uhr'],
-    ['Aufbewahrung', r.retentionDays + ' Tage'],
-  ];
-  $('rulesInfo').textContent = r.maxPerDay + ' pro Tag · ' + data.queueSettings.gap + ' Min. · max. ' + r.maxLength + ' Zeichen';
-  $('rules').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', null, k), el('dd', null, v)]));
-
-}
-
-async function saveRules() {
-  const patch = {};
-  for (const [id, key] of Object.entries(RULE_FIELDS)) {
-    const v = Number($(id).value);
-    if (v !== rulesShown[id]) patch[key] = v;
+  for (const { l, value, less, more } of limitRows) {
+    const v = limitOf(l);
+    value.textContent = v;
+    less.disabled = v <= l.min;
+    more.disabled = v >= l.max;
   }
-  $('saveRules').disabled = true;
-  const { res, body } = await api('circle-save', { body: JSON.stringify(patch) });
-  show('rulesMsg', true);
-  message('rulesMsg', res.ok ? 'Gespeichert, gilt ab sofort.' : body.error || 'Speichern fehlgeschlagen.', res.ok);
-  if (res.ok) rulesShown = null;   // show the saved values
+  const r = data.rules;
+  $('fixed').replaceChildren(...[
+    ['Nachtruhe', r.quietFrom === r.quietUntil ? 'aus' : r.quietFrom + ' bis ' + r.quietUntil + ' Uhr'],
+    ['Aufbewahrung', r.retentionDays + ' Tage'],
+  ].map(([k, v]) => { const row = el('div', 'fixrow'); row.append(el('span', null, k), el('small', null, v)); return row; }));
+}
+async function saveLimits() {
+  const patch = limitEdits;
+  try {
+    const { res, body } = await api('circle-save', { body: JSON.stringify(patch) });
+    if (res.ok) Object.assign(data.rules, patch);
+    toast(res.ok ? 'Gespeichert, gilt ab sofort' : body.error || 'Speichern fehlgeschlagen');
+  } catch (err) {
+    if (err.message === 'unauthorized' || err.message === 'paused') return;
+    toast('Keine Verbindung, nicht gespeichert');
+  }
+  if (limitEdits === patch) limitEdits = {};   // tapped again meanwhile: those are saved next
+  else for (const k of Object.keys(patch)) if (limitEdits[k] === patch[k]) delete limitEdits[k];
+  if (data) renderRules();
   load();
 }
 
@@ -1004,8 +962,8 @@ function renderChannels() {
   const box = $('channels');
   // The page refreshes every minute: keep a field someone is typing in
   if (box.contains(document.activeElement) && document.activeElement !== document.body) return;
-  box.classList.toggle('hidden', !list.length);
   box.replaceChildren();
+  if (!list.length) box.append(el('div', 'empty', 'Noch keine Kanäle. Ein Kanal schickt Schlagzeilen aus einem Feed oder eure eigenen Texte an alle, die ihn abonnieren.'));
   for (const c of list) {
     const row = el('div', 'row');
     const main = el('div', 'grow');
@@ -1310,7 +1268,7 @@ const shell = Shell.create({
         data.guestsAllowed !== false ? { part: 'guests', label: 'Gäste-Links', value: String((data.guests || []).length || 'keine') } : null,
         { label: 'App und Home Assistant', toggle: { on: !!data.appsAllowed, set: saveApps } },
       ] },
-      { title: 'Gefahrenzone', rows: [{ part: 'danger', label: 'Geräte entfernen, Circle zurücksetzen', danger: true }] },
+      { title: 'Gefahrenzone', rows: [{ part: 'clear', label: 'Alle Geräte entfernen', danger: true }, { part: 'reset', label: 'Circle zurücksetzen', danger: true }] },
       { title: 'Dieser Browser', rows: [AS_OPERATOR ? { label: 'Zur Betreiber-Seite', onClick: () => { location.href = '/api/manage#circles'; } } : { label: 'Abmelden', onClick: signOut }] },
     ];
   },
@@ -1331,6 +1289,8 @@ const fromLink = tokenFrom(location.hash);
 const firstPlace = fromLink ? 'circle' : location.hash.slice(1);
 if (fromLink) { writeKey(fromLink); history.replaceState(null, '', location.pathname + location.search); }
 shell.sync(null);
+// A new link pasted into the address bar of the open page only changes what is behind "#"
+addEventListener('hashchange', () => { if (tokenFrom(location.hash)) location.reload(); });
 
 async function load() {
   try {
@@ -1437,34 +1397,29 @@ async function resetLimit(d, button) {
   load();
 }
 
-async function removeDevice(d, button) {
+async function removeDevice(d) {
   const pager = !KIND_LABELS[d.type];
   if (!(await ask({ title: nameOf(data, d.deviceId) + ' entfernen?', yes: 'Entfernen', bad: true, text: pager
     ? 'Ist der Pager online, setzt er sich selbst zurück: Er behält sein WLAN und zeigt den Setup-QR-Code für eine neue PIN. Sein Sende-Link wird ungültig, wartende Nachrichten von ihm werden gelöscht. Ist er offline, danach am Pager BOOT 8 s halten und „Pager zurücksetzen“ wählen.'
     : KIND_LABELS[d.type] + ' verliert den Zugang sofort, wartende Nachrichten davon werden gelöscht. Zum Wiederkommen braucht es eine neue PIN.' }))) return;
-  button.disabled = true;
   const { res, body } = await api('remove', { body: JSON.stringify({ deviceId: d.deviceId }) });
-  if (!res.ok) toast(body.error || 'Entfernen fehlgeschlagen');
-  else toast(!pager ? d.deviceId + ' entfernt' : body.reset ? d.deviceId + ' entfernt, zeigt jetzt den Setup-QR-Code' : d.deviceId + ' entfernt, am Pager zurücksetzen');
+  const name = nameOf(data, d.deviceId);
+  toast(!res.ok ? body.error || 'Entfernen fehlgeschlagen' : !pager ? name + ' entfernt' : body.reset ? name + ' entfernt, zeigt jetzt den Setup-QR-Code' : name + ' entfernt, am Pager zurücksetzen');
   load();
 }
 
 // Gefahrenzone: typed confirmation, then the backend checks the word again
 async function resetCircle(scope, button) {
-  const word = scope === 'circle' ? 'ZURÜCKSETZEN' : 'ENTFERNEN';
-  const what = scope === 'circle'
-    ? 'Den ganzen Circle zurücksetzen?\n\nAlle Geräte werden entfernt, alle Nachrichten des Circles samt Verlauf gelöscht, Regeln, Reihenfolge und Abstand auf Standard gesetzt.'
-    : 'Alle Geräte aus dem Circle entfernen?\n\nOnline-Pager setzen sich selbst zurück und zeigen danach den Setup-QR-Code. Wartende Nachrichten werden abgebrochen, der Verlauf bleibt.';
-  const typed = prompt(what + '\n\nZum Bestätigen „' + word + '“ eintippen:', '');
-  if (typed === null) return;
-  if (typed.trim().toUpperCase() !== word) { message('resetResult', 'Abgebrochen: Bestätigung stimmt nicht.', false); show('resetResult', true); return; }
+  const id = button.id;
+  const result = id + 'Result';
+  const typed = $(id + 'Word').value;
   button.disabled = true;
-  message('resetResult', scope === 'circle' ? 'Circle wird zurückgesetzt …' : 'Geräte werden entfernt …', true);
-  show('resetResult', true);
+  message(result, scope === 'circle' ? 'Circle wird zurückgesetzt …' : 'Geräte werden entfernt …', true);
+  show(result, true);
   const { res, body } = await api('reset', { body: JSON.stringify({ scope, confirm: typed }) });
-  button.disabled = false;
+  $(id + 'Word').value = '';
   const r = body.result || body;
-  if (!res.ok && !r.pagers) { message('resetResult', body.error || 'Zurücksetzen fehlgeschlagen.', false); load(); return; }
+  if (!res.ok && !r.pagers) { message(result, body.error || 'Zurücksetzen fehlgeschlagen.', false); load(); return; }
   const offline = (r.pagers || 0) - (r.reset || 0);
   const parts = [(r.pagers || 0) + ' Geräte entfernt'];
   if (r.pagers) parts.push(r.reset + ' davon im Setup-Modus' + (offline ? ', ' + offline + ' am Pager zurücksetzen' : ''));
@@ -1472,34 +1427,51 @@ async function resetCircle(scope, button) {
   if (scope === 'circle') parts.push((r.messages || 0) + ' Nachrichten gelöscht, Einstellungen auf Standard');
   if (r.failed) parts.push(r.failed + ' Pager ließen sich nicht entfernen, bitte nochmal ausführen');
   if (body.error) parts.push(body.error);
-  message('resetResult', parts.join(' · '), res.ok);
+  message(result, parts.join(' · '), res.ok);
   load();
 }
 
-// Pairing: idle → PIN open (countdown, asks every 3 s whether it was redeemed) → paired.
+// Pairing in its window: PIN open (countdown, asks every 3 s whether it was redeemed) → paired.
 // The status check reads only the Pairings table, so polling costs no IoT Hub messages.
 let pinPoll = null;
 function pairState(state) {
-  show('pairIdle', state === 'idle');
-  show('pairResult', state === 'open');
+  show('pairOpen', state === 'open');
   show('pairDone', state === 'done');
   if (state !== 'open') { clearInterval(pinTimer); clearInterval(pinPoll); }
+}
+const pairKind = () => document.querySelector('input[name="pairKind"]:checked').value;
+function renderPairSteps() {
+  const app = pairKind() === 'app';
+  const link = el('a', null, 'CircleCast-App');
+  link.href = location.origin + '/api/app/start'; link.target = '_blank'; link.rel = 'noopener'; link.style.color = 'var(--teal-fg)';
+  const steps = !app ? [['Am Pager BOOT 8 Sekunden halten'], ['QR-Code auf dem Display scannen'], ['Diese PIN eintragen']]
+    : data.appsAllowed ? [[link, ' am Handy öffnen oder CircleCast in Home Assistant hinzufügen'], ['Diese PIN eintragen']]
+    : [['App und Home Assistant sind für diesen Circle aus. Einschalten: Zahnrad → App und Home Assistant.']];
+  $('pairSteps').replaceChildren(...steps.map((parts, i) => {
+    const li = el('li');
+    const text = el('span'); text.append(...parts);
+    li.append(el('b', null, app && !data.appsAllowed ? '!' : String(i + 1)), text);
+    return li;
+  }));
 }
 
 async function pair() {
   show('pairError', false);
   $('pair').disabled = $('pairAgain').disabled = true;
+  pairState('wait');
+  renderPairSteps();
+  $('pairTop').replaceChildren(sheetTop($('pairDialog'), 'PIN für ein neues Gerät'));
+  if (!$('pairDialog').open) $('pairDialog').showModal();
   try {
     const { res, body } = await api('pairing');
-    if (!res.ok) { message('pairError', body.error || 'PIN konnte nicht erzeugt werden.', false); show('pairError', true); return; }
+    if (!$('pairDialog').open) return;   // closed meanwhile
+    if (!res.ok) { message('pairError', body.error || 'PIN konnte nicht erzeugt werden.', false); return; }
     const digits = $('pinValue');
     digits.replaceChildren(...[...body.pin].flatMap((c, i) => i === 3 ? [el('span', 'gap'), el('span', null, c)] : [el('span', null, c)]));
     digits.classList.remove('expired');
     digits.setAttribute('aria-label', 'PIN ' + body.pin);
-    $('pinFor').textContent = body.deviceId;
     $('pairedId').textContent = body.deviceId;
-    $('appLink').href = location.origin + '/api/app/start';
-    show('appHint', !!(data && data.appsAllowed));
+    show('pairAgain', false);
     pairState('open');
 
     const end = new Date(body.expiresAt).getTime();
@@ -1507,8 +1479,8 @@ async function pair() {
     const tick = () => {
       const s = Math.max(0, Math.round((end - Date.now()) / 1000));
       $('pinBar').style.width = (s / total * 100) + '%';
-      $('pinTimer').textContent = s ? 'noch ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : 'Abgelaufen';
-      if (!s) { digits.classList.add('expired'); clearInterval(pinTimer); clearInterval(pinPoll); }
+      $('pinTimer').textContent = s ? 'Noch ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' gültig' : 'Abgelaufen';
+      if (!s) { digits.classList.add('expired'); clearInterval(pinTimer); clearInterval(pinPoll); show('pairAgain', true); }
     };
     tick();
     pinTimer = setInterval(tick, 1000);
@@ -1520,6 +1492,7 @@ async function pair() {
         if (r.ok && b.used) {
           if (b.deviceId) $('pairedId').textContent = b.deviceId;   // the app or Home Assistant get their own prefix
           $('pairedTitle').textContent = { app: 'App gekoppelt', ha: 'Home Assistant gekoppelt' }[b.type] || 'Pager gekoppelt';
+          $('pairTop').querySelector('h3').textContent = 'Geschafft';
           pairState('done');
           load();
         }
@@ -1527,6 +1500,8 @@ async function pair() {
       } catch {}
     };
     pinPoll = setInterval(poll, 3000);
+  } catch (err) {
+    message('pairError', 'Keine Verbindung, bitte nochmal versuchen.', false);
   } finally {
     $('pair').disabled = $('pairAgain').disabled = false;
   }
@@ -1626,9 +1601,13 @@ $('saveKey').addEventListener('click', () => {
 $('key').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('saveKey').click(); });
 $('pair').addEventListener('click', pair);
 $('pairAgain').addEventListener('click', pair);
-$('pairNext').addEventListener('click', () => pairState('idle'));
-$('resetPagers').addEventListener('click', (e) => resetCircle('pagers', e.currentTarget));
-$('resetCircle').addEventListener('click', (e) => resetCircle('circle', e.currentTarget));
+$('pairNext').addEventListener('click', pair);
+$('pairDialog').addEventListener('close', () => pairState('idle'));
+document.querySelectorAll('input[name="pairKind"]').forEach((e) => e.addEventListener('change', renderPairSteps));
+for (const [id, scope, word] of [['resetPagers', 'pagers', 'ENTFERNEN'], ['resetCircle', 'circle', 'ZURÜCKSETZEN']]) {
+  $(id + 'Word').addEventListener('input', () => { $(id).disabled = $(id + 'Word').value.trim().toUpperCase() !== word; });
+  $(id).addEventListener('click', () => resetCircle(scope, $(id)));
+}
 $('broadcastText').addEventListener('input', updateSend);
 $('broadcastText').addEventListener('focus', () => document.documentElement.classList.add('typing'));
 $('broadcastText').addEventListener('blur', () => document.documentElement.classList.remove('typing'));
@@ -1641,11 +1620,9 @@ CircleLayout.loadEmojis(redraw);
 CircleLayout.emojiPicker($('broadcastText'), updateSend, { admin: AS_OPERATOR });   // the operator also has the two circles
 if (document.fonts) document.fonts.ready.then(redraw);   // draw again in the real font
 document.querySelectorAll('input[name="queueMode"], input[name="queueGap"]').forEach((r) => r.addEventListener('change', saveQueueSettings));
-$('saveRules').addEventListener('click', saveRules);
 for (const id of ['cdLabel', 'cdDate']) $(id).addEventListener('input', () => { $('cdSave').disabled = !cdEdited(); });
 $('cdSave').addEventListener('click', () => saveCountdown($('cdLabel').value, $('cdDate').value));
 $('cdRemove').addEventListener('click', async () => { if (await ask({ title: 'Countdown entfernen?', yes: 'Entfernen', bad: true })) saveCountdown('', ''); });
-Object.keys(RULE_FIELDS).forEach((id) => $(id).addEventListener('input', updateRulesButton));
 
 if (AS_OPERATOR) {
   roleLine('');
