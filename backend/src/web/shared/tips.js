@@ -21,6 +21,12 @@
 
   const TIPS = [
     {
+      id: 'composer', patch: '104', for: ['app', 'pager'], demo: 'write',
+      title: 'Senden wie im Chat',
+      text: 'Unten schreiben oder die Kamera antippen. Oben siehst du sofort, was dein Circle sieht.',
+      when: (ctx) => ctx.ui === true,
+    },
+    {
       id: 'ideas', patch: '103', for: ['app', 'pager'], demo: 'idea',
       title: 'Hast du eine Idee?',
       text: 'Wähle „Verbesserungsvorschlag“ und schreib uns, was CircleCast besser machen kann.',
@@ -59,7 +65,7 @@
     {
       id: 'pictures', patch: '93', for: ['app', 'pager'], demo: 'picture',
       title: 'Schick mal ein Bild',
-      text: 'Oben auf „Bild“ tippen, Foto auswählen und zurechtschieben. Fertig.',
+      text: 'Foto auswählen, im Kreis zurechtschieben und absenden. Fertig.',
       when: (ctx) => ctx.images === true,
     },
     {

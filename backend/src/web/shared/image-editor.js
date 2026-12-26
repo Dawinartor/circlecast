@@ -2,6 +2,7 @@
 //   const editor = ImageEditor.create(box, { onChange });
 //   editor.jpeg()   the finished picture { bytes, … } or null
 //   editor.clear()
+//   editor.choose()  opens the phone's photo picker; photo, busy, error: what is going on now
 // The photo moves below a fixed square: one finger or the mouse, two fingers or the wheel to zoom,
 // arrow keys, + and -. Below it the round preview in the display's 65,536 colours.
 (function (root) {
@@ -52,7 +53,8 @@
     return { source: c, w: c.width, h: c.height };
   }
 
-  function create(box, { onChange = () => {} } = {}) {
+  // onPhoto(): a photo was opened
+  function create(box, { onChange = () => {}, onPhoto = () => {} } = {}) {
     if (!document.getElementById('ie-css')) { const s = el('style', null, CSS); s.id = 'ie-css'; document.head.append(s); }
     const wrap = el('div', 'ie');
     const work = el('div', 'ie-work');
@@ -134,7 +136,7 @@
         result = made;
         onChange(result);
       } catch (err) {
-        if (mine === run) msg.textContent = err.message || 'Das Bild ließ sich nicht erzeugen.';
+        if (mine === run) { msg.textContent = err.message || 'Das Bild ließ sich nicht erzeugen.'; onChange(null); }
       }
     }
 
@@ -146,8 +148,9 @@
       try {
         photo = await open(f);
         seen(true);
+        onPhoto();
         change(C.start(photo.w, photo.h));
-      } catch { msg.textContent = 'Dieses Foto kann der Browser nicht öffnen.'; }
+      } catch { msg.textContent = 'Dieses Foto kann der Browser nicht öffnen.'; onChange(result); }
     });
 
     const fingers = new Map();
@@ -189,6 +192,11 @@
 
     return {
       jpeg: () => result,
+      zoomRow,
+      choose() { file.click(); },
+      get photo() { return !!photo; },
+      get busy() { return !!photo && !result; },
+      get error() { return msg.textContent; },
       clear() { run++; clearTimeout(timer); photo = view = result = null; msg.textContent = ''; seen(false); onChange(null); },
     };
   }

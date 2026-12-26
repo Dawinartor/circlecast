@@ -60,7 +60,7 @@
         const b = el('button', cls);
         b.append(...parts);
         b.setAttribute('aria-pressed', String(pressed));
-        b.addEventListener('click', () => { chosen = C.choose(chosen, pick, t); onChange(); });
+        b.addEventListener('click', () => { chosen = always ? C.chooseHome(chosen, pick, t) : C.choose(chosen, pick, t); onChange(); });
         return b;
       };
       const top = el('div', 'top');
@@ -78,12 +78,12 @@
         const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
         path.setAttribute('d', 'M5 12.5l4.5 4.5L19 7.5');
         check.append(path);
-        const row = option('target', x.id, [el('span', 'swatch'), name, check], chosen.includes(x.id));
+        const row = option('target', x.id, [el('span', 'swatch'), name, check], chosen.includes(x.id) || (always && !chosen.length && x.home));
         if (x.color) row.style.setProperty('--c', x.color);
         menu.append(row);
       }
       const foot = el('div', 'foot');
-      const done = el('button', 'done', chosen.length ? 'Fertig' : 'Ohne Auswahl: nur an deinen Circle');
+      const done = el('button', 'done', chosen.length || always ? 'Fertig' : 'Ohne Auswahl: nur an deinen Circle');
       done.addEventListener('click', () => { open = false; onChange(); if (onDone) onDone(); });
       foot.append(done);
       menu.append(foot);

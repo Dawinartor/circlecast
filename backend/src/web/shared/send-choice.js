@@ -26,6 +26,15 @@
     return ordered([...set], targets);
   }
 
+  // The new look (Patch 104) shows the home circle as chosen while nothing else is: taps then start
+  // from it, and only the home circle is again the empty choice. The last one stays.
+  function chooseHome(chosen, pick, targets) {
+    const home = targets.filter((t) => t.home).map((t) => t.id);
+    const next = choose(chosen.length ? chosen : home, pick, targets);
+    if (!next.length) return chosen;
+    return next.length === 1 && next[0] === home[0] ? [] : next;
+  }
+
   // Shortcuts that match the choice exactly (for the pressed state of their buttons)
   function shortcut(chosen, targets) {
     const others = targets.filter((t) => !t.home).map((t) => t.id);
@@ -84,5 +93,5 @@
     return [...map.values()];
   }
 
-  return { label, opensList, withoutAt, choose, shortcut, buttonText, maxLength, left, note, blocked, statusLine, groups };
+  return { label, opensList, withoutAt, choose, chooseHome, shortcut, buttonText, maxLength, left, note, blocked, statusLine, groups };
 });

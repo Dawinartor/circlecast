@@ -30,16 +30,17 @@ const PAGE = `<!doctype html>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/circle-layout.js?v=8"></script>
-<script src="/api/assets/send-choice.js?v=4"></script>
-<script src="/api/assets/target-picker.js?v=2"></script>
+<script src="/api/assets/send-choice.js?v=5"></script>
+<script src="/api/assets/target-picker.js?v=3"></script>
+<script src="/api/assets/composer.js?v=1"></script>
 <script src="/api/assets/pager-display.js?v=2"></script>
-<script src="/api/assets/tips.js?v=5"></script>
-<script src="/api/assets/tip-sheet.js?v=7"></script>
+<script src="/api/assets/tips.js?v=6"></script>
+<script src="/api/assets/tip-sheet.js?v=8"></script>
 <script src="/api/assets/overview.js?v=2"></script>
 <script src="/api/assets/shell.js?v=2"></script>
 <script src="/api/assets/help.js?v=2"></script>
 <script src="/api/assets/image-crop.js?v=1"></script>
-<script src="/api/assets/image-editor.js?v=1"></script>
+<script src="/api/assets/image-editor.js?v=2"></script>
 <style>
 /* The CircleCast emojis (Twemoji) in the text, instead of the phone's own (only for these characters) */
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
@@ -307,7 +308,7 @@ try {
 // The "@" choice (Patch 89; web/shared/target-picker.js since 92): chips before the text, the list
 const picker = TargetPicker.create({
   chips: $('targetChips'), menu: $('targetMenu'),
-  onChange: () => render(), onDone: () => { if (!asImage()) $('text').focus(); },
+  onChange: () => render(), onDone: () => { if (!asImage() && !shell.on) $('text').focus(); },
 });
 // "Text" or "Bild" (Patch 93): pictures in the home circle or in another one it may write into
 let kind = 'text';
@@ -344,6 +345,7 @@ function feedback(text, ok) {
   const f = $('feedback');
   f.textContent = text;
   f.className = 'msg ' + (ok ? 'ok' : 'bad');
+  if (shell.on) (tab === 'pager' ? $('queue') : document.querySelector('.cmp-bar')).before(f);
 }
 const date = (iso) => new Date(iso).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });
 // Waiting copies of a send into several circles (Patch 89): one card per send (target-picker.js)
@@ -380,6 +382,7 @@ function renderQueue() {
     }
     return;
   }
+  if (shell.on) return;   // the new look says nothing while nothing of yours waits
   const n = state.queueLength;
   const card = el('div', 'card line');
   card.append(el('span', 'dot'), n === 0 ? 'Warteschlange leer' : n === 1 ? '1 Nachricht in der Warteschlange' : n + ' Nachrichten in der Warteschlange');
@@ -497,9 +500,10 @@ function render() {
   $('previewNote').className = preview.fits ? '' : 'over';
   $('count').textContent = n + '/' + r.maxLength;
   $('count').className = asImage() ? 'hidden' : n > r.maxLength ? 'over' : '';
+  let block = '';
   if (chosen.length) {
     // Into several circles: each chosen circle's own limits (Patch 89)
-    const block = SendChoice.blocked(chosen, targets(), { image: asImage() });
+    block = SendChoice.blocked(chosen, targets(), { image: asImage() });
     $('limit').textContent = block || (chosen.length > 1 ? 'An ' + chosen.length + ' Circles' : shell.on ? SendChoice.left(targets().find((t) => t.id === chosen[0])) : 'An 1 Circle');
     $('send').textContent = SendChoice.buttonText(chosen, targets());
     $('send').disabled = (asImage() ? !editor.jpeg() : !n || n > r.maxLength || !preview.fits) || !!block;
@@ -510,7 +514,12 @@ function render() {
     if (notHere) $('limit').textContent = 'In deinem Circle sind Bilder aus, bitte einen anderen wählen';
     $('send').textContent = waitingFull ? 'Gesendet' : asImage() ? 'Bild senden' : 'Senden';
     $('send').disabled = (asImage() ? !editor.jpeg() : !n || n > r.maxLength || !preview.fits) || notHere || waitingFull || state.remainingToday <= 0;
+    block = notHere ? $('limit').textContent : waitingFull ? 'Deine letzte Nachricht wartet noch' : state.remainingToday <= 0 ? 'Für heute hast du alles gesendet' : '';
   }
+  composer.update({
+    targets: targets(), images: imagesOn(), image: asImage(), busy: editor.busy, error: editor.error, n, max: r.maxLength,
+    unfit: preview.fits ? '' : $('previewNote').textContent, block, left: $('limit').textContent,
+  });
   renderQueue();
   shell.dot(!!state.helpNews);
   if (!guest()) renderSettings();
@@ -597,6 +606,10 @@ const shell = Shell.create({
 function applyLook(first) {
   const on = !!(state.addons && state.addons.ui);
   try { if (on) localStorage.setItem(LOOK, '1'); else localStorage.removeItem(LOOK); } catch {}
+  if (!on) kind = 'text';
+  composer.enable(on);
+  // The new look shows what waits on the tab "Pager" (Patch 104)
+  if (on) $('pagerHint').after($('queue')); else $('panel-send').append($('queue'));
   if (shell.enable(on) || first) selectTab(tab);
 }
 try { if (localStorage.getItem(LOOK) === '1') shell.enable(true); } catch {}
@@ -911,7 +924,13 @@ async function togglePush() {
   }
 }
 
-const editor = ImageEditor.create($('imagePart'), { onChange: () => render() });
+const editor = ImageEditor.create($('imagePart'), { onChange: () => render(), onPhoto: () => { kind = 'image'; } });
+// The new look's layout (Patch 104): takes text field, preview, photo and button into one bar
+const composer = Composer.create({
+  section: $('panel-send'), editor, picker,
+  onKind(next) { kind = next; $('feedback').className = 'msg hidden'; }, onChange: () => render(),
+});
+if (shell.on) composer.enable(true);
 for (const r of document.querySelectorAll('input[name="kind"]')) {
   r.addEventListener('change', () => { kind = r.value; picker.close(); $('feedback').className = 'msg hidden'; render(); });
 }
@@ -928,7 +947,7 @@ $('send').addEventListener('click', async () => {
   const circles = picker.chosen.length ? picker.chosen : null;
   const image = asImage() ? editor.jpeg() : null;
   const content = image ? { image: ImageEditor.base64(image.bytes) } : { text: $('text').value };
-  const sent = () => { if (image) editor.clear(); else $('text').value = ''; };
+  const sent = () => { if (image) { editor.clear(); if (shell.on) kind = 'text'; } else $('text').value = ''; };
   const { res, data } = await api('send', { ...content, ...(circles ? { circles } : {}) });
   if (data.status) applyStatus(data.status);
   if (res.ok && circles) {
@@ -938,6 +957,7 @@ $('send').addEventListener('click', async () => {
     feedback('Gesendet. ' + (line || (image ? 'Dein Bild' : 'Deine Nachricht') + ' steht in den Warteschlangen.'), true);
   } else if (res.ok) { sent(); feedback('Gesendet. ' + (image ? 'Dein Bild' : 'Deine Nachricht') + ' steht in der Warteschlange.', true); }
   else if (!data.operatorKeyRejected) feedback(data.error || 'Senden fehlgeschlagen.', false);
+  if (res.ok && shell.on) selectTab('pager');
   render();
 });
 
@@ -984,7 +1004,9 @@ const tipSheet = TipSheet.create({
     newLook() { selectTab('pager'); return [...document.querySelectorAll('.cc-gear, .cc-bar button')]; },
     pagerView() { selectTab('pager'); return shell.on ? $('pagerView') : document.querySelector('#tabs button[data-tab="pager"]'); },
     pagerPush() { selectTab('settings', 'push'); return $('pushCard'); },
+    composer() { selectTab('send'); render(); return $('text').closest('.cmp-bar'); },
     pictures() {
+      if (shell.on) { selectTab('send'); render(); return composer.photoButton; }
       kind = 'image';
       document.querySelector('input[name="kind"][value="image"]').checked = true;
       selectTab('send'); render();

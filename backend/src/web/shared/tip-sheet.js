@@ -87,6 +87,16 @@
       ctx.font = '600 38px "JetBrains Mono", ui-monospace, monospace'; ctx.fillText('22:15', 120, 121);
       ctx.globalAlpha = 1;
     },
+    // Letters typed in the field below appear on the display above
+    write(ctx, t) {
+      const text = 'Hallo!'.slice(0, Math.min(6, Math.max(0, Math.floor((t % 5 - 0.5) / 0.35))));
+      disc(ctx, 120, 90, 58, '#33433e'); disc(ctx, 120, 90, 55, '#000');
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
+      ctx.font = '600 24px "JetBrains Mono", ui-monospace, monospace'; ctx.fillText(text, 120, 91);
+      box(ctx, 52, 166, 100, 32, 16, '#2c2c2a'); disc(ctx, 174, 182, 16, text.length === 6 ? '#1d9e75' : '#2c2c2a');
+      ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = '16px system-ui, sans-serif'; ctx.fillText(text, 66, 183);
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(168, 175); ctx.lineTo(183, 182); ctx.lineTo(168, 189); ctx.fill();
+    },
     // A question, then the answer
     help(ctx, t) {
       const p = ease((t % 5 - 1.2) / 0.5);

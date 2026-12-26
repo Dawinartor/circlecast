@@ -57,3 +57,12 @@ test('the send page loads it; a normal pager sees nothing of it without targets'
   assert.match(page, /\/api\/assets\/send-choice\.js/);
   assert.match(page, /if \(targets\(\) && SendChoice\.opensList/);
 });
+
+test('new look: the home circle is a choice like the others (Patch 104)', () => {
+  assert.deepEqual(C.chooseHome([], 'c-ooc', T), ['c-tic', 'c-ooc'], 'home stays when another one comes');
+  assert.deepEqual(C.chooseHome(['c-tic', 'c-ooc'], 'c-tic', T), ['c-ooc'], 'home can go');
+  assert.deepEqual(C.chooseHome(['c-tic', 'c-ooc'], 'c-ooc', T), [], 'only home again: the empty choice');
+  assert.deepEqual(C.chooseHome([], 'c-tic', T), [], 'the last one stays');
+  assert.deepEqual(C.chooseHome(['c-ooc'], 'c-ooc', T), ['c-ooc'], 'the last one stays');
+  assert.deepEqual(C.chooseHome([], 'all', T), ['c-tic', 'c-ooc', 'c-uni']);
+});
