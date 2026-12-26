@@ -74,3 +74,11 @@ test('both pages and the app shell load the new files', () => {
     assert.ok(page.includes(file), `${file}: the send page has another version`);
   }
 });
+
+test('the tip about the bar leads to where the bar is, not to "Mehr" (Patch 100)', () => {
+  for (const file of ['web/app/app.js', 'functions/page.js']) {
+    const action = fs.readFileSync(src(file), 'utf8').match(/newLook\(\) \{(.*)\},/)[1];
+    assert.match(action, /show\('home'\)|selectTab\('pager'\)/, file);
+    assert.match(action, /\.cc-gear, \.cc-bar button/, file);
+  }
+});

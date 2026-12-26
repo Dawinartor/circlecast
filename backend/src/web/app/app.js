@@ -579,7 +579,7 @@ const tipSheet = TipSheet.create({
   actions: {
     nightPreview() { part = 'standby'; show('settings'); return $('standbyPeek'); },
     helpDesk() { part = shell.on ? 'faq' : 'more'; show('settings'); return $('faqCard'); },
-    newLook() { part = 'more'; show('settings'); return document.querySelector('.cc-menu'); },
+    newLook() { show('home'); return [...document.querySelectorAll('.cc-gear, .cc-bar button')]; },
     pictures() {
       kind = 'image';
       document.querySelector('input[name="kind"][value="image"]').checked = true;

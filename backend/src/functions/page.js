@@ -34,7 +34,7 @@ const PAGE = `<!doctype html>
 <script src="/api/assets/target-picker.js?v=2"></script>
 <script src="/api/assets/pager-display.js?v=2"></script>
 <script src="/api/assets/tips.js?v=4"></script>
-<script src="/api/assets/tip-sheet.js?v=5"></script>
+<script src="/api/assets/tip-sheet.js?v=6"></script>
 <script src="/api/assets/overview.js?v=2"></script>
 <script src="/api/assets/shell.js?v=1"></script>
 <script src="/api/assets/help.js?v=1"></script>
@@ -980,7 +980,7 @@ const tipSheet = TipSheet.create({
   actions: {
     nightPreview() { selectTab('settings', 'standby'); return $('standbyPeek'); },
     helpDesk() { selectTab('settings', 'faq'); return $('faqCard'); },
-    newLook() { selectTab('settings'); return document.querySelector('.cc-menu'); },
+    newLook() { selectTab('pager'); return [...document.querySelectorAll('.cc-gear, .cc-bar button')]; },
     pagerView() { selectTab('pager'); return shell.on ? $('pagerView') : document.querySelector('#tabs button[data-tab="pager"]'); },
     pagerPush() { selectTab('settings', 'push'); return $('pushCard'); },
     pictures() {

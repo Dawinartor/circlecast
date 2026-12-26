@@ -29,6 +29,7 @@
 .tipsheet .tipgo{border:0;background:var(--teal);color:#fff}
 .tipsheet .tipnext{margin-top:10px;border:1px solid var(--line);background:transparent;color:var(--soft)}
 .tipmark{border-radius:12px;animation:tipmark 1s ease-in-out 3}
+.pager.tipmark{border-radius:50%}
 @keyframes tipfade{from{opacity:0}}
 @keyframes tipup{from{transform:translateY(40px);opacity:0}}
 @keyframes tipmark{50%{box-shadow:0 0 0 4px var(--amber)}}
@@ -151,12 +152,18 @@
   }
 
   // Marks where to go on after "Ausprobieren"
+  // target: an element, or several that belong to the tip (the first one is scrolled to)
+  const unmark = () => { for (const t of document.querySelectorAll('.tipmark')) t.classList.remove('tipmark'); };
   function mark(target) {
-    if (!target) return;
+    unmark();
+    const all = (Array.isArray(target) ? target : [target]).filter(Boolean);
+    if (!all.length) return;
     style();
-    target.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
-    target.classList.add('tipmark');
-    setTimeout(() => target.classList.remove('tipmark'), 3200);
+    all[0].scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+    for (const t of all) {
+      t.classList.add('tipmark');
+      setTimeout(() => t.classList.remove('tipmark'), 3200);
+    }
   }
 
   let current = null;   // the open sheet, or the bar while someone tries a tip
@@ -243,6 +250,7 @@
       bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Tipps');
       const on = el('button', 'tipon', last() ? 'Fertig' : 'Nächster Tipp');
       const leave = (then) => {
+        unmark();   // whoever is quick doesn't take the marks along
         bar.remove();
         document.documentElement.classList.remove('tiptry');
         current = null;
