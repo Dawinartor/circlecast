@@ -12,7 +12,7 @@
 .tipsheet .tiptop{display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:13px;color:var(--muted)}
 .tipsheet .tipskip{min-height:44px;padding:0 0 0 16px;border:0;background:transparent;color:var(--muted);font:600 14px system-ui,sans-serif;cursor:pointer}
 .tipsheet canvas{display:block;width:176px;height:176px;margin:6px auto 18px;border-radius:50%;box-shadow:0 0 0 8px #161615,0 0 0 9px var(--line)}
-.tipsheet h2{display:block;margin:0 0 6px;font-size:20px}
+.tipsheet h2{display:block;color:var(--fg);margin:0 0 6px;font-size:20px}
 .tipsheet p{margin:0 auto;max-width:320px;min-height:4.4em;color:var(--soft);font-size:15px;line-height:1.45}
 .tipsheet .tipdots{display:flex;justify-content:center;gap:7px;margin:6px 0 16px;height:8px}
 .tipsheet .tipdots i{width:8px;height:8px;border-radius:50%;background:var(--line)}
@@ -23,7 +23,7 @@
 .tipbar button{min-height:44px;border-radius:11px;font:600 15px system-ui,sans-serif;cursor:pointer}
 .tipbar .tipon{padding:0 16px;border:0;background:var(--teal);color:#fff}
 .tipbar .tipend{padding:0 8px;border:0;background:transparent;color:var(--muted);font-size:14px}
-.ui2[data-place=pager] .tipbar,.ui2[data-place=send] .tipbar{bottom:calc(88px + env(safe-area-inset-bottom))}
+.ui2[data-place=pager] .tipbar,.ui2[data-place=send] .tipbar,.ui2[data-place=circle] .tipbar,.ui2[data-place=devices] .tipbar{bottom:calc(88px + env(safe-area-inset-bottom))}
 .tiptry main{padding-bottom:calc(180px + env(safe-area-inset-bottom))!important}
 .tipsheet .tipgo,.tipsheet .tipnext{display:block;width:100%;min-height:48px;border-radius:12px;font:600 16px system-ui,sans-serif;cursor:pointer}
 .tipsheet .tipgo{border:0;background:var(--teal);color:#fff}
@@ -99,6 +99,45 @@
       if (!place) { ctx.font = '600 24px "JetBrains Mono", ui-monospace, monospace'; ctx.fillText('Hallo!', 120, 121); }
       for (const n of [1, 2]) if (at - n > 0.3) { const [x, y] = spot(at - n); disc(ctx, x, y, 8, '#1d9e75'); disc(ctx, x, y, 5, '#000'); }
       if (place) { const [x, y] = spot(at); disc(ctx, x, y, 15, '#1d9e75'); ctx.fillStyle = '#000'; ctx.font = '700 17px system-ui, sans-serif'; ctx.fillText(String(place), x, y + 1); }
+    },
+    // One message, three ways: into the queue, right now with the amber ring, later
+    ways(ctx, t) {
+      const at = Math.floor((t % 6) / 2);
+      const color = ['#1d9e75', '#ef9f27', '#5aa9e6'][at];
+      disc(ctx, 120, 98, 56, at === 1 ? color : '#33433e'); disc(ctx, 120, 98, at === 1 ? 51 : 53, '#000');
+      ctx.lineCap = ctx.lineJoin = 'round'; ctx.lineWidth = 6; ctx.strokeStyle = color; ctx.beginPath();
+      if (at === 0) for (const y of [80, 98, 116]) { ctx.moveTo(100, y); ctx.lineTo(140, y); }
+      if (at === 1) { ctx.moveTo(126, 72); ctx.lineTo(108, 102); ctx.lineTo(132, 98); ctx.lineTo(114, 126); }
+      if (at === 2) { ctx.arc(120, 98, 25, 0, Math.PI * 2); ctx.moveTo(120, 83); ctx.lineTo(120, 98); ctx.lineTo(131, 105); }
+      ctx.stroke(); ctx.lineCap = 'butt';
+      for (let i = 0; i < 3; i++) box(ctx, 57 + i * 44, 172, 38, 20, 10, i === at ? color : '#2c2c2a');
+    },
+    // A list of devices, a new one joins it
+    devices(ctx, t) {
+      const p = ease((t % 4 - 1) / 0.5);
+      for (let i = 0; i < 3; i++) {
+        ctx.globalAlpha = i === 2 ? p : 1;
+        const y = 56 + i * 46 + (i === 2 ? 14 * (1 - p) : 0);
+        box(ctx, 52, y, 136, 38, 12, '#2c2c2a');
+        ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(73, y + 19, 9, 0, Math.PI * 2); ctx.stroke();
+        disc(ctx, 82, y + 28, 5, i === 1 ? '#77746c' : '#1d9e75');
+        box(ctx, 98, y + 15, [66, 48, 58][i], 8, 4, i === 2 ? '#5fd3a8' : '#c8c5bc');
+      }
+      ctx.globalAlpha = 1;
+    },
+    // The gear turns, the list opens below it
+    gear(ctx, t) {
+      const p = t % 5;
+      const turn = ease((p - 0.5) / 0.9) * Math.PI / 2;
+      ctx.lineWidth = 8; ctx.strokeStyle = '#ef9f27'; ctx.beginPath(); ctx.arc(120, 62, 15, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineCap = 'round'; ctx.lineWidth = 7; ctx.beginPath();
+      for (let i = 0; i < 8; i++) { const a = turn + i * Math.PI / 4; ctx.moveTo(120 + 19 * Math.cos(a), 62 + 19 * Math.sin(a)); ctx.lineTo(120 + 25 * Math.cos(a), 62 + 25 * Math.sin(a)); }
+      ctx.stroke(); ctx.lineCap = 'butt';
+      for (let i = 0; i < 3; i++) {
+        ctx.globalAlpha = ease((p - 1 - i * 0.25) / 0.4);
+        box(ctx, 62, 104 + i * 32, 116, 25, 8, '#2c2c2a'); box(ctx, 74, 113 + i * 32, [62, 48, 72][i], 7, 3, '#c8c5bc');
+      }
+      ctx.globalAlpha = 1;
     },
     // Letters typed in the field below appear on the display above
     write(ctx, t) {

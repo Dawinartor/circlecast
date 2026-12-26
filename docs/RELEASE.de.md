@@ -82,4 +82,4 @@ Im Monitor muss `CircleCast <version> (official, esp32c3)` stehen. Ein normaler 
 
 ## Tipps für neue Funktionen
 
-Bringt ein Patch etwas Neues für Nutzer, gehört ein Tipp dazu: ein Eintrag in `backend/src/web/shared/tips.js` und eine gleichnamige Aktion in `web/app/app.js` und/oder `functions/page.js`. Ein Test prüft, dass beides da ist. Nach dem Deploy ist der Tipp ein Entwurf. Erst nach der Abnahme: Betreiber-Seite → *Add-Ons* → *Tutorial* → Tipp einschalten. Ein zweites Deployment ist nicht nötig.
+Bringt ein Patch etwas Neues für Nutzer, gehört ein Tipp dazu: ein Eintrag in `backend/src/web/shared/tips.js` und eine gleichnamige Aktion in `web/app/app.js` und/oder `functions/page.js`, für die Moderator-Seite (`for: ['mod']`, Patch 112) in `web/circle.html`. Ein Test prüft, dass beides da ist. Nach dem Deploy ist der Tipp ein Entwurf. Erst nach der Abnahme: Betreiber-Seite → *Add-Ons* → *Tutorial* → Tipp einschalten. Ein zweites Deployment ist nicht nötig.

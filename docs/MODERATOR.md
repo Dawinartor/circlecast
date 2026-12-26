@@ -34,7 +34,9 @@ At the bottom is a bar with three views, everything else is behind the gear at t
 - **App und Home Assistant:** turned on, the PIN works for the CircleCast app and Home Assistant too. Whoever is in already stays when you turn it off again.
 - **Gefahrenzone** (danger zone): remove every device or reset the circle (only this circle; its name, welcome text and moderator link stay).
 
-Channels, guest links and pictures are add-ons: they only show when the operator has turned them on for your circle.
+The first time you open the page, short tips show where things are; gear → *Tipps nochmal ansehen* shows them again.
+
+Channels, guest links, pictures and the tips (*Tutorial*) are add-ons: they only show when the operator has turned them on for your circle.
 
 What stays with the operator: firmware updates, quiet hours and retention (for every circle), the circle's name, tag, colour and welcome text, creating guest links, other circles. If the operator pauses the circle, the page says "Dieser Circle ist pausiert" until it runs again.
 

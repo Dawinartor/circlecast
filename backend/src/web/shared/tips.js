@@ -6,12 +6,13 @@
 // patch is accepted and the operator releases it (operator page, System), so no second deploy.
 //   id     letters and digits only, never reused (it is stored with every device)
 //   patch  the patch it came with
-//   for    'app' and/or 'pager' (the pager's send page)
+//   for    'app' and/or 'pager' (the pager's send page), or 'mod' (the moderator page, Patch 112)
 //   title, text   one thing, at most 26 / 110 characters
 //   when   whether this device can use it now. If not, it waits: the tip for pictures comes on the
 //          day the circle gets pictures. ctx: { images, targets, ui, help, push: 'off' | 'on' | 'none' }
 //   demo   the animation in tip-sheet.js
-// "Ausprobieren" runs the page's action with the same id (web/app/app.js, functions/page.js).
+// "Ausprobieren" runs the page's action with the same id (web/app/app.js, functions/page.js,
+// web/circle.html).
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.Tips = factory();
@@ -20,6 +21,31 @@
   const MAX_STEPS = 3;   // per visit; the others come next time
 
   const TIPS = [
+    // The moderator page (Patch 110/111), in the order a visit shows them
+    {
+      id: 'modQueue', patch: '112', for: ['mod'], demo: 'orbit',
+      title: 'Die ganze Warteschlange',
+      text: 'Was wartet, kreist ums Display. Hinter den drei Punkten steht, was du damit tun kannst.',
+      when: () => true,
+    },
+    {
+      id: 'modSend', patch: '112', for: ['mod'], demo: 'ways',
+      title: 'Drei Wege zu senden',
+      text: 'Einreihen wie alle, sofort für 3 Minuten auf jedem Display oder für später vormerken.',
+      when: () => true,
+    },
+    {
+      id: 'modDevices', patch: '112', for: ['mod'], demo: 'devices',
+      title: 'Alle Geräte deines Circles',
+      text: 'Sieh, wer online ist, gib Geräten einen Namen und hol mit einer PIN neue dazu.',
+      when: () => true,
+    },
+    {
+      id: 'modGear', patch: '112', for: ['mod'], demo: 'gear',
+      title: 'Alles Weitere im Zahnrad',
+      text: 'Regeln, Verlauf, Countdown und mehr liegen oben rechts, falls du sie mal brauchst.',
+      when: () => true,
+    },
     {
       id: 'orbits', patch: '105', for: ['app', 'pager'], demo: 'orbit',
       title: 'Deine Nachricht kreist',

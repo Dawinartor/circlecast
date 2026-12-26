@@ -34,7 +34,9 @@ Unten liegt eine Leiste mit drei Ansichten, alles andere liegt oben rechts hinte
 - **App und Home Assistant:** Eingeschaltet gilt die PIN auch für die CircleCast-App und Home Assistant. Wer schon drin ist, bleibt drin, wenn du es wieder ausschaltest.
 - **Gefahrenzone:** alle Geräte entfernen oder den Circle zurücksetzen (nur dieser Circle; Name, Willkommensnachricht und Moderator-Link bleiben).
 
-Kanäle, Gäste-Links und Bilder sind Add-Ons: Sie erscheinen nur, wenn der Betreiber sie für euren Circle eingeschaltet hat.
+Beim ersten Öffnen zeigen kurze Tipps, was wo liegt; unter Zahnrad → *Tipps nochmal ansehen* kommen sie wieder.
+
+Kanäle, Gäste-Links, Bilder und die Tipps (*Tutorial*) sind Add-Ons: Sie erscheinen nur, wenn der Betreiber sie für euren Circle eingeschaltet hat.
 
 Was beim Betreiber bleibt: Firmware-Updates, Nachtruhe und Aufbewahrung (gelten für alle Circles), Name, Kennung, Farbe und Willkommensnachricht des Circles, Gäste-Links erstellen, andere Circles. Pausiert der Betreiber den Circle, zeigt die Seite „Dieser Circle ist pausiert“, bis er wieder läuft.
 

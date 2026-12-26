@@ -14,7 +14,7 @@ const TOKEN = /^([a-z0-9-]{1,40})\.([A-Za-z0-9_-]{30,100})$/;
 async function renewModToken(circleId) {
   const secret = newToken();
   await (await table('Circles')).upsertEntity(
-    { partitionKey: 'circle', rowKey: circleId, modTokenHash: hashToken(secret), modTokenAt: new Date().toISOString() },
+    { partitionKey: 'circle', rowKey: circleId, modTokenHash: hashToken(secret), modTokenAt: new Date().toISOString(), modTipsSeen: '' },   // tips again: maybe someone else has the link now
     'Merge'
   );
   return secret;

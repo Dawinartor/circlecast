@@ -4,7 +4,7 @@
 //                            https://<host>/api/mod#<circleId>.<secret>, see lib/mod-token.js)
 // Actions (lib/circle-admin.js): overview, cancel, send-now, broadcast, instant, queue-settings,
 // move, park, unpark, reset-limit, remove, reset, pairing, pairing-status, circle-save, guest-revoke, writer-revoke, image,
-// countdown, channel-set.
+// countdown, channel-set. Only here: tips-seen { ids } (tips the moderator need not see again, Patch 112).
 // All POST, also the overview, so the token never has to go into a URL.
 //   401  link wrong or renewed       (counts against the throttle per IP, lib/throttle.js)
 //   423  the operator paused the circle
@@ -14,12 +14,18 @@ const path = require('node:path');
 const { app } = require('@azure/functions');
 const { ACTIONS } = require('../lib/circle-admin');
 const { getCircle } = require('../lib/circles');
+const { markModSeen } = require('../lib/tips');
 const { verifyModToken } = require('../lib/mod-token');
 const throttle = require('../lib/throttle');
 const { htmlHeaders } = require('../lib/security');
 
 const PAGE = fs.readFileSync(path.join(__dirname, '..', 'web', 'circle.html'), 'utf8');
 const PAGE_HEADERS = htmlHeaders(PAGE, { blobImages: true });
+
+const MOD_ACTIONS = {
+  ...ACTIONS,
+  'tips-seen': async ({ circle, body }) => (await markModSeen(circle, body.ids) ? { jsonBody: { ok: true } } : { status: 400, jsonBody: { error: 'Diese Tipps gibt es nicht.' } }),
+};
 
 // Static page without data: everything comes from POST /api/mod/overview with the token
 app.http('mod-page', {
@@ -37,7 +43,7 @@ app.http('mod', {
   authLevel: 'anonymous',
   route: 'mod/{action}',
   handler: async (request, context) => {
-    const handler = Object.hasOwn(ACTIONS, request.params.action) ? ACTIONS[request.params.action] : null;
+    const handler = Object.hasOwn(MOD_ACTIONS, request.params.action) ? MOD_ACTIONS[request.params.action] : null;
     if (!handler) return { status: 404, jsonBody: { error: 'Unbekannte Aktion.' } };
     if (await throttle.blocked('mod', request)) return TOO_MANY;
 

@@ -21,6 +21,8 @@
 <script src="/api/assets/orbits.js?v=2"></script>
 <script src="/api/assets/shell.js?v=4"></script>
 <script src="/api/assets/mod-view.js?v=1"></script>
+<script src="/api/assets/tips.js?v=8"></script>
+<script src="/api/assets/tip-sheet.js?v=11"></script>
 <style>
 /* The CircleCast emojis (Twemoji and the two circles) in the text, instead of the system's own (only for these characters) */
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
@@ -1269,8 +1271,9 @@ const shell = Shell.create({
         { label: 'App und Home Assistant', toggle: { on: !!data.appsAllowed, set: saveApps } },
       ] },
       { title: 'Gefahrenzone', rows: [{ part: 'clear', label: 'Alle Geräte entfernen', danger: true }, { part: 'reset', label: 'Circle zurücksetzen', danger: true }] },
+      canReplay() ? { title: 'Tutorial', rows: [{ label: 'Tipps nochmal ansehen', onClick: () => tipSheet.replay(data.tips) }] } : null,
       { title: 'Dieser Browser', rows: [AS_OPERATOR ? { label: 'Zur Betreiber-Seite', onClick: () => { location.href = '/api/manage#circles'; } } : { label: 'Abmelden', onClick: signOut }] },
-    ];
+    ].filter(Boolean);
   },
 });
 const PARTS = [...$('parts').querySelectorAll('[data-part]')].map((e) => e.dataset.part);
@@ -1284,6 +1287,32 @@ function go(next) {
   history.replaceState(null, '', '#' + next);
   shell.sync(next);
 }
+// ---------- Tips "Neu in CircleCast" (Patch 112, web/shared/tips.js) ----------
+// What the moderator has seen is stored with the circle. The operator ("Moderieren") also gets the
+// drafts, once per browser: that must not count for the moderator.
+const canReplay = () => !!(data && data.tips && Tips.usable(data.tips.all, {}).length);
+const tipSheet = TipSheet.create({
+  storageKey: 'circlecast-mod-tips' + (AS_OPERATOR ? '-operator' : ''),
+  here: () => place,
+  back: (p) => { document.querySelectorAll('dialog[open]').forEach((d) => d.close('')); go(p); },
+  context: () => ({}),
+  save: async (ids) => !AS_OPERATOR && (await api('tips-seen', { body: JSON.stringify({ ids }) })).res.ok,
+  // "Ausprobieren": goes there and returns what to mark
+  actions: {
+    modQueue() { go('circle'); return [orbits.element, document.querySelector('#queue .dots')]; },
+    modSend() { go('send'); return document.querySelector('#view-send .choice'); },
+    modDevices() { go('devices'); return [$('pair'), $('devices')]; },
+    modGear() { go('circle'); return document.querySelector('.cc-gear'); },
+  },
+});
+// Only when the page opens or comes back to "Circle", never while someone is doing something
+let tipsDue = true;
+function offerTips() {
+  if (!tipsDue || !data || document.hidden || place !== 'circle' || TipSheet.isOpen || document.querySelector('dialog[open]') || $('broadcastText').value) return;
+  tipsDue = false;
+  tipSheet.offer(data.tips);
+}
+
 // Opened with the link: keep the token, and take it out of the address bar (and history) at once
 const fromLink = tokenFrom(location.hash);
 const firstPlace = fromLink ? 'circle' : location.hash.slice(1);
@@ -1302,6 +1331,7 @@ async function load() {
     if (!place) go(firstPlace);
     render();
     shell.offline(false);
+    offerTips();
   } catch (err) {
     if (err.message !== 'unauthorized' && err.message !== 'paused') { if (data) shell.offline(true); else $('status').textContent = 'Keine Verbindung zu CircleCast.'; }
   }
@@ -1633,6 +1663,6 @@ if (AS_OPERATOR) {
   if (key) load(); else show('login', true);
 }
 setInterval(() => { if (key && !document.hidden) load(); }, 60000);
-document.addEventListener('visibilitychange', () => { if (key && data && !document.hidden) load(); });
+document.addEventListener('visibilitychange', () => { if (key && data && !document.hidden) { tipsDue = true; load(); } });
 </script>
 </main></body></html>

@@ -35,7 +35,7 @@ test('the page: valid script, every element it asks for, every file it loads', (
 test('the same file versions as the app', () => {
   const sw = fs.readFileSync(src('web/app/sw.js'), 'utf8');
   const page = fs.readFileSync(src('functions/page.js'), 'utf8');
-  for (const [, f] of PAGE.matchAll(/src="\/api\/assets\/((?:circle-layout|pager-display|orbits|shell)\.js\?v=\d+)"/g)) {
+  for (const [, f] of PAGE.matchAll(/src="\/api\/assets\/((?:circle-layout|pager-display|orbits|shell|tips|tip-sheet)\.js\?v=\d+)"/g)) {
     assert.ok(sw.includes(f) && page.includes(f), f);
   }
 });

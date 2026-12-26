@@ -28,6 +28,7 @@ const { createPin, pinStatus } = require('./pins');
 const { listGuests, revokeGuest } = require('./guests');
 const { countdownOf, pushCountdown } = require('./countdown');
 const { loadImage } = require('./images');
+const { modTipsFor } = require('./tips');
 const channelsLib = require('./channels');
 const { sentToday: channelSentToday, publish } = require('./channel-publish');
 const feeds = require('./feeds');
@@ -168,6 +169,8 @@ async function overview(c) {
   const shown = (m) => ({ rowKey: m.rowKey, from: m.from, sender: senderOf(m), text: m.text, image: m.image === true, createdAt: m.createdAt, source: sourceOf(m) });
   const manifest = operator ? loadManifest() : null;
   const health = await runHealthChecks(context, { summary: false });
+  // Tips "Neu in CircleCast" (Patch 112): the operator also gets the drafts, to try them
+  const tips = operator || circle.tipsAllowed ? await modTipsFor(circle, { drafts: operator }).catch(() => null) : null;
 
   return {
     jsonBody: {
@@ -176,6 +179,7 @@ async function overview(c) {
       countdown: circle.countdownDate ? { label: circle.countdownLabel, date: circle.countdownDate, running: !!countdownOf(circle) } : null,
       countdownMax: { label: CircleLayout.COUNTDOWN_LABEL_MAX, days: CircleLayout.COUNTDOWN_MAX_DAYS },
       role: c.role,
+      ...(tips ? { tips } : {}),
       // The circle's own values over the global ones (quiet hours and retention stay global)
       rules: { ...RULES, maxLength: circle.maxLength, maxPerDay: circle.maxPerDay, maxWaiting: circle.maxWaiting, gapMinutes: circle.gap },
       quietNow: isQuiet(),
