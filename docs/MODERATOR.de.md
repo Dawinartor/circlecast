@@ -21,8 +21,10 @@ Unten liegt eine Leiste mit drei Ansichten, alles andere liegt oben rechts hinte
 |---|---|
 | **Circle** | Das runde Display zeigt, was die Pager gerade zeigen. Die wartenden Nachrichten kreisen darum, die Zahl ist ihr Platz; darunter steht dieselbe Warteschlange als Liste mit Name und Uhrzeit. Über **⋯** schiebst du eine Nachricht nach vorn oder hinten (bei der Reihenfolge „Fest“), zeigst sie sofort oder löschst sie; eigene lassen sich für später vormerken. Ganz oben steht, was Aufmerksamkeit braucht, z. B. ein erreichtes Tageslimit mit **Freigeben**. |
 | **Senden** | Nachricht an alle: **Einreihen** (Warteschlange), **Sofort** (3 Minuten als Durchsage, auch in der Nachtruhe) oder **Später** (ab einem Zeitpunkt oder bis du sie freigibst). Das Display zeigt beim Schreiben, wie es aussieht. |
-| **Geräte** | Alle Geräte des Circles (Pager, App mit Handy-Symbol, Home Assistant mit Haus-Symbol): Name und Symbol ändern, Tageslimit zurücksetzen, entfernen. Für ein neues Gerät erzeugst du hier eine PIN (15 Minuten gültig). **Schreiben außerdem mit** nennt Geräte aus anderen Circles, die der Betreiber hier mitschreiben lässt; das kannst du entziehen. Geräte, die nur mitlesen, stehen als Zahl darunter. |
+| **Geräte** | Alle Geräte des Circles (Pager, App mit Handy-Symbol, Home Assistant mit Haus-Symbol): Name und Symbol ändern, Tageslimit zurücksetzen, entfernen. Für ein neues Gerät erzeugst du hier eine PIN (15 Minuten gültig). **Aus anderen Circles** nennt Geräte, die zusätzlich bei euch dabei sind: Über **⋯** legst du fest, ob ein Gerät lesen und schreiben oder nur lesen darf, oder entfernst es aus deinem Circle. In seinem eigenen Circle läuft es weiter. Geräte, die der Betreiber nur mitlesen lässt, stehen als Zahl darunter. |
 | **Zahnrad** | Alles, was man selten braucht: Regeln, Vorgemerkt, Verlauf, Countdown, Kanäle, Gäste-Links, App und Home Assistant, Gefahrenzone, Abmelden. |
+
+**Jemanden aus einem anderen Circle einladen** (Add-On *Mehrere Circles*): **Geräte** → **Gerät hinzufügen** → **Beitreten**, dann **Lesen, schreiben** oder **Nur lesen** wählen und die PIN weitergeben. Eingelöst wird sie mit einem Gerät, das schon in einem Circle ist: in der App oder auf der Sende-Seite unter Zahnrad → *Circle beitreten*. Eine PIN gilt immer nur für das, was gerade ausgewählt ist, also entweder für ein neues Gerät oder zum Beitreten. Ein Gerät kann in höchstens 6 Circles sein. Home Assistant kann nicht beitreten.
 
 **Hinter dem Zahnrad:**
 
@@ -36,7 +38,7 @@ Unten liegt eine Leiste mit drei Ansichten, alles andere liegt oben rechts hinte
 
 Beim ersten Öffnen zeigen kurze Tipps, was wo liegt; unter Zahnrad → *Tipps nochmal ansehen* kommen sie wieder.
 
-Kanäle, Gäste-Links, Bilder und die Tipps (*Tutorial*) sind Add-Ons: Sie erscheinen nur, wenn der Betreiber sie für euren Circle eingeschaltet hat.
+Kanäle, Gäste-Links, Bilder, *Mehrere Circles* und die Tipps (*Tutorial*) sind Add-Ons: Sie erscheinen nur, wenn der Betreiber sie für euren Circle eingeschaltet hat.
 
 Was beim Betreiber bleibt: Firmware-Updates, Nachtruhe und Aufbewahrung (gelten für alle Circles), Name, Kennung, Farbe und Willkommensnachricht des Circles, Gäste-Links erstellen, andere Circles. Pausiert der Betreiber den Circle, zeigt die Seite „Dieser Circle ist pausiert“, bis er wieder läuft.
 

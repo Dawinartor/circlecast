@@ -82,6 +82,8 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
       + '<rect x="218" y="8" width="84" height="146" rx="13" fill="#141d1a" stroke="#1d9e75" stroke-width="2"/><circle cx="260" cy="66" r="30" fill="#050807" stroke="#33433e" stroke-width="3"/><circle cx="289" cy="21" r="4" fill="none" stroke="#c2cec9" stroke-width="2"/><path d="M219 122h82" stroke="#33433e" stroke-width="2"/><circle cx="240" cy="133" r="5" fill="none" stroke="#5fd3a8" stroke-width="2"/><path d="M274 128l12 5-12 5 2-5z" fill="none" stroke="#c2cec9" stroke-width="2" stroke-linejoin="round"/><text x="240" y="149" font-size="8" text-anchor="middle" fill="#5fd3a8">Pager</text><text x="280" y="149" font-size="8" text-anchor="middle" fill="#c2cec9">Senden</text>',
     help: '<path d="M36 22h206a12 12 0 0 1 12 12v24a12 12 0 0 1-12 12H60l-14 12V70H36a12 12 0 0 1-12-12V34a12 12 0 0 1 12-12z" fill="#24302c"/><text x="40" y="43" font-size="12" fill="#e8efec">Kann ich den Pager auch im</text><text x="40" y="60" font-size="12" fill="#e8efec">Büro-WLAN nutzen?</text>'
       + '<path d="M118 92h206a12 12 0 0 1 12 12v24a12 12 0 0 1-12 12h-10v12l-14-12H118a12 12 0 0 1-12-12v-24a12 12 0 0 1 12-12z" fill="#ef9f27"/><text x="122" y="113" font-size="12" font-weight="600" fill="#0b1210">Ja, wenn es keine Anmelde-</text><text x="122" y="130" font-size="12" font-weight="600" fill="#0b1210">seite hat.</text>',
+    join: '<circle cx="128" cy="85" r="62" fill="#141d1a" stroke="#5aa9e6" stroke-width="4"/><circle cx="232" cy="85" r="62" fill="none" stroke="#1d9e75" stroke-width="4"/><path d="M180 51.500a62 62 0 0 1 0 67a62 62 0 0 1 0-67z" fill="#24302c"/>'
+      + '<circle cx="96" cy="62" r="11" fill="#5aa9e6"/><circle cx="104" cy="110" r="11" fill="#5aa9e6"/><circle cx="258" cy="58" r="11" fill="#1d9e75"/><circle cx="264" cy="106" r="11" fill="#1d9e75"/><circle cx="180" cy="85" r="15" fill="#ef9f27"/>',
     tips: '<rect x="62" y="12" width="236" height="146" rx="16" fill="#141d1a" stroke="#1d9e75" stroke-width="2"/><text x="82" y="38" font-size="11" font-weight="700" fill="#5fd3a8">NEU IN CIRCLECAST</text><text x="82" y="62" font-size="16" font-weight="700" fill="#e8efec">Bilder senden</text><text x="82" y="82" font-size="12" fill="#c2cec9">Kamera antippen, Foto wählen.</text><rect x="82" y="100" width="112" height="30" rx="8" fill="#1d9e75"/><text x="138" y="119.5" font-size="12" font-weight="700" text-anchor="middle" fill="#0b1210">Ausprobieren</text><text x="232" y="119.5" font-size="12" text-anchor="middle" fill="#c2cec9">Weiter</text><circle cx="168" cy="145" r="3.5" fill="#5fd3a8"/><circle cx="180" cy="145" r="3.5" fill="#33433e"/><circle cx="192" cy="145" r="3.5" fill="#33433e"/>',
   };
 
@@ -141,6 +143,16 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
       off: 'Aus: Niemand sieht die Hilfe oder kann etwas fragen. Fragen, Antworten und Anfragen bleiben gespeichert.',
       confirm: 'Hilfe für alle Circles ausschalten?\n\nWer auf eine Antwort wartet, sieht sie erst, wenn die Hilfe wieder an ist.',
       fact: () => ({ text: '' }),
+    },
+    {
+      key: 'join', name: 'Mehrere Circles', granted: 'joinGranted', field: 'joinAllowed',
+      icon: 'M9 6a6 6 0 1 0 .01 0zM15 6a6 6 0 1 0 .01 0z',
+      picture: 'Zwei Kreise überschneiden sich, ein Gerät gehört zu beiden',
+      text: 'Ein Gerät kann zusätzlich anderen Circles beitreten. Der Moderator lädt mit einer PIN ein.',
+      hint: 'Höchstens 6 Circles pro Gerät. Der Schalter gilt für den Circle, dem jemand beitritt.',
+      off: 'Aus: Niemand kann neu dazukommen. Wer schon dabei ist, bleibt es.',
+      confirm: 'Mehrere Circles für alle ausschalten?\n\nNiemand kann neu dazukommen. Wer schon dabei ist, bleibt es und kann weiter entfernt werden.',
+      fact: (c) => { const n = (c.writers || 0) + (c.listeners || 0); return { text: n ? n + (n === 1 ? ' Gerät' : ' Geräte') + ' aus anderen Circles' : '' }; },
     },
     {
       key: 'tips', name: 'Tutorial', granted: 'tipsGranted', field: 'tipsAllowed',

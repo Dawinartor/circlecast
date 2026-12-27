@@ -125,6 +125,15 @@
       }
       ctx.globalAlpha = 1;
     },
+    // Two circles, a device of the first one joins the second and is in both
+    join(ctx, t) {
+      const p = ease((t % 4 - 0.8) / 0.9);
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#5aa9e6'; ctx.beginPath(); ctx.arc(88, 120, 52, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#1d9e75'; ctx.beginPath(); ctx.arc(152, 120, 52, 0, Math.PI * 2); ctx.stroke();
+      disc(ctx, 66, 98, 8, '#5aa9e6'); disc(ctx, 176, 102, 8, '#1d9e75'); disc(ctx, 172, 142, 8, '#1d9e75');
+      disc(ctx, 64 + 56 * p, 140 - 20 * p, 11, '#ef9f27');
+    },
     // The gear turns, the list opens below it
     gear(ctx, t) {
       const p = t % 5;

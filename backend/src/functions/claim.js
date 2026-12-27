@@ -47,6 +47,10 @@ app.http('claim', {
     if (pairing.operator === true && type !== 'pager') {
       return { status: 400, jsonBody: { error: 'Diese PIN ist für einen Betreiber-Pager.' } };
     }
+    // A PIN for joining (Patch 115) is for a device that has a circle already (device-circles.js)
+    if (pairing.join === true) {
+      return { status: 400, jsonBody: { error: 'Diese PIN ist zum Beitreten mit einem Gerät, das schon in einem Circle ist.' } };
+    }
     const circleId = pairing.circleId;
     const circle = await getCircle(circleId, { fresh: true });
     if (!circle) return { status: 403, jsonBody: { error: 'Diesen Circle gibt es nicht mehr.' } };

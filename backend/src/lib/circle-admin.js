@@ -14,7 +14,7 @@
 const crypto = require('node:crypto');
 const { table, registry, getOrNull } = require('./clients');
 const { listMessages, getMessage, createMessage, updateMessage, deleteMessage, sourceOf } = require('./messages');
-const { allMemberships, listenersFor, writersFor, setAccess, writesOf } = require('./memberships');
+const { allMemberships, listenersFor, writersFor, setAccess, writesOf, CAN_WRITE, MEMBER, membershipOf, withMember, setMember, dropMember } = require('./memberships');
 const { deliverToAll, sendCircleMessage, INSTANT_SECONDS, deviceRows, subscribersOf } = require('./delivery');
 const { removeDevice, cancelWaiting, unpairDevices, onlineFromSeen, hasHubState } = require('./devices');
 const { loadManifest, firmwareInfo } = require('./firmware');
@@ -24,7 +24,7 @@ const queueLib = require('./queue');
 const { runHealthChecks } = require('./health-checks');
 const { circleOf, resetCircle, saveCircle, listCircles } = require('./circles');
 const CircleLayout = require('../web/shared/circle-layout');
-const { createPin, pinStatus } = require('./pins');
+const { createPin, pinStatus, setPinKind } = require('./pins');
 const { listGuests, revokeGuest } = require('./guests');
 const { countdownOf, pushCountdown } = require('./countdown');
 const { loadImage } = require('./images');
@@ -146,9 +146,15 @@ async function overview(c) {
   // Devices of other circles that may write here (Patch 91): who and how much today, not from which
   // circle. Those only reading along (Patch 72b): just how many, no IDs, no types
   const memberships = await allMemberships({ fresh: true });
+  // (who joined with a PIN and only reads along comes by name too: readers, Patch 115)
   const writers = [];
-  for (const d of writersFor(circle.id, rows, memberships)) {
-    writers.push({
+  const readers = [];
+  const writing = new Set(writersFor(circle.id, rows, memberships).map((d) => d.rowKey));
+  const listening = listenersFor(circle.id, rows, memberships);
+  for (const d of listening) {
+    const writes = writing.has(d.rowKey);
+    if (!writes && !membershipOf(d, circle.id, memberships)?.known) continue;
+    (writes ? writers : readers).push({
       deviceId: d.rowKey,
       type: d.type || 'pager',
       ...labelOf(d),
@@ -156,8 +162,8 @@ async function overview(c) {
       sentToday: await sentTodayCount(d.rowKey, { circleId: circle.id }),
     });
   }
-  writers.sort((a, b) => (a.nickname || a.deviceId).localeCompare(b.nickname || b.deviceId, 'de'));
-  const listeners = listenersFor(circle.id, rows, memberships).length - writers.length;
+  for (const l of [writers, readers]) l.sort((a, b) => (a.nickname || a.deviceId).localeCompare(b.nickname || b.deviceId, 'de'));
+  const listeners = listening.length - writers.length - readers.length;
 
   const settings = await queueSettings(circle.id);
   const queue = await queuedMessages(circle.id);
@@ -190,7 +196,9 @@ async function overview(c) {
       queueOptions: { gapChoices: queueLib.GAP_CHOICES, guaranteeHours: queueLib.GUARANTEE_HOURS },
       devices,
       writers,
+      readers,
       listeners,
+      joinAllowed: circle.joinAllowed,   // devices of other circles may join with a PIN (add-on, Patch 115)
       // Guest send links that still work (Patch 73), only while the add-on is on (Patch 86)
       guestsAllowed: circle.guestsAllowed,
       guests: circle.guestsAllowed ? await listGuests(circle.id) : [],
@@ -511,18 +519,84 @@ async function writerRevoke(c) {
   return { jsonBody: { ok: true, cancelled } };
 }
 
-// "Pager hinzufügen": a PIN for this circle
+// ---------- Devices of other circles (Patch 115) ----------
+
+const NOT_HERE = { status: 404, jsonBody: { error: 'Dieses Gerät ist nicht mehr in deinem Circle.' } };
+
+// { deviceId }: a device of another circle the moderator knows by name -> { device, row, rows } or null.
+// Those the operator only lets read along stay a number and can't be touched here.
+async function knownMember(c) {
+  const deviceId = String(c.body.deviceId ?? '');
+  const device = deviceId ? await getOrNull(await table('Devices'), 'device', deviceId) : null;
+  if (!device || mine(c, device)) return null;
+  const rows = await allMemberships({ fresh: true });
+  const row = membershipOf(device, c.circle.id, rows);
+  return row && (row.known || row.role === MEMBER) ? { device, row, rows } : null;
+}
+
+// { deviceId, write }: read and write, or only read along. Giving the right needs the add-on
+async function memberSet(c) {
+  const m = await knownMember(c);
+  if (!m) return NOT_HERE;
+  if (typeof c.body.write !== 'boolean') return { status: 400, jsonBody: { error: 'Bitte „Lesen, schreiben“ oder „Nur lesen“ wählen.' } };
+  const { write } = c.body;
+  const { device, row, rows } = m;
+  if (write && row.role !== MEMBER) {
+    if (!c.circle.joinAllowed) return { status: 403, jsonBody: { error: 'Das ist für deinen Circle gerade nicht eingeschaltet.' } };
+    if (!CAN_WRITE.includes(device.type || 'pager')) return { status: 400, jsonBody: { error: 'Home Assistant kann in anderen Circles nur mitlesen.' } };
+    if (await iotBudget.tooMuch({
+      circles: await listCircles(), devices: await deviceRows(), grants: await channelsLib.allGrants(),
+      before: rows, after: withMember(rows, device.rowKey, c.circle.id, true),
+    })) return { status: 400, jsonBody: { error: 'Damit gingen zu viele Nachrichten über CircleCast. Bitte den Betreiber fragen.' } };
+  }
+  await setMember(device, c.circle.id, write, row.since);
+  const cancelled = !write && row.role === MEMBER ? await cancelWaiting(device.rowKey, [c.circle.id]) : 0;
+  c.context.log(`${who(c)} set ${device.rowKey} to ${write ? 'read and write' : 'read'} in ${c.circle.id}${cancelled ? `, cancelled ${cancelled} waiting message(s)` : ''}`);
+  return { jsonBody: { ok: true, cancelled } };
+}
+
+// { deviceId }: out of this circle. Its home circle and the others stay
+async function memberRemove(c) {
+  const m = await knownMember(c);
+  if (!m) return NOT_HERE;
+  await dropMember(m.device.rowKey, c.circle.id);
+  const cancelled = await cancelWaiting(m.device.rowKey, [c.circle.id]);
+  c.context.log(`${who(c)} removed ${m.device.rowKey} from ${c.circle.id} (not its home), cancelled ${cancelled} waiting message(s)`);
+  return { jsonBody: { ok: true, cancelled } };
+}
+
+// { join, write } from the page: a PIN for joining needs the add-on. Returns { kind } or { answer }
+function pinKind(c) {
+  if (c.body?.join !== true) return { kind: { join: false, write: false } };
+  if (!c.circle.joinAllowed) return { answer: { status: 403, jsonBody: { error: 'Das ist für deinen Circle gerade nicht eingeschaltet.' } } };
+  if (typeof c.body.write !== 'boolean') return { answer: { status: 400, jsonBody: { error: 'Bitte „Lesen, schreiben“ oder „Nur lesen“ wählen.' } } };
+  return { kind: { join: true, write: c.body.write } };
+}
+
+// { pin, join, write }: what the open PIN is for
+async function pairingKind(c) {
+  const { kind, answer } = pinKind(c);
+  if (answer) return answer;
+  return await setPinKind(c.body.pin, c.circle.id, kind) ? { jsonBody: { ok: true } } : { status: 404, jsonBody: { error: 'Diese PIN gilt nicht mehr.' } };
+}
+
+// "Gerät hinzufügen": a PIN for this circle, for a new device or with { join, write } for joining
 async function pairing(c) {
+  const { kind, answer } = pinKind(c);
+  if (answer) return answer;
   // "Betreiber-Pager" (Patch 88): only from the operator page, never through a moderator link
-  const result = await createPin(c.circle.id, { operator: isOperator(c) && c.body?.operator === true });
-  c.context.log(`${who(c)} created a PIN for ${result.deviceId}, valid until ${result.expiresAt}`);
+  const result = await createPin(c.circle.id, { operator: isOperator(c) && c.body?.operator === true, ...kind });
+  c.context.log(kind.join ? `${who(c)} created a PIN to join ${c.circle.id}, valid until ${result.expiresAt}` : `${who(c)} created a PIN for ${result.deviceId}, valid until ${result.expiresAt}`);
   return { jsonBody: result };
 }
 
 // Whether the PIN was used: the page asks every few seconds while it is shown
 async function pairingStatus(c) {
   const status = await pinStatus(c.body.pin, c.circle.id);
-  return status ? { jsonBody: status } : { status: 404, jsonBody: { error: 'PIN nicht gefunden.' } };
+  if (!status) return { status: 404, jsonBody: { error: 'PIN nicht gefunden.' } };
+  // Who joined from another circle has a name already
+  const joined = status.joined && status.deviceId ? await getOrNull(await table('Devices'), 'device', status.deviceId) : null;
+  return { jsonBody: { ...status, ...(joined?.nickname ? { nickname: joined.nickname } : {}) } };
 }
 
 // ---------- Channels ----------
@@ -783,6 +857,9 @@ const ACTIONS = {
   'device-label': deviceLabel,
   remove,
   'writer-revoke': writerRevoke,
+  'member-set': memberSet,
+  'member-remove': memberRemove,
+  'pairing-kind': pairingKind,
   reset,
   pairing,
   'pairing-status': pairingStatus,

@@ -9,7 +9,7 @@
 //   for    'app' and/or 'pager' (the pager's send page), or 'mod' (the moderator page, Patch 112)
 //   title, text   one thing, at most 26 / 110 characters
 //   when   whether this device can use it now. If not, it waits: the tip for pictures comes on the
-//          day the circle gets pictures. ctx: { images, targets, ui, help, push: 'off' | 'on' | 'none' }
+//          day the circle gets pictures. ctx: { images, targets, ui, help, join, push: 'off' | 'on' | 'none' }
 //   demo   the animation in tip-sheet.js
 // "Ausprobieren" runs the page's action with the same id (web/app/app.js, functions/page.js,
 // web/circle.html).
@@ -45,6 +45,12 @@
       title: 'Alles Weitere im Zahnrad',
       text: 'Regeln, Verlauf, Countdown und mehr liegen oben rechts, falls du sie mal brauchst.',
       when: () => true,
+    },
+    {
+      id: 'modJoin', patch: '115', for: ['mod'], demo: 'join',
+      title: 'Andere Circles einladen',
+      text: 'Unter „Gerät hinzufügen“ gibt es „Beitreten“: eine PIN für alle, die schon ein Gerät haben.',
+      when: (ctx) => ctx.join === true,
     },
     {
       id: 'orbits', patch: '105', for: ['app', 'pager'], demo: 'orbit',

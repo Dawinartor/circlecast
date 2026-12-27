@@ -5,8 +5,11 @@
 // A device's home circle stays Devices.circleId (where it sends without a choice) and is never in
 // this table. A device can have "*" and "member" rows at the same time: reads all, writes in some.
 //
-// Only the operator sets it (operator page, device-update); a moderator can take writing in the
-// own circle away (circle-admin.js, writer-revoke). Every device type may listen:
+// The operator sets it for every device (operator page, device-update). Since Patch 115 a device can
+// also join by itself with a PIN of the circle's moderator (join, functions/device-circles.js) and
+// leave again; the moderator changes or ends it for the own circle only (circle-admin.js,
+// member-set, member-remove). "known": the moderator sees the device by name although it only
+// reads along; those the operator set up stay a number. Every device type may listen:
 // pagers get the message with the circle's tag and colour, the app a push with the circle in
 // its title, Home Assistant fetches it (GET /api/device/latest).
 const { odata } = require('@azure/data-tables');
@@ -18,16 +21,17 @@ const ROLE = 'listen';
 const MEMBER = 'member';
 const CAN_WRITE = ['pager', 'app'];
 const READS = [ROLE, MEMBER];   // who writes in a circle also reads along in it
+const MAX_OTHERS = 5;             // circles a device may join besides its home (Patch 115)
 const CACHE_MS = 60_000;   // dispatch reads it every minute; writes clear it
 let cache = null;          // { rows, at }
 
 const clearCache = () => { cache = null; };
 
-// Every row of the table: [{ circleId, deviceId, role, since }] (since: createdAt of the row)
+// Every row of the table: [{ circleId, deviceId, role, since, known }] (since: createdAt of the row)
 async function allMemberships({ fresh = false } = {}) {
   if (!fresh && cache && Date.now() - cache.at < CACHE_MS) return cache.rows;
   const rows = [];
-  for await (const r of (await table('Memberships')).listEntities()) rows.push({ circleId: r.partitionKey, deviceId: r.rowKey, role: r.role || ROLE, since: r.createdAt ?? null });
+  for await (const r of (await table('Memberships')).listEntities()) rows.push({ circleId: r.partitionKey, deviceId: r.rowKey, role: r.role || ROLE, since: r.createdAt ?? null, known: r.known === true });
   cache = { rows, at: Date.now() };
   return rows;
 }
@@ -118,11 +122,41 @@ async function setAccess(device, { listen, write } = {}) {
   for (const [circleId, role] of after) {
     if (before.get(circleId) === role) continue;
     // "since" stays when only the role changes
-    const createdAt = rows.find((r) => r.circleId === circleId)?.since ?? new Date().toISOString();
-    await memberships.upsertEntity({ partitionKey: circleId, rowKey: device.rowKey, role, createdAt }, 'Replace');
+    const old = rows.find((r) => r.circleId === circleId);
+    const createdAt = old?.since ?? new Date().toISOString();
+    await memberships.upsertEntity({ partitionKey: circleId, rowKey: device.rowKey, role, createdAt, ...(old?.known ? { known: true } : {}) }, 'Replace');
   }
   clearCache();
   return { listen: reads[0] === ALL ? ALL : reads, write: writes, revoked: wrote.filter((id) => !writes.includes(id)) };
+}
+
+// ---------- One circle, by its moderator or the device itself (Patch 115) ----------
+
+const membershipOf = (device, circleId, rows) => rows.find((r) => r.deviceId === device.rowKey && r.circleId === circleId) ?? null;
+
+// Whether the device can join circleId: null, or the reason (German, for app and send page)
+function joinProblem(device, circleId, rows) {
+  if (circleOf(device) === circleId || membershipOf(device, circleId, rows)) return 'In diesem Circle bist du schon.';
+  const others = rows.filter((r) => r.deviceId === device.rowKey && r.circleId !== ALL).length;
+  if (others >= MAX_OTHERS) return `Mehr als ${MAX_OTHERS + 1} Circles gehen nicht. Verlasse zuerst einen anderen.`;
+  return null;
+}
+
+// The rows as they would be with this membership (for the IoT Hub estimate)
+const withMember = (rows, deviceId, circleId, write) => [
+  ...rows.filter((r) => !(r.deviceId === deviceId && r.circleId === circleId)),
+  { circleId, deviceId, role: write ? MEMBER : ROLE, since: null, known: true },
+];
+
+// Puts the device into the circle or changes what it may do there
+async function setMember(device, circleId, write, since) {
+  await (await table('Memberships')).upsertEntity(
+    { partitionKey: circleId, rowKey: device.rowKey, role: write ? MEMBER : ROLE, createdAt: since ?? new Date().toISOString(), known: true }, 'Replace');
+  clearCache();
+}
+async function dropMember(deviceId, circleId) {
+  await (await table('Memberships')).deleteEntity(circleId, deviceId).catch((err) => { if (err.statusCode !== 404) throw err; });
+  clearCache();
 }
 
 // Only what it reads along in (write rights stay)
@@ -146,6 +180,6 @@ const dropListen = (deviceId, circleId) => deleteRows(odata`PartitionKey eq ${St
 
 module.exports = {
   ALL, ROLE, MEMBER, CAN_WRITE, clearCache, allMemberships, listenOf, listenSince, listenersFor, writesOf, writersFor,
-  audienceCircles, setAccess, setListen,
+  audienceCircles, setAccess, setListen, MAX_OTHERS, membershipOf, joinProblem, withMember, setMember, dropMember,
   removeDeviceMemberships, removeCircleMemberships, dropListen,
 };

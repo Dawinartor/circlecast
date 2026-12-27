@@ -3,7 +3,7 @@
 //   GET  /api/manage/operator         everything across circles for that page (lib/operator.js; ?fresh=1: firmware facts read again)
 //   POST /api/manage/circle-create    { name, tag?, color? }  a new circle
 //   POST /api/manage/circle-update    { circleId, name?, tag?, color?, status?, appsAllowed?, maxPerDay?, maxLength?, maxWaiting?, welcomeText?,
-//                                     channelsAllowed?, guestsAllowed?, imagesAllowed?, tipsAllowed?, uiAllowed?, helpAllowed? }
+//                                     channelsAllowed?, guestsAllowed?, imagesAllowed?, tipsAllowed?, uiAllowed?, helpAllowed?, joinAllowed? }
 //   POST /api/manage/addon-set        { addon: "channels" | "guests" | "images" | "tips" | "ui" | "help", on }  an add-on for the whole platform (Patch 86)
 //   POST /api/manage/tip-release      { id, on }  a tip "Neu in CircleCast" from draft to everyone, or back (Patch 94)
 //   POST /api/manage/help-list        every request, the questions and answers (lib/help.js, Patch 96)

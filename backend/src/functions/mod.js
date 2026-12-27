@@ -3,7 +3,7 @@
 //   POST /api/mod/{action}   header "x-circle-token: <circleId>.<secret>" (from the moderator link
 //                            https://<host>/api/mod#<circleId>.<secret>, see lib/mod-token.js)
 // Actions (lib/circle-admin.js): overview, cancel, send-now, broadcast, instant, queue-settings,
-// move, park, unpark, reset-limit, remove, reset, pairing, pairing-status, circle-save, guest-revoke, writer-revoke, image,
+// move, park, unpark, reset-limit, remove, reset, pairing, pairing-status, circle-save, guest-revoke, writer-revoke, member-set, member-remove, pairing-kind, image,
 // countdown, channel-set. Only here: tips-seen { ids } (tips the moderator need not see again, Patch 112).
 // All POST, also the overview, so the token never has to go into a URL.
 //   401  link wrong or renewed       (counts against the throttle per IP, lib/throttle.js)

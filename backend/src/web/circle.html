@@ -21,8 +21,8 @@
 <script src="/api/assets/orbits.js?v=2"></script>
 <script src="/api/assets/shell.js?v=4"></script>
 <script src="/api/assets/mod-view.js?v=1"></script>
-<script src="/api/assets/tips.js?v=9"></script>
-<script src="/api/assets/tip-sheet.js?v=12"></script>
+<script src="/api/assets/tips.js?v=10"></script>
+<script src="/api/assets/tip-sheet.js?v=13"></script>
 <style>
 /* The CircleCast emojis (Twemoji and the two circles) in the text, instead of the system's own (only for these characters) */
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
@@ -139,6 +139,12 @@ input:focus-visible{outline:none;border-color:var(--teal)}
 .id{font-family:ui-monospace,monospace;overflow-wrap:anywhere}
 #pairOpen{display:flex;flex-direction:column;gap:14px}
 #pairOpen .pin-left{margin-top:-6px}
+/* What to do, per kind: one over the other, so the window keeps its height when the kind changes */
+.pair-parts{display:grid}
+.pair-parts>div{grid-area:1/1;display:flex;flex-direction:column;gap:14px}
+.pair-parts>div.off{visibility:hidden}
+.sheet .may{margin:0 4px 8px;font-size:14px;font-weight:600;color:var(--muted)}
+#labelRights{margin:14px 0}
 #pairDialog .pin-steps{border-top:0;padding-top:0;margin:0}
 /* Channels (Patch 78b): the moderator's own feeds and text channels */
 .newch{margin-top:10px}
@@ -299,9 +305,9 @@ button.act.red,button.askbad{color:#ff8d88;background:transparent}
   <h2>In deinem Circle <small id="deviceCount"></small></h2>
   <div class="card" id="devices"></div>
 
-  <!-- Devices of other circles that may write here (Patch 91); those only reading along just as a number -->
+  <!-- Devices of other circles (Patch 91, 115); those the operator lets read along just as a number -->
   <div id="guestDevices" class="hidden">
-    <h2 id="writersHead">Schreiben außerdem mit</h2>
+    <h2 id="writersHead">Aus anderen Circles</h2>
     <div class="card" id="writers"></div>
     <p class="meta" id="readers"></p>
   </div>
@@ -402,9 +408,23 @@ button.act.red,button.askbad{color:#ff8d88;background:transparent}
     <div class="meta pin-left" id="pinTimer"></div>
     <div class="choice" id="pairKind" role="radiogroup" aria-label="Art des Geräts">
       <label><input type="radio" name="pairKind" value="pager" checked>Pager</label>
-      <label><input type="radio" name="pairKind" value="app">App oder HA</label>
+      <label><input type="radio" name="pairKind" value="app">App, HA</label>
+      <label id="pairJoin"><input type="radio" name="pairKind" value="join">Beitreten</label>
     </div>
-    <ol class="pin-steps" id="pairSteps"></ol>
+    <div class="pair-parts">
+      <div data-kind="pager"><ol class="pin-steps"></ol></div>
+      <div data-kind="app"><ol class="pin-steps"></ol></div>
+      <div data-kind="join">
+        <div>
+          <div class="may" id="joinMay">Darf in deinem Circle</div>
+          <div class="choice" role="radiogroup" aria-labelledby="joinMay">
+            <label><input type="radio" name="joinWrite" value="yes" checked>Lesen, schreiben</label>
+            <label><input type="radio" name="joinWrite" value="no">Nur lesen</label>
+          </div>
+        </div>
+        <ol class="pin-steps"></ol>
+      </div>
+    </div>
     <button type="button" class="line hidden" id="pairAgain">Neue PIN</button>
   </div>
   <div id="pairDone" class="pair-row hidden">
@@ -424,6 +444,13 @@ button.act.red,button.askbad{color:#ff8d88;background:transparent}
     <div class="meta">Symbol</div>
     <div class="iconpick" id="labelIcons" role="radiogroup" aria-label="Symbol"></div>
     <button id="labelSave" value="save">Speichern</button>
+    <div id="labelRights" class="hidden">
+      <div class="may" id="memberMay">Darf in deinem Circle</div>
+      <div class="choice" role="radiogroup" aria-labelledby="memberMay">
+        <label><input type="radio" name="memberWrite" value="yes">Lesen, schreiben</label>
+        <label><input type="radio" name="memberWrite" value="no">Nur lesen</label>
+      </div>
+    </div>
     <div id="labelActions"></div>
   </form>
 </dialog>
@@ -567,7 +594,7 @@ function iconButton(name, label, cls, onClick) {
 }
 
 // One line per device: icon with the online state, name, what it wrote today
-function deviceRow(d, writer) {
+function deviceRow(d, writer, reads) {
   const row = el('div', 'drow' + (d.connected ? ' on' : ''));
   const face = el('span', 'face');
   face.append(svgIcon(iconOf(d)), el('i'));
@@ -576,8 +603,8 @@ function deviceRow(d, writer) {
   const state = d.enabled === false ? 'Gesperrt' : full ? 'Tageslimit erreicht' : 'Heute ' + d.sentToday + ' von ' + data.rules.maxPerDay;
   const online = d.connected === null ? 'Status unbekannt' : d.connected ? '' : 'Offline';
   main.append(el('div', 'title' + (d.nickname ? '' : ' id'), d.nickname || d.deviceId),
-    el('div', 'meta' + (full || d.enabled === false ? ' warn' : ''), [online, online && !full && d.enabled !== false && !d.sentToday ? '' : state].filter(Boolean).join(' · ')));
-  row.append(face, main, dotsButton('Optionen für ' + (d.nickname || d.deviceId), () => openDevice(d, writer)));
+    el('div', 'meta' + (!reads && (full || d.enabled === false) ? ' warn' : ''), reads ? [online, 'Liest nur mit'].filter(Boolean).join(' · ') : [online, online && !full && d.enabled !== false && !d.sentToday ? '' : state].filter(Boolean).join(' · ')));
+  row.append(face, main, dotsButton('Optionen für ' + (d.nickname || d.deviceId), () => (writer ? openMember(d, !reads) : openDevice(d))));
   return row;
 }
 function renderDevices() {
@@ -587,32 +614,60 @@ function renderDevices() {
   renderWriters();
 }
 
-// Which circle they come from is not shown: the operator decides that (Patch 91)
+// Which circle they come from is not shown. Those the operator lets read along stay a number (Patch 91)
 function renderWriters() {
   const writers = data.writers || [];
-  const readers = data.listeners || 0;
-  show('guestDevices', writers.length > 0 || readers > 0);
-  show('writers', writers.length > 0);
-  show('writersHead', writers.length > 0);
-  $('writers').replaceChildren(...writers.map((d) => deviceRow(d, true)));
-  $('readers').textContent = !readers ? '' : (writers.length ? 'Dazu ' : 'Außerdem ') + (readers === 1 ? 'liest 1 Gerät nur mit.' : 'lesen ' + readers + ' Geräte nur mit.');
+  const readers = data.readers || [];
+  const others = data.listeners || 0;
+  const known = writers.length + readers.length;
+  show('guestDevices', known > 0 || others > 0);
+  show('writers', known > 0);
+  $('writers').replaceChildren(...writers.map((d) => deviceRow(d, true)), ...readers.map((d) => deviceRow(d, true, true)));
+  $('readers').textContent = !others ? '' : (known ? 'Dazu ' : '') + (others === 1 ? (known ? 'liest' : 'Liest') + ' 1 Gerät' : (known ? 'lesen ' : 'Es lesen ') + others + ' Geräte') + ' mit, vom Betreiber eingerichtet.';
 }
-async function revokeWriter(d) {
-  const { res, body } = await api('writer-revoke', { body: JSON.stringify({ deviceId: d.deviceId }) });
-  toast(!res.ok ? body.error || 'Entziehen fehlgeschlagen' : 'Schreibt nicht mehr mit' + (body.cancelled ? ', ' + body.cancelled + ' wartende Nachricht(en) gelöscht' : ''));
+const gone = (n) => (n ? ', ' + n + (n === 1 ? ' wartende Nachricht' : ' wartende Nachrichten') + ' gelöscht' : '');
+async function setMember(d, write) {
+  const { res, body } = await api('member-set', { body: JSON.stringify({ deviceId: d.deviceId, write }) });
+  toast(!res.ok ? body.error || 'Speichern fehlgeschlagen' : (write ? 'Darf lesen und schreiben' : 'Liest nur noch mit') + gone(body.cancelled));
+  load();
+}
+async function removeMember(d) {
+  const { res, body } = await api('member-remove', { body: JSON.stringify({ deviceId: d.deviceId }) });
+  toast(!res.ok ? body.error || 'Entfernen fehlgeschlagen' : (d.nickname || d.deviceId) + ' ist nicht mehr dabei' + gone(body.cancelled));
   load();
 }
 
 // ---------- Nickname and icon (Patch 81): only on the operator and the moderator page ----------
 const DEVICE_ICONS = { phone: 'Smartphone', laptop: 'Laptop', tablet: 'Tablet', ha: 'Home Assistant', pager: 'Pager' };
 const iconOf = (d) => (DEVICE_ICONS[d.icon] ? d.icon : d.type === 'app' ? 'phone' : d.type === 'ha' ? 'ha' : 'pager');
-// The window of one device. A device of another circle that writes here belongs to the operator:
-// only its right to write can be taken away.
-function openDevice(d, writer) {
+const onlyOwn = () => [$('labelName'), $('labelName').previousElementSibling, $('labelIcons'), $('labelIcons').previousElementSibling, $('labelSave')];
+// The window of a device of another circle (Patch 115): what it may do here, and out. Its name
+// belongs to its home circle. Giving the right to write needs the add-on, taking it away doesn't.
+function openMember(d, writes) {
   const dialog = $('labelDialog');
   $('labelTop').replaceChildren(sheetTop(dialog, d.nickname || 'Gerät'));
   $('labelId').textContent = d.deviceId;
-  for (const e of [$('labelName'), $('labelName').previousElementSibling, $('labelIcons'), $('labelIcons').previousElementSibling, $('labelSave')]) e.classList.toggle('hidden', writer);
+  for (const e of onlyOwn()) e.classList.add('hidden');
+  const canWrite = writes || (data.joinAllowed && d.type !== 'ha');
+  show('labelRights', canWrite);
+  for (const e of document.querySelectorAll('input[name="memberWrite"]')) {
+    e.checked = (e.value === 'yes') === writes;
+    e.onchange = () => { dialog.close(''); setMember(d, e.value === 'yes'); };
+  }
+  $('labelActions').replaceChildren(action('Aus dem Circle entfernen', {
+    cls: 'red', sub: 'Das Gerät selbst läuft in seinem eigenen Circle weiter.', again: 'Wirklich entfernen?',
+    run: () => { dialog.close(''); return removeMember(d); },
+  }));
+  dialog.onclose = null;
+  dialog.showModal();
+}
+// The window of a device of this circle
+function openDevice(d) {
+  const dialog = $('labelDialog');
+  $('labelTop').replaceChildren(sheetTop(dialog, d.nickname || 'Gerät'));
+  $('labelId').textContent = d.deviceId;
+  for (const e of onlyOwn()) e.classList.remove('hidden');
+  show('labelRights', false);
   $('labelName').value = d.nickname || '';
   let icon = iconOf(d);
   const box = $('labelIcons');
@@ -629,12 +684,10 @@ function openDevice(d, writer) {
   }));
   paint();
   const done = (promise) => { dialog.close(''); return promise; };
-  $('labelActions').replaceChildren(...(writer
-    ? [action('Schreiben entziehen', { cls: 'red', sub: 'Wartende Nachrichten davon werden gelöscht, es liest weiter mit. Wieder erlauben kann es nur der Betreiber.', again: 'Wirklich entziehen?', run: () => done(revokeWriter(d)) })]
-    : [
-      ...(d.sentToday >= data.rules.maxPerDay ? [action('Tageslimit zurücksetzen', { cls: 'amber', sub: 'Darf heute wieder ' + data.rules.maxPerDay + ' Nachrichten schreiben', run: (b) => done(resetLimit(d, b)) })] : []),
-      action('Aus dem Circle entfernen', { cls: 'red', run: () => { dialog.close(''); removeDevice(d); } }),
-    ]));
+  $('labelActions').replaceChildren(
+    ...(d.sentToday >= data.rules.maxPerDay ? [action('Tageslimit zurücksetzen', { cls: 'amber', sub: 'Darf heute wieder ' + data.rules.maxPerDay + ' Nachrichten schreiben', run: (b) => done(resetLimit(d, b)) })] : []),
+    action('Aus dem Circle entfernen', { cls: 'red', run: () => { dialog.close(''); removeDevice(d); } }),
+  );
   dialog.onclose = async () => {
     if (dialog.returnValue !== 'save') return;
     const { res, body } = await saveLabel(d, { nickname: $('labelName').value, icon });
@@ -1293,18 +1346,20 @@ function go(next) {
 // ---------- Tips "Neu in CircleCast" (Patch 112, web/shared/tips.js) ----------
 // What the moderator has seen is stored with the circle. The operator ("Moderieren") also gets the
 // drafts, once per browser: that must not count for the moderator.
-const canReplay = () => !!(data && data.tips && Tips.usable(data.tips.all, {}).length);
+const tipContext = () => ({ join: !!(data && data.joinAllowed) });
+const canReplay = () => !!(data && data.tips && Tips.usable(data.tips.all, tipContext()).length);
 const tipSheet = TipSheet.create({
   storageKey: 'circlecast-mod-tips' + (AS_OPERATOR ? '-operator' : ''),
   here: () => place,
   back: (p) => { document.querySelectorAll('dialog[open]').forEach((d) => d.close('')); go(p); },
-  context: () => ({}),
+  context: tipContext,
   save: async (ids) => !AS_OPERATOR && (await api('tips-seen', { body: JSON.stringify({ ids }) })).res.ok,
   // "Ausprobieren": goes there and returns what to mark
   actions: {
     modQueue() { go('circle'); return [orbits.element, document.querySelector('#queue .dots')]; },
     modSend() { go('send'); return document.querySelector('#view-send .choice'); },
     modDevices() { go('devices'); return [$('pair'), $('devices')]; },
+    modJoin() { go('devices'); return $('pair'); },
     modGear() { go('circle'); return document.querySelector('.cc-gear'); },
   },
 });
@@ -1473,36 +1528,70 @@ function pairState(state) {
   if (state !== 'open') { clearInterval(pinTimer); clearInterval(pinPoll); }
 }
 const pairKind = () => document.querySelector('input[name="pairKind"]:checked').value;
+const joinWrite = () => document.querySelector('input[name="joinWrite"]:checked').value === 'yes';
+const pinFor = () => ({ join: pairKind() === 'join', write: joinWrite() });
 function renderPairSteps() {
-  const app = pairKind() === 'app';
+  show('pairJoin', data.joinAllowed === true);
+  if (!data.joinAllowed && pairKind() === 'join') document.querySelector('input[name="pairKind"]').checked = true;
   const link = el('a', null, 'CircleCast-App');
   link.href = location.origin + '/api/app/start'; link.target = '_blank'; link.rel = 'noopener'; link.style.color = 'var(--teal-fg)';
-  const steps = !app ? [['Am Pager BOOT 8 Sekunden halten'], ['QR-Code auf dem Display scannen'], ['Diese PIN eintragen']]
-    : data.appsAllowed ? [[link, ' am Handy öffnen oder CircleCast in Home Assistant hinzufügen'], ['Diese PIN eintragen']]
-    : [['App und Home Assistant sind für diesen Circle aus. Einschalten: Zahnrad → App und Home Assistant.']];
-  $('pairSteps').replaceChildren(...steps.map((parts, i) => {
-    const li = el('li');
-    const text = el('span'); text.append(...parts);
-    li.append(el('b', null, app && !data.appsAllowed ? '!' : String(i + 1)), text);
-    return li;
-  }));
+  const steps = {
+    pager: [['Am Pager BOOT 8 Sekunden halten'], ['QR-Code auf dem Display scannen'], ['Diese PIN eintragen']],
+    app: data.appsAllowed ? [[link, ' am Handy öffnen oder CircleCast in Home Assistant hinzufügen'], ['Diese PIN eintragen']]
+      : [['App und Home Assistant sind für diesen Circle aus. Einschalten: Zahnrad → App und Home Assistant.']],
+    join: [['Am eigenen Handy die App oder Sende-Seite öffnen'], ['Zahnrad, dann „Circle beitreten“'], ['Diese PIN eintragen']],
+  };
+  for (const part of document.querySelectorAll('.pair-parts>div')) {
+    const kind = part.dataset.kind;
+    part.classList.toggle('off', kind !== pairKind());
+    part.classList.toggle('hidden', kind === 'join' && !data.joinAllowed);
+    part.querySelector('ol').replaceChildren(...steps[kind].map((parts, i) => {
+      const li = el('li');
+      const text = el('span'); text.append(...parts);
+      li.append(el('b', null, kind === 'app' && !data.appsAllowed ? '!' : String(i + 1)), text);
+      return li;
+    }));
+  }
+  $('pairTop').querySelector('h3').textContent = pairKind() === 'join' ? 'PIN zum Beitreten' : 'PIN für ein neues Gerät';
+}
+// A PIN is for a new device or for joining, never both (lib/pins.js): the backend is told at once.
+// One after the other, so the last choice wins.
+let openPin = null;    // the PIN on the screen
+let pinSaved = '';     // what the backend knows it is for
+let pinQueue = Promise.resolve();
+function pinKindChanged() {
+  renderPairSteps();
+  const pin = openPin;
+  pinQueue = pinQueue.then(async () => {
+    const want = pinFor();
+    const key = JSON.stringify(want.join ? want : { join: false });
+    if (!pin || pin !== openPin || key === pinSaved) return;
+    const { res, body } = await api('pairing-kind', { body: JSON.stringify({ pin, ...want }) }).catch(() => ({ res: { ok: false }, body: {} }));
+    if (pin !== openPin) return;
+    if (res.ok) { pinSaved = key; show('pairError', false); } else message('pairError', body.error || 'Keine Verbindung, bitte nochmal versuchen.', false);
+    $('pinValue').classList.toggle('expired', !res.ok);
+  });
 }
 
 async function pair() {
   show('pairError', false);
   $('pair').disabled = $('pairAgain').disabled = true;
   pairState('wait');
+  openPin = null;
+  $('pairTop').replaceChildren(sheetTop($('pairDialog'), ''));
   renderPairSteps();
-  $('pairTop').replaceChildren(sheetTop($('pairDialog'), 'PIN für ein neues Gerät'));
   if (!$('pairDialog').open) $('pairDialog').showModal();
   try {
-    const { res, body } = await api('pairing');
+    const kind = pinFor();
+    const { res, body } = await api('pairing', { body: JSON.stringify(kind) });
     if (!$('pairDialog').open) return;   // closed meanwhile
     if (!res.ok) { message('pairError', body.error || 'PIN konnte nicht erzeugt werden.', false); return; }
     const digits = $('pinValue');
     digits.replaceChildren(...[...body.pin].flatMap((c, i) => i === 3 ? [el('span', 'gap'), el('span', null, c)] : [el('span', null, c)]));
     digits.classList.remove('expired');
     digits.setAttribute('aria-label', 'PIN ' + body.pin);
+    openPin = body.pin;
+    pinSaved = JSON.stringify(kind.join ? kind : { join: false });
     $('pairedId').textContent = body.deviceId;
     show('pairAgain', false);
     pairState('open');
@@ -1513,7 +1602,7 @@ async function pair() {
       const s = Math.max(0, Math.round((end - Date.now()) / 1000));
       $('pinBar').style.width = (s / total * 100) + '%';
       $('pinTimer').textContent = s ? 'Noch ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' gültig' : 'Abgelaufen';
-      if (!s) { digits.classList.add('expired'); clearInterval(pinTimer); clearInterval(pinPoll); show('pairAgain', true); }
+      if (!s) { openPin = null; digits.classList.add('expired'); clearInterval(pinTimer); clearInterval(pinPoll); show('pairAgain', true); }
     };
     tick();
     pinTimer = setInterval(tick, 1000);
@@ -1524,7 +1613,7 @@ async function pair() {
         const { res: r, body: b } = await api('pairing-status', { body: JSON.stringify({ pin: body.pin }) });
         if (r.ok && b.used) {
           if (b.deviceId) $('pairedId').textContent = b.deviceId;   // the app or Home Assistant get their own prefix
-          $('pairedTitle').textContent = { app: 'App gekoppelt', ha: 'Home Assistant gekoppelt' }[b.type] || 'Pager gekoppelt';
+          $('pairedTitle').textContent = b.joined ? (b.nickname || 'Gerät') + ' ist beigetreten' : { app: 'App gekoppelt', ha: 'Home Assistant gekoppelt' }[b.type] || 'Pager gekoppelt';
           $('pairTop').querySelector('h3').textContent = 'Geschafft';
           pairState('done');
           load();
@@ -1635,8 +1724,9 @@ $('key').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('saveKey'
 $('pair').addEventListener('click', pair);
 $('pairAgain').addEventListener('click', pair);
 $('pairNext').addEventListener('click', pair);
-$('pairDialog').addEventListener('close', () => pairState('idle'));
-document.querySelectorAll('input[name="pairKind"]').forEach((e) => e.addEventListener('change', renderPairSteps));
+$('pairDialog').addEventListener('close', () => { openPin = null; pairState('idle'); });
+document.querySelectorAll('input[name="pairKind"]').forEach((e) => e.addEventListener('change', pinKindChanged));
+document.querySelectorAll('input[name="joinWrite"]').forEach((e) => e.addEventListener('change', pinKindChanged));
 for (const [id, scope, word] of [['resetPagers', 'pagers', 'ENTFERNEN'], ['resetCircle', 'circle', 'ZURÜCKSETZEN']]) {
   $(id + 'Word').addEventListener('input', () => { $(id).disabled = $(id + 'Word').value.trim().toUpperCase() !== word; });
   $(id).addEventListener('click', () => resetCircle(scope, $(id)));

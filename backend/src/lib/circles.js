@@ -49,7 +49,7 @@ async function setMigrated() {
 const isInt = (v) => Number.isInteger(v);
 
 // Add-ons as they are without any setting (lib/addons.js)
-const ADDONS_ON = { channels: true, guests: true, images: false, tips: false, ui: false, help: false };
+const ADDONS_ON = { channels: true, guests: true, images: false, tips: false, ui: false, help: false, join: false };
 
 // Builds the circle from its row (may be null) plus the defaults.
 // addons: the platform switches (lib/addons.js); channelsAllowed/guestsAllowed are what applies
@@ -80,6 +80,8 @@ function fromRow(id, row, addons = ADDONS_ON) {
     uiAllowed: row?.uiAllowed === true && addons.ui,
     helpGranted: row?.helpAllowed === true,           // questions and answers, requests (Patch 96)
     helpAllowed: row?.helpAllowed === true && addons.help,
+    joinGranted: row?.joinAllowed === true,           // devices of other circles may join with a PIN (Patch 115)
+    joinAllowed: row?.joinAllowed === true && addons.join,
     tag: typeof row?.tag === 'string' ? row.tag : '',
     color: typeof row?.color === 'string' ? row.color : '',
     welcomeText: typeof row?.welcomeText === 'string' ? row.welcomeText : '',   // first message of a new device ('' = none, Patch 73)
@@ -152,7 +154,7 @@ function validate(patch, { maxLength = RULES.maxLength } = {}) {
   if (patch.appsAllowed !== undefined) values.appsAllowed = patch.appsAllowed === true;
   if (patch.channelsAllowed !== undefined) values.channelsAllowed = patch.channelsAllowed === true;
   if (patch.guestsAllowed !== undefined) values.guestsAllowed = patch.guestsAllowed === true;
-  for (const key of ['imagesAllowed', 'tipsAllowed', 'uiAllowed', 'helpAllowed']) if (patch[key] !== undefined) values[key] = patch[key] === true;
+  for (const key of ['imagesAllowed', 'tipsAllowed', 'uiAllowed', 'helpAllowed', 'joinAllowed']) if (patch[key] !== undefined) values[key] = patch[key] === true;
   if (patch.name !== undefined) {
     const name = String(patch.name).trim();
     if (!name || name.length > 40) return { error: 'Der Name braucht 1 bis 40 Zeichen.' };
@@ -255,7 +257,7 @@ async function deleteCircleRow(id) {
 
 // What makes the circle itself and survives "Circle zurücksetzen": name, tag and colour (set by
 // the operator), paused or not, the welcome text, which add-ons are allowed and the moderator link (mod-token.js)
-const IDENTITY = ['name', 'tag', 'color', 'status', 'welcomeText', 'channelsAllowed', 'guestsAllowed', 'imagesAllowed', 'tipsAllowed', 'uiAllowed', 'helpAllowed', 'createdAt', 'modTokenHash', 'modTokenAt', 'modTipsSeen'];
+const IDENTITY = ['name', 'tag', 'color', 'status', 'welcomeText', 'channelsAllowed', 'guestsAllowed', 'imagesAllowed', 'tipsAllowed', 'uiAllowed', 'helpAllowed', 'joinAllowed', 'createdAt', 'modTokenHash', 'modTokenAt', 'modTipsSeen'];
 
 // Rules, queue settings and the app switch back to the defaults (used by "Circle zurücksetzen").
 // The identity stays, and so does the row: without it the circle would be gone.

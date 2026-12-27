@@ -16,8 +16,9 @@ const isPager = (d) => (d.type || 'pager') === 'pager' || (d.type === 'ha' && d.
 const units = () => (process.env.TWIN_ONLY === 'true' ? 1 : 2);
 
 // circles: listCircles(); devices: Devices rows; grants: allGrants(). override: { circleId, channelId, perDay }
-async function estimateDaily({ circles, devices, grants, override } = {}) {
-  const memberships = await allMemberships();
+// memberships: allMemberships(), or how they would be with a new member (Patch 115)
+async function estimateDaily({ circles, devices, grants, override, memberships } = {}) {
+  memberships ??= await allMemberships();
   const pagers = devices.filter(isPager);
   const homePagers = (id) => pagers.filter((d) => circleOf(d) === id).length;
   const u = units();
@@ -35,4 +36,11 @@ async function estimateDaily({ circles, devices, grants, override } = {}) {
   return Math.round(total);
 }
 
-module.exports = { LIMIT, WARN, estimateDaily };
+// Whether a change of the memberships could bring more than the free tier has. Only what makes it
+// more counts: an app that reads along costs nothing. args: { circles, devices, grants }
+async function tooMuch({ before, after, ...args }) {
+  const estimate = await estimateDaily({ ...args, memberships: after });
+  return estimate > LIMIT && estimate > await estimateDaily({ ...args, memberships: before });
+}
+
+module.exports = { LIMIT, WARN, estimateDaily, tooMuch };

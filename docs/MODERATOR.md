@@ -21,8 +21,10 @@ At the bottom is a bar with three views, everything else is behind the gear at t
 |---|---|
 | **Circle** | The round display shows what the pagers show right now. The waiting messages circle around it, the number is their place; below it is the same queue as a list with name and time. **⋯** moves a message forward or back (with the order "Fest"), shows it right away or deletes it; your own can be put aside for later. On top stands what needs attention, e.g. a reached daily limit with **Freigeben** (allow more today). |
 | **Senden** (send) | A message to everyone: **Einreihen** (into the queue), **Sofort** (right away for 3 minutes as an announcement, also in the quiet hours) or **Später** (from a point in time, or until you release it). The display shows how it will look while you type. |
-| **Geräte** (devices) | Every device of the circle (pager, app with a phone icon, Home Assistant with a house icon): change name and icon, reset the daily limit, remove. For a new device you create a PIN here (valid for 15 minutes). **Schreiben außerdem mit** lists devices of other circles the operator lets write here; you can take that away. Devices only reading along are a number below it. |
+| **Geräte** (devices) | Every device of the circle (pager, app with a phone icon, Home Assistant with a house icon): change name and icon, reset the daily limit, remove. For a new device you create a PIN here (valid for 15 minutes). **Aus anderen Circles** (from other circles) lists devices that are in your circle too: **⋯** sets whether one may read and write or only read, or removes it from your circle. In its own circle it goes on as before. Devices the operator only lets read along are a number below it. |
 | **Gear** | Everything rarely needed: rules, messages put aside, history, countdown, channels, guest links, app and Home Assistant, danger zone, sign out. |
+
+**Inviting someone from another circle** (add-on *Mehrere Circles*): **Geräte** → **Gerät hinzufügen** → **Beitreten** (join), choose **Lesen, schreiben** (read and write) or **Nur lesen** (only read) and pass the PIN on. It is redeemed with a device that is in a circle already: in the app or on the send page under gear → *Circle beitreten*. A PIN is only good for what is selected right now, either a new device or joining. A device can be in at most 6 circles. Home Assistant can't join.
 
 **Behind the gear:**
 
@@ -36,7 +38,7 @@ At the bottom is a bar with three views, everything else is behind the gear at t
 
 The first time you open the page, short tips show where things are; gear → *Tipps nochmal ansehen* shows them again.
 
-Channels, guest links, pictures and the tips (*Tutorial*) are add-ons: they only show when the operator has turned them on for your circle.
+Channels, guest links, pictures, *Mehrere Circles* (several circles) and the tips (*Tutorial*) are add-ons: they only show when the operator has turned them on for your circle.
 
 What stays with the operator: firmware updates, quiet hours and retention (for every circle), the circle's name, tag, colour and welcome text, creating guest links, other circles. If the operator pauses the circle, the page says "Dieser Circle ist pausiert" until it runs again.
 
