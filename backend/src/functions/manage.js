@@ -46,7 +46,11 @@
 //   POST /api/manage/channel-post     { channelId, text }  a message into a text channel
 //   POST /api/manage/channel-preview  { source, rules }  newest 5 entries of a feed as the pager would show them
 //   POST /api/manage/feeds-run        fetch the feeds right away (defined in feeds.js)
-//   POST /api/manage/mod-link         a new moderator link for the circle (the old one stops working)
+//   POST /api/manage/mod-link         { modId? }  a new link for one moderator of the circle (the old one stops working);
+//                                     without modId: the first one, which it makes if need be
+//   POST /api/manage/mod-remove       { circleId, modId }  one moderator loses the access, the others stay (Patch 118)
+//   POST /api/manage/invite-create    { name, circleId }  an invitation to moderate, once and for 7 days (lib/invites.js)
+//   POST /api/manage/invite-drop      { id }  it stops working
 //   POST /api/manage/cleanup          run the daily cleanup right away (defined in cleanup.js, for testing with curl)
 //   POST /api/manage/rollout          offer the current firmware release to all official pagers, tidy old offers;
 //                                     { deviceIds: [...] } only to these (Patch 89d, e.g. a test pager first)
@@ -120,12 +124,12 @@ for (const [action, handler] of Object.entries(operator.OPERATOR_ACTIONS)) {
     methods: ['POST'],
     authLevel: 'function',
     route: `manage/${action}`,
-    handler: async (request, context) => handler({ body: await request.json().catch(() => ({})), context }),
+    handler: async (request, context) => handler({ body: await request.json().catch(() => ({})), context, request }),
   });
 }
 
-// POST /api/manage/mod-link  { circleId }
-// A new moderator link for the circle. Answered once: only the hash is stored, the old link
+// POST /api/manage/mod-link  { circleId, modId? }
+// A new link for one moderator of the circle (lib/mod-token.js). Answered once: only the hash is stored, the old link
 // stops working at once. Never logged.
 app.http('manage-mod-link', {
   methods: ['POST'],
@@ -135,7 +139,8 @@ app.http('manage-mod-link', {
     const body = await request.json().catch(() => ({}));
     const { circle, problem } = await circleFor(request, body);
     if (problem) return problem;
-    const secret = await renewModToken(circle.id);
+    const secret = await renewModToken(circle.id, body.modId === undefined ? undefined : String(body.modId));
+    if (!secret) return { status: 404, jsonBody: { error: 'Diesen Moderator gibt es nicht mehr.' } };
     const origin = new URL(request.url).origin;
     context.log(`Admin created a new moderator link for circle ${circle.id}`);
     return { jsonBody: { ok: true, circleId: circle.id, url: `${origin}/api/mod#${circle.id}.${secret}` } };

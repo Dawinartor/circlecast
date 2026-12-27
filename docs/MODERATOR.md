@@ -6,6 +6,10 @@ With a **moderator link** you look after one circle without access to Azure: add
 
 ## Opening it
 
+**Invited:** tap the invitation and accept it. It is valid for 7 days and works once. The page then shows your own moderator link: copy it and keep it, it gets you back in on another device too. A circle can have several moderators, each with their own link.
+
+**With your link:**
+
 1. Tap the link. It looks like `https://…/api/mod#…`
 2. The page keeps the link in this browser and takes it out of the address bar. From then on `https://…/api/mod` is enough.
 
@@ -44,11 +48,4 @@ What stays with the operator: firmware updates, quiet hours and retention (for e
 
 ## For the operator
 
-Creating a link (with `curl` until the operator page exists, function key in the header):
-
-```bash
-curl -s -X POST -H "x-functions-key: <KEY>" -H "Content-Type: application/json" \
-  -d '{"circleId":"<circle>"}' https://<function-app>/api/manage/mod-link
-```
-
-The answer carries the link exactly once; only a hash is stored. The same call again makes the old link stop working. Technical details: [SETUP.md](SETUP.md), "Moderator link".
+Operator page → *Circles* → open a circle → **Moderatoren** → **Moderator einladen** (invite): enter a name (only you see it) and send the link. Open invitations are on top and can be taken back. Each moderator shows when they were last there; **Neuer Link** (new link) helps someone who lost theirs, **Entfernen** (remove) takes the access of that one only. The page shows a link exactly once, only a hash is stored. Technical details: [SETUP.md](SETUP.md), "Moderators".

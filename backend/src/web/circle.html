@@ -251,6 +251,19 @@ button.act.red,button.askbad{color:#ff8d88;background:transparent}
 .ui2 .toast{bottom:calc(92px + env(safe-area-inset-bottom));width:max-content;max-width:calc(100vw - 28px);white-space:normal;border-radius:14px;background:#2c2c2a;text-align:center}
 .ui2[data-place=other] .toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 .ui2[data-place=send] .toast{bottom:auto;top:calc(12px + env(safe-area-inset-top))}   /* not over the text field */
+/* The invitation fills the screen and has no header */
+.inviting main>header{display:none}
+#invite{min-height:calc(100vh - 60px);min-height:calc(100dvh - 60px);display:flex;flex-direction:column}
+#invite .istep{display:none;flex:1;flex-direction:column;gap:10px}
+#invite .istep.on{display:flex}
+#invite .imid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#invite h2{margin:22px 0 8px;font-size:26px;line-height:1.2;color:var(--fg);overflow-wrap:anywhere}
+#invite p{margin:0;max-width:320px;font-size:16px;color:var(--soft)}
+#invite p.meta{margin-top:12px;font-size:14px;color:var(--muted)}
+#invite .ilink{width:100%;margin-top:20px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);font:600 13px/1.5 "JetBrains Mono",ui-monospace,monospace;color:var(--soft);text-align:left;overflow-wrap:anywhere}
+.ibig{width:100%;min-height:50px;border:1px solid var(--teal);border-radius:14px;color:#06110d}
+.ibig.line{border-color:#3a3a37;background:transparent;color:var(--fg)}
+#invite button.link{display:block;margin:4px auto 0;min-height:44px;padding:0 8px;background:transparent;color:var(--teal-fg);font-size:14px}
 .hist .meta{display:flex;justify-content:space-between;gap:10px}
 .hist .to{font-size:13px;color:var(--muted)}
 .hist .to.warn{color:var(--amber)}
@@ -266,6 +279,14 @@ button.act.red,button.askbad{color:#ff8d88;background:transparent}
   </svg>
   <div><h1 id="circleName">CircleCast</h1><p class="status" id="status">Moderator</p></div>
 </header>
+
+<!-- An invitation to moderate (Patch 118): what it is, then the own access link to keep -->
+<section id="invite" class="hidden">
+  <div class="istep" data-step="hello"><div class="imid"><div class="iring"></div><h2 id="inviteHead"></h2><p id="inviteLead"></p><p class="meta hidden" id="inviteOther">Dieser Browser gehört schon zu einem anderen Circle. Kopiere dir zuerst dessen Link, hier wird er ersetzt. <button class="link" id="inviteOldCopy">Bisherigen Link kopieren</button></p></div><button class="ibig" id="inviteGo"></button></div>
+  <div class="istep" data-step="save"><div class="imid"><div class="iring"></div><h2 id="inviteReady"></h2><p>Sichere dir jetzt deinen Zugang. Mit diesem Link kommst du immer wieder rein, auch auf einem anderen Gerät.</p><div class="ilink" id="inviteUrl"></div><p class="meta">Er ist wie ein Passwort. Bitte nicht weitergeben.</p></div><button class="ibig" id="inviteCopy">Link kopieren</button><button class="ibig line" id="inviteEnter">Zu meinem Circle</button></div>
+  <div class="istep" data-step="used"><div class="imid"><div class="iring off"></div><h2>Diese Einladung gilt<br>nicht mehr</h2><p>Sie wurde schon benutzt oder ist älter als 7 Tage. Bitte die Person, die sie dir geschickt hat, um eine neue.</p></div><button class="ibig line hidden" id="inviteHome">Zu meinem Circle</button></div>
+  <div id="inviteError" class="msg bad hidden" role="status"></div>
+</section>
 
 <section id="login" class="hidden">
   <h2>Moderator-Link öffnen</h2>
@@ -481,6 +502,8 @@ button.act.red,button.askbad{color:#ff8d88;background:transparent}
 const KEY_STORE = 'circlecast-mod-token';
 const TOKEN = /^[a-z0-9-]{1,40}\.[A-Za-z0-9_-]{30,100}$/;
 const tokenFrom = (text) => { const t = String(text || '').trim().split('#').pop(); return TOKEN.test(t) ? t : null; };
+// An invitation (lib/invites.js): …/api/mod#einladung-<id>.<secret>. Checked first, it also looks like a token.
+const INVITE = /^einladung-[0-9a-f]{8}\.[A-Za-z0-9_-]{43}$/;
 const $ = (id) => document.getElementById(id);
 // Opened from the operator page: the circle from the address, the operator's function key
 const OPERATOR_CIRCLE = new URLSearchParams(location.search).get('circle');
@@ -1372,12 +1395,13 @@ function offerTips() {
 }
 
 // Opened with the link: keep the token, and take it out of the address bar (and history) at once
-const fromLink = tokenFrom(location.hash);
+const invitation = INVITE.test(location.hash.slice(1)) ? location.hash.slice(1) : null;
+const fromLink = invitation ? null : tokenFrom(location.hash);
 const firstPlace = fromLink ? 'circle' : location.hash.slice(1);
 if (fromLink) { writeKey(fromLink); history.replaceState(null, '', location.pathname + location.search); }
 shell.sync(null);
 // A new link pasted into the address bar of the open page only changes what is behind "#"
-addEventListener('hashchange', () => { if (tokenFrom(location.hash)) location.reload(); });
+addEventListener('hashchange', () => { if (tokenFrom(location.hash) || INVITE.test(location.hash.slice(1))) location.reload(); });
 
 async function load() {
   try {
@@ -1747,7 +1771,76 @@ for (const id of ['cdLabel', 'cdDate']) $(id).addEventListener('input', () => { 
 $('cdSave').addEventListener('click', () => saveCountdown($('cdLabel').value, $('cdDate').value));
 $('cdRemove').addEventListener('click', async () => { if (await ask({ title: 'Countdown entfernen?', yes: 'Entfernen', bad: true })) saveCountdown('', ''); });
 
-if (AS_OPERATOR) {
+// ---------- An invitation (Patch 118, functions/invite.js) ----------
+const linkOf = (k) => location.origin + '/api/mod#' + k;
+async function copyLink(url, button) {
+  try { await navigator.clipboard.writeText(url); } catch { window.prompt('Link:', url); return; }
+  const before = button.textContent;
+  button.textContent = 'Kopiert';
+  setTimeout(() => { button.textContent = before; }, 2500);
+}
+// The logo's ring in the circle's colour
+function ring(color) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '-4 -4 248 248'); svg.setAttribute('width', '150'); svg.setAttribute('height', '150'); svg.setAttribute('aria-hidden', 'true');
+  const c = color || '#1D9E75';
+  for (const [cx, cy, r, fill] of [[120, 120, 96, 'none'], [72, 36.86, 22, '#EF9F27'], [168, 36.86, 16, c], [216, 120, 16, c], [168, 203.14, 16, c], [72, 203.14, 16, c], [24, 120, 16, c]]) {
+    const e = document.createElementNS(SVG_NS, 'circle');
+    for (const [k, v] of Object.entries({ cx, cy, r, fill, ...(fill === 'none' ? { stroke: c, 'stroke-width': 7 } : {}) })) e.setAttribute(k, v);
+    svg.append(e);
+  }
+  return svg;
+}
+const paintRings = (color) => document.querySelectorAll('.iring').forEach((e) => e.replaceChildren(ring(e.classList.contains('off') ? '#55534c' : color)));
+function inviteStep(step) {
+  document.documentElement.classList.add('inviting');
+  show('invite', true); show('inviteError', false);
+  document.querySelectorAll('.istep').forEach((e) => e.classList.toggle('on', e.dataset.step === step));
+}
+async function inviteCall(more) {
+  try {
+    const res = await fetch('/api/invite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invite: invitation, ...more }) });
+    return { status: res.status, body: await res.json().catch(() => ({})) };
+  } catch { return { status: 0, body: { error: 'Keine Verbindung. Bitte gleich nochmal versuchen.' } }; }
+}
+async function openInvitation() {
+  $('status').textContent = '';
+  const old = readKey();
+  const { status, body } = await inviteCall();
+  paintRings(body.circle && body.circle.color);
+  if (status !== 200) {
+    show('inviteHome', !!old);
+    inviteStep(status === 401 ? 'used' : '');
+    if (status !== 401) message('inviteError', body.error || 'Laden fehlgeschlagen.', false);
+    return;
+  }
+  $('inviteHead').textContent = body.circle.name;
+  $('inviteLead').textContent = 'Du bist eingeladen, diesen Circle mit zu moderieren: Geräte dazuholen, Nachrichten an alle senden und die Regeln festlegen.';
+  $('inviteGo').textContent = 'Moderator werden';
+  show('inviteOther', !!old);
+  $('inviteOldCopy').onclick = () => copyLink(linkOf(old), $('inviteOldCopy'));
+  inviteStep('hello');
+}
+async function acceptInvitation(button, more = {}) {
+  button.disabled = true;
+  const { status, body } = await inviteCall({ accept: true, ...more });
+  button.disabled = false;
+  if (status === 401) { show('inviteHome', !!readKey()); inviteStep('used'); return; }
+  if (status !== 200) { message('inviteError', body.error || 'Das hat nicht geklappt. Bitte gleich nochmal versuchen.', false); return; }
+  writeKey(body.key);
+  paintRings(body.circle.color);
+  $('inviteReady').textContent = body.circle.name + ' ist bereit';
+  $('inviteUrl').textContent = linkOf(body.key);
+  $('inviteCopy').onclick = async () => { await copyLink(linkOf(body.key), $('inviteCopy')); $('inviteCopy').classList.add('line'); $('inviteEnter').classList.remove('line'); };
+  history.replaceState(null, '', location.pathname);   // the invitation is used up
+  inviteStep('save');
+}
+$('inviteGo').addEventListener('click', () => acceptInvitation($('inviteGo')));
+$('inviteEnter').addEventListener('click', () => location.reload());
+$('inviteHome').addEventListener('click', () => { history.replaceState(null, '', location.pathname); location.reload(); });
+
+if (invitation) openInvitation();
+else if (AS_OPERATOR) {
   roleLine('');
   key = 'operator';
   load();

@@ -176,7 +176,7 @@ async function overview(c) {
   const manifest = operator ? loadManifest() : null;
   const health = await runHealthChecks(context, { summary: false });
   // Tips "Neu in CircleCast" (Patch 112): the operator also gets the drafts, to try them
-  const tips = operator || circle.tipsAllowed ? await modTipsFor(circle, { drafts: operator }).catch(() => null) : null;
+  const tips = operator || circle.tipsAllowed ? await modTipsFor(c.moderator, { drafts: operator }).catch(() => null) : null;
 
   return {
     jsonBody: {

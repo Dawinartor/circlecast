@@ -164,6 +164,10 @@ dialog{background:var(--card);color:var(--fg);border:1px solid var(--line2);bord
 dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog .form{padding:16px;display:flex;flex-direction:column;gap:10px}
 button.wide{width:100%}
+#inviteDialog .step{display:flex;flex-direction:column;gap:10px;min-height:264px}
+.modrow{display:flex;align-items:center;gap:8px;padding:10px 14px}
+.modrow + .modrow{border-top:1px solid var(--line2)}
+#inviteList .modrow{padding:12px 20px}
 .iconpick{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .iconpick button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px;min-height:0;background:transparent;border:1px solid var(--line2);border-radius:10px;color:var(--muted);font-size:11px;font-weight:500}
 .iconpick button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -275,6 +279,8 @@ details.danger summary{padding:14px 20px;cursor:pointer;font-weight:600;color:va
     <div id="pairDone" class="msg ok hidden"></div>
     <div id="pairError" class="msg bad hidden"></div>
   </div>
+  <!-- Invitations to moderate that nobody has used yet (Patch 118) -->
+  <div class="stack hidden" id="inviteBox"><h2>Offene Einladungen</h2><div class="card" id="inviteList"></div></div>
   <div class="stack" id="circleList"></div>
   <div class="meta" id="iotEstimate"></div>
 </section>
@@ -371,6 +377,28 @@ details.danger summary{padding:14px 20px;cursor:pointer;font-weight:600;color:va
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
 <!-- Nickname and icon of a device (Patch 81): only for this list -->
+<!-- Inviting a moderator, and any link that is shown only once (Patch 118) -->
+<dialog id="inviteDialog">
+  <form method="dialog" class="form">
+    <b id="inviteTitle"></b>
+    <div id="inviteForm" class="step">
+      <div class="soft" id="inviteText"></div>
+      <label class="field">Für wen? Nur du siehst das.<input id="inviteName" maxlength="30" autocomplete="off" placeholder="z. B. Mia"></label>
+      <div id="inviteMsg" class="msg hidden"></div>
+      <span class="grow"></span>
+      <button type="button" class="wide" id="inviteMake">Einladung erstellen</button>
+    </div>
+    <div id="inviteLink" class="step hidden">
+      <div class="soft" id="inviteNote"></div>
+      <div class="linkbox" id="inviteUrl"></div>
+      <span class="grow"></span>
+      <button type="button" class="wide" id="inviteShare">Senden über …</button>
+      <button type="button" class="wide" id="inviteCopy">Link kopieren</button>
+    </div>
+    <button class="ghost wide" value="cancel">Schließen</button>
+  </form>
+</dialog>
+
 <dialog id="labelDialog">
   <form method="dialog" class="form">
     <b>Gerät bearbeiten</b>
@@ -718,6 +746,7 @@ function renderCircles() {
   $('iotEstimate').textContent = 'IoT Hub im ungünstigsten Fall: bis zu ' + est.daily + ' von ' + est.limit + ' Nachrichten am Tag' +
     (est.daily > est.warn ? ' – knapp' : '') + '. Moderatoren können Kanäle nur aufdrehen, solange es darunter bleibt.';
   palette($('newColor'), newColor, usedColors(null), (c) => { newColor = c; });
+  renderInvites();
   const list = $('circleList');
   // Keep open edit forms and shown links across the automatic refresh
   const open = new Set([...list.querySelectorAll('[data-open]')].map((e) => e.dataset.open));
@@ -795,22 +824,20 @@ function circleCard(c, editing) {
     // Channels (Patch 78b): the moderator runs them, the operator only allows them
     c.channelsAllowed ? 'Kanäle ' + c.channels.active + '/' + c.channels.total : null].filter(Boolean).join(' · ');
   body.append(el('div', 'soft', c.online + ' von ' + c.devices + ' Geräten online' + (c.writers ? ' · ' + c.writers + (c.writers === 1 ? ' schreibt mit' : ' schreiben mit') : '') + (c.listeners ? ' · ' + c.listeners + (c.listeners === 1 ? ' liest mit' : ' lesen mit') : '') + (c.guests ? ' · ' + c.guests + (c.guests === 1 ? ' Gäste-Link' : ' Gäste-Links') : '') + ' · heute ' + c.sentToday + ' gesendet · ' + c.waiting + ' wartend · zuletzt ' + (c.lastActivity ? when(c.lastActivity) : '–')));
-  body.append(el('div', 'meta', facts + ' · Regeln: ' + c.rules.maxPerDay + ' pro Tag, ' + c.rules.maxWaiting + ' wartend, max. ' + c.rules.maxLength + ' Zeichen · Moderator-Link: ' + (c.modLinkAt ? 'erstellt ' + when(c.modLinkAt) : 'noch keiner')));
+  body.append(el('div', 'meta', facts + ' · Regeln: ' + c.rules.maxPerDay + ' pro Tag, ' + c.rules.maxWaiting + ' wartend, max. ' + c.rules.maxLength + ' Zeichen'));
 
   const actions = el('div', 'actions');
   const mod = el('button', 'small', 'Moderieren');
   mod.addEventListener('click', () => { location.href = '/api/mod?circle=' + encodeURIComponent(c.id); });
   const edit = el('button', 'small ghost', editing ? 'Schließen' : 'Bearbeiten');
   edit.addEventListener('click', () => { card.toggleAttribute('data-open'); if (card.hasAttribute('data-open')) card.dataset.open = c.id; renderCircles(); });
-  const link = el('button', 'small ghost', c.modLinkAt ? 'Neuer Moderator-Link' : 'Moderator-Link erstellen');
-  link.addEventListener('click', () => modLink(c, card, link));
   const pause = el('button', 'small ghost', c.status === 'paused' ? 'Fortsetzen' : 'Pausieren');
   pause.addEventListener('click', () => setPaused(c, pause));
   const guest = el('button', 'small ghost', 'Gäste-Link');
   guest.addEventListener('click', () => guestForm(c, card));
   const add = el('button', 'small ghost', 'Gerät koppeln');
   add.addEventListener('click', () => openPair(c.id));
-  actions.append(mod, edit, link);
+  actions.append(mod, edit);
   if (c.guestsAllowed) actions.append(guest);   // add-on (Patch 86)
   actions.append(add, pause);
   const del = el('button', 'small ghost danger', 'Löschen');
@@ -820,7 +847,7 @@ function circleCard(c, editing) {
   del.addEventListener('click', () => deleteCircle(c, del));
   actions.append(del);
   body.append(actions);
-  body.append(el('div', 'linkbox hidden'));
+  body.append(el('div', 'linkbox hidden'), el('div', 'meta', 'Moderatoren'), moderatorList(c));
 
   if (editing) {
     card.dataset.open = c.id;
@@ -854,6 +881,7 @@ function circleCard(c, editing) {
     body.append(form, save, msg);
   }
   // Its devices (Patch 82, until then the tab "Pager")
+  body.append(el('div', 'meta', 'Geräte'));
   const list = el('div', 'devs');
   const normal = devices.filter((d) => !d.operator);
   if (!normal.length) list.append(el('div', 'meta empty', devices.length ? 'Sonst keine Geräte.' : 'Noch keine Geräte.'));
@@ -942,23 +970,111 @@ function deviceItem(d, c) {
   return box;
 }
 
-async function modLink(c, card, button) {
-  if (c.modLinkAt && !confirm('Neuen Moderator-Link für „' + c.name + '“ erstellen?\n\nDer bisherige Link gilt dann sofort nicht mehr.')) return;
+// ---------- Moderators (Patch 118): per circle, each with an access link of their own ----------
+const seenText = (m) => (m.lastSeen ? 'Zuletzt ' + when(m.lastSeen) : m.id === 'first' ? '' : 'Noch nicht geöffnet') + (m.id === 'first' ? (m.lastSeen ? ' · ' : '') + 'Bisheriger Link' : '');
+function moderatorList(c) {
+  const box = el('div', 'devs');
+  for (const m of c.moderators) {
+    const row = el('div', 'modrow');
+    const main = el('div', 'grow');
+    main.append(el('b', null, m.name), el('div', 'meta', seenText(m)));
+    const link = el('button', 'small ghost', 'Neuer Link');
+    link.addEventListener('click', () => newModLink(c, m, link));
+    const remove = el('button', 'small ghost danger', 'Entfernen');
+    remove.addEventListener('click', () => removeModerator(c, m, remove));
+    row.append(main, link, remove);
+    box.append(row);
+  }
+  if (!c.moderators.length) box.append(el('div', 'meta empty', 'Noch keiner.'));
+  const row = el('div', 'modrow');
+  const invite = el('button', 'small', 'Moderator einladen');
+  invite.addEventListener('click', () => openInvite(c));
+  row.append(invite);
+  box.append(row);
+  return box;
+}
+async function newModLink(c, m, button) {
+  if (!confirm('Neuen Link für ' + m.name + ' erstellen?\n\nDer bisherige gilt dann sofort nicht mehr. Andere Moderatoren behalten ihren.')) return;
   button.disabled = true;
-  const { res, body } = await api('mod-link', { circleId: c.id });
+  const { res, body } = await api('mod-link', { circleId: c.id, modId: m.id });
   button.disabled = false;
   if (!res.ok) { toast(body.error || 'Link konnte nicht erstellt werden'); return; }
-  // Shown once: only a hash is stored
-  const box = card.querySelector('.linkbox');
-  box.replaceChildren(el('div', 'meta', 'Nur jetzt sichtbar. Wie ein Passwort für den Circle behandeln.'), el('div', null, body.url));
-  const copy = el('button', 'small', 'Kopieren');
-  copy.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(body.url); toast('Moderator-Link kopiert'); } catch { prompt('Moderator-Link:', body.url); }
-  });
-  box.append(copy);
-  show(box, true);
-  data.circles.find((x) => x.id === c.id).modLinkAt = new Date().toISOString();
+  showLink('Neuer Link für ' + m.name, 'Wie ein Passwort für „' + c.name + '“ und nur jetzt sichtbar.', body.url, 'Dein neuer Link zu „' + c.name + '“ bei CircleCast:');
+  load();
 }
+async function removeModerator(c, m, button) {
+  if (!confirm(m.name + ' als Moderator von „' + c.name + '“ entfernen?\n\nDer Link gilt sofort nicht mehr. Der Circle und andere Moderatoren bleiben.')) return;
+  button.disabled = true;
+  const { res, body } = await api('mod-remove', { circleId: c.id, modId: m.id });
+  toast(res.ok ? m.name + ' hat keinen Zugang mehr' : body.error || 'Entfernen fehlgeschlagen');
+  load();
+}
+
+// Invitations nobody has used yet
+function renderInvites() {
+  const list = data.invites || [];
+  show('inviteBox', list.length > 0);
+  $('inviteList').replaceChildren(...list.map((i) => {
+    const row = el('div', 'modrow');
+    const main = el('div', 'grow');
+    const days = Math.max(1, Math.ceil((Date.parse(i.expiresAt) - Date.now()) / 86400000));
+    main.append(el('b', null, i.name), el('div', 'meta', inviteFor(i) + ' · noch ' + days + (days === 1 ? ' Tag' : ' Tage')));
+    const drop = el('button', 'small ghost danger', 'Zurückziehen');
+    drop.addEventListener('click', async () => {
+      if (!confirm('Einladung für ' + i.name + ' zurückziehen?')) return;
+      drop.disabled = true;
+      const { res, body } = await api('invite-drop', { id: i.id });
+      toast(res.ok ? 'Einladung gilt nicht mehr' : body.error || 'Zurückziehen fehlgeschlagen');
+      load();
+    });
+    row.append(main, drop);
+    return row;
+  }));
+}
+const inviteFor = (i) => circleName(i.circleId);
+
+// The window: who is invited, then the link to send. Both steps have the same height.
+let inviteCircle = null;
+function openInvite(c) {
+  inviteCircle = c;
+  $('inviteTitle').textContent = 'Moderator einladen';
+  $('inviteText').textContent = 'Die Person moderiert „' + c.name + '“ mit und bekommt einen eigenen Zugang.';
+  $('inviteName').value = '';
+  $('inviteMake').disabled = true;
+  show('inviteMsg', false);
+  show('inviteForm', true); show('inviteLink', false);
+  $('inviteDialog').showModal();
+  $('inviteName').focus();
+}
+async function makeInvite() {
+  const name = $('inviteName').value.trim();
+  if (!name) return;
+  $('inviteMake').disabled = true;
+  const { res, body } = await api('invite-create', { name, circleId: inviteCircle.id });
+  $('inviteMake').disabled = false;
+  if (!res.ok) { message('inviteMsg', body.error || 'Einladung konnte nicht erstellt werden.', false); return; }
+  showLink('Einladung für ' + name, 'Gilt 7 Tage und nur einmal. Der Link ist nur jetzt sichtbar.', body.url, 'Du bist eingeladen, „' + inviteCircle.name + '“ bei CircleCast mit zu moderieren:');
+  load();
+}
+let linkShown = null;   // { url, text }
+function showLink(title, note, url, text) {
+  linkShown = { url, text };
+  $('inviteTitle').textContent = title;
+  $('inviteNote').textContent = note;
+  $('inviteUrl').textContent = url;
+  show('inviteShare', !!navigator.share);
+  $('inviteCopy').className = 'wide' + (navigator.share ? ' ghost' : '');
+  show('inviteForm', false); show('inviteLink', true);
+  if (!$('inviteDialog').open) $('inviteDialog').showModal();
+}
+$('inviteName').addEventListener('input', () => { $('inviteMake').disabled = !$('inviteName').value.trim(); });
+$('inviteName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!$('inviteMake').disabled) makeInvite(); } });
+$('inviteMake').addEventListener('click', makeInvite);
+$('inviteShare').addEventListener('click', () => navigator.share(linkShown).catch(() => {}));   // closed without choosing: nothing to say
+$('inviteCopy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(linkShown.url); toast('Link kopiert'); $('inviteCopy').textContent = 'Kopiert'; setTimeout(() => { $('inviteCopy').textContent = 'Link kopieren'; }, 2000); } catch { prompt('Link:', linkShown.url); }
+});
+$('inviteDialog').addEventListener('close', () => { linkShown = null; $('inviteUrl').textContent = ''; });
 
 // Guest send link: name and 1 to 3 days, the link is shown once (only a hash is stored)
 function guestForm(c, card) {
@@ -991,7 +1107,7 @@ function guestForm(c, card) {
 
 async function setPaused(c, button) {
   const pause = c.status !== 'paused';
-  if (pause && !confirm('„' + c.name + '“ pausieren?\n\nNichts wird mehr zugestellt, Senden wird abgelehnt und der Moderator-Link zeigt „pausiert“. Wartende Nachrichten bleiben.')) return;
+  if (pause && !confirm('„' + c.name + '“ pausieren?\n\nNichts wird mehr zugestellt, Senden wird abgelehnt und die Moderator-Seite zeigt „pausiert“. Wartende Nachrichten bleiben.')) return;
   button.disabled = true;
   const { res, body } = await api('circle-update', { circleId: c.id, status: pause ? 'paused' : 'active' });
   toast(res.ok ? (pause ? 'Pausiert' : 'Läuft wieder') : body.error || 'Fehlgeschlagen');
@@ -1014,7 +1130,7 @@ async function createCircle() {
   $('createCircle').disabled = false;
   show('createMsg', true);
   if (!res.ok) { message('createMsg', body.error || 'Anlegen fehlgeschlagen.', false); return; }
-  message('createMsg', '„' + body.circle.name + '“ ist angelegt. Jetzt Geräte hinzufügen oder einen Moderator-Link erstellen.', true);
+  message('createMsg', '„' + body.circle.name + '“ ist angelegt. Jetzt Geräte hinzufügen oder einen Moderator einladen.', true);
   $('newName').value = ''; $('newTag').value = ''; newColor = '';
   setTimeout(() => { show('createBox', false); show('createMsg', false); }, 2500);
   load();

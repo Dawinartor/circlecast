@@ -2,16 +2,20 @@
 
 [English](MODERATOR.md)
 
-Mit einem **Moderator-Link** betreust du einen Circle, ohne Zugang zu Azure: Pager hinzufügen und entfernen, Nachrichten an alle, die Warteschlange und die Regeln des Circles. Den Link bekommst du vom Betreiber.
+Mit einem **Moderator-Link** betreust du einen Circle, ohne Zugang zu Azure: Pager hinzufügen und entfernen, Nachrichten an alle, die Warteschlange und die Regeln des Circles. Du bekommst ihn mit der Einladung des Betreibers.
 
 ## Öffnen
+
+**Eingeladen:** Die Einladung antippen und annehmen. Sie gilt 7 Tage und nur einmal. Danach zeigt die Seite deinen eigenen Moderator-Link: kopieren und gut aufheben, damit kommst du auch auf einem anderen Gerät wieder rein. Ein Circle kann mehrere Moderatoren haben, jeder mit eigenem Link.
+
+**Mit deinem Link:**
 
 1. Den Link antippen. Er sieht so aus: `https://…/api/mod#…`
 2. Die Seite merkt sich den Link in diesem Browser und nimmt ihn aus der Adresszeile. Ab dann reicht `https://…/api/mod`.
 
 **Auf den Home-Bildschirm:** Android (Chrome): ⋮ → *Zum Startbildschirm hinzufügen*, danach öffnet das Symbol die Seite direkt. iPhone (Safari): Teilen → *Zum Home-Bildschirm*. Beim ersten Öffnen vom Home-Bildschirm fragt die Seite einmal nach dem Link, weil das iPhone für Home-Bildschirm-Apps einen eigenen Speicher hat: den Link einfügen und *Öffnen*.
 
-Der Link ist wie ein Passwort für den Circle: nicht weitergeben, nicht auf Screenshots zeigen. Holt der Betreiber einen neuen Link, gilt der alte sofort nicht mehr. Die Seite bittet dann um den neuen.
+Der Link ist wie ein Passwort für den Circle: nicht weitergeben, nicht auf Screenshots zeigen. Erstellt der Betreiber dir einen neuen Link, gilt dein alter sofort nicht mehr. Die Seite bittet dann um den neuen.
 
 ## Was du kannst
 
@@ -44,11 +48,4 @@ Was beim Betreiber bleibt: Firmware-Updates, Nachtruhe und Aufbewahrung (gelten 
 
 ## Für den Betreiber
 
-Einen Link erzeugen (bis zur Betreiber-Seite mit `curl`, Function Key im Header):
-
-```bash
-curl -s -X POST -H "x-functions-key: <KEY>" -H "Content-Type: application/json" \
-  -d '{"circleId":"<circle>"}' https://<function-app>/api/manage/mod-link
-```
-
-Die Antwort enthält den Link genau einmal; gespeichert wird nur ein Hash. Derselbe Aufruf noch einmal macht den alten Link ungültig. Technische Details: [SETUP.de.md](SETUP.de.md), Abschnitt „Moderator-Link“.
+Betreiber-Seite → *Circles* → Circle aufklappen → **Moderatoren** → **Moderator einladen**: Namen eintragen (nur du siehst ihn) und den Link verschicken. Offene Einladungen stehen oben und lassen sich zurückziehen. Bei jedem Moderator steht, wann er zuletzt da war; **Neuer Link** hilft, wenn jemand seinen verloren hat, **Entfernen** nimmt nur diesem einen den Zugang. Links zeigt die Seite genau einmal, gespeichert wird nur ein Hash. Technische Details: [SETUP.de.md](SETUP.de.md), Abschnitt „Moderatoren“.

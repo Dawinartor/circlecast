@@ -6,9 +6,10 @@
 //   State "tips"      one column per tip: time of the release (ISO), "" = taken back
 //   Devices.tipsSeen  JSON array of tip IDs; per device, not per browser: Safari and the app on an
 //                     iPhone's home screen don't share their storage
-//   Circles.modTipsSeen  the same for the moderator (Patch 112); a new moderator link clears it,
-//                     because someone new may hold it (lib/mod-token.js)
+//   Moderators.tipsSeen  the same per moderator (Patch 112/118; the first link: Circles.modTipsSeen);
+//                     a new link clears it, because someone new may hold it (lib/mod-token.js)
 const { table, getOrNull } = require('./clients');
+const { saveModerator } = require('./mod-token');
 const { TIPS, byId } = require('../web/shared/tips');
 
 const ROW = 'tips';
@@ -59,13 +60,12 @@ async function markSeen(deviceId, sender, ids) {
   return true;
 }
 
-// The tips of the moderator page (Patch 112). circle: from lib/circles.js, read fresh
-const modTipsFor = (circle, options) => tipsFor({ type: 'mod', tipsSeen: circle.modTipsSeen }, options);
-async function markModSeen(circle, ids) {
+// The tips of the moderator page (Patch 112). moderator: from verifyModToken; the operator has none
+const modTipsFor = (moderator, options) => tipsFor({ type: 'mod', tipsSeen: moderator?.tipsSeen }, options);
+async function markModSeen(circle, moderator, ids) {
   const known = (id) => typeof id === 'string' && byId(id)?.for.includes('mod');
   if (!Array.isArray(ids) || !ids.length || ids.length > TIPS.length || !ids.every(known)) return false;
-  const seen = [...new Set([...seenOf({ tipsSeen: circle.modTipsSeen }), ...ids])];
-  await (await table('Circles')).updateEntity({ partitionKey: 'circle', rowKey: circle.id, modTipsSeen: JSON.stringify(seen) }, 'Merge');
+  await saveModerator(circle.id, moderator.id, { tipsSeen: JSON.stringify([...new Set([...seenOf(moderator), ...ids])]) });
   return true;
 }
 

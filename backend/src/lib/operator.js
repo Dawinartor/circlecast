@@ -29,6 +29,8 @@ const iotBudget = require('./iot-budget');
 const addons = require('./addons');
 const tips = require('./tips');
 const help = require('./help');
+const { checkName, allModerators, removeModerator, removeCircleModerators } = require('./mod-token');
+const { createInvite, openInvites, dropInvite, dropCircleInvites } = require('./invites');
 const { pagerContent } = require('./images');
 const CircleLayout = require('../web/shared/circle-layout');
 const {
@@ -120,6 +122,7 @@ async function view({ query, context }) {
       if (!st.lastActivity || String(m.sentAt) > st.lastActivity) st.lastActivity = m.sentAt;
     }
   }
+  const moderators = await allModerators(await allRows('Circles', "PartitionKey eq 'circle'"));
   const manifest = loadManifest();
   const total = Object.values(usage).reduce((a, b) => a + b, 0);
   return {
@@ -134,10 +137,12 @@ async function view({ query, context }) {
       addons: await addons.getAddons(),   // platform switches of the tab "Add-Ons" (Patch 86)
       helpOpen: await help.openCount(),   // open requests, for the tab "Hilfe" (Patch 96)
       tips: await tips.getReleased({ fresh: true }),   // { <tip id>: released at } (Patch 94)
+      invites: await openInvites(),   // invitations to moderate nobody has used yet (Patch 118)
       circles: circles.map((c) => ({
         id: c.id, name: c.name, tag: c.tag, color: c.color, status: c.status, createdAt: c.createdAt,
         appsAllowed: c.appsAllowed,
-        modLinkAt: c.modLinkAt, welcomeText: c.welcomeText,
+        moderators: moderators.get(c.id) ?? [],   // [{ id, name, createdAt, lastSeen }] (Patch 118)
+        welcomeText: c.welcomeText,
         // Add-ons (Patch 86): ...Allowed = what applies, ...Granted = the circle's own switch
         channelsAllowed: c.channelsAllowed, channelsGranted: c.channelsGranted, guestsAllowed: c.guestsAllowed, guestsGranted: c.guestsGranted,
         imagesAllowed: c.imagesAllowed, imagesGranted: c.imagesGranted, tipsGranted: c.tipsGranted, helpGranted: c.helpGranted, joinGranted: c.joinGranted,
@@ -193,6 +198,8 @@ async function removeCircleData(id, rows) {
   await deletePins(id);
   for (const rk of [`lastSent-${id}`, `announce-${id}`, `latest-${id}`]) await del('State', 'state', rk);
   await removeCircleMemberships(id);   // nobody reads along in it any more
+  await removeCircleModerators(id);
+  await dropCircleInvites(id);
   await channelsLib.removeCircleChannels(id);
   await del('State', 'state', `channel-next-${id}`);
   await deleteChannelLatest(id);
@@ -291,6 +298,34 @@ async function circleDeleteForce({ body, context }) {
   await removeCircleData(id, rows);
   context.log(`Admin force-deleted circle ${id}: ${result.devices} device(s), ${result.reset} reset remotely, cancelled ${cancelled} more waiting message(s)`);
   return { jsonBody: { ok: true, ...result } };
+}
+
+// ---------- Moderators (Patch 118) ----------
+// { circleId, modId }: this one loses the access at once, the others and the circle stay
+async function modRemove({ body, context }) {
+  const circle = await getCircle(String(body.circleId ?? ''), { fresh: true });
+  const modId = String(body.modId ?? '');
+  if (!circle || !/^(first|[0-9a-f]{8})$/.test(modId)) return { status: 404, jsonBody: { error: 'Diesen Moderator gibt es nicht mehr.' } };
+  await removeModerator(circle.id, modId);
+  context.log(`Admin removed moderator ${modId} of ${circle.id}`);
+  return { jsonBody: { ok: true } };
+}
+// { name, circleId }: answers the link once, never logged
+async function inviteCreate({ body, context, request }) {
+  const { name, error } = checkName(body.name);
+  if (error) return { status: 400, jsonBody: { error } };
+  const circle = await getCircle(String(body.circleId ?? ''), { fresh: true });
+  if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
+  const { id, token, expiresAt } = await createInvite({ name, circleId: circle.id });
+  context.log(`Admin created invitation ${id} for ${circle.id}, valid until ${expiresAt}`);
+  return { jsonBody: { ok: true, id, expiresAt, url: `${new URL(request.url).origin}/api/mod#${token}` } };
+}
+async function inviteDrop({ body, context }) {
+  const id = String(body.id ?? '');
+  if (!/^[0-9a-f]{8}$/.test(id)) return { status: 400, jsonBody: { error: 'Diese Einladung gibt es nicht.' } };
+  await dropInvite(id);
+  context.log(`Admin took back invitation ${id}`);
+  return { jsonBody: { ok: true } };
 }
 
 // { run: true } does it, anything else only counts
@@ -451,6 +486,7 @@ const HELP_ACTIONS = {
 
 module.exports = {
   OPERATOR_ACTIONS: {
+    'mod-remove': modRemove, 'invite-create': inviteCreate, 'invite-drop': inviteDrop,
     'circle-create': circleCreate, 'circle-update': circleUpdate, 'circle-delete': circleDelete,
     'circle-delete-force': circleDeleteForce, 'migrate-inner': migrateAction, 'device-update': deviceUpdate,
     'announce-all': announceAll, 'addon-set': addonSet, 'tip-release': tipRelease, ...HELP_ACTIONS,

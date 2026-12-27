@@ -87,8 +87,6 @@ function fromRow(id, row, addons = ADDONS_ON) {
     countdownLabel: typeof row?.countdownLabel === 'string' && row?.countdownDate ? row.countdownLabel : '',
     countdownDate: typeof row?.countdownDate === 'string' && row?.countdownLabel ? row.countdownDate : '',
     createdAt: row?.createdAt ?? null,
-    modLinkAt: row?.modTokenAt ?? null,   // when the current moderator link was made (null: none)
-    modTipsSeen: typeof row?.modTipsSeen === 'string' ? row.modTipsSeen : '',   // tips the moderator has seen (lib/tips.js, Patch 112)
     stored: !!row,   // false: nothing saved for this circle yet, everything from the defaults
   };
 }
@@ -255,7 +253,7 @@ async function deleteCircleRow(id) {
 
 // What makes the circle itself and survives "Circle zurücksetzen": name, tag and colour (set by
 // the operator), paused or not, the welcome text, which add-ons are allowed and the moderator link (mod-token.js)
-const IDENTITY = ['name', 'tag', 'color', 'status', 'welcomeText', 'channelsAllowed', 'guestsAllowed', 'imagesAllowed', 'tipsAllowed', 'helpAllowed', 'joinAllowed', 'createdAt', 'modTokenHash', 'modTokenAt', 'modTipsSeen'];
+const IDENTITY = ['name', 'tag', 'color', 'status', 'welcomeText', 'channelsAllowed', 'guestsAllowed', 'imagesAllowed', 'tipsAllowed', 'helpAllowed', 'joinAllowed', 'createdAt', 'modTokenHash', 'modTokenAt', 'modSeenAt', 'modTipsSeen'];
 
 // Rules, queue settings and the app switch back to the defaults (used by "Circle zurücksetzen").
 // The identity stays, and so does the row: without it the circle would be gone.
