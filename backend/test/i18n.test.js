@@ -81,12 +81,12 @@ test('what the backend says to devices, guests and moderators has a row', () => 
   }
 });
 
-test('the choice of this browser, else its languages, else English', () => {
-  assert.equal(pick('tr', ['de-DE']), 'tr');
-  assert.equal(pick(null, ['tr-TR', 'en']), 'tr');
-  assert.equal(pick(null, ['fr-FR', 'de-AT']), 'de');
-  assert.equal(pick(null, ['fr-FR']), 'en');
-  assert.equal(pick('xx', []), 'en');
+test('the choice of this browser, else the device\'s language, else English', () => {
+  assert.equal(pick('tr', 'de-DE'), 'tr');
+  assert.equal(pick(null, 'tr-TR'), 'tr');
+  assert.equal(pick(null, 'de-AT'), 'de');
+  assert.equal(pick(null, 'fr-FR'), 'en');
+  assert.equal(pick('xx', ''), 'en');
   assert.equal(pick('constructor', undefined), 'en');
 });
 

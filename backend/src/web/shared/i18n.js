@@ -1,7 +1,7 @@
 // The language of the pages (Patch 121): German, English or Turkish. Loaded before every other
 // script; lang.js and lang-mod.js bring the words. The German text is the key and stays readable in
 // the code: I18n.t('Heute noch {0} Nachrichten', n). A text without a row stays German.
-//   language   chosen in this browser, else the first of the browser's languages there is, else English.
+//   language   the device's (Patch 125), English if it is another one; a choice in this browser goes first.
 //              Fixed while a page is open; choosing another one loads the page again.
 //   t(text, …)     a text of the page, {0} {1} … filled in
 //   said(text)     what the backend said (always German), also with numbers and names in it
@@ -23,14 +23,11 @@
   const COLUMN = { en: 1, tr: 2 };
   const has = (code) => Object.prototype.hasOwnProperty.call(LANGUAGES, code);
 
-  // stored: this browser's choice or null; wanted: navigator.languages
+  // stored: this browser's choice or null; wanted: the device's language (navigator.language)
   function pick(stored, wanted) {
     if (has(stored)) return stored;
-    for (const tag of wanted || []) {
-      const code = String(tag).toLowerCase().split('-')[0];
-      if (has(code)) return code;
-    }
-    return 'en';
+    const code = String(wanted || '').toLowerCase().split('-')[0];
+    return has(code) ? code : 'en';
   }
   const fill = (text, values) => text.replace(/\{(\d)\}/g, (all, i) => (i < values.length ? String(values[i]) : all));
   const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -79,7 +76,7 @@
 
   let stored = null;
   try { stored = localStorage.getItem(STORE); } catch { /* private mode */ }
-  const lang = pick(stored, navigator.languages || [navigator.language]);
+  const lang = pick(stored, navigator.language);
   const I = create(lang);
   document.documentElement.lang = lang;
   // For the service workers: a notification comes while no page is open
@@ -90,7 +87,9 @@
 
   function choose(code) {
     if (!has(code) || code === lang) return;
-    try { localStorage.setItem(STORE, code); sessionStorage.setItem(BACK, '1'); } catch { return; }
+    // Back to the device's own language: nothing to remember, the page follows the device again
+    const own = code === pick(null, navigator.language);
+    try { if (own) localStorage.removeItem(STORE); else localStorage.setItem(STORE, code); sessionStorage.setItem(BACK, '1'); } catch { return; }
     location.reload();
   }
 
