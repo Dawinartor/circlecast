@@ -125,6 +125,16 @@
       }
       ctx.globalAlpha = 1;
     },
+    // Someone outside looks in, the ring closes and a lock appears
+    lock(ctx, t) {
+      const p = ease((t % 4 - 1) / 0.7);
+      for (const [x, y] of [[98, 100], [142, 104], [120, 146]]) disc(ctx, x, y, 9, '#5fd3a8');
+      ctx.lineWidth = 6; ctx.strokeStyle = '#1d9e75'; ctx.beginPath(); ctx.arc(120, 120, 62, 0.25 * (1 - p), Math.PI * 2 - 0.55 * (1 - p)); ctx.stroke();
+      ctx.globalAlpha = 1 - 0.75 * p; disc(ctx, 212 + 8 * p, 105, 12, '#ef9f27'); ctx.globalAlpha = p;
+      ctx.lineWidth = 5; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(182, 111, 9, Math.PI, 0); ctx.stroke();
+      box(ctx, 167, 111, 30, 24, 6, '#fff');
+      ctx.globalAlpha = 1;
+    },
     // Two circles, a device of the first one joins the second and is in both
     join(ctx, t) {
       const p = ease((t % 4 - 0.8) / 0.9);

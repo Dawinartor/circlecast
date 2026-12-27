@@ -115,7 +115,8 @@ async function recipientsFor(circleId, { devices } = {}) {
   if (circleId === ALL_CIRCLES) return { members: rows.filter((d) => d.type !== 'guest'), listeners: [] };
   return {
     members: rows.filter((d) => circleOf(d) === circleId && d.type !== 'guest'),
-    listeners: listenersFor(circleId, rows, await allMemberships()),
+    // Read fresh: a circle that has just become private counts at once
+    listeners: listenersFor((await getCircle(circleId, { fresh: true })) ?? { id: circleId }, rows, await allMemberships()),
   };
 }
 

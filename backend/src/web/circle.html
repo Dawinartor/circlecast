@@ -21,8 +21,8 @@
 <script src="/api/assets/orbits.js?v=2"></script>
 <script src="/api/assets/shell.js?v=5"></script>
 <script src="/api/assets/mod-view.js?v=1"></script>
-<script src="/api/assets/tips.js?v=12"></script>
-<script src="/api/assets/tip-sheet.js?v=13"></script>
+<script src="/api/assets/tips.js?v=13"></script>
+<script src="/api/assets/tip-sheet.js?v=14"></script>
 <style>
 /* The CircleCast emojis (Twemoji and the two circles) in the text, instead of the system's own (only for these characters) */
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
@@ -1197,6 +1197,15 @@ async function saveApps(on) {
   load();
 }
 
+// Private (Patch 120): what it does and what it doesn't is said before it is on
+async function savePrivate(on) {
+  if (on && !(await ask({ title: 'Circle privat machen?', yes: 'Privat machen', text: 'Pager des Betreibers lesen hier nicht mehr mit und können nicht mehr hineinschreiben. Mitlesen können nur noch Geräte, die du unter „Geräte“ mit Namen siehst.\n\nDurchsagen an alle Circles kommen weiter an. Und der Betreiber verwaltet CircleCast: Auf seiner Seite kann er Nachrichten weiterhin sehen.' }))) return;
+  const { res, body } = await api('circle-save', { body: JSON.stringify({ private: on }) });
+  if (res.ok) data.private = on;
+  toast(res.ok ? (on ? 'Dein Circle ist jetzt privat' : 'Dein Circle ist nicht mehr privat') : body.error || 'Speichern fehlgeschlagen');
+  load();
+}
+
 const QUEUE_HINTS = {
   order: 'Nachrichten gehen in der Reihenfolge der Liste raus. Über die drei Punkte änderst du sie, neue kommen ans Ende.',
   fair: 'Wer am längsten nicht dran war, ist als Nächstes dran. Die Liste zeigt die erwartete Reihenfolge.',
@@ -1360,6 +1369,8 @@ const shell = Shell.create({
         data.channelsAllowed ? { part: 'channels', label: 'Kanäle', value: channels.filter((c) => c.perDay > 0).length + ' aktiv' } : null,
         data.guestsAllowed !== false ? { part: 'guests', label: 'Gäste-Links', value: String((data.guests || []).length || 'keine') } : null,
         { label: 'App und Home Assistant', toggle: { on: !!data.appsAllowed, set: saveApps } },
+        AS_OPERATOR ? { label: 'Privater Circle', value: data.private ? 'Ja' : 'Nein', onClick: () => toast('Das stellt nur der Moderator ein') }
+          : { label: 'Privater Circle', toggle: { on: !!data.private, set: savePrivate } },
       ] },
       { title: 'Gefahrenzone', rows: [{ part: 'clear', label: 'Alle Geräte entfernen', danger: true }, { part: 'reset', label: 'Circle zurücksetzen', danger: true }] },
       canReplay() ? { title: 'Tutorial', rows: [{ label: 'Tipps nochmal ansehen', onClick: () => tipSheet.replay(data.tips) }] } : null,
@@ -1395,6 +1406,7 @@ const tipSheet = TipSheet.create({
     modSend() { go('send'); return document.querySelector('#view-send .choice'); },
     modDevices() { go('devices'); return [$('pair'), $('devices')]; },
     modJoin() { go('devices'); return $('pair'); },
+    modPrivate() { go('more'); return [...document.querySelectorAll('.cc-row')].find((r) => r.textContent === 'Privater Circle'); },
     modGear() { go('circle'); return document.querySelector('.cc-gear'); },
   },
 });

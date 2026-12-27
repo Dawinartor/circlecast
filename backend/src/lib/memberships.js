@@ -27,6 +27,13 @@ let cache = null;          // { rows, at }
 
 const clearCache = () => { cache = null; };
 
+// A private circle (Patch 120, Circles.private, set by its moderator): only its own devices hear it
+// and those of other circles its moderator sees by name. Operator pagers don't, nor anything the
+// operator lets read along ("*" or a row that is not "known"). The rows stay and work again once the
+// circle is no longer private.
+const mayHear = (circle, device, row) => !circle.private
+  || (device.operator !== true && row.circleId !== ALL && (row.known || row.role === MEMBER));
+
 // Every row of the table: [{ circleId, deviceId, role, since, known }] (since: createdAt of the row)
 async function allMemberships({ fresh = false } = {}) {
   if (!fresh && cache && Date.now() - cache.at < CACHE_MS) return cache.rows;
@@ -53,12 +60,28 @@ async function listenSince(device, rows) {
   return since;
 }
 
-// Devices (of the given rows) that read along in circleId: rows for that circle and "*" rows,
-// never the circle's own devices, each once. Guests (Patch 73) never receive.
-function listenersFor(circleId, devices, rows) {
-  const ids = new Set();
-  for (const r of rows) if (READS.includes(r.role) && (r.circleId === circleId || r.circleId === ALL)) ids.add(r.deviceId);
-  return devices.filter((d) => circleOf(d) !== circleId && d.type !== 'guest' && ids.has(d.rowKey));
+// Devices (of the given rows) that read along in the circle ({ id, private }, from lib/circles.js):
+// rows for that circle and "*" rows, never the circle's own devices, each once. Guests (Patch 73)
+// never receive.
+function listenersFor(circle, devices, rows) {
+  const mine = new Map();
+  for (const r of rows) {
+    if (!READS.includes(r.role) || (r.circleId !== circle.id && r.circleId !== ALL)) continue;
+    if (!mine.has(r.deviceId)) mine.set(r.deviceId, []);
+    mine.get(r.deviceId).push(r);
+  }
+  return devices.filter((d) => circleOf(d) !== circle.id && d.type !== 'guest' && (mine.get(d.rowKey) ?? []).some((r) => mayHear(circle, d, r)));
+}
+
+// The circles of a device's rows it can't hear because they are private: Set of circle IDs
+async function restingIn(device, rows) {
+  const resting = new Set();
+  for (const r of rows ?? (await allMemberships())) {
+    if (r.deviceId !== device.rowKey || r.circleId === ALL) continue;
+    const circle = await getCircle(r.circleId);
+    if (circle && !mayHear(circle, device, r)) resting.add(r.circleId);
+  }
+  return resting;
 }
 
 // The circles a device hears: its home first, then the ones it listens to (for "*": every
@@ -66,9 +89,12 @@ function listenersFor(circleId, devices, rows) {
 async function audienceCircles(device, { rows, circles } = {}) {
   const home = circleOf(device);
   const listen = await listenOf(device, rows);
+  rows ??= await allMemberships();
+  const own = rows.filter((r) => r.deviceId === device.rowKey && READS.includes(r.role));
+  const resting = listen === ALL ? null : await restingIn(device, rows);
   const list = listen === ALL
-    ? (circles ?? (await listCircles())).filter((c) => c.status === 'active').map((c) => c.id)
-    : listen;
+    ? (circles ?? (await listCircles())).filter((c) => c.status === 'active' && own.some((r) => (r.circleId === ALL || r.circleId === c.id) && mayHear(c, device, r))).map((c) => c.id)
+    : listen.filter((id) => !resting.has(id));
   return [home, ...list.filter((id) => id !== home)];
 }
 
@@ -109,7 +135,9 @@ async function setAccess(device, { listen, write } = {}) {
   if (write?.length && !CAN_WRITE.includes(device.type || 'pager')) return { error: 'In andere Circles schreiben können nur Pager und App.' };
   for (const id of [...(Array.isArray(listen) ? reads : []), ...(write ? writes : [])]) {
     if (id === home) return { error: 'In seinem Heimat-Circle liest und schreibt das Gerät ohnehin.' };
-    if (id === ALL || !(await getCircle(id, { fresh: true }))) return { error: 'Diesen Circle gibt es nicht.' };
+    const circle = id === ALL ? null : await getCircle(id, { fresh: true });
+    if (!circle) return { error: 'Diesen Circle gibt es nicht.' };
+    if (circle.private && (!before.has(id) || (writes.includes(id) && before.get(id) !== MEMBER))) return { error: `„${circle.name}“ ist privat. Dazuholen kann nur der Moderator.` };
   }
   if (reads.includes(ALL)) reads = [ALL];   // covers every circle
   reads = reads.filter((id) => !writes.includes(id));
@@ -135,7 +163,9 @@ async function setAccess(device, { listen, write } = {}) {
 const membershipOf = (device, circleId, rows) => rows.find((r) => r.deviceId === device.rowKey && r.circleId === circleId) ?? null;
 
 // Whether the device can join circleId: null, or the reason (German, for app and send page)
-function joinProblem(device, circleId, rows) {
+function joinProblem(device, circle, rows) {
+  const circleId = circle.id;
+  if (circle.private && device.operator === true) return 'Dieser Circle ist privat.';
   if (circleOf(device) === circleId || membershipOf(device, circleId, rows)) return 'In diesem Circle bist du schon.';
   const others = rows.filter((r) => r.deviceId === device.rowKey && r.circleId !== ALL).length;
   if (others >= MAX_OTHERS) return `Mehr als ${MAX_OTHERS + 1} Circles gehen nicht. Verlasse zuerst einen anderen.`;
@@ -180,6 +210,6 @@ const dropListen = (deviceId, circleId) => deleteRows(odata`PartitionKey eq ${St
 
 module.exports = {
   ALL, ROLE, MEMBER, CAN_WRITE, clearCache, allMemberships, listenOf, listenSince, listenersFor, writesOf, writersFor,
-  audienceCircles, setAccess, setListen, MAX_OTHERS, membershipOf, joinProblem, withMember, setMember, dropMember,
+  audienceCircles, restingIn, setAccess, setListen, MAX_OTHERS, membershipOf, joinProblem, withMember, setMember, dropMember,
   removeDeviceMemberships, removeCircleMemberships, dropListen,
 };

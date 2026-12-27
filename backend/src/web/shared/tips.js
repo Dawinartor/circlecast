@@ -53,6 +53,12 @@
       when: (ctx) => ctx.join === true,
     },
     {
+      id: 'modPrivate', patch: '120', for: ['mod'], demo: 'lock',
+      title: 'Ganz unter euch',
+      text: '„Privater Circle“ im Zahnrad: Pager des Betreibers lesen dann nicht mehr mit.',
+      when: () => true,
+    },
+    {
       id: 'joinCircle', patch: '116', for: ['app', 'pager'], demo: 'join',
       title: 'Noch ein Circle dazu',
       text: 'Mit einer PIN vom Moderator bist du auch in einem zweiten Circle. Dein eigener bleibt.',

@@ -67,6 +67,7 @@ function fromRow(id, row, addons = ADDONS_ON) {
     queueMode: pick('queueMode', (v) => QUEUE_MODES.includes(v), 'order'),
     gap: pick('gap', (v) => GAP_CHOICES.includes(v), RULES.gapMinutes),
     appsAllowed: row?.appsAllowed === true,
+    private: row?.private === true,   // nobody reads along unseen (Patch 120, lib/memberships.js); only its moderator sets it
     channelsGranted: row?.channelsAllowed === true,   // the operator lets the circle have channels (Patch 76)
     channelsAllowed: row?.channelsAllowed === true && addons.channels,   // ... and channels are on at all (Patch 86)
     // Guest links (Patch 73): circles from before Patch 86 keep them, new ones start without (createCircle)
@@ -148,6 +149,7 @@ function validate(patch, { maxLength = RULES.maxLength } = {}) {
     values.status = patch.status;
   }
   if (patch.appsAllowed !== undefined) values.appsAllowed = patch.appsAllowed === true;
+  if (patch.private !== undefined) values.private = patch.private === true;
   if (patch.channelsAllowed !== undefined) values.channelsAllowed = patch.channelsAllowed === true;
   if (patch.guestsAllowed !== undefined) values.guestsAllowed = patch.guestsAllowed === true;
   for (const key of ['imagesAllowed', 'tipsAllowed', 'helpAllowed', 'joinAllowed']) if (patch[key] !== undefined) values[key] = patch[key] === true;
@@ -253,7 +255,7 @@ async function deleteCircleRow(id) {
 
 // What makes the circle itself and survives "Circle zurücksetzen": name, tag and colour (set by
 // the operator), paused or not, the welcome text, which add-ons are allowed and the moderator link (mod-token.js)
-const IDENTITY = ['name', 'tag', 'color', 'status', 'welcomeText', 'channelsAllowed', 'guestsAllowed', 'imagesAllowed', 'tipsAllowed', 'helpAllowed', 'joinAllowed', 'createdAt', 'modTokenHash', 'modTokenAt', 'modSeenAt', 'modTipsSeen'];
+const IDENTITY = ['name', 'tag', 'color', 'status', 'private', 'welcomeText', 'channelsAllowed', 'guestsAllowed', 'imagesAllowed', 'tipsAllowed', 'helpAllowed', 'joinAllowed', 'createdAt', 'modTokenHash', 'modTokenAt', 'modSeenAt', 'modTipsSeen'];
 
 // Rules, queue settings and the app switch back to the defaults (used by "Circle zurücksetzen").
 // The identity stays, and so does the row: without it the circle would be gone.

@@ -33,8 +33,8 @@ const PAGE = `<!doctype html>
 <script src="/api/assets/target-picker.js?v=4"></script>
 <script src="/api/assets/composer.js?v=2"></script>
 <script src="/api/assets/pager-display.js?v=2"></script>
-<script src="/api/assets/tips.js?v=12"></script>
-<script src="/api/assets/tip-sheet.js?v=13"></script>
+<script src="/api/assets/tips.js?v=13"></script>
+<script src="/api/assets/tip-sheet.js?v=14"></script>
 <script src="/api/assets/orbits.js?v=2"></script>
 <script src="/api/assets/shell.js?v=5"></script>
 <script src="/api/assets/help.js?v=2"></script>

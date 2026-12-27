@@ -54,6 +54,7 @@ app.http('claim', {
     const circleId = pairing.circleId;
     const circle = await getCircle(circleId, { fresh: true });
     if (!circle) return { status: 403, jsonBody: { error: 'Diesen Circle gibt es nicht mehr.' } };
+    if (pairing.operator === true && circle.private) return { status: 403, jsonBody: { error: 'Dieser Circle ist privat, ein Betreiber-Pager kann nicht dazu.' } };
     if (type !== 'pager' && !circle.appsAllowed) {
       return { status: 403, jsonBody: { error: 'In diesem Circle sind App und Home Assistant nicht freigeschaltet.' } };
     }

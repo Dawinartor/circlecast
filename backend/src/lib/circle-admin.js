@@ -150,7 +150,7 @@ async function overview(c) {
   const writers = [];
   const readers = [];
   const writing = new Set(writersFor(circle.id, rows, memberships).map((d) => d.rowKey));
-  const listening = listenersFor(circle.id, rows, memberships);
+  const listening = listenersFor(circle, rows, memberships);
   for (const d of listening) {
     const writes = writing.has(d.rowKey);
     if (!writes && !membershipOf(d, circle.id, memberships)?.known) continue;
@@ -192,6 +192,7 @@ async function overview(c) {
       lastSentAt: last.at ? last.at.toISOString() : null,
       nextSlot: last.at ? new Date(nextSlot(last, settings)).toISOString() : null,
       queueSettings: settings,
+      private: circle.private,   // Patch 120
       appsAllowed: circle.appsAllowed,   // app / Home Assistant may join with a PIN
       queueOptions: { gapChoices: queueLib.GAP_CHOICES, guaranteeHours: queueLib.GUARANTEE_HOURS },
       devices,
@@ -584,6 +585,7 @@ async function pairingKind(c) {
 async function pairing(c) {
   const { kind, answer } = pinKind(c);
   if (answer) return answer;
+  if (isOperator(c) && c.body?.operator === true && c.circle.private) return { status: 403, jsonBody: { error: 'Dieser Circle ist privat, ein Betreiber-Pager kann nicht dazu.' } };
   // "Betreiber-Pager" (Patch 88): only from the operator page, never through a moderator link
   const result = await createPin(c.circle.id, { operator: isOperator(c) && c.body?.operator === true, ...kind });
   c.context.log(kind.join ? `${who(c)} created a PIN to join ${c.circle.id}, valid until ${result.expiresAt}` : `${who(c)} created a PIN for ${result.deviceId}, valid until ${result.expiresAt}`);
@@ -746,12 +748,15 @@ async function guestRevoke(c) {
 
 // ---------- The circle ----------
 
-// Rules of the circle and the switch for app and Home Assistant. Name, tag, colour and pausing
+// Rules of the circle, the switch for app and Home Assistant, and whether it is private (Patch 120:
+// only a moderator, or the operator could open it again). Name, tag, colour and pausing
 // are the operator's (operator page, Patch 70). Only the given values change.
-const RULE_KEYS = ['maxLength', 'maxPerDay', 'maxWaiting', 'appsAllowed'];
+const RULE_KEYS = ['maxLength', 'maxPerDay', 'maxWaiting', 'appsAllowed', 'private'];
 async function circleSave(c) {
   const patch = Object.fromEntries(RULE_KEYS.filter((k) => c.body[k] !== undefined).map((k) => [k, c.body[k]]));
   if (patch.appsAllowed !== undefined && typeof patch.appsAllowed !== 'boolean') return { status: 400, jsonBody: { error: 'Ungültiger Wert für appsAllowed.' } };
+  if (patch.private !== undefined && typeof patch.private !== 'boolean') return { status: 400, jsonBody: { error: 'Ungültiger Wert für private.' } };
+  if (patch.private !== undefined && isOperator(c)) return { status: 403, jsonBody: { error: 'Das kann nur der Moderator des Circles ändern.' } };
   if (!Object.keys(patch).length) return { status: 400, jsonBody: { error: 'Nichts zu speichern.' } };
   const { circle, error } = await saveCircle(c.circle.id, patch);
   if (error) return { status: 400, jsonBody: { error } };

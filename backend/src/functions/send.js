@@ -29,7 +29,7 @@ const { authenticateDevice, GUEST_ID } = require('../lib/auth');
 const { queueSettings, queuedMessages, lastSent, predictedOrder } = require('../lib/queue');
 const { circleOf, getCircle } = require('../lib/circles');
 const { createMessage, listMessages, updateMessage, WAITING } = require('../lib/messages');
-const { ALL, CAN_WRITE, listenOf, listenSince } = require('../lib/memberships');
+const { ALL, CAN_WRITE, listenOf, listenSince, restingIn } = require('../lib/memberships');
 const { joinedAtOf } = require('../lib/joined');
 const { countdownOf } = require('../lib/countdown');
 const { activeChannelsFor } = require('../lib/channels');
@@ -127,10 +127,11 @@ async function listensOf(sender) {
   const listen = await listenOf(sender);
   const since = await listenSince(sender);
   if (listen === ALL) return [{ id: ALL, name: 'Alle Circles', tag: '', color: '', since: since[ALL] ?? null }];
+  const resting = await restingIn(sender);
   const list = [];
   for (const id of listen) {
     const c = await getCircle(id);
-    if (c && id !== circleOf(sender)) list.push({ id, name: c.name, tag: c.tag, color: c.color, since: since[id] ?? null });
+    if (c && !resting.has(id) && id !== circleOf(sender)) list.push({ id, name: c.name, tag: c.tag, color: c.color, since: since[id] ?? null });
   }
   return list;
 }

@@ -49,7 +49,7 @@ app.http('device-join', {
     if (circle.status === 'paused') return refuse(403, 'Dieser Circle ist gerade pausiert.');
     if (device.type === 'app' && !circle.appsAllowed) return refuse(403, 'In diesem Circle ist die App nicht freigeschaltet.');
     const rows = await allMemberships({ fresh: true });
-    const problem = joinProblem(device, circle.id, rows);
+    const problem = joinProblem(device, circle, rows);
     if (problem) return refuse(400, problem);
     if (await iotBudget.tooMuch({
       circles: await listCircles(), devices: await deviceRows(), grants: await channelsLib.allGrants(),

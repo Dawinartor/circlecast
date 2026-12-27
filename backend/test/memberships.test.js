@@ -41,7 +41,7 @@ test('listenersFor: single row, "*"; never the home circle; each once; every typ
   await ms.setListen(device('app-x1'), '*');
   await ms.setListen(device('pager-a1'), ['c-ooc', 'c-test']);
   const rows = await ms.allMemberships();
-  const ids = (circleId) => ms.listenersFor(circleId, env.t('Devices').all(), rows).map((d) => d.rowKey).sort();
+  const ids = (circleId) => ms.listenersFor({ id: circleId }, env.t('Devices').all(), rows).map((d) => d.rowKey).sort();
   assert.deepEqual(ids('c-ooc'), ['app-x1', 'ha-h1', 'pager-a1']);
   assert.deepEqual(ids('c-test'), ['pager-a1'], 'app-x1 lives in c-test');
   assert.deepEqual(ids('inner'), ['app-x1']);

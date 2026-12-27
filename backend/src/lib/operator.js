@@ -13,7 +13,7 @@
 const crypto = require('node:crypto');
 const { table, registry, getOrNull } = require('./clients');
 const { listMessages, createMessage, updateMessage, deleteMessage } = require('./messages');
-const { allMemberships, listenOf, listenersFor, writesOf, writersFor, setAccess, removeCircleMemberships, dropListen } = require('./memberships');
+const { allMemberships, listenOf, restingIn, listenersFor, writesOf, writersFor, setAccess, removeCircleMemberships, dropListen } = require('./memberships');
 const { deliverToAll, nudgeHa, ALL_CIRCLES } = require('./delivery');
 const { onlineFromSeen, hasHubState, removeDevice, cancelWaiting, unpairDevices } = require('./devices');
 const { migrateInner } = require('./migrate-inner');
@@ -87,6 +87,7 @@ async function view({ query, context }) {
       type,
       circleId: circleOf(d),
       listen: Array.isArray(reads) ? reads.filter((id) => !write.includes(id)) : reads,   // "*" or the circle IDs it only reads along in (Patch 72b)
+      resting: [...await restingIn(d, rows)],   // private circles it has a row for but does not hear (Patch 120)
       write,   // the circle IDs it also writes into (Patch 91)
       createdAt: d.createdAt ?? null,
       ...labelOf(d),   // nickname and icon (Patch 81), set here or on the moderator page
@@ -140,7 +141,7 @@ async function view({ query, context }) {
       invites: await openInvites(),   // invitations to moderate nobody has used yet (Patch 118)
       circles: circles.map((c) => ({
         id: c.id, name: c.name, tag: c.tag, color: c.color, status: c.status, createdAt: c.createdAt,
-        appsAllowed: c.appsAllowed,
+        appsAllowed: c.appsAllowed, private: c.private,
         moderators: moderators.get(c.id) ?? [],   // [{ id, name, createdAt, lastSeen }] (Patch 118)
         welcomeText: c.welcomeText,
         // Add-ons (Patch 86): ...Allowed = what applies, ...Granted = the circle's own switch
@@ -151,7 +152,7 @@ async function view({ query, context }) {
         ...stats.get(c.id),
         // Devices of other circles: writers may write, listeners only read along
         writers: writersFor(c.id, deviceRows, rows).length,
-        listeners: listenersFor(c.id, deviceRows, rows).length - writersFor(c.id, deviceRows, rows).length,
+        listeners: listenersFor(c, deviceRows, rows).length - writersFor(c.id, deviceRows, rows).length,
       })),
       devices,
       announcesToday: messages.filter((m) => m.kind === 'instant' && m.day === today).length,
@@ -254,7 +255,7 @@ async function circleDeleteForce({ body, context }) {
     const counts = {
       pagers: count('pager'), apps: count('app'), ha: count('ha'),
       operatorPagers: devices.filter((d) => d.operator === true).length,
-      listeners: listenersFor(id, await allRows('Devices', "PartitionKey eq 'device'"), members).length,
+      listeners: listenersFor(circle, await allRows('Devices', "PartitionKey eq 'device'"), members).length,
       waiting: (await listMessages({ circleIds: [id], status: WAITING })).length,
       channels: (await channelsLib.listChannels({ circleId: id })).length,
       guests: rows.length - devices.length,
@@ -352,6 +353,7 @@ async function deviceUpdate({ body, context }) {
     const circle = await getCircle(String(body.circleId), { fresh: true });
     if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
     if (circle.id !== circleOf(device)) {
+      if (circle.private && (device.operator === true || body.operator === true)) return { status: 403, jsonBody: { error: 'Dieser Circle ist privat, ein Betreiber-Pager kann nicht dazu.' } };
       cancelled += await cancelWaiting(deviceId, [circleOf(device)]);
       patch.circleId = circle.id;
     }

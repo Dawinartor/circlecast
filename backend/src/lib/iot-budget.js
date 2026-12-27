@@ -24,7 +24,7 @@ async function estimateDaily({ circles, devices, grants, override, memberships }
   const u = units();
   let total = pagers.length * BASE_PER_PAGER;
   for (const c of circles) {
-    const listening = listenersFor(c.id, devices, memberships).filter(isPager).length;
+    const listening = listenersFor(c, devices, memberships).filter(isPager).length;
     total += c.maxPerDay * (homePagers(c.id) + listening) * u * (1 + writersFor(c.id, devices, memberships).length);
   }
   for (const g of grants) {

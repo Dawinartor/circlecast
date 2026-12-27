@@ -37,14 +37,14 @@ function operatorKeyValid(device, key) {
 }
 
 // The circle IDs the device may send to: its home first, then every other active circle for an
-// operator pager with a valid key, else the active circles it may write into. Guests and Home
+// operator pager with a valid key (but no private one, Patch 120), else the active circles it may write into. Guests and Home
 // Assistant: their home only. fresh: skip the cache (sending: a right just taken away counts at once).
 async function sendTargets(device, { operatorKey, fresh = false } = {}) {
   const home = circleOf(device);
   const all = operatorKeyValid(device, operatorKey);
   const writes = all ? [] : await writesOf(device, await allMemberships({ fresh }));
   if (!all && !writes.length) return [home];
-  const others = (await listCircles()).filter((c) => c.status === 'active' && c.id !== home && (all || writes.includes(c.id))).map((c) => c.id);
+  const others = (await listCircles()).filter((c) => c.status === 'active' && c.id !== home && (all ? !c.private : writes.includes(c.id))).map((c) => c.id);
   return [home, ...others];
 }
 

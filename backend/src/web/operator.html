@@ -14,8 +14,8 @@
 <link rel="manifest" href="/api/assets/manage.webmanifest">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/circle-layout.js?v=8"></script>
-<script src="/api/assets/tips.js?v=12"></script>
-<script src="/api/assets/tip-sheet.js?v=13"></script>
+<script src="/api/assets/tips.js?v=13"></script>
+<script src="/api/assets/tip-sheet.js?v=14"></script>
 <script src="/api/assets/help-stats.js?v=2"></script>
 <script src="/api/assets/help-dash.js?v=2"></script>
 <script src="/api/assets/help-desk.js?v=4"></script>
@@ -813,6 +813,7 @@ function circleCard(c, editing) {
   // Folded: only what needs attention, then how many are online
   const right = [];
   if (c.status === 'paused') right.push(el('span', 'pill amber', 'Pausiert'));
+  if (c.private) right.push(el('span', 'pill neutral', 'Privat'));
   const updates = devices.filter(needsRollout).length;
   if (updates) right.push(el('span', 'pill amber', updates === 1 ? '1 Update' : updates + ' Updates'));
   const locked = devices.filter((d) => d.enabled === false).length;
@@ -820,7 +821,7 @@ function circleCard(c, editing) {
   right.push(el('span', 'meta', c.devices ? c.online + '/' + c.devices + ' online' : 'keine Geräte'));
   const { box: card, body } = foldable('card stack circle-card', 'c:' + c.id, [name], right);
   if (editing) card.toggleAttribute('data-unfolded', true);
-  const facts = [c.status === 'paused' ? 'pausiert' : 'aktiv', c.appsAllowed ? 'App und HA erlaubt' : null,
+  const facts = [c.status === 'paused' ? 'pausiert' : 'aktiv', c.private ? 'privat: Betreiber-Pager lesen und schreiben hier nicht' : null, c.appsAllowed ? 'App und HA erlaubt' : null,
     // Channels (Patch 78b): the moderator runs them, the operator only allows them
     c.channelsAllowed ? 'Kanäle ' + c.channels.active + '/' + c.channels.total : null].filter(Boolean).join(' · ');
   body.append(el('div', 'soft', c.online + ' von ' + c.devices + ' Geräten online' + (c.writers ? ' · ' + c.writers + (c.writers === 1 ? ' schreibt mit' : ' schreiben mit') : '') + (c.listeners ? ' · ' + c.listeners + (c.listeners === 1 ? ' liest mit' : ' lesen mit') : '') + (c.guests ? ' · ' + c.guests + (c.guests === 1 ? ' Gäste-Link' : ' Gäste-Links') : '') + ' · heute ' + c.sentToday + ' gesendet · ' + c.waiting + ' wartend · zuletzt ' + (c.lastActivity ? when(c.lastActivity) : '–')));
@@ -886,7 +887,7 @@ function circleCard(c, editing) {
   const normal = devices.filter((d) => !d.operator);
   if (!normal.length) list.append(el('div', 'meta empty', devices.length ? 'Sonst keine Geräte.' : 'Noch keine Geräte.'));
   for (const d of normal) list.append(deviceItem(d, c));
-  const ops = data.devices.filter((d) => d.operator && (d.circleId === c.id || accessOf(d, c.id)));
+  const ops = data.devices.filter((d) => d.operator && (d.circleId === c.id || (accessOf(d, c.id) && !c.private)));
   if (ops.length) {
     const box = el('div', 'devs op');
     box.append(...ops.map((d) => operatorLine(d, c)));
@@ -894,7 +895,7 @@ function circleCard(c, editing) {
   }
   body.append(list);
   // Devices of other circles that write or read along here (Patch 91)
-  const foreign = data.devices.filter((d) => !d.operator && d.circleId !== c.id && accessOf(d, c.id)).sort((a, b) => accessOf(b, c.id) - accessOf(a, c.id));
+  const foreign = data.devices.filter((d) => !d.operator && d.circleId !== c.id && accessOf(d, c.id) && !d.resting.includes(c.id) && !(c.private && d.listen === '*' && accessOf(d, c.id) < 2)).sort((a, b) => accessOf(b, c.id) - accessOf(a, c.id));
   if (foreign.length) {
     const box = el('div', 'devs');
     for (const d of foreign) box.append(foreignItem(d, c));
@@ -1179,12 +1180,14 @@ function accessEditor(d) {
   const hint = el('div', 'meta');
   const paint = () => {
     const steps = d.type === 'ha' || operator ? STEPS.slice(0, 2) : STEPS;
-    hint.textContent = operator ? 'Circles · nur Mitlesen, schreiben darf er als Betreiber-Pager überall' : 'Circles';
+    hint.textContent = operator ? 'Circles · nur Mitlesen, schreiben darf er als Betreiber-Pager überall, außer in privaten' : 'Circles';
     const home = circleById(d.circleId);
     box.replaceChildren(...(home ? [line(home, el('span', 'pill', 'Heimat'))] : []));
     for (const c of data.circles) {
       if (c.id === d.circleId) continue;
       const row = el('div', 'circle');
+      // Private (Patch 120): only what the moderator allowed can be taken back here
+      if (c.private && (operator || !level.get(c.id) || d.resting.includes(c.id))) { row.append(line(c, el('span', 'pill neutral', 'Privat'))); box.append(row); continue; }
       const seg = el('div', 'seg');
       seg.setAttribute('role', 'group');
       seg.setAttribute('aria-label', c.name);
@@ -1206,7 +1209,7 @@ function accessEditor(d) {
   const sw = el('input'); sw.type = 'checkbox'; sw.className = 'switch'; sw.checked = all;
   sw.addEventListener('change', () => { all = sw.checked; paint(); });
   const text = el('span', 'grow', 'Alle Circles mitlesen');
-  text.append(el('div', 'meta', 'auch künftige, nur lesen'));
+  text.append(el('div', 'meta', 'auch künftige, nur lesen, keine privaten'));
   const every = el('label', 'row'); every.append(text, sw);
   const setOperator = (on) => { operator = on; paint(); };
   return { parts: [hint, box, every], setOperator, value, changed: () => JSON.stringify(value()) !== start };
