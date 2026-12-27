@@ -29,6 +29,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/api/app/sw.
 // remembers it, so the app doesn't open in the old look first.
 const LOOK = 'circlecast-look';
 let part = 'more';       // new look: the list "Mehr" or one card of the settings
+let circleParts = {};    // which of the cards "Deine Circles" and "Circle beitreten" there are
 let pushState = 'none';  // 'on', 'off' (can be switched on) or 'none' (not possible, the card says why)
 const shell = Shell.create({
   settings: document.querySelector('[data-view="settings"]'),
@@ -44,6 +45,10 @@ const shell = Shell.create({
         : { part: 'push', label: 'Mitteilungen', toggle: { on: pushState === 'on', set: setPush } },
       { part: 'standby', label: 'Anzeige in der Nachtruhe' },
       status && (status.channels || []).length ? { part: 'channels', label: 'Kanäle' } : null,
+    ] },
+    { title: 'Circles', rows: [
+      circleParts.list ? { part: 'circles', label: 'Deine Circles', value: String(status.circles.length) } : null,
+      circleParts.join ? { part: 'join', label: 'Circle beitreten' } : null,
     ] },
     { title: 'Hilfe', rows: [
       status && status.addons && status.addons.help ? { part: 'faq', label: 'Fragen und Antworten' } : null,
@@ -150,7 +155,7 @@ async function refresh({ details = false, tips = false } = {}) {
   if (reached) applyLook();
   if (view === 'home') drawPager();
   if (view === 'send') renderSend();
-  if (view === 'settings') renderInfo();
+  if (view === 'settings') { renderInfo(); renderCircles(); shell.refresh(); }
   if (tips) offerTips();
 }
 
@@ -461,6 +466,7 @@ async function renderSettings() {
   $('cdInfo').textContent = cd ? cd.label + ' · ' + CircleLayout.countdownText(cd.days) : '';
   $('cdInfo').hidden = !cd;
   renderInfo();
+  renderCircles();
   tipSheet.any(status && status.tips).then((any) => $('tipsAgain').classList.toggle('hidden', !any)).then(shell.refresh);
 
   let state = 'Dieses Handy kann keine Mitteilungen bekommen. Neue Nachrichten siehst du beim Öffnen.';
@@ -555,7 +561,8 @@ async function saveChannel(c, subscribed, important) {
   }
 }
 $('leave').addEventListener('click', async () => {
-  if (!confirm('Circle verlassen? Für einen neuen Beitritt brauchst du wieder eine PIN.')) return;
+  const several = status && (status.circles || []).length > 1;   // the device itself goes, so all of them
+  if (!confirm((several ? 'Alle deine Circles verlassen? Einen einzelnen verlässt du unter „Deine Circles“.' : 'Circle verlassen?') + ' Für einen neuen Beitritt brauchst du wieder eine PIN.')) return;
   try {
     await call('device/leave');
     const reg = canPush ? await navigator.serviceWorker.ready : null;
@@ -570,6 +577,20 @@ $('leave').addEventListener('click', async () => {
   shell.offline(false);
   show('join');
 });
+
+// ---------- Several circles (Patch 116, web/shared/circles.js) ----------
+const circles = Circles.create({
+  list: $('circlesCard'), join: $('joinCard'),
+  call: async (path, body) => { const { res, data } = await call(path, { body }); return { ok: res.ok, data }; },
+  openJoin() { part = 'join'; show('settings'); },
+  onChange(list, joined) {
+    status.circles = list;
+    if (joined) part = shell.on ? 'circles' : 'more';
+    if (view === 'settings') show('settings');
+    refresh({ details: true });   // where it may write, and the circle's newest message
+  },
+});
+function renderCircles() { circleParts = circles.render(status && status.circles, !!(status && status.addons && status.addons.join)); }
 
 // ---------- Help (Patch 96, web/shared/help.js), only while the add-on is on in the circle ----------
 const help = Help.create({
@@ -601,13 +622,14 @@ const tipSheet = TipSheet.create({
     part = place.part;
     show(place.view);
   },
-  context: () => ({ images: imagesOn(), targets: (targets() || []).length, ui: shell.on, help: !!(status.addons && status.addons.help), push: 'none' }),
+  context: () => ({ images: imagesOn(), targets: (targets() || []).length, ui: shell.on, help: !!(status.addons && status.addons.help), join: !!(status.addons && status.addons.join), push: 'none' }),
   save: async (tipsSeen) => (await call('settings', { body: { tipsSeen } })).res.ok,
   // "Ausprobieren": goes there and returns what to mark
   actions: {
     nightPreview() { part = 'standby'; show('settings'); return $('standbyPeek'); },
     helpDesk() { part = shell.on ? 'faq' : 'more'; show('settings'); return $('faqCard'); },
     ideas() { part = shell.on ? 'requests' : 'more'; show('settings'); help.choose('idea'); return $('askCard'); },
+    joinCircle() { part = shell.on ? 'join' : 'more'; show('settings'); return $('joinCard'); },
     newLook() { show('home'); return [...document.querySelectorAll('.cc-gear, .cc-bar button')]; },
     orbits() { show('home'); return orbits.element; },
     composer() { show('send'); return $('text').closest('.cmp-bar'); },

@@ -1,8 +1,8 @@
 // A device in more than one circle, by itself (Patch 115; pages: Patch 116). Its home circle stays
 // what it is: Devices.circleId. The others are rows in Memberships (lib/memberships.js).
 //   POST /api/device/join          { pin }                 -> { circle: { name, tag, color }, write }
-//                                  { pin, confirm: true }  joins the circle of the PIN
-//   POST /api/device/leave-circle  { circleId }            leaves it again (never the home circle)
+//                                  { pin, confirm: true }  joins the circle of the PIN; also { circles }
+//   POST /api/device/leave-circle  { circleId }            -> { circles }; leaves it again (never the home circle)
 // The PIN is the one a moderator makes under "Gerät hinzufügen"; the circle needs the add-on
 // "join" (lib/addons.js). Signed in like POST /api/send: app by its token, pager by its send
 // token. Home Assistant and guests not (yet). Wrong PINs count against the same throttle as /api/claim.
@@ -10,6 +10,7 @@ const { app } = require('@azure/functions');
 const { authenticateDevice } = require('../lib/auth');
 const { getCircle, listCircles, circleOf } = require('../lib/circles');
 const { allMemberships, membershipOf, joinProblem, withMember, setMember, dropMember, CAN_WRITE } = require('../lib/memberships');
+const { circlesOf } = require('../lib/my-circles');
 const { openPin, usePin } = require('../lib/pins');
 const { cancelWaiting } = require('../lib/devices');
 const { deviceRows } = require('../lib/delivery');
@@ -60,7 +61,7 @@ app.http('device-join', {
     if (!(await usePin(pin, device))) return refuse(403, 'PIN wurde bereits verwendet.');
     await setMember(device, circle.id, pin.write);
     context.log(`${device.rowKey} joined ${circle.id} with a PIN (${pin.write ? 'reads and writes' : 'reads'})`);
-    return { jsonBody: { ok: true, ...found } };
+    return { jsonBody: { ok: true, ...found, circles: await circlesOf(device, { fresh: true }) } };
   },
 });
 
@@ -78,6 +79,6 @@ app.http('device-leave-circle', {
     await dropMember(device.rowKey, circleId);
     const cancelled = await cancelWaiting(device.rowKey, [circleId]);
     context.log(`${device.rowKey} left ${circleId} (not its home), cancelled ${cancelled} waiting message(s)`);
-    return { jsonBody: { ok: true, cancelled } };
+    return { jsonBody: { ok: true, cancelled, circles: await circlesOf(device, { fresh: true }) } };
   },
 });

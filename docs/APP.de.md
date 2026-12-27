@@ -39,6 +39,8 @@ Mitteilungen ersetzen einander (nur die neueste, wie am Pager). In der Nachtruhe
 
 **Neue Oberfläche (Add-On, Patch 95):** unten *Pager* und *Senden*, alles Weitere hinter dem Zahnrad. Was du gesendet hast, kreist um das Display, bis es dran ist. Ein Tipp auf einen Circle in der Liste öffnet *Senden* mit diesem Circle. Ohne Verbindung sagt die App, dass sie den letzten Stand zeigt. Mitteilungen lassen sich in den Einstellungen auch wieder ausschalten.
 
+**Mehrere Circles (Add-On, Patch 115/116):** Zahnrad → *Circle beitreten*, PIN vom Moderator des anderen Circles eintragen, Namen prüfen, *Beitreten*. Dein eigener Circle bleibt. *Deine Circles* zeigt alle, in denen das Gerät ist, und ob es dort schreiben darf; jeden außer dem Heimat-Circle kannst du dort wieder verlassen. Höchstens 6 Circles pro Gerät. Die Sende-Seite des Pagers kann dasselbe. *Circle verlassen* in der App nimmt das Gerät dagegen ganz heraus, aus allen Circles.
+
 **Vorschau der Nachtruhe (Patch 98):** Das Auge bei *Anzeige in der Nachtruhe* zeigt den Standby 15 Sekunden lang auf dem runden Display der App und springt danach zurück. Auf der Sende-Seite läuft die Vorschau gleichzeitig dort und am Pager; ist der Pager offline, nur auf dem Handy.
 
 ## Unter der Haube

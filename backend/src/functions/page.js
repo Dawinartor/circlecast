@@ -34,11 +34,12 @@ const PAGE = `<!doctype html>
 <script src="/api/assets/target-picker.js?v=3"></script>
 <script src="/api/assets/composer.js?v=1"></script>
 <script src="/api/assets/pager-display.js?v=2"></script>
-<script src="/api/assets/tips.js?v=10"></script>
+<script src="/api/assets/tips.js?v=11"></script>
 <script src="/api/assets/tip-sheet.js?v=13"></script>
 <script src="/api/assets/orbits.js?v=2"></script>
 <script src="/api/assets/shell.js?v=4"></script>
 <script src="/api/assets/help.js?v=2"></script>
+<script src="/api/assets/circles.js?v=1"></script>
 <script src="/api/assets/image-crop.js?v=1"></script>
 <script src="/api/assets/image-editor.js?v=2"></script>
 <style>
@@ -276,6 +277,8 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
       <button class="ghostbtn" id="opForget">Betreiber-Schlüssel entfernen</button>
     </div>
 
+    <div class="card hidden" id="circlesCard" data-part="circles"><h2>Deine Circles</h2></div>
+    <div class="card hidden" id="joinCard" data-part="join"><h2>Circle beitreten</h2></div>
     <div class="card" data-part="info">
       <h2>Geräteinfo</h2>
       <dl>
@@ -524,7 +527,7 @@ function render() {
   });
   renderQueue();
   shell.dot(!!state.helpNews);
-  if (!guest()) renderSettings();
+  if (!guest()) { renderSettings(); renderCircles(); shell.refresh(); }
 }
 
 async function api(path, extra) {
@@ -567,6 +570,7 @@ async function load({ tips = false } = {}) {
 
 // ---------- Tabs (not in the URL: the hash holds the send link) ----------
 let tab = 'send';
+let circleParts = {};   // which of the cards "Deine Circles" and "Circle beitreten" there are
 let part = 'more';   // new look: the list "Mehr" or one card of the settings
 const LOOK = 'circlecast-look-' + device;
 const STANDBY_NAMES = { logo: 'Logo', clock: 'Uhrzeit', date: 'Datum', countdown: 'Countdown' };
@@ -592,6 +596,10 @@ const shell = Shell.create({
         { part: 'standby', label: 'Nachtruhe', value: parts.length > 2 ? parts.length + ' Anzeigen' : parts.map((p) => STANDBY_NAMES[p]).join(', ') || 'dunkel' },
         state && (state.channels || []).length ? { part: 'channels', label: 'Kanäle' } : null,
         opKey ? { part: 'operator', label: 'Betreiber-Pager' } : null,
+      ] },
+      { title: 'Circles', rows: [
+        circleParts.list ? { part: 'circles', label: 'Deine Circles', value: String(state.circles.length) } : null,
+        circleParts.join ? { part: 'join', label: 'Circle beitreten' } : null,
       ] },
       { title: 'Hilfe', rows: [
         state && state.addons && state.addons.help ? { part: 'faq', label: 'Fragen und Antworten' } : null,
@@ -966,6 +974,20 @@ $('send').addEventListener('click', async () => {
   render();
 });
 
+// ---------- Several circles (Patch 116, web/shared/circles.js) ----------
+const circles = Circles.create({
+  list: $('circlesCard'), join: $('joinCard'),
+  call: async (path, body) => { const { res, data } = await api(path, body); return { ok: res.ok, data }; },
+  openJoin() { selectTab('settings', 'join'); },
+  onChange(list, joined) {
+    state.circles = list;
+    render();
+    if (joined && shell.on) selectTab('settings', 'circles');
+    load();   // where it may write, and the circle's newest message
+  },
+});
+function renderCircles() { circleParts = circles.render(state.circles, !!(state.addons && state.addons.join)); }
+
 // ---------- Help (Patch 96, web/shared/help.js), only while the add-on is on in the circle ----------
 const help = Help.create({
   faq: $('faqCard'), own: $('askCard'),
@@ -997,7 +1019,7 @@ const tipSheet = TipSheet.create({
     render();
   },
   context: async () => ({
-    images: imagesOn(), targets: (targets() || []).length, ui: shell.on, help: !!(state.addons && state.addons.help),
+    images: imagesOn(), targets: (targets() || []).length, ui: shell.on, help: !!(state.addons && state.addons.help), join: !!(state.addons && state.addons.join),
     push: !canPush || Notification.permission === 'denied' ? 'none' : (await currentSub()) ? 'on' : 'off',
   }),
   save: async (tipsSeen) => (await api('settings', { tipsSeen })).res.ok,
@@ -1006,6 +1028,7 @@ const tipSheet = TipSheet.create({
     nightPreview() { selectTab('settings', 'standby'); return $('standbyPeek'); },
     helpDesk() { selectTab('settings', 'faq'); return $('faqCard'); },
     ideas() { selectTab('settings', 'requests'); help.choose('idea'); return $('askCard'); },
+    joinCircle() { selectTab('settings', 'join'); return $('joinCard'); },
     newLook() { selectTab('pager'); return [...document.querySelectorAll('.cc-gear, .cc-bar button')]; },
     pagerView() { selectTab('pager'); return shell.on ? $('pagerView') : document.querySelector('#tabs button[data-tab="pager"]'); },
     pagerPush() { selectTab('settings', 'push'); return $('pushCard'); },

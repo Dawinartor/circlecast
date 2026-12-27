@@ -33,6 +33,8 @@ const { ALL, CAN_WRITE, listenOf, listenSince } = require('../lib/memberships');
 const { joinedAtOf } = require('../lib/joined');
 const { countdownOf } = require('../lib/countdown');
 const { activeChannelsFor } = require('../lib/channels');
+const { getAddons } = require('../lib/addons');
+const { circlesOf } = require('../lib/my-circles');
 const { subsOf, withChoice } = require('../lib/channel-subs');
 const { keyFrom, operatorKeyValid, isOperatorPager, sendTargets, newSendId, createSendState } = require('../lib/send-targets');
 const { LABEL, readImage, saveImage } = require('../lib/images');
@@ -215,7 +217,10 @@ async function statusFor(deviceId, sender, { details = false, operatorKey = '' }
   if (tips) status.tips = tips;
   // What the pages show differently in this circle (Patch 95)
   if (CAN_WRITE.includes(sender.type || 'pager')) {
-    status.addons = { ui: circle.uiAllowed, help: circle.helpAllowed };
+    // join: the add-on is on at all. Whether it is allowed is up to the circle someone joins (Patch 115)
+    status.addons = { ui: circle.uiAllowed, help: circle.helpAllowed, join: (await getAddons()).join };
+    const circles = await circlesOf({ ...sender, rowKey: deviceId }).catch(() => null);
+    if (circles) status.circles = circles;
     if (circle.helpAllowed) status.helpNews = sender.helpNews === true;   // an answer not seen yet (Patch 96)
     status.waitingToday = queue.filter((m) => m.from === deviceId && m.day === berlinParts().day).length;
   }

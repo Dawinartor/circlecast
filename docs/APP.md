@@ -39,6 +39,8 @@ Notifications replace each other (only the newest, like the pager). During the q
 
 **New look (add-on, Patch 95):** *Pager* and *Senden* at the bottom, everything else behind the gear. What you sent circles around the display until it is its turn. A tap on a circle in the list opens *Senden* with that circle. Without a connection the app says that it shows the last state. Notifications can be switched off again in the settings.
 
+**Several circles (add-on, Patch 115/116):** gear → *Circle beitreten* (join), enter the PIN from the other circle's moderator, check the name, *Beitreten*. Your own circle stays. *Deine Circles* (your circles) shows every circle the device is in and whether it may write there; you can leave any but the home circle there. At most 6 circles per device. The pager's send page does the same. *Circle verlassen* in the app, however, takes the device out completely, out of every circle.
+
 **Preview of the quiet hours (Patch 98):** the eye at *Anzeige in der Nachtruhe* shows the standby on the app's round display for 15 seconds and then goes back. On the send page the preview runs there and on the pager at the same time; with the pager offline only on the phone.
 
 ## Under the hood

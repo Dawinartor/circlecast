@@ -53,6 +53,12 @@
       when: (ctx) => ctx.join === true,
     },
     {
+      id: 'joinCircle', patch: '116', for: ['app', 'pager'], demo: 'join',
+      title: 'Noch ein Circle dazu',
+      text: 'Mit einer PIN vom Moderator bist du auch in einem zweiten Circle. Dein eigener bleibt.',
+      when: (ctx) => ctx.join === true,
+    },
+    {
       id: 'orbits', patch: '105', for: ['app', 'pager'], demo: 'orbit',
       title: 'Deine Nachricht kreist',
       text: 'Jeder Circle hat seine Bahn. Die Zahl ist dein Platz, oben am Pfeil geht es ins Display.',

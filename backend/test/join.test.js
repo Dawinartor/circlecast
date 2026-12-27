@@ -142,3 +142,28 @@ test('Home Assistant, guests and strangers can not join', async () => {
   assert.equal((await device('device-join', { pin, confirm: true }, 'ha-aaa001')).status, 403);
   assert.equal((await device('device-join', { pin, confirm: true }, 'app-nobody')).status, 401);
 });
+
+test('status: "Deine Circles", home first, the right, what it can leave (Patch 116)', async () => {
+  const status = async (id) => (await device('status', { details: true }, id)).body;
+  let s = await status();
+  assert.equal(s.addons.join, true, 'also where the home circle does not have the add-on');
+  assert.deepEqual(s.circles.map((c) => [c.name, c.home, c.write, c.leave]), [['Tee', true, true, false]]);
+  const joined = await device('device-join', { pin: await pinFor(false), confirm: true });
+  assert.deepEqual(joined.body.circles.map((c) => c.name), ['Tee', 'Kaffee'], 'the answer has the new list');
+  s = await status();
+  assert.deepEqual(s.circles.map((c) => [c.name, c.home, c.write, c.leave]), [['Tee', true, true, false], ['Kaffee', false, false, true]]);
+  assert.deepEqual((await device('device-leave-circle', { circleId: 'c-a' })).body.circles.map((c) => c.name), ['Tee']);
+  env.addDevice('ha-aaa001', { circleId: 'c-b', type: 'ha', tokenHash: hashToken(TOKEN) });
+  assert.equal((await status('ha-aaa001')).circles, undefined, 'Home Assistant not yet');
+});
+
+test('app and send page load the shared cards and have both of them (Patch 116)', () => {
+  const fs = require('node:fs');
+  const files = ['web/app/start.html', 'functions/page.js'].map((f) => fs.readFileSync(src(f), 'utf8'));
+  const [, version] = files[0].match(/circles\.js\?v=(\d+)/);
+  for (const page of [...files, fs.readFileSync(src('web/app/sw.js'), 'utf8')]) assert.ok(page.includes('circles.js?v=' + version));
+  for (const page of files) assert.match(page, /id="circlesCard" data-part="circles"[\s\S]*id="joinCard" data-part="join"/);
+  const { roleOf, colorOf } = require(src('web/shared/circles'));
+  assert.deepEqual([roleOf({ home: true }), roleOf({ write: true }), roleOf({})], ['Dein Heimat-Circle', 'Lesen und schreiben', 'Nur lesen']);
+  assert.equal(colorOf({ color: '"/><script>' }), '#1D9E75', 'only a colour gets into the picture');
+});
