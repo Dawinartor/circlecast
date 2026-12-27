@@ -74,7 +74,7 @@ function validate(patch) {
     const emojis = new Set(CircleLayout.EMOJIS.map((e) => e.char));
     if (CircleLayout.length(tag) > CircleLayout.TAG_MAX) return { error: `Die Kennung hat höchstens ${CircleLayout.TAG_MAX} Zeichen.` };
     if (CircleLayout.unsupported(tag, { admin: true }).length || [...tag].some((ch) => emojis.has(ch))) {
-      return { error: 'Die Kennung darf nur Buchstaben, Ziffern und Satzzeichen enthalten, keine Emojis.' };
+      return { error: CircleLayout.letterHint(CircleLayout.unsupported(tag)) || 'Die Kennung darf nur Buchstaben, Ziffern und Satzzeichen enthalten, keine Emojis.' };
     }
     values.tag = tag;
   }

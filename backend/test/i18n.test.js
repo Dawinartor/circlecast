@@ -111,18 +111,23 @@ test('said: the backend\'s sentences with their numbers and names', () => {
   assert.equal(en.answer(null), null);
 });
 
-test('Turkish letters without a glyph become their plain relative, also on the way to the pager', async () => {
-  assert.equal(Layout.normalize('Işık, ğ Ğ ş Ş İ çöü'), 'Isik, g G s S I çöü');
-  assert.deepEqual(Layout.unsupported('Günaydın! Nasılsın? Öğle yemeği şimdi.'), []);
-  assert.equal(Layout.normalize('I\u0307yi'), 'Iyi', 'typed as two characters');
+test('letters the pager does not know: a hint of its own, the text stays as written (Patch 123)', async () => {
+  assert.equal(Layout.normalize('Işık, ğ ş İ çöü'), 'Işık, ğ ş İ çöü');
+  assert.equal(Layout.normalize('u\u0308'), 'ü', 'typed as two characters');
+  const hint = (text) => Layout.letterHint(Layout.unsupported(text));
+  assert.match(hint('Doğum günün kutlu olsun, Işık!'), /einfache lateinische Buchstaben .*: ğ ş ı$/);
+  assert.match(hint('Привет, как дела'), /: П р и в …$/, 'not the whole alphabet');
+  assert.equal(hint('Größe, ça va, señor? ❤️'), null);
+  assert.equal(hint('😀 →'), null, 'no letters: the words about emojis');
   const env = setup();
   const TOKEN = 'T'.repeat(43);
   env.addCircle('c-ooc', { name: 'Only One Coffee' });
   env.addDevice('app-abc123', { circleId: 'c-ooc', type: 'app', tokenHash: hashToken(TOKEN) });
   const send = loadFunctions('functions/send.js').get('send');
-  const res = await send(request({ body: { text: 'Doğum günün kutlu olsun!' }, headers: { authorization: `Bearer app-abc123:${TOKEN}` } }), context());
-  assert.equal(res.status, 202);
-  assert.equal(env.t('Messages').all()[0].text, 'Dogum günün kutlu olsun!');
+  const res = await send(request({ body: { text: 'Günaydın' }, headers: { authorization: `Bearer app-abc123:${TOKEN}` } }), context());
+  assert.equal(res.status, 400);
+  assert.equal(speak('tr').said(res.jsonBody.error), 'Pager yalnızca temel Latin harflerini tanır (A–Z, ç, ö, ü). Kullanılamaz: ı');
+  assert.equal(env.t('Messages').all().length, 0);
 });
 
 test('without a language the shared files stay German (operator page, Home Assistant\'s copies)', () => {

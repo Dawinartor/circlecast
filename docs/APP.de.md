@@ -43,7 +43,7 @@ Mitteilungen ersetzen einander (nur die neueste, wie am Pager). In der Nachtruhe
 
 **Vorschau der Nachtruhe (Patch 98):** Das Auge bei *Anzeige in der Nachtruhe* zeigt den Standby 15 Sekunden lang auf dem runden Display der App und springt danach zurück. Auf der Sende-Seite läuft die Vorschau gleichzeitig dort und am Pager; ist der Pager offline, nur auf dem Handy.
 
-**Sprache:** Deutsch, English und Türkçe. Beim ersten Öffnen gilt die Sprache des Handys (jede andere als Deutsch und Türkisch wird Englisch); ändern unter Zahnrad → *Sprache*, vor dem Beitreten und bei Gästen steht die Auswahl direkt auf der Seite. Dasselbe gilt für die Sende-Seite des Pagers. Nachrichten, Namen und die Antworten in der Hilfe werden nicht übersetzt, und der Pager selbst bleibt bei Deutsch. Türkische Buchstaben, die der Pager-Schrift fehlen, werden schlicht geschrieben (ş → s, ğ → g, ı → i); die Vorschau zeigt es beim Tippen.
+**Sprache:** Deutsch, English und Türkçe. Beim ersten Öffnen gilt die Sprache des Handys (jede andere als Deutsch und Türkisch wird Englisch); ändern unter Zahnrad → *Sprache*, vor dem Beitreten und bei Gästen steht die Auswahl direkt auf der Seite. Dasselbe gilt für die Sende-Seite des Pagers. Nachrichten, Namen und die Antworten in der Hilfe werden nicht übersetzt, und der Pager selbst bleibt bei Deutsch. Der Pager kennt nur einfache lateinische Buchstaben (A–Z, dazu z. B. ä, ö, ü, ß, ç, é). Bei anderen, etwa ş, ğ, ı oder kyrillischen, steht beim Tippen ein Hinweis, und die Nachricht lässt sich so nicht senden.
 
 ## Unter der Haube
 

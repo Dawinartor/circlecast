@@ -83,15 +83,10 @@
     return ch === '\n' || (cp >= 0x20 && cp < 0x7F) || (cp >= 0xA0 && cp < 0x100) || GLYPHS.has(cp) || EMOJI.has(ch);
   };
 
-  // Turkish letters the pager font lacks become their plain relative (Patch 121); the preview shows it
-  // while typing. ç, ö and ü are in the font. Goes away once every pager has a font with all of them.
-  const TURKISH = { 'Ğ': 'G', 'ğ': 'g', 'İ': 'I', 'ı': 'i', 'Ş': 'S', 'ş': 's' };
-
   // Same cleanup as the backend: single spaces, at most one empty line, no blanks at line ends
   function normalize(text) {
     return String(text ?? '')
       .normalize('NFC')
-      .replace(/[ĞğİıŞş]/g, (ch) => TURKISH[ch])
       .replace(/[\uFE0E\uFE0F]/g, '')               // variation selectors (❤️ = ❤ + U+FE0F)
       .replace(/\r\n?/g, '\n')
       .split('\n').map((line) => line.replace(/\s+/g, ' ').trim()).join('\n')
@@ -107,6 +102,14 @@
   // but the admin also the admin-only emojis. They get the same message as any other such character.
   function unsupported(text, { admin = false } = {}) {
     return [...new Set([...normalize(text)].filter((ch) => !hasGlyph(ch) || (!admin && EMOJI.get(ch)?.admin)))];
+  }
+
+  // Letters the pager has no glyph for (ş, ж, 你 …) get their own words (Patch 123), or null if chars
+  // (from unsupported) has none. The text itself is never changed.
+  function letterHint(chars) {
+    const letters = (chars || []).filter((ch) => /[\p{L}\p{M}]/u.test(ch) && !EMOJI.has(ch));
+    if (!letters.length) return null;
+    return T('Der Pager kennt nur einfache lateinische Buchstaben (A–Z, ä, ö, ü). Nicht möglich: {0}', letters.slice(0, 4).join(' ') + (letters.length > 4 ? ' …' : ''));
   }
 
   // The emojis someone may send: all for the admin, the others without the admin-only ones
@@ -467,5 +470,5 @@
   }
 
   return { STANDBY_LAYOUT, COUNTDOWN_LABEL_MAX, COUNTDOWN_MAX_DAYS, standbyLayout, daysUntil, countdownText,
-    EMOJIS, CIRCLE_COLORS, TAG_MAX, FEED_ICON, emojisFor, normalize, length, unsupported, emojiOnly, layout, fits, render, setAssetBase, loadEmojis, emojiPicker };
+    EMOJIS, CIRCLE_COLORS, TAG_MAX, FEED_ICON, emojisFor, normalize, length, unsupported, letterHint, emojiOnly, layout, fits, render, setAssetBase, loadEmojis, emojiPicker };
 });

@@ -43,7 +43,7 @@ Notifications replace each other (only the newest, like the pager). During the q
 
 **Preview of the quiet hours (Patch 98):** the eye at *Anzeige in der Nachtruhe* shows the standby on the app's round display for 15 seconds and then goes back. On the send page the preview runs there and on the pager at the same time; with the pager offline only on the phone.
 
-**Language:** German, English and Turkish. The first time, the phone's language counts (anything but German and Turkish becomes English); change it under gear → *Language*. Before joining and for guests the choice is right on the page. The same goes for the pager's send page. Messages, names and the answers in the help are not translated, and the pager itself stays German. Turkish letters the pager font lacks are written plainly (ş → s, ğ → g, ı → i); the preview shows it while typing.
+**Language:** German, English and Turkish. The first time, the phone's language counts (anything but German and Turkish becomes English); change it under gear → *Language*. Before joining and for guests the choice is right on the page. The same goes for the pager's send page. Messages, names and the answers in the help are not translated, and the pager itself stays German. The pager only knows basic Latin letters (A–Z and for example ä, ö, ü, ß, ç, é). With others, such as ş, ğ, ı or Cyrillic ones, a hint appears while typing and the message can't be sent like that.
 
 ## Under the hood
 

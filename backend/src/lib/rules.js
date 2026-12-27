@@ -129,6 +129,8 @@ function checkText(raw, { admin = false, maxLength = RULES.maxLength, announce =
   if (length > maxLength) return { error: `Höchstens ${maxLength} Zeichen, das sind ${length}.` };
   const unsupported = CircleLayout.unsupported(text, { admin });
   if (unsupported.length) {
+    const letters = CircleLayout.letterHint(unsupported);
+    if (letters) return { error: letters };
     const emojis = CircleLayout.emojisFor(admin).map((e) => e.char).join(' ');
     return { error: `Diese Zeichen kann der Pager nicht anzeigen: ${unsupported.join(' ')}. An Emojis gehen ${emojis}.` };
   }

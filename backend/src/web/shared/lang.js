@@ -377,6 +377,7 @@
     ['Die Nachricht ist leer.', 'The message is empty.', 'Mesaj boş.'],
     ['Höchstens {0} Zeichen, das sind {1}.', 'At most {0} characters, this has {1}.', 'En fazla {0} karakter, bu {1} karakter.'],
     ['Diese Zeichen kann der Pager nicht anzeigen: {0}. An Emojis gehen {1}.', 'The pager can’t show these characters: {0}. These emojis work: {1}.', 'Pager şu karakterleri gösteremiyor: {0}. Kullanılabilen emojiler: {1}.'],
+    ['Der Pager kennt nur einfache lateinische Buchstaben (A–Z, ä, ö, ü). Nicht möglich: {0}', 'The pager only knows basic Latin letters (A–Z, ä, ö, ü). Not possible: {0}', 'Pager yalnızca temel Latin harflerini tanır (A–Z, ç, ö, ü). Kullanılamaz: {0}'],
     ['Die Nachricht passt so nicht aufs Display. Bitte kürzer fassen oder weniger Zeilen.', 'The message doesn’t fit on the display. Please make it shorter or use fewer lines.', 'Mesaj ekrana sığmıyor. Lütfen kısalt ya da daha az satır kullan.'],
     ['Das Bild hat nicht das richtige Format (240 × 240 Pixel, JPEG, höchstens 30 KB).', 'The picture has the wrong format (240 × 240 pixels, JPEG, at most 30 KB).', 'Resmin biçimi doğru değil (240 × 240 piksel, JPEG, en fazla 30 KB).'],
     ['Bilder senden können nur Pager und App.', 'Only pagers and the app can send pictures.', 'Resimleri yalnızca Pager ve uygulama gönderebilir.'],

@@ -164,7 +164,7 @@ function validate(patch, { maxLength = RULES.maxLength } = {}) {
     const emojis = new Set(CircleLayout.EMOJIS.map((e) => e.char));
     if (CircleLayout.length(tag) > CircleLayout.TAG_MAX) return { error: `Die Kennung hat höchstens ${CircleLayout.TAG_MAX} Zeichen.` };
     if (CircleLayout.unsupported(tag, { admin: true }).length || [...tag].some((ch) => emojis.has(ch))) {
-      return { error: 'Die Kennung darf nur Buchstaben, Ziffern und Satzzeichen enthalten, keine Emojis.' };
+      return { error: CircleLayout.letterHint(CircleLayout.unsupported(tag)) || 'Die Kennung darf nur Buchstaben, Ziffern und Satzzeichen enthalten, keine Emojis.' };
     }
     values.tag = tag;
   }
@@ -200,7 +200,7 @@ function validateCountdown(rawLabel, rawDate, now = new Date()) {
   const emojis = new Set(CircleLayout.EMOJIS.map((e) => e.char));
   if (CircleLayout.length(label) > CircleLayout.COUNTDOWN_LABEL_MAX) return { error: `Die Bezeichnung hat höchstens ${CircleLayout.COUNTDOWN_LABEL_MAX} Zeichen.` };
   if (CircleLayout.unsupported(label, { admin: true }).length || [...label].some((ch) => emojis.has(ch))) {
-    return { error: 'Die Bezeichnung darf nur Buchstaben, Ziffern und Satzzeichen enthalten, keine Emojis.' };
+    return { error: CircleLayout.letterHint(CircleLayout.unsupported(label)) || 'Die Bezeichnung darf nur Buchstaben, Ziffern und Satzzeichen enthalten, keine Emojis.' };
   }
   const days = CircleLayout.daysUntil(date, now);
   const [y, m, d] = date.split('-').map(Number);

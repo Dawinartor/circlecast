@@ -312,7 +312,7 @@ function renderSend() {
   let left = status.remainingToday === 1 ? T('Heute noch 1 Nachricht') : T('Heute noch {0} Nachrichten', status.remainingToday);
   const preview = CircleLayout.render($('preview'), { text: $('text').value, kind: 'own' });
   const unfit = preview.fits ? ''
-    : preview.unsupported ? T('Kann der Pager nicht zeigen: {0}. Emojis gehen nur über das Smiley im Textfeld.', preview.unsupported.join(' '))
+    : preview.unsupported ? CircleLayout.letterHint(preview.unsupported) || T('Kann der Pager nicht zeigen: {0}. Emojis gehen nur über das Smiley im Textfeld.', preview.unsupported.join(' '))
     : T('Passt so nicht aufs Display, bitte kürzer fassen');
   const content = asImage() ? !editor.jpeg() : !n || n > r.maxLength || !preview.fits;
   if (chosen.length) {

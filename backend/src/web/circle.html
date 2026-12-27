@@ -17,9 +17,9 @@
 <link rel="manifest" href="/api/assets/mod.webmanifest">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/i18n.js?v=1"></script>
-<script src="/api/assets/lang.js?v=1"></script>
+<script src="/api/assets/lang.js?v=2"></script>
 <script src="/api/assets/lang-mod.js?v=1"></script>
-<script src="/api/assets/circle-layout.js?v=9"></script>
+<script src="/api/assets/circle-layout.js?v=10"></script>
 <script src="/api/assets/pager-display.js?v=3"></script>
 <script src="/api/assets/orbits.js?v=3"></script>
 <script src="/api/assets/shell.js?v=6"></script>
@@ -1709,7 +1709,7 @@ function updateSend() {
   $('laterAt').disabled = laterOpen();
   const at = $('laterAt').value ? new Date($('laterAt').value) : null;
   const badTime = mode === 'later' && !laterOpen() && (!at || at <= new Date());
-  const error = preview.unsupported ? T('Kann der Pager nicht zeigen: {0}', preview.unsupported.join(' '))
+  const error = preview.unsupported ? CircleLayout.letterHint(preview.unsupported) || T('Kann der Pager nicht zeigen: {0}', preview.unsupported.join(' '))
     : n > max ? T('{0} von {1} Zeichen, bitte kürzen', n, max)
     : n && !preview.fits ? T('Passt so nicht aufs Display, bitte kürzen') : '';
   const waiting = data ? data.queue.length : 0;
