@@ -28,19 +28,21 @@ const PAGE = `<!doctype html>
 <meta name="apple-mobile-web-app-title" content="CircleCast">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
-<script src="/api/assets/circle-layout.js?v=8"></script>
-<script src="/api/assets/send-choice.js?v=6"></script>
-<script src="/api/assets/target-picker.js?v=4"></script>
-<script src="/api/assets/composer.js?v=2"></script>
-<script src="/api/assets/pager-display.js?v=2"></script>
-<script src="/api/assets/tips.js?v=13"></script>
-<script src="/api/assets/tip-sheet.js?v=14"></script>
-<script src="/api/assets/orbits.js?v=2"></script>
-<script src="/api/assets/shell.js?v=5"></script>
-<script src="/api/assets/help.js?v=2"></script>
-<script src="/api/assets/circles.js?v=2"></script>
-<script src="/api/assets/image-crop.js?v=1"></script>
-<script src="/api/assets/image-editor.js?v=2"></script>
+<script src="/api/assets/i18n.js?v=1"></script>
+<script src="/api/assets/lang.js?v=1"></script>
+<script src="/api/assets/circle-layout.js?v=9"></script>
+<script src="/api/assets/send-choice.js?v=7"></script>
+<script src="/api/assets/target-picker.js?v=5"></script>
+<script src="/api/assets/composer.js?v=3"></script>
+<script src="/api/assets/pager-display.js?v=3"></script>
+<script src="/api/assets/tips.js?v=14"></script>
+<script src="/api/assets/tip-sheet.js?v=15"></script>
+<script src="/api/assets/orbits.js?v=3"></script>
+<script src="/api/assets/shell.js?v=6"></script>
+<script src="/api/assets/help.js?v=3"></script>
+<script src="/api/assets/circles.js?v=3"></script>
+<script src="/api/assets/image-crop.js?v=2"></script>
+<script src="/api/assets/image-editor.js?v=3"></script>
 <style>
 /* The CircleCast emojis (Twemoji) in the text, instead of the phone's own (only for these characters) */
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
@@ -228,6 +230,7 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 
     <div class="card hidden" id="circlesCard" data-part="circles"><h2>Deine Circles</h2></div>
     <div class="card hidden" id="joinCard" data-part="join"><h2>Circle beitreten</h2></div>
+    <div class="card" id="languageCard" data-part="language"><h2>Sprache</h2><p class="hint" style="margin:0 0 12px">Die Texte, die andere schreiben, bleiben, wie sie sind. Auch der Pager selbst zeigt seine eigenen Hinweise weiter auf Deutsch.</p></div>
     <div class="card" data-part="info">
       <h2>Geräteinfo</h2>
       <dl>
@@ -249,6 +252,8 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 // "#<device>.<token>", an operator pager's link adds "&k=<key>" (Patch 88/89)
 const [device, token] = decodeURIComponent(location.hash.slice(1).split('&')[0]).split('.');
 const $ = (id) => document.getElementById(id);
+const T = I18n.t;   // the words in the page's language (web/shared/i18n.js)
+I18n.page();
 // The operator key: from the link (it stays there, see above), else from this browser
 const OP_KEY = 'circlecast-operator-key-' + device;
 const linkKey = new URLSearchParams(location.hash.slice(1).split('&').slice(1).join('&')).get('k');
@@ -294,20 +299,20 @@ function feedback(text, ok) {
   f.className = 'msg ' + (ok ? 'ok' : 'bad');
   (tab === 'pager' ? document.querySelector('.orb-list') : document.querySelector('.cmp-bar')).before(f);
 }
-const date = (iso) => new Date(iso).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });
+const date = (iso) => new Date(iso).toLocaleDateString(I18n.locale, { timeZone: 'Europe/Berlin' });
 // which: { id, circleId? } for one message, or the sendId of a send into several circles
 async function withdraw(which) {
   const { res, data } = await api('withdraw', typeof which === 'string' ? { sendId: which } : which);
   if (data.status) applyStatus(data.status);
-  if (!res.ok) feedback(data.error || 'Zurückziehen fehlgeschlagen.', false);
+  if (!res.ok) feedback(data.error || T('Zurückziehen fehlgeschlagen.'), false);
   render();
   drawPagerTab();
 }
 function renderStandby() {
   const st = state.settings;
   $('standbyHours').textContent = st.quietFrom === st.quietUntil
-    ? 'Nachtruhe ist ausgeschaltet'
-    : 'Nachtruhe ' + st.quietFrom + '–' + st.quietUntil + ' Uhr';
+    ? T('Nachtruhe ist ausgeschaltet')
+    : T('Nachtruhe {0}–{1} Uhr', st.quietFrom, st.quietUntil);
   if (!savingStandby) {
     for (const c of document.querySelectorAll('input[name="standbyPart"]')) c.checked = st.standby.parts.includes(c.value);
     for (const r of document.querySelectorAll('input[name="standbyClock"]')) r.checked = r.value === st.standby.clock;
@@ -321,7 +326,7 @@ function renderStandby() {
   // Countdown of the circle (set by the moderator, Patch 74): only choosable while one runs
   const cd = state.countdown;
   $('cdPart').disabled = !cd && !$('cdPart').checked;
-  $('cdInfo').textContent = cd ? cd.label + ' · ' + CircleLayout.countdownText(cd.days) : '';
+  $('cdInfo').textContent = cd ? cd.label + ' · ' + CircleLayout.countdownText(cd.days, T) : '';
   $('cdInfo').classList.toggle('hidden', !cd);
   showFormatRows();
   renderPeek();
@@ -349,7 +354,7 @@ function renderPeek() {
   const offline = state && state.device.connected === false;   // then only here on the phone
   b.setAttribute('aria-pressed', String(running));
   b.disabled = running;
-  b.title = running ? 'Vorschau läuft am Pager' : offline ? 'Vorschau nur hier, der Pager ist offline (15 s)' : 'Vorschau hier und am Pager (15 s)';
+  b.title = running ? T('Vorschau läuft am Pager') : offline ? T('Vorschau nur hier, der Pager ist offline (15 s)') : T('Vorschau hier und am Pager (15 s)');
   $('peekLeft').textContent = running ? String(left) : '';
   $('peekLeft').classList.toggle('hidden', !running);
   $('peekIcon').classList.toggle('hidden', running);
@@ -372,60 +377,60 @@ function renderSettings() {
   const d = state.device;
   // Like the admin page: only a dot, no "since" time
   const dot = el('span', 'dot' + (d.connected ? '' : ' off'));
-  $('infoState').replaceChildren(...(d.connected === null ? ['unbekannt'] : [dot, d.connected ? 'online' : 'offline']));
-  $('infoWifi').textContent = d.wifi || 'noch unbekannt';
-  $('infoFirmware').textContent = d.firmware || 'noch unbekannt';
-  $('infoPaired').textContent = d.pairedAt ? date(d.pairedAt) : 'unbekannt';
+  $('infoState').replaceChildren(...(d.connected === null ? [T('unbekannt')] : [dot, d.connected ? T('online') : T('offline')]));
+  $('infoWifi').textContent = d.wifi || T('noch unbekannt');
+  $('infoFirmware').textContent = d.firmware || T('noch unbekannt');
+  $('infoPaired').textContent = d.pairedAt ? date(d.pairedAt) : T('unbekannt');
   $('infoId').textContent = d.deviceId;
-  $('infoCircle').textContent = d.circle || 'unbekannt';
+  $('infoCircle').textContent = d.circle || T('unbekannt');
   $('opCard').classList.toggle('hidden', !opKey);
   if (tab === 'settings') renderPush();
   tipSheet.any(state.tips).then((any) => $('tipsAgain').classList.toggle('hidden', !any)).then(shell.refresh);
 }
 $('opForget').addEventListener('click', () => {
-  if (!confirm('Betreiber-Schlüssel aus diesem Browser entfernen? Für alle Circles brauchst du dann wieder den Link von der Betreiber-Seite.')) return;
+  if (!confirm(T('Betreiber-Schlüssel aus diesem Browser entfernen? Für alle Circles brauchst du dann wieder den Link von der Betreiber-Seite.'))) return;
   forgetKey();
   render();
 });
 
 const guest = () => state && state.device.type === 'guest';
-const untilText = (iso) => new Date(iso).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const untilText = (iso) => new Date(iso).toLocaleString(I18n.locale, { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 function render() {
   if (!state) return;
   picker.render(targets());
   const chosen = picker.chosen;
   const r = chosen.length ? { ...state.rules, maxLength: SendChoice.maxLength(chosen, targets()) } : state.rules;
   $('who').textContent = guest()
-    ? 'Nachricht als Gast' + (state.device.expiresAt ? ' · Link gilt bis ' + untilText(state.device.expiresAt) + ' Uhr' : '')
+    ? T('Nachricht als Gast{0}', state.device.expiresAt ? T(' · Link gilt bis {0} Uhr', untilText(state.device.expiresAt)) : '')
     : (state.device.circle || '');
   $('textPart').classList.toggle('hidden', asImage());
   $('previewBox').classList.toggle('hidden', asImage());
   $('imagePart').classList.toggle('hidden', !asImage());
   $('app').classList.remove('hidden');
-  let left = state.remainingToday === 1 ? 'Heute noch 1 Nachricht' : 'Heute noch ' + state.remainingToday + ' Nachrichten';
+  let left = state.remainingToday === 1 ? T('Heute noch 1 Nachricht') : T('Heute noch {0} Nachrichten', state.remainingToday);
   const n = chars($('text').value);
   const preview = CircleLayout.render($('preview'), { text: $('text').value });
   const unfit = preview.fits ? ''
-    : preview.unsupported ? 'Kann der Pager nicht zeigen: ' + preview.unsupported.join(' ') + '. Emojis gehen nur über das Smiley im Textfeld.'
-    : 'Passt so nicht aufs Display, bitte kürzer fassen';
+    : preview.unsupported ? T('Kann der Pager nicht zeigen: {0}. Emojis gehen nur über das Smiley im Textfeld.', preview.unsupported.join(' '))
+    : T('Passt so nicht aufs Display, bitte kürzer fassen');
   let block = '';
   if (chosen.length) {
     // Into several circles: each chosen circle's own limits (Patch 89)
     block = SendChoice.blocked(chosen, targets(), { image: asImage() });
-    left = chosen.length > 1 ? 'An ' + chosen.length + ' Circles' : SendChoice.left(targets().find((t) => t.id === chosen[0]));
+    left = chosen.length > 1 ? T('An {0} Circles', chosen.length) : SendChoice.left(targets().find((t) => t.id === chosen[0]));
     $('send').textContent = SendChoice.buttonText(chosen, targets());
     $('send').disabled = (asImage() ? !editor.jpeg() : !n || n > r.maxLength || !preview.fits) || !!block;
   } else {
     const waitingFull = state.waitingCount >= r.maxWaiting;
     // Pictures only in another circle: that one has to be chosen first
     const notHere = asImage() && !state.images;
-    $('send').textContent = waitingFull ? 'Gesendet' : asImage() ? 'Bild senden' : 'Senden';
+    $('send').textContent = waitingFull ? T('Gesendet') : asImage() ? T('Bild senden') : T('Senden');
     $('send').disabled = (asImage() ? !editor.jpeg() : !n || n > r.maxLength || !preview.fits) || notHere || waitingFull || state.remainingToday <= 0;
-    block = notHere ? 'In deinem Circle sind Bilder aus, bitte einen anderen wählen' : waitingFull ? 'Deine letzte Nachricht wartet noch' : state.remainingToday <= 0 ? 'Für heute hast du alles gesendet' : '';
+    block = notHere ? T('In deinem Circle sind Bilder aus, bitte einen anderen wählen') : waitingFull ? T('Deine letzte Nachricht wartet noch') : state.remainingToday <= 0 ? T('Für heute hast du alles gesendet') : '';
   }
   composer.update({
     targets: targets(), images: imagesOn(), image: asImage(), busy: editor.busy, error: editor.error, n, max: r.maxLength,
-    unfit, block: justSent ? '' : block, left: justSent ? 'Gesendet, steht in der Warteschlange' : left,
+    unfit, block: justSent ? '' : block, left: justSent ? T('Gesendet, steht in der Warteschlange') : left,
   });
   shell.dot(!!state.helpNews);
   if (!guest()) { renderSettings(); renderCircles(); shell.refresh(); }
@@ -434,8 +439,8 @@ function render() {
 async function api(path, extra) {
   const headers = { 'Content-Type': 'application/json', ...(opKey ? { 'x-operator-key': opKey } : {}) };
   const res = await fetch('/api/' + path, { method: 'POST', headers, body: JSON.stringify({ device, token, ...extra }) });
-  const data = await res.json().catch(() => ({}));
-  if (data.operatorKeyRejected) forgetKey('Der Betreiber-Schlüssel gilt nicht mehr.');
+  const data = I18n.answer(await res.json().catch(() => ({})));
+  if (data.operatorKeyRejected) forgetKey(T('Der Betreiber-Schlüssel gilt nicht mehr.'));
   return { res, data };
 }
 
@@ -450,19 +455,23 @@ function applyStatus(s) {
   state.copies = s.copies;
 }
 async function load({ tips = false } = {}) {
-  if (!device || !token) { $('who').textContent = 'Kein Sende-Link. Bitte den QR-Code am Pager scannen.'; return; }
+  if (!device || !token) { $('who').textContent = T('Kein Sende-Link. Bitte den QR-Code am Pager scannen.'); return; }
   const first = !state;
   let answer;
   try { answer = await api('status', first ? { details: true } : undefined); } catch {
     shell.offline(true);
-    if (first) $('who').textContent = 'Keine Verbindung.';
+    if (first) $('who').textContent = T('Keine Verbindung.');
     return;
   }
   shell.offline(false);
   const { res, data } = answer;
-  if (!res.ok) { if (first) $('who').textContent = data.error || 'Fehler beim Laden.'; return; }
+  if (!res.ok) { if (first) $('who').textContent = data.error || T('Fehler beim Laden.'); return; }
   applyStatus(data);
-  if (first) { shell.alone(guest()); selectTab(!guest() && STANDALONE ? 'pager' : tab); }
+  if (first) {
+    shell.alone(guest());
+    if (guest()) document.querySelector('main>header').after(I18n.choice({ small: true }));   // no gear there
+    selectTab(guest() ? tab : I18n.chosen ? 'settings' : STANDALONE ? 'pager' : tab);
+  }
   render();
   if (!guest()) loadLatest();
   if (first || tips) offerTips();
@@ -472,7 +481,7 @@ async function load({ tips = false } = {}) {
 let tab = 'send';
 let circleParts = {};   // which of the cards "Deine Circles" and "Circle beitreten" there are
 let part = 'more';   // the list "Mehr" or one card of the settings
-const STANDBY_NAMES = { logo: 'Logo', clock: 'Uhrzeit', date: 'Datum', countdown: 'Countdown' };
+const STANDBY_NAMES = { logo: T('Logo'), clock: T('Uhrzeit'), date: T('Datum'), countdown: T('Countdown') };
 const shell = Shell.create({
   settings: $('panel-settings'),
   onGo(place) {
@@ -485,27 +494,28 @@ const shell = Shell.create({
     const parts = (st.standby && st.standby.parts) || [];
     const action = $('pushToggle').dataset.action;
     return [
-      { title: 'Handy', rows: [
-        action ? { part: 'push', label: 'Mitteilungen', toggle: { on: action === 'off', set: togglePush } }
-          : { part: 'push', label: 'Mitteilungen', value: 'nicht möglich' },
+      { title: T('Handy'), rows: [
+        action ? { part: 'push', label: T('Mitteilungen'), toggle: { on: action === 'off', set: togglePush } }
+          : { part: 'push', label: T('Mitteilungen'), value: T('nicht möglich') },
       ] },
-      { title: 'Dein Pager', rows: [
-        { part: 'bright', label: 'Helligkeit', value: st.brightness ? st.brightness + ' %' : '' },
-        { part: 'rotation', label: 'Display drehen', value: (st.rotation || 0) + '°' },
-        { part: 'standby', label: 'Nachtruhe', value: parts.length > 2 ? parts.length + ' Anzeigen' : parts.map((p) => STANDBY_NAMES[p]).join(', ') || 'dunkel' },
-        state && (state.channels || []).length ? { part: 'channels', label: 'Kanäle' } : null,
-        opKey ? { part: 'operator', label: 'Betreiber-Pager' } : null,
+      { title: T('Dein Pager'), rows: [
+        { part: 'bright', label: T('Helligkeit'), value: st.brightness ? st.brightness + ' %' : '' },
+        { part: 'rotation', label: T('Display drehen'), value: (st.rotation || 0) + '°' },
+        { part: 'standby', label: T('Nachtruhe'), value: parts.length > 2 ? T('{0} Anzeigen', parts.length) : parts.map((p) => STANDBY_NAMES[p]).join(', ') || T('dunkel') },
+        state && (state.channels || []).length ? { part: 'channels', label: T('Kanäle') } : null,
+        opKey ? { part: 'operator', label: T('Betreiber-Pager') } : null,
       ] },
-      { title: 'Circles', rows: [
-        circleParts.list ? { part: 'circles', label: 'Deine Circles', value: String(state.circles.length) } : null,
-        circleParts.join ? { part: 'join', label: 'Circle beitreten' } : null,
+      { title: T('Circles'), rows: [
+        circleParts.list ? { part: 'circles', label: T('Deine Circles'), value: String(state.circles.length) } : null,
+        circleParts.join ? { part: 'join', label: T('Circle beitreten') } : null,
       ] },
-      { title: 'Hilfe', rows: [
-        state && state.addons && state.addons.help ? { part: 'faq', label: 'Fragen und Antworten' } : null,
-      state && state.addons && state.addons.help ? { part: 'requests', label: 'Deine Anfragen', note: state.helpNews ? 'Neue Antwort' : '' } : null,
-      $('tipsAgain').classList.contains('hidden') ? null : { label: 'Tipps nochmal ansehen', onClick: () => $('tipsAgain').click() }] },
-      { title: 'Gerät', rows: [
-        { part: 'info', label: 'Geräteinfo', value: state && state.device.connected === true ? 'online' : state && state.device.connected === false ? 'offline' : '' },
+      { title: T('Hilfe'), rows: [
+        state && state.addons && state.addons.help ? { part: 'faq', label: T('Fragen und Antworten') } : null,
+      state && state.addons && state.addons.help ? { part: 'requests', label: T('Deine Anfragen'), note: state.helpNews ? T('Neue Antwort') : '' } : null,
+      $('tipsAgain').classList.contains('hidden') ? null : { label: T('Tipps nochmal ansehen'), onClick: () => $('tipsAgain').click() }] },
+      { title: T('Gerät'), rows: [
+        { part: 'language', label: T('Sprache'), value: I18n.name },
+        { part: 'info', label: T('Geräteinfo'), value: state && state.device.connected === true ? T('online') : state && state.device.connected === false ? T('offline') : '' },
       ] },
     ];
   },
@@ -531,14 +541,14 @@ $('bright').addEventListener('input', () => {
 });
 $('bright').addEventListener('change', async () => {   // on release, not on every step
   const percent = Number($('bright').value);
-  $('brightMsg').textContent = 'Wird gespeichert …';
+  $('brightMsg').textContent = T('Wird gespeichert …');
   const { res, data } = await api('brightness', { percent });
   dragging = false;
   if (res.ok) {
     if (state) state.settings.brightness = data.brightness;
-    $('brightMsg').textContent = 'Gespeichert';
+    $('brightMsg').textContent = T('Gespeichert');
   } else {
-    $('brightMsg').textContent = data.error || 'Speichern fehlgeschlagen.';
+    $('brightMsg').textContent = data.error || T('Speichern fehlgeschlagen.');
   }
 });
 
@@ -548,14 +558,14 @@ for (const r of document.querySelectorAll('input[name="rotation"]')) {
   r.addEventListener('change', async () => {
     const degrees = Number(r.value);
     savingRotation = true;
-    $('rotMsg').textContent = 'Wird gespeichert …';
+    $('rotMsg').textContent = T('Wird gespeichert …');
     const { res, data } = await api('rotation', { degrees });
     savingRotation = false;
     if (res.ok) {
       if (state) state.settings.rotation = data.rotation;
-      $('rotMsg').textContent = 'Gespeichert';
+      $('rotMsg').textContent = T('Gespeichert');
     } else {
-      $('rotMsg').textContent = data.error || 'Speichern fehlgeschlagen.';
+      $('rotMsg').textContent = data.error || T('Speichern fehlgeschlagen.');
       render();   // back to the stored choice
     }
   });
@@ -573,14 +583,14 @@ async function saveStandby() {
   const brightness = Number($('standbyBright').value);
   showFormatRows();
   savingStandby = true;
-  $('standbyMsg').textContent = 'Wird gespeichert …';
+  $('standbyMsg').textContent = T('Wird gespeichert …');
   const { res, data } = await api('standby', { parts, clock, date, brightness });
   savingStandby = false;
   if (res.ok) {
     if (state) state.settings.standby = data.standby;
-    $('standbyMsg').textContent = 'Gespeichert';
+    $('standbyMsg').textContent = T('Gespeichert');
   } else {
-    $('standbyMsg').textContent = data.error || 'Speichern fehlgeschlagen.';
+    $('standbyMsg').textContent = data.error || T('Speichern fehlgeschlagen.');
   }
 }
 // Logo, Uhrzeit and Datum switch on and off one by one; the formats are one choice each
@@ -594,10 +604,10 @@ $('standbyPeek').addEventListener('click', async () => {
   let res = { ok: true };
   let data = { seconds: 15 };
   if (state.device.connected !== false) {
-    try { ({ res, data } = await api('standby/preview')); } catch { res = { ok: false }; data = { error: 'Keine Verbindung.' }; }
+    try { ({ res, data } = await api('standby/preview')); } catch { res = { ok: false }; data = { error: T('Keine Verbindung.') }; }
   }
   if (!res.ok && res.status !== 409) {   // 409: offline by now, the phone shows it anyway
-    $('standbyMsg').textContent = data.error || 'Vorschau fehlgeschlagen.';
+    $('standbyMsg').textContent = data.error || T('Vorschau fehlgeschlagen.');
     renderPeek();
     return;
   }
@@ -645,15 +655,15 @@ function renderChannels() {
     name.textContent = c.name;
     const type = document.createElement('span');
     type.className = 'chan-type';
-    type.textContent = c.type === 'rss' ? 'Feed' : 'Text';
+    type.textContent = c.type === 'rss' ? T('Feed') : T('Text');
     head.append(name, type);
     const choice = document.createElement('div');
     choice.className = 'choice';
     choice.setAttribute('role', 'group');
     choice.setAttribute('aria-label', c.name);
     // Not subscribed: "Abonnieren"; subscribed: green "Abonniert". Important: amber.
-    const box1 = toggle('Abonniert', 'Abonnieren', c.subscribed);
-    const box2 = toggle('Wichtig', 'Wichtig', c.important, 'imp');
+    const box1 = toggle(T('Abonniert'), T('Abonnieren'), c.subscribed);
+    const box2 = toggle(T('Wichtig'), T('Wichtig'), c.important, 'imp');
     box2.input.disabled = !c.subscribed;
     const save = () => saveChannel(c, box1.input.checked, box1.input.checked && box2.input.checked);
     box1.input.addEventListener('change', () => { box2.input.disabled = !box1.input.checked; if (!box1.input.checked) box2.input.checked = false; save(); });
@@ -682,7 +692,7 @@ async function saveChannel(c, subscribed, important) {
   const { res, data } = await api('settings', { channels: { [c.id]: { subscribed, important } } });
   savingChannel = false;
   if (res.ok && state) state.channels = data.channels;
-  if (!res.ok) $('chanMsg').textContent = data.error || 'Speichern fehlgeschlagen.';
+  if (!res.ok) $('chanMsg').textContent = data.error || T('Speichern fehlgeschlagen.');
   renderChannels();
 }
 
@@ -737,7 +747,7 @@ if (canPush) navigator.serviceWorker.addEventListener('message', (ev) => {
 const rememberLink = () => caches.open('circlecast-pager').then((c) => c.put('/api/assets/pager-link', new Response(location.href))).catch(() => {});
 async function pushCall(method, body) {
   const res = await fetch('/api/device/push', { method, cache: 'no-store', headers: { Authorization: AUTH, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  return { res, data: await res.json().catch(() => ({})) };
+  return { res, data: I18n.answer(await res.json().catch(() => ({}))) };
 }
 function urlKey(base64) {
   const pad = '='.repeat((4 - (base64.length % 4)) % 4);
@@ -753,18 +763,18 @@ async function renderPush() {
   $('pushCard').classList.toggle('hidden', !state || guest());
   if (!state || guest() || pushBusy) return;
   const b = $('pushToggle');
-  let text = 'Dieses Handy kann keine Mitteilungen bekommen. Neue Nachrichten siehst du im Tab „Pager“.';
+  let text = T('Dieses Handy kann keine Mitteilungen bekommen. Neue Nachrichten siehst du im Tab „Pager“.');
   let action = null;
   if (canPush) {
     const sub = await currentSub();
-    if (sub) { text = 'An: Dein Handy meldet sich, wenn dein Pager eine neue Nachricht zeigt.'; action = 'off'; rememberLink(); }
-    else if (Notification.permission === 'denied') text = 'Blockiert. In den Einstellungen des Handys für diese Seite erlauben.';
-    else { text = 'Aus. Dein Pager zeigt neue Nachrichten ja schon an, das Handy kann sich zusätzlich melden.'; action = 'on'; }
+    if (sub) { text = T('An: Dein Handy meldet sich, wenn dein Pager eine neue Nachricht zeigt.'); action = 'off'; rememberLink(); }
+    else if (Notification.permission === 'denied') text = T('Blockiert. In den Einstellungen des Handys für diese Seite erlauben.');
+    else { text = T('Aus. Dein Pager zeigt neue Nachrichten ja schon an, das Handy kann sich zusätzlich melden.'); action = 'on'; }
   } else if (isIOS && !STANDALONE) {
-    text = 'Auf dem iPhone nur, wenn diese Seite vom Home-Bildschirm geöffnet wird (Teilen → „Zum Home-Bildschirm“).';
+    text = T('Auf dem iPhone nur, wenn diese Seite vom Home-Bildschirm geöffnet wird (Teilen → „Zum Home-Bildschirm“).');
   }
   $('pushState').textContent = text;
-  b.textContent = action === 'off' ? 'Mitteilungen ausschalten' : 'Mitteilungen einschalten';
+  b.textContent = action === 'off' ? T('Mitteilungen ausschalten') : T('Mitteilungen einschalten');
   b.classList.toggle('hidden', !action);
   b.dataset.action = action || '';
   shell.refresh();
@@ -776,14 +786,14 @@ async function togglePush() {
   b.disabled = true; pushBusy = true;
   try {
     if (on) {
-      if ((await Notification.requestPermission()) !== 'granted') throw new Error('Mitteilungen sind blockiert. Du kannst sie in den Einstellungen des Handys erlauben.');
+      if ((await Notification.requestPermission()) !== 'granted') throw new Error(T('Mitteilungen sind blockiert. Du kannst sie in den Einstellungen des Handys erlauben.'));
       const { data } = await pushCall('GET');
-      if (!data.publicKey) throw new Error('Mitteilungen sind am Server noch nicht eingerichtet.');
+      if (!data.publicKey) throw new Error(T('Mitteilungen sind am Server noch nicht eingerichtet.'));
       const reg = await pushReg;
-      if (!reg) throw new Error('Mitteilungen konnten nicht eingerichtet werden.');
+      if (!reg) throw new Error(T('Mitteilungen konnten nicht eingerichtet werden.'));
       const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlKey(data.publicKey) });
       const { res, data: saved } = await pushCall('POST', { subscription: sub.toJSON() });
-      if (!res.ok) throw new Error(saved.error || 'Mitteilungen konnten nicht eingerichtet werden.');
+      if (!res.ok) throw new Error(saved.error || T('Mitteilungen konnten nicht eingerichtet werden.'));
       await rememberLink();
     } else {
       await pushCall('DELETE');
@@ -796,7 +806,7 @@ async function togglePush() {
     pushBusy = false;
     await renderPush();
     selectTab('settings', 'push');   // the reason is on the card
-    setTimeout(() => { $('pushState').textContent = err.message || 'Das hat nicht geklappt.'; }, 50);
+    setTimeout(() => { $('pushState').textContent = err.message || T('Das hat nicht geklappt.'); }, 50);
   } finally {
     b.disabled = false;
   }
@@ -832,7 +842,7 @@ $('send').addEventListener('click', async () => {
     // It flies onto its orbit; a guest has no pager to look at
     if (guest()) justSent = true;
     else { orbits.expect(); selectTab('pager'); }
-  } else if (!data.operatorKeyRejected) feedback(data.error || 'Senden fehlgeschlagen.', false);
+  } else if (!data.operatorKeyRejected) feedback(data.error || T('Senden fehlgeschlagen.'), false);
   render();
 });
 
@@ -887,6 +897,7 @@ const tipSheet = TipSheet.create({
     helpDesk() { selectTab('settings', 'faq'); return $('faqCard'); },
     ideas() { selectTab('settings', 'requests'); help.choose('idea'); return $('askCard'); },
     joinCircle() { selectTab('settings', 'join'); return $('joinCard'); },
+    language() { selectTab('settings', 'language'); return $('languageCard'); },
     newLook() { selectTab('pager'); return [...document.querySelectorAll('.cc-gear, .cc-bar button')]; },
     pagerView() { selectTab('pager'); return $('pagerView'); },
     pagerPush() { selectTab('settings', 'push'); return $('pushCard'); },
@@ -907,6 +918,7 @@ function offerTips() {
 }
 $('tipsAgain').addEventListener('click', () => tipSheet.replay(state && state.tips));
 
+$('languageCard').append(I18n.choice());
 load();
 // Opening another send link while this page is open only changes the part after "#" (e.g. the
 // operator link with "&k=" on iOS): load the page again, so it reads the new link

@@ -8,6 +8,9 @@ const STORE = 'circlecast-app';          // { deviceId, token, circle }
 const STANDBY = 'circlecast-app-standby';
 const TZ = 'Europe/Berlin';
 const $ = (id) => document.getElementById(id);
+const T = I18n.t;        // the words in the page's language (web/shared/i18n.js)
+I18n.page();
+I18n.display = true;     // the round display is the app's own, so its words are translated too
 
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -38,23 +41,24 @@ const shell = Shell.create({
     else { part = place; show('settings'); }
   },
   groups: () => [
-    { title: 'Handy', rows: [
-      pushState === 'none' ? { part: 'push', label: 'Mitteilungen', value: 'nicht möglich' }
-        : { part: 'push', label: 'Mitteilungen', toggle: { on: pushState === 'on', set: setPush } },
-      { part: 'standby', label: 'Anzeige in der Nachtruhe' },
-      status && (status.channels || []).length ? { part: 'channels', label: 'Kanäle' } : null,
+    { title: T('Handy'), rows: [
+      pushState === 'none' ? { part: 'push', label: T('Mitteilungen'), value: T('nicht möglich') }
+        : { part: 'push', label: T('Mitteilungen'), toggle: { on: pushState === 'on', set: setPush } },
+      { part: 'standby', label: T('Anzeige in der Nachtruhe') },
+      status && (status.channels || []).length ? { part: 'channels', label: T('Kanäle') } : null,
     ] },
-    { title: 'Circles', rows: [
-      circleParts.list ? { part: 'circles', label: 'Deine Circles', value: String(status.circles.length) } : null,
-      circleParts.join ? { part: 'join', label: 'Circle beitreten' } : null,
+    { title: T('Circles'), rows: [
+      circleParts.list ? { part: 'circles', label: T('Deine Circles'), value: String(status.circles.length) } : null,
+      circleParts.join ? { part: 'join', label: T('Circle beitreten') } : null,
     ] },
-    { title: 'Hilfe', rows: [
-      status && status.addons && status.addons.help ? { part: 'faq', label: 'Fragen und Antworten' } : null,
-      status && status.addons && status.addons.help ? { part: 'requests', label: 'Deine Anfragen', note: status.helpNews ? 'Neue Antwort' : '' } : null,
-      $('tipsAgain').classList.contains('hidden') ? null : { label: 'Tipps nochmal ansehen', onClick: () => $('tipsAgain').click() }] },
-    { title: 'Gerät', rows: [
-      { part: 'info', label: 'Geräteinfo' },
-      { label: 'Circle verlassen', danger: true, onClick: () => $('leave').click() },
+    { title: T('Hilfe'), rows: [
+      status && status.addons && status.addons.help ? { part: 'faq', label: T('Fragen und Antworten') } : null,
+      status && status.addons && status.addons.help ? { part: 'requests', label: T('Deine Anfragen'), note: status.helpNews ? T('Neue Antwort') : '' } : null,
+      $('tipsAgain').classList.contains('hidden') ? null : { label: T('Tipps nochmal ansehen'), onClick: () => $('tipsAgain').click() }] },
+    { title: T('Gerät'), rows: [
+      { part: 'language', label: T('Sprache'), value: I18n.name },
+      { part: 'info', label: T('Geräteinfo') },
+      { label: T('Circle verlassen'), danger: true, onClick: () => $('leave').click() },
     ] },
   ],
 });
@@ -64,6 +68,7 @@ function show(name) {
   if (name !== 'home') previewing = false;
   for (const s of document.querySelectorAll('section[data-view]')) s.classList.toggle('hidden', s.dataset.view !== name);
   $('who').textContent = me && me.circle ? me.circle : '';
+  $('languageJoin').classList.toggle('hidden', !['install', 'join', 'notify', 'gone'].includes(name));   // no gear there
   if (name === 'home') drawPager();
   // The keyboard only comes with a tap on the field: camera and circles are in reach
   if (name === 'send') renderSend();
@@ -97,7 +102,7 @@ async function call(path, { method = 'POST', body, headers = {} } = {}) {
     body: body ? JSON.stringify(body) : undefined,
   });
   if (res.status === 401) { gone(); throw new Error('gone'); }
-  const data = res.status === 304 ? null : await res.json().catch(() => ({}));
+  const data = res.status === 304 ? null : I18n.answer(await res.json().catch(() => ({})));
   return { res, data };
 }
 
@@ -183,16 +188,21 @@ async function withdraw(which) {
   try {
     const { res, data } = await call('withdraw', { body: typeof which === 'string' ? { sendId: which } : which });
     if (data && data.status) status = { ...status, ...data.status, targets: data.status.targets, copies: data.status.copies, device: { ...(status.device || {}), ...(data.status.device || {}) } };
-    toast(res.ok ? 'Zurückgezogen' : (data && data.error) || 'Zurückziehen fehlgeschlagen');
+    toast(res.ok ? T('Zurückgezogen') : (data && data.error) || T('Zurückziehen fehlgeschlagen'));
   } catch (err) {
-    if (err.message !== 'gone') toast('Keine Verbindung');
+    if (err.message !== 'gone') toast(T('Keine Verbindung'));
   }
   drawPager();
 }
 
 // ---------- Joining ----------
+let back = I18n.chosen;   // another language was chosen: back to the list it was chosen from
 function start() {
-  if (me) { show('home'); refresh({ details: true, tips: true }); return; }
+  if (me) {
+    if (back) { back = false; part = 'more'; show('settings'); } else show('home');
+    refresh({ details: true, tips: true });
+    return;
+  }
   show(isIOS && !standalone ? 'install' : 'join');
 }
 
@@ -203,15 +213,15 @@ $('join').addEventListener('click', async () => {
   $('joinMsg').classList.add('hidden');
   try {
     const res = await fetch('/api/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: pinDigits(), type: 'app' }) });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) { message('joinMsg', data.error || 'Beitreten fehlgeschlagen.', false); return; }
+    const data = I18n.answer(await res.json().catch(() => ({})));
+    if (!res.ok) { message('joinMsg', data.error || T('Beitreten fehlgeschlagen.'), false); return; }
     me = { deviceId: data.deviceId, token: data.token, circle: data.circle && data.circle.name };
     write(STORE, me);
     $('pin').value = '';
     if (canPush && Notification.permission !== 'granted') show('notify');
     else { await subscribe(); start(); }
   } catch {
-    message('joinMsg', 'Keine Verbindung. Bitte gleich nochmal versuchen.', false);
+    message('joinMsg', T('Keine Verbindung. Bitte gleich nochmal versuchen.'), false);
   } finally {
     $('join').disabled = pinDigits().length !== 6;
   }
@@ -241,8 +251,8 @@ async function subscribe() {
 }
 async function allow(msgId) {
   const permission = await Notification.requestPermission();   // must come from the tap (iPhone)
-  if (permission !== 'granted') { message(msgId, 'Mitteilungen sind blockiert. Du kannst sie später in den Einstellungen des Handys erlauben.', false); return false; }
-  if (!(await subscribe())) { message(msgId, 'Mitteilungen konnten nicht eingerichtet werden. Die App zeigt neue Nachrichten trotzdem beim Öffnen.', false); return false; }
+  if (permission !== 'granted') { message(msgId, T('Mitteilungen sind blockiert. Du kannst sie später in den Einstellungen des Handys erlauben.'), false); return false; }
+  if (!(await subscribe())) { message(msgId, T('Mitteilungen konnten nicht eingerichtet werden. Die App zeigt neue Nachrichten trotzdem beim Öffnen.'), false); return false; }
   return true;
 }
 $('allow').addEventListener('click', async () => { if (await allow('notifyMsg')) start(); });
@@ -264,7 +274,7 @@ async function setPush(on) {
     } catch (err) {
       if (err.message === 'gone') return;
       ok = false;
-      message('pushMsg', 'Ausschalten hat nicht geklappt. Bitte gleich nochmal versuchen.', false);
+      message('pushMsg', T('Ausschalten hat nicht geklappt. Bitte gleich nochmal versuchen.'), false);
     }
   }
   await renderSettings();
@@ -299,16 +309,16 @@ function renderSend() {
   $('imagePart').classList.toggle('hidden', !asImage());
   const r = chosen.length ? { ...status.rules, maxLength: SendChoice.maxLength(chosen, targets()) } : status.rules;
   const n = chars($('text').value);
-  let left = status.remainingToday === 1 ? 'Heute noch 1 Nachricht' : 'Heute noch ' + status.remainingToday + ' Nachrichten';
+  let left = status.remainingToday === 1 ? T('Heute noch 1 Nachricht') : T('Heute noch {0} Nachrichten', status.remainingToday);
   const preview = CircleLayout.render($('preview'), { text: $('text').value, kind: 'own' });
   const unfit = preview.fits ? ''
-    : preview.unsupported ? 'Kann der Pager nicht zeigen: ' + preview.unsupported.join(' ') + '. Emojis gehen nur über das Smiley im Textfeld.'
-    : 'Passt so nicht aufs Display, bitte kürzer fassen';
+    : preview.unsupported ? T('Kann der Pager nicht zeigen: {0}. Emojis gehen nur über das Smiley im Textfeld.', preview.unsupported.join(' '))
+    : T('Passt so nicht aufs Display, bitte kürzer fassen');
   const content = asImage() ? !editor.jpeg() : !n || n > r.maxLength || !preview.fits;
   if (chosen.length) {
     // Into several circles: each chosen circle's own limits (send-choice.js)
     const block = SendChoice.blocked(chosen, targets(), { image: asImage() });
-    if (!block) left = chosen.length > 1 ? 'An ' + chosen.length + ' Circles' : SendChoice.left(targets().find((t) => t.id === chosen[0]));
+    if (!block) left = chosen.length > 1 ? T('An {0} Circles', chosen.length) : SendChoice.left(targets().find((t) => t.id === chosen[0]));
     $('send').textContent = SendChoice.buttonText(chosen, targets());
     $('send').disabled = content || !!block;
     compose(block);
@@ -318,8 +328,8 @@ function renderSend() {
   // Pictures only in another circle: that one has to be chosen first
   const notHere = asImage() && !status.images;
   $('send').disabled = content || notHere || waitingFull || status.remainingToday <= 0;
-  $('send').textContent = waitingFull ? 'Deine Nachricht wartet noch' : asImage() ? 'Bild senden' : 'Senden';
-  compose(notHere ? 'In deinem Circle sind Bilder aus, bitte einen anderen wählen' : waitingFull ? 'Deine letzte Nachricht wartet noch' : status.remainingToday <= 0 ? 'Für heute hast du alles gesendet' : '');
+  $('send').textContent = waitingFull ? T('Deine Nachricht wartet noch') : asImage() ? T('Bild senden') : T('Senden');
+  compose(notHere ? T('In deinem Circle sind Bilder aus, bitte einen anderen wählen') : waitingFull ? T('Deine letzte Nachricht wartet noch') : status.remainingToday <= 0 ? T('Für heute hast du alles gesendet') : '');
 
   function compose(block) {
     composer.update({
@@ -352,16 +362,16 @@ $('send').addEventListener('click', async () => {
       orbits.expect();   // the way onto the orbit says it all
       show('home');
     } else {
-      message('sendMsg', (data && data.error) || 'Senden fehlgeschlagen.', false);
+      message('sendMsg', (data && data.error) || T('Senden fehlgeschlagen.'), false);
       renderSend();
     }
   } catch (err) {
-    if (err.message !== 'gone') { message('sendMsg', 'Keine Verbindung. Bitte gleich nochmal versuchen.', false); renderSend(); }
+    if (err.message !== 'gone') { message('sendMsg', T('Keine Verbindung. Bitte gleich nochmal versuchen.'), false); renderSend(); }
   }
 });
 
 // ---------- Settings ----------
-const day = (iso) => new Date(iso).toLocaleDateString('de-DE', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric' });
+const day = (iso) => new Date(iso).toLocaleDateString(I18n.locale, { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric' });
 
 // Card "Geräteinfo": home circle with "Im Circle seit", the circles it reads along in with
 // their date (Patch 80), device ID
@@ -369,14 +379,14 @@ function renderInfo() {
   const d = (status && status.device) || {};
   $('infoCircle').textContent = d.circle || (me && me.circle) || '';
   const joined = d.joinedAt || d.pairedAt;
-  $('infoPaired').textContent = joined ? day(joined) : 'unbekannt';
+  $('infoPaired').textContent = joined ? day(joined) : T('unbekannt');
   const listens = d.listens || [];
   $('infoListenRow').hidden = !listens.length;
   const list = $('infoListen');
   list.textContent = '';
   for (const c of listens) {
     const row = document.createElement('div');
-    row.textContent = (c.name || c.tag) + (c.since ? ' · seit ' + day(c.since) : '');
+    row.textContent = (c.id === '*' ? T(c.name) : c.name || c.tag) + (c.since ? T(' · seit {0}', day(c.since)) : '');
     list.append(row);
   }
   $('infoId').textContent = me ? me.deviceId : '';
@@ -384,7 +394,7 @@ function renderInfo() {
 
 async function renderSettings() {
   const st = status && status.settings;
-  $('quietHours').textContent = !st ? '' : st.quietFrom === st.quietUntil ? 'Nachtruhe ist ausgeschaltet' : 'Nachtruhe ' + st.quietFrom + '–' + st.quietUntil + ' Uhr';
+  $('quietHours').textContent = !st ? '' : st.quietFrom === st.quietUntil ? T('Nachtruhe ist ausgeschaltet') : T('Nachtruhe {0}–{1} Uhr', st.quietFrom, st.quietUntil);
   const parts = read(STANDBY, ['logo', 'clock']);
   for (const c of document.querySelectorAll('input[name="standbyPart"]')) c.checked = parts.includes(c.value);
   // The circle's channels to subscribe to (Patch 78): only once the circle has some
@@ -392,22 +402,22 @@ async function renderSettings() {
   // The circle's countdown (Patch 74): only choosable while one runs
   const cd = status && status.countdown;
   $('cdPart').disabled = !cd && !$('cdPart').checked;
-  $('cdInfo').textContent = cd ? cd.label + ' · ' + CircleLayout.countdownText(cd.days) : '';
+  $('cdInfo').textContent = cd ? cd.label + ' · ' + CircleLayout.countdownText(cd.days, T) : '';
   $('cdInfo').hidden = !cd;
   renderInfo();
   renderCircles();
   tipSheet.any(status && status.tips).then((any) => $('tipsAgain').classList.toggle('hidden', !any)).then(shell.refresh);
 
-  let state = 'Dieses Handy kann keine Mitteilungen bekommen. Neue Nachrichten siehst du beim Öffnen.';
+  let state = T('Dieses Handy kann keine Mitteilungen bekommen. Neue Nachrichten siehst du beim Öffnen.');
   let offer = false;
   pushState = 'none';
   if (canPush) {
     const sub = Notification.permission === 'granted' ? await navigator.serviceWorker.ready.then((r) => r.pushManager.getSubscription()).catch(() => null) : null;
-    if (sub) { state = 'An: Du bekommst eine Mitteilung bei neuen Nachrichten.'; pushState = 'on'; }
-    else if (Notification.permission === 'denied') state = 'Blockiert. In den Einstellungen des Handys für CircleCast erlauben.';
-    else { state = 'Aus.'; offer = true; pushState = 'off'; }
+    if (sub) { state = T('An: Du bekommst eine Mitteilung bei neuen Nachrichten.'); pushState = 'on'; }
+    else if (Notification.permission === 'denied') state = T('Blockiert. In den Einstellungen des Handys für CircleCast erlauben.');
+    else { state = T('Aus.'); offer = true; pushState = 'off'; }
   } else if (isIOS && !standalone) {
-    state = 'Nur in der App vom Home-Bildschirm.';
+    state = T('Nur in der App vom Home-Bildschirm.');
   }
   $('pushState').textContent = state;
   $('pushOn').classList.toggle('hidden', !offer);
@@ -444,15 +454,15 @@ function renderChannels() {
     name.textContent = c.name;
     const type = document.createElement('span');
     type.className = 'chan-type';
-    type.textContent = c.type === 'rss' ? 'Feed' : 'Text';
+    type.textContent = c.type === 'rss' ? T('Feed') : T('Text');
     head.append(name, type);
     const choice = document.createElement('div');
     choice.className = 'choice';
     choice.setAttribute('role', 'group');
     choice.setAttribute('aria-label', c.name);
     // Not subscribed: "Abonnieren"; subscribed: green "Abonniert". Important: amber.
-    const sub = toggle('Abonniert', 'Abonnieren', c.subscribed);
-    const imp = toggle('Wichtig', 'Wichtig', c.important, 'imp');
+    const sub = toggle(T('Abonniert'), T('Abonnieren'), c.subscribed);
+    const imp = toggle(T('Wichtig'), T('Wichtig'), c.important, 'imp');
     imp.input.disabled = !c.subscribed;
     const save = () => saveChannel(c, sub.input.checked, sub.input.checked && imp.input.checked);
     sub.input.addEventListener('change', () => { imp.input.disabled = !sub.input.checked; if (!sub.input.checked) imp.input.checked = false; save(); });
@@ -480,10 +490,10 @@ async function saveChannel(c, subscribed, important) {
   try {
     const { res, data } = await call('settings', { body: { channels: { [c.id]: { subscribed, important } } } });
     if (res.ok && status) status.channels = data.channels;
-    if (!res.ok) $('chanMsg').textContent = (data && data.error) || 'Speichern fehlgeschlagen.';
+    if (!res.ok) $('chanMsg').textContent = (data && data.error) || T('Speichern fehlgeschlagen.');
     if (res.ok) refresh();   // the newest message may be another one now
   } catch (err) {
-    if (err.message !== 'gone') $('chanMsg').textContent = 'Keine Verbindung.';
+    if (err.message !== 'gone') $('chanMsg').textContent = T('Keine Verbindung.');
   } finally {
     savingChannel = false;
     renderChannels();
@@ -491,7 +501,7 @@ async function saveChannel(c, subscribed, important) {
 }
 $('leave').addEventListener('click', async () => {
   const several = status && (status.circles || []).length > 1;   // the device itself goes, so all of them
-  if (!confirm((several ? 'Alle deine Circles verlassen? Einen einzelnen verlässt du unter „Deine Circles“.' : 'Circle verlassen?') + ' Für einen neuen Beitritt brauchst du wieder eine PIN.')) return;
+  if (!confirm(T('{0} Für einen neuen Beitritt brauchst du wieder eine PIN.', several ? T('Alle deine Circles verlassen? Einen einzelnen verlässt du unter „Deine Circles“.') : T('Circle verlassen?')))) return;
   try {
     await call('device/leave');
     const reg = canPush ? await navigator.serviceWorker.ready : null;
@@ -545,7 +555,7 @@ const tipSheet = TipSheet.create({
     part = place.part;
     show(place.view);
   },
-  context: () => ({ images: imagesOn(), targets: (targets() || []).length, help: !!(status.addons && status.addons.help), join: !!(status.addons && status.addons.join), push: 'none' }),
+  context: () => ({ images: imagesOn(), targets: (targets() || []).length, help: !!(status && status.addons && status.addons.help), join: !!(status && status.addons && status.addons.join), push: 'none' }),
   save: async (tipsSeen) => (await call('settings', { body: { tipsSeen } })).res.ok,
   // "Ausprobieren": goes there and returns what to mark
   actions: {
@@ -553,6 +563,7 @@ const tipSheet = TipSheet.create({
     helpDesk() { part = 'faq'; show('settings'); return $('faqCard'); },
     ideas() { part = 'requests'; show('settings'); help.choose('idea'); return $('askCard'); },
     joinCircle() { part = 'join'; show('settings'); return $('joinCard'); },
+    language() { part = 'language'; show('settings'); return $('languageCard'); },
     newLook() { show('home'); return [...document.querySelectorAll('.cc-gear, .cc-bar button')]; },
     orbits() { show('home'); return orbits.element; },
     composer() { show('send'); return $('text').closest('.cmp-bar'); },
@@ -580,4 +591,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && me
 // The service worker says a notification arrived
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (ev) => { if (ev.data === 'refresh' && me) refresh(); });
 
+$('languageCard').append(I18n.choice());
+$('languageJoin').append(I18n.choice({ small: true }));
 start();

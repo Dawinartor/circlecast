@@ -5,6 +5,9 @@
 // (firmware/src/standby.cpp), with the pager's clock and date formats.
 (function (root) {
   'use strict';
+  // The words in the page's language (i18n.js); without it they stay German
+  const I = typeof self !== 'undefined' ? self.I18n : null;
+  const T = I ? I.t : (text, ...v) => text.replace(/\{(\d)\}/g, (all, i) => v[i] ?? all);
   const TZ = 'Europe/Berlin';
   const MUTED = '#9a978e';
   const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
@@ -131,8 +134,8 @@
     // Fills the round display; from another circle with the thin ring in its colour
     function drawPicture(msg) {
       const ctx = blank(canvas);
-      if (!picture || picture.ref !== msg.image) { loadPicture(msg.image); return 'Bild wird geladen …'; }
-      if (!picture.img) return picture.failed ? 'Das Bild lässt sich gerade nicht laden. Tippen zum Wiederholen.' : 'Bild wird geladen …';
+      if (!picture || picture.ref !== msg.image) { loadPicture(msg.image); return T('Bild wird geladen …'); }
+      if (!picture.img) return picture.failed ? T('Das Bild lässt sich gerade nicht laden. Tippen zum Wiederholen.') : T('Bild wird geladen …');
       ctx.save();
       ctx.beginPath(); ctx.arc(120, 120, 120, 0, Math.PI * 2); ctx.clip();
       ctx.imageSmoothingQuality = 'high';
@@ -174,11 +177,11 @@
       }
       if (previewLeft()) {
         drawStandby(canvas, standby);
-        return 'Vorschau der Nachtruhe, noch ' + previewLeft() + ' s';
+        return T('Vorschau der Nachtruhe, noch {0} s', previewLeft());
       }
       if (isQuiet(settings)) {
         drawStandby(canvas, standby);
-        return 'Nachtruhe – neue Nachrichten kommen danach';
+        return T('Nachtruhe – neue Nachrichten kommen danach');
       }
       if (msg && msg.image) return drawPicture(msg);
       if (msg) {

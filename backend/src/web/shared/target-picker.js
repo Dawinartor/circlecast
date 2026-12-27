@@ -4,6 +4,9 @@
 // CSS for .menu; the button that opens it is in composer.js.
 (function (root) {
   'use strict';
+  // The words in the page's language (i18n.js); without it they stay German
+  const I = typeof self !== 'undefined' ? self.I18n : null;
+  const T = I ? I.t : (text, ...v) => text.replace(/\{(\d)\}/g, (all, i) => v[i] ?? all);
   const C = root.SendChoice;
 
   function el(tag, cls, text) {
@@ -34,10 +37,10 @@
         return b;
       };
       const top = el('div', 'top');
-      top.append(el('b', null, 'An welche Circles?'));
+      top.append(el('b', null, T('An welche Circles?')));
       if (t.length > 2) {
         const short = C.shortcut(chosen, t);
-        top.append(option('opt', 'others', ['Alle anderen'], short === 'others'), option('opt', 'all', ['Alle'], short === 'all'));
+        top.append(option('opt', 'others', [T('Alle anderen')], short === 'others'), option('opt', 'all', [T('Alle')], short === 'all'));
       }
       menu.replaceChildren(top);
       for (const x of t) {
@@ -53,7 +56,7 @@
         menu.append(row);
       }
       const foot = el('div', 'foot');
-      const done = el('button', 'done', 'Fertig');
+      const done = el('button', 'done', T('Fertig'));
       done.addEventListener('click', () => { open = false; onChange(); });
       foot.append(done);
       menu.append(foot);

@@ -12,6 +12,9 @@
   else root.Orbits = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
+  // The words in the page's language (i18n.js); without it they stay German
+  const I = typeof self !== 'undefined' ? self.I18n : null;
+  const T = I ? I.t : (text, ...v) => text.replace(/\{(\d)\}/g, (all, i) => v[i] ?? all);
   const SIZE = 372;
   const MID = SIZE / 2;
   const OUTER = 168;      // radius of the outermost orbit
@@ -23,7 +26,7 @@
     if (!status || !status.rules) return [];
     const targets = status.targets && status.targets.length > 1 ? status.targets : null;
     const list = targets ? targets.map((t) => ({ id: t.id, name: t.name, color: t.color || TEAL, home: t.home === true, free: Math.max(0, t.maxPerDay - t.sentToday), mine: [] }))
-      : [{ id: 'home', name: (status.device && status.device.circle) || 'Dein Circle', color: TEAL, home: true, free: Math.max(0, status.remainingToday ?? 0), mine: [] }];
+      : [{ id: 'home', name: (status.device && status.device.circle) || T('Dein Circle'), color: TEAL, home: true, free: Math.max(0, status.remainingToday ?? 0), mine: [] }];
     const message = (m) => ({ id: m.id || '', place: m.position || null, text: m.text || '', image: m.image === true });
     // Everything waiting in the home circle, copies of a send into several circles too
     const home = list.find((c) => c.home);
@@ -46,12 +49,12 @@
   // Degrees between two places; the start is at the top, the last place never reaches it again
   const stepFor = (last) => Math.min(34, 310 / Math.max(1, last));
 
-  const placeText = (m) => (!m.place ? 'per Los' : m.place === 1 ? 'als Nächste' : 'Platz ' + m.place);
+  const placeText = (m) => (!m.place ? T('per Los') : m.place === 1 ? T('als Nächste') : T('Platz {0}', m.place));
   function summary(list) {
     const n = list.filter((c) => c.mine.length).length;
     const m = list.reduce((sum, c) => sum + c.mine.length, 0);
     if (!n) return '';
-    return n === 1 ? (m === 1 ? 'Deine Nachricht kreist' : 'Deine Nachrichten kreisen') : 'Du kreist in ' + n + ' Circles';
+    return n === 1 ? (m === 1 ? T('Deine Nachricht kreist') : T('Deine Nachrichten kreisen')) : T('Du kreist in {0} Circles', n);
   }
 
   const CSS = `
@@ -132,7 +135,7 @@
       setTimeout(() => e.g.remove(), 1200);
     }
 
-    function draw(list, none = 'Nichts von dir wartet') {
+    function draw(list, none = T('Nichts von dir wartet')) {
       const active = list.filter((c) => c.mine.length);
       const geo = geometry(active.length);
       orb.style.setProperty('--d', geo.display * 2 / SIZE * 100 + '%');
@@ -217,7 +220,7 @@
         const b = el('button', 'orb-row' + (c.mine.length ? ' on' : ''));
         b.type = 'button'; b.dataset.k = c.id;
         b.style.setProperty('--c', c.color);
-        const right = c.mine.length ? placeText(c.mine[0]) + (c.mine.length > 1 ? ' +' + (c.mine.length - 1) : '') : c.free ? 'heute noch ' + c.free : 'heute voll';
+        const right = c.mine.length ? placeText(c.mine[0]) + (c.mine.length > 1 ? ' +' + (c.mine.length - 1) : '') : c.free ? T('heute noch {0}', c.free) : T('heute voll');
         b.append(el('i'), el('span', null, c.name), el('b', null, right));
         box.append(b);
         if (!c.mine.length) { b.addEventListener('click', () => onPick(c)); return box; }
@@ -226,11 +229,11 @@
         if (opened !== c.id) return box;
         for (const m of c.mine) {
           const more = el('div', 'orb-more');
-          const text = el('span', null, m.image ? 'Dein Bild' : '„' + m.text + '“');
+          const text = el('span', null, m.image ? T('Dein Bild') : T('„{0}“', m.text));
           if (c.mine.length > 1) text.append(el('small', null, placeText(m)));
           more.append(text);
           if (m.id) {
-            const back = el('button', null, 'Zurückziehen');
+            const back = el('button', null, T('Zurückziehen'));
             back.type = 'button'; back.dataset.k = 'back-' + m.id;
             back.addEventListener('click', async () => {
               back.disabled = true;
@@ -259,7 +262,7 @@
       showQueue({ name, color, line: text, messages }) {
         const list = [{ id: 'queue', name, color: color || TEAL, mine: messages }];
         const key = JSON.stringify([name, color, messages]);
-        if (key !== shown) { shown = key; draw(list, 'Nichts wartet'); first = false; }
+        if (key !== shown) { shown = key; draw(list, T('Nichts wartet')); first = false; }
         if (line.textContent !== text) line.textContent = text;
       },
       render(status) {

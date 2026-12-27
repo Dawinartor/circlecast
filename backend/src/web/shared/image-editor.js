@@ -21,6 +21,9 @@
 .ie-msg{color:#ff8078;font-size:14px}
 .ie [hidden]{display:none!important}`;
 
+  // The words in the page's language (i18n.js); without it they stay German
+  const I = typeof self !== 'undefined' ? self.I18n : null;
+  const T = I ? I.t : (text, ...v) => text.replace(/\{(\d)\}/g, (all, i) => v[i] ?? all);
   function el(tag, cls, text) {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -61,17 +64,17 @@
     const stage = el('canvas', 'ie-stage');
     stage.tabIndex = 0;
     stage.setAttribute('role', 'application');
-    stage.setAttribute('aria-label', 'Foto verschieben: ziehen oder Pfeiltasten. Zoomen: zwei Finger, Mausrad oder Plus und Minus.');
+    stage.setAttribute('aria-label', T('Foto verschieben: ziehen oder Pfeiltasten. Zoomen: zwei Finger, Mausrad oder Plus und Minus.'));
     const preview = el('canvas', 'ie-preview');
     preview.width = preview.height = C.SIZE;
     preview.setAttribute('role', 'img');
-    preview.setAttribute('aria-label', 'Vorschau auf dem Pager');
+    preview.setAttribute('aria-label', T('Vorschau auf dem Pager'));
     const zoom = el('input');
     zoom.type = 'range'; zoom.min = 0; zoom.max = 1000; zoom.value = 0;
-    const zoomRow = el('label', 'ie-zoom', 'Zoom');
+    const zoomRow = el('label', 'ie-zoom', T('Zoom'));
     zoomRow.append(zoom);
     const pick = el('label', 'ie-pick');
-    const pickText = el('span', null, 'Foto wählen');
+    const pickText = el('span', null, T('Foto wählen'));
     const file = el('input');
     file.type = 'file'; file.accept = 'image/*';
     pick.append(pickText, file);
@@ -87,7 +90,7 @@
     let run = 0;
     let timer = 0;
     const zmax = () => C.maxZoom(photo.w, photo.h);
-    const seen = (on) => { work.hidden = zoomRow.hidden = !on; pickText.textContent = on ? 'Anderes Foto' : 'Foto wählen'; };
+    const seen = (on) => { work.hidden = zoomRow.hidden = !on; pickText.textContent = on ? T('Anderes Foto') : T('Foto wählen'); };
     seen(false);
 
     const g = stage.getContext('2d');
@@ -136,7 +139,7 @@
         result = made;
         onChange(result);
       } catch (err) {
-        if (mine === run) { msg.textContent = err.message || 'Das Bild ließ sich nicht erzeugen.'; onChange(null); }
+        if (mine === run) { msg.textContent = err.message || T('Das Bild ließ sich nicht erzeugen.'); onChange(null); }
       }
     }
 
@@ -150,7 +153,7 @@
         seen(true);
         onPhoto();
         change(C.start(photo.w, photo.h));
-      } catch { msg.textContent = 'Dieses Foto kann der Browser nicht öffnen.'; onChange(result); }
+      } catch { msg.textContent = T('Dieses Foto kann der Browser nicht öffnen.'); onChange(result); }
     });
 
     const fingers = new Map();

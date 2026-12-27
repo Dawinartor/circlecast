@@ -2,6 +2,9 @@
 // in several circles. Fills the page's two cards; the PIN comes from the other circle's moderator.
 (function (root) {
   'use strict';
+  // The words in the page's language (i18n.js); without it they stay German
+  const I = typeof self !== 'undefined' ? self.I18n : null;
+  const T = I ? I.t : (text, ...v) => text.replace(/\{(\d)\}/g, (all, i) => v[i] ?? all);
   const CSS = `
 .ci-list{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card)}
 .ci-row{display:flex;align-items:center;gap:12px;min-height:66px;padding:8px 4px 8px 16px}
@@ -36,11 +39,11 @@
     if (text != null) e.textContent = text;
     return e;
   }
-  const HOME = 'Dein eigener Circle bleibt, wie er ist.';
-  const NO_NET = 'Keine Verbindung. Bitte gleich nochmal versuchen.';
+  const HOME = T('Dein eigener Circle bleibt, wie er ist.');
+  const NO_NET = T('Keine Verbindung. Bitte gleich nochmal versuchen.');
   const colorOf = (c) => (/^#[0-9a-f]{6}$/i.test(c.color || '') ? c.color : '#1D9E75');
   // What stands below a circle's name
-  const roleOf = (c) => (c.home ? 'Dein Heimat-Circle' : c.write ? 'Lesen und schreiben' : 'Nur lesen');
+  const roleOf = (c) => (c.home ? T('Dein Heimat-Circle') : c.write ? T('Lesen und schreiben') : T('Nur lesen'));
 
   // The logo's ring in the circle's colour
   function ring(color) {
@@ -59,7 +62,7 @@
 
     // ---------- Deine Circles ----------
     const box = el('div', 'ci-list');
-    const more = el('button', 'primary ci-more', 'Circle beitreten');
+    const more = el('button', 'primary ci-more', T('Circle beitreten'));
     more.type = 'button';
     more.addEventListener('click', openJoin);
     const said = el('p', 'ci-said');   // keeps its room, so nothing jumps when it speaks
@@ -79,22 +82,22 @@
       const dot = el('i');
       dot.style.background = colorOf(c);
       const text = el('div');
-      text.append(el('b', null, c.name), el('small', null, roleOf(c)));
+      text.append(el('b', null, c.id === '*' ? T(c.name) : c.name), el('small', null, roleOf(c)));
       r.append(dot, text);
       if (!c.leave) return r;
-      const b = el('button', null, 'Verlassen');
+      const b = el('button', null, T('Verlassen'));
       b.type = 'button';
-      b.setAttribute('aria-label', c.name + ' verlassen');
+      b.setAttribute('aria-label', T('{0} verlassen', c.name));
       let sure = false;
-      const reset = () => { sure = false; b.textContent = 'Verlassen'; b.setAttribute('aria-label', c.name + ' verlassen'); };
+      const reset = () => { sure = false; b.textContent = T('Verlassen'); b.setAttribute('aria-label', T('{0} verlassen', c.name)); };
       b.addEventListener('blur', reset);
       b.addEventListener('click', async () => {
-        if (!sure) { sure = true; b.textContent = 'Wirklich?'; b.setAttribute('aria-label', c.name + ' wirklich verlassen?'); b.focus(); return; }
+        if (!sure) { sure = true; b.textContent = T('Wirklich?'); b.setAttribute('aria-label', T('{0} wirklich verlassen?', c.name)); b.focus(); return; }
         b.disabled = true;
         const { ok, data } = await call('device/leave-circle', { circleId: c.id }).catch(() => ({ ok: false, data: { error: NO_NET } }));
         b.disabled = false;
         reset();
-        tell(ok ? 'Du bist nicht mehr in „' + c.name + '“.' : (data && data.error) || 'Verlassen fehlgeschlagen.', !ok);
+        tell(ok ? T('Du bist nicht mehr in „{0}“.', c.name) : (data && data.error) || T('Verlassen fehlgeschlagen.'), !ok);
         if (ok) onChange(data.circles, false);
       });
       r.append(b);
@@ -103,11 +106,11 @@
 
     // ---------- Circle beitreten ----------
     const form = el('form', 'ci-join');
-    const label = el('label', null, 'PIN vom Moderator des anderen Circles');
+    const label = el('label', null, T('PIN vom Moderator des anderen Circles'));
     const pin = el('input');
     pin.id = label.htmlFor = 'circlePin';
     pin.inputMode = 'numeric'; pin.autocomplete = 'one-time-code'; pin.placeholder = '000000';
-    const next = el('button', 'primary', 'Weiter');
+    const next = el('button', 'primary', T('Weiter'));
     const note = el('p', null, HOME);
     note.setAttribute('role', 'status');
     form.append(label, pin, next, note);
@@ -130,7 +133,7 @@
       busy = true; lock();
       const r = await call('device/join', { pin: pin.value, ...body }).catch(() => ({ ok: false, data: { error: NO_NET } }));
       busy = false; lock();
-      if (!r.ok) say((r.data && r.data.error) || 'Beitreten fehlgeschlagen.');
+      if (!r.ok) say((r.data && r.data.error) || T('Beitreten fehlgeschlagen.'));
       return r;
     }
     // First look which circle it is, then join
@@ -142,7 +145,7 @@
       if (!ok) return;
       const name = el('h2', null, data.circle.name);
       name.id = 'circleAskName';
-      const no = el('button', null, 'Abbrechen'), yes = el('button', 'go', 'Beitreten');
+      const no = el('button', null, T('Abbrechen')), yes = el('button', 'go', T('Beitreten'));
       no.type = yes.type = 'button';
       no.addEventListener('click', () => ask.close());
       yes.addEventListener('click', async () => {
@@ -151,13 +154,13 @@
         ask.close();
         if (!done.ok) return;
         pin.value = ''; lock();
-        tell('Du bist jetzt auch in „' + data.circle.name + '“.');
+        tell(T('Du bist jetzt auch in „{0}“.', data.circle.name));
         onChange(done.data.circles, true);
       });
       const buttons = el('div');
       buttons.append(no, yes);
       ask.replaceChildren(ring(colorOf(data.circle)), name,
-        el('p', null, (data.write ? 'Du liest mit und kannst hineinschreiben.' : 'Du liest mit, schreiben kannst du dort nicht.') + ' Der Moderator sieht den Namen deines Geräts.'), buttons);
+        el('p', null, T('{0} Der Moderator sieht den Namen deines Geräts.', data.write ? T('Du liest mit und kannst hineinschreiben.') : T('Du liest mit, schreiben kannst du dort nicht.'))), buttons);
       ask.showModal();
     });
 

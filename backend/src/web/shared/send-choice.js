@@ -8,6 +8,9 @@
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.SendChoice = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
+  // The words in the page's language (i18n.js); without it they stay German
+  const I = typeof self !== 'undefined' ? self.I18n : null;
+  const T = I ? I.t : (text, ...v) => text.replace(/\{(\d)\}/g, (all, i) => v[i] ?? all);
   const label = (t) => (t ? t.tag || t.name : '');
 
   // "@" only as the very first character opens the list; anywhere else it is a normal character
@@ -44,9 +47,9 @@
   }
 
   function buttonText(chosen, targets) {
-    if (!chosen.length) return 'Senden';
-    if (chosen.length === 1) return 'An ' + label(targets.find((t) => t.id === chosen[0])) + ' senden';
-    return 'An ' + chosen.length + ' Circles senden';
+    if (!chosen.length) return T('Senden');
+    if (chosen.length === 1) return T('An {0} senden', label(targets.find((t) => t.id === chosen[0])));
+    return T('An {0} Circles senden', chosen.length);
   }
 
   // The tightest length limit of the chosen circles
@@ -55,14 +58,14 @@
   // "Heute noch 2 Nachrichten" in one circle
   function left(t) {
     const n = Math.max(0, t.maxPerDay - t.sentToday);
-    return n === 1 ? 'Heute noch 1 Nachricht' : 'Heute noch ' + n + ' Nachrichten';
+    return n === 1 ? T('Heute noch 1 Nachricht') : T('Heute noch {0} Nachrichten', n);
   }
 
   // Line under a circle in the list: "Dein Circle · heute noch 4"
   function note(t) {
     const left = Math.max(0, t.maxPerDay - t.sentToday);
-    const state = !left ? 'heute keine mehr' : t.waiting >= t.maxWaiting ? 'deine letzte wartet noch' : 'heute noch ' + left;
-    return (t.home ? 'Dein Circle · ' : '') + state;
+    const state = !left ? T('heute keine mehr') : t.waiting >= t.maxWaiting ? T('deine letzte wartet noch') : T('heute noch {0}', left);
+    return t.home ? T('Dein Circle · {0}', state) : state;
   }
 
   // Why it can't go now, or null: the first chosen circle at its daily or waiting limit, or, for a
@@ -70,9 +73,9 @@
   function blocked(chosen, targets, { image = false } = {}) {
     for (const t of targets) {
       if (!chosen.includes(t.id)) continue;
-      if (image && !t.images) return 'In ' + label(t) + ' sind Bilder nicht eingeschaltet.';
-      if (t.sentToday >= t.maxPerDay) return 'In ' + label(t) + ' hast du heute schon ' + t.sentToday + ' von ' + t.maxPerDay + '.';
-      if (t.waiting >= t.maxWaiting) return 'In ' + label(t) + ' wartet deine letzte Nachricht noch.';
+      if (image && !t.images) return T('In {0} sind Bilder nicht eingeschaltet.', label(t));
+      if (t.sentToday >= t.maxPerDay) return T('In {0} hast du heute schon {1} von {2}.', label(t), t.sentToday, t.maxPerDay);
+      if (t.waiting >= t.maxWaiting) return T('In {0} wartet deine letzte Nachricht noch.', label(t));
     }
     return null;
   }

@@ -6,6 +6,9 @@
 // into its layout.
 (function (root) {
   'use strict';
+  // The words in the page's language (i18n.js); without it they stay German
+  const I = typeof self !== 'undefined' ? self.I18n : null;
+  const T = I ? I.t : (text, ...v) => text.replace(/\{(\d)\}/g, (all, i) => v[i] ?? all);
   const CSS = `
 .ui2[data-place=send] main,.ui2[data-place=send] #app{display:flex;flex-direction:column}
 .ui2[data-place=send] main{height:100vh;height:100dvh;min-height:540px;padding-bottom:calc(88px + env(safe-area-inset-bottom))}
@@ -87,10 +90,10 @@
   function noteFor({ image, busy, error, n, max, unfit, block, left }) {
     if (error) return { text: error, tone: 'bad' };
     if (!image && unfit) return { text: unfit, tone: 'bad' };
-    if (!image && n > max) return { text: n + ' von ' + max + ' Zeichen, bitte kürzen', tone: 'bad' };
+    if (!image && n > max) return { text: T('{0} von {1} Zeichen, bitte kürzen', n, max), tone: 'bad' };
     if (block) return { text: block, tone: 'warn' };
-    if (image) return { text: busy ? 'Wird zugeschnitten …' : 'Ziehen zum Verschieben', tone: '' };
-    if (n) return { text: n + ' von ' + max + ' Zeichen', tone: n > max * 0.9 ? 'warn' : '' };
+    if (image) return { text: busy ? T('Wird zugeschnitten …') : T('Ziehen zum Verschieben'), tone: '' };
+    if (n) return { text: T('{0} von {1} Zeichen', n, max), tone: n > max * 0.9 ? 'warn' : '' };
     return { text: left, tone: '' };
   }
 
@@ -106,13 +109,13 @@
     const to = el('div', 'cmp-to');
     const toButton = el('button');
     toButton.type = 'button';
-    to.append('An', toButton);
+    to.append(T('An'), toButton);
     toButton.addEventListener('click', () => { picker.openList(); onChange(); });
     const stage = el('div', 'cmp-stage');
     const round = el('div', 'cmp-round');
-    const ghost = el('div', 'cmp-ghost', 'So sieht es dein Circle');
+    const ghost = el('div', 'cmp-ghost', T('So sieht es dein Circle'));
     const remove = el('button', 'cmp-x');
-    remove.type = 'button'; remove.setAttribute('aria-label', 'Foto entfernen'); remove.append(icon('x'));
+    remove.type = 'button'; remove.setAttribute('aria-label', T('Foto entfernen')); remove.append(icon('x'));
     remove.addEventListener('click', () => { editor.clear(); onKind('text'); onChange(); });
     round.append(ghost, remove);
     stage.append(round);
@@ -120,7 +123,7 @@
     note.setAttribute('role', 'status');
     const bar = el('div', 'cmp-bar');
     const photo = el('button', 'cmp-photo');
-    photo.type = 'button'; photo.setAttribute('aria-label', 'Foto wählen'); photo.append(icon('photo'));
+    photo.type = 'button'; photo.setAttribute('aria-label', T('Foto wählen')); photo.append(icon('photo'));
     photo.addEventListener('click', () => editor.choose());
     bar.append(photo);
     section.prepend(to, stage, note);
@@ -173,9 +176,9 @@
       if (t) {
         const ids = picker.chosen;
         const list = ids.length ? t.filter((x) => ids.includes(x.id)) : t.filter((x) => x.home);
-        const names = list.length > 1 ? list.length + ' Circles' : list[0] ? list[0].name : 'Circle wählen';
+        const names = list.length > 1 ? T('{0} Circles', list.length) : list[0] ? list[0].name : T('Circle wählen');
         toButton.replaceChildren(...list.slice(0, 5).map((x) => { const i = el('i'); if (x.color) i.style.setProperty('--c', x.color); return i; }), el('span', null, names), icon('down'));
-        toButton.setAttribute('aria-label', 'An ' + names + ', ändern');
+        toButton.setAttribute('aria-label', T('An {0}, ändern', names));
       }
       const line = noteFor(v);
       if (note.textContent !== line.text) note.textContent = line.text;
@@ -184,7 +187,7 @@
       remove.hidden = !v.image;
       photo.hidden = v.image || !v.images;
       const b = $('send');
-      b.setAttribute('aria-label', b.textContent || v.label || 'Senden');
+      b.setAttribute('aria-label', b.textContent || v.label || T('Senden'));
       b.replaceChildren(icon('send'));
       grow();
     }

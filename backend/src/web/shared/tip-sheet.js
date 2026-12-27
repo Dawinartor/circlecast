@@ -6,6 +6,9 @@
 // operator page. Brings its own CSS; the colours are the variables all three pages have.
 (function (root) {
   'use strict';
+  // The words in the page's language (i18n.js); without it they stay German
+  const I = typeof self !== 'undefined' ? self.I18n : null;
+  const T = I ? I.t : (text, ...v) => text.replace(/\{(\d)\}/g, (all, i) => v[i] ?? all);
   const CSS = `
 .tipsheet{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.6);animation:tipfade .2s}
 .tipsheet>div{width:100%;max-width:440px;max-height:100%;overflow:auto;background:var(--card);color:var(--fg);border:1px solid var(--line);border-bottom:0;border-radius:20px 20px 0 0;padding:14px 20px calc(20px + env(safe-area-inset-bottom));text-align:center;outline:none;animation:tipup .25s ease-out}
@@ -168,6 +171,17 @@
       ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = '16px system-ui, sans-serif'; ctx.fillText(text, 66, 183);
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(168, 175); ctx.lineTo(183, 182); ctx.lineTo(168, 189); ctx.fill();
     },
+    // The same word in three languages, one after the other
+    words(ctx, t) {
+      const p = t % 6, at = Math.floor(p / 2);
+      box(ctx, 38, 66, 164, 84, 24, '#1d9e75');
+      ctx.fillStyle = '#1d9e75'; ctx.beginPath(); ctx.moveTo(78, 146); ctx.lineTo(78, 178); ctx.lineTo(112, 146); ctx.fill();
+      ctx.globalAlpha = Math.min(ease((p % 2) / 0.35), ease((2 - p % 2) / 0.25));
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '600 28px "JetBrains Mono", ui-monospace, monospace'; ctx.fillText(['Hallo!', 'Hello!', 'Merhaba!'][at], 120, 109);
+      ctx.globalAlpha = 1;
+      for (let i = 0; i < 3; i++) disc(ctx, 132 + i * 22, 180, 6, i === at ? '#ef9f27' : '#33433e');
+    },
     // A question, then the answer
     help(ctx, t) {
       const p = ease((t % 5 - 1.2) / 0.5);
@@ -273,14 +287,14 @@
     const card = el('div');
     card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true'); card.setAttribute('aria-labelledby', 'tipTitle'); card.tabIndex = -1;
     const top = el('div', 'tiptop');
-    const skip = el('button', 'tipskip', 'Überspringen');
+    const skip = el('button', 'tipskip', T('Überspringen'));
     const about = el('span');
     top.append(about, skip);
     const canvas = el('canvas'); canvas.width = canvas.height = 480; canvas.setAttribute('aria-hidden', 'true');
     const title = el('h2'); title.id = 'tipTitle';
     const text = el('p');
     const dots = el('div', 'tipdots'); dots.setAttribute('aria-hidden', 'true');
-    const go = el('button', 'tipgo', 'Ausprobieren');
+    const go = el('button', 'tipgo', T('Ausprobieren'));
     const next = el('button', 'tipnext');
     card.append(top, canvas, title, text, dots, go, next);
     sheet.append(card);
@@ -290,11 +304,11 @@
     const step = () => {
       stop();
       const tip = tips[i];
-      about.textContent = root.Tips.groupOf(tip).top;
-      title.textContent = tip.title;
-      text.textContent = tip.text;
+      about.textContent = T(root.Tips.groupOf(tip).top);
+      title.textContent = T(tip.title);
+      text.textContent = T(tip.text);
       dots.replaceChildren(...(tips.length > 1 ? tips.map((_, n) => el('i', n === i ? 'on' : done.has(n) ? 'done' : '')) : []));
-      next.textContent = i === tips.length - 1 ? 'Fertig' : 'Weiter';
+      next.textContent = i === tips.length - 1 ? T('Fertig') : T('Weiter');
       stop = play(canvas, tip.demo);
       card.focus();
     };
@@ -344,8 +358,8 @@
     // On screen while someone tries the tip, whatever they open meanwhile
     function tryBar() {
       const bar = el('div', 'tipbar');
-      bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Tipps');
-      const on = el('button', 'tipon', last() ? 'Fertig' : 'Nächster Tipp');
+      bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', T('Tipps'));
+      const on = el('button', 'tipon', last() ? T('Fertig') : T('Nächster Tipp'));
       const leave = (then) => {
         unmark();   // whoever is quick doesn't take the marks along
         bar.remove();
@@ -355,9 +369,9 @@
         then();
       };
       on.addEventListener('click', () => leave(() => { if (!last()) { i += 1; show(); } }));
-      bar.append(el('span', null, (i + 1) + ' von ' + tips.length));
+      bar.append(el('span', null, T('{0} von {1}', i + 1, tips.length)));
       if (!last()) {
-        const end = el('button', 'tipend', 'Überspringen');
+        const end = el('button', 'tipend', T('Überspringen'));
         end.addEventListener('click', () => leave(() => onSeen(tips.map((t) => t.id))));
         bar.append(end);
       }
@@ -375,7 +389,7 @@
   // true if that worked. Until then this browser remembers them, so a tip doesn't come twice.
   // here(): where the page is now; back(place): goes there again.
   function create({ actions, context, save, storageKey, here, back }) {
-    const T = root.Tips;
+    const all = root.Tips;
     let local = [];
     try { local = JSON.parse(localStorage.getItem(storageKey)) || []; } catch {}
     if (!Array.isArray(local)) local = [];
@@ -392,13 +406,13 @@
         if (!tips) return false;
         const missed = local.filter((id) => (tips.open || []).includes(id));
         const ctx = await context();
-        const list = T.usable(tips.open, ctx).filter((t) => !missed.includes(t.id)).slice(0, T.MAX_STEPS);
+        const list = all.usable(tips.open, ctx).filter((t) => !missed.includes(t.id)).slice(0, all.MAX_STEPS);
         if (missed.length) send(missed);   // could not be saved last time
         return open(list, options());
       },
       // Settings, "Tipps ansehen": every released tip that works here
-      async replay(tips) { return open(T.usable(tips && tips.all, await context()), options()); },
-      async any(tips) { return T.usable(tips && tips.all, await context()).length > 0; },
+      async replay(tips) { return open(all.usable(tips && tips.all, await context()), options()); },
+      async any(tips) { return all.usable(tips && tips.all, await context()).length > 0; },
     };
   }
 

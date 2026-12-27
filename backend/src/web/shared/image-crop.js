@@ -6,6 +6,9 @@
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.ImageCrop = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
+  // The words in the page's language (i18n.js); without it they stay German
+  const I = typeof self !== 'undefined' ? self.I18n : null;
+  const T = I ? I.t : (text, ...v) => text.replace(/\{(\d)\}/g, (all, i) => v[i] ?? all);
   const SIZE = 240;
   const MAX_BYTES = 30 * 1024;
   const START_ZOOM = 1.25;    // faces get tiny at the full width of a photo
@@ -98,11 +101,11 @@
     const canvas = draw(source, view, w, h);
     for (const quality of QUALITY) {
       const blob = await new Promise((done) => canvas.toBlob(done, 'image/jpeg', quality));
-      if (!blob || blob.type !== 'image/jpeg') throw new Error('Dieser Browser kann kein JPEG erzeugen.');
+      if (!blob || blob.type !== 'image/jpeg') throw new Error(T('Dieser Browser kann kein JPEG erzeugen.'));
       const bytes = stripMetadata(new Uint8Array(await blob.arrayBuffer()));
       if (bytes.length <= MAX_BYTES) return { bytes, quality, ...readJpeg(bytes) };
     }
-    throw new Error('Das Bild wird nicht klein genug.');
+    throw new Error(T('Das Bild wird nicht klein genug.'));
   }
 
   return { SIZE, MAX_BYTES, maxZoom, fit, start, square, zoomAt, readJpeg, stripMetadata, toJpeg };

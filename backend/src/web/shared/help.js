@@ -2,6 +2,9 @@
 // Fills the page's two cards from POST /api/help. Texts only ever as text, never as HTML.
 (function (root) {
   'use strict';
+  // The words in the page's language (i18n.js); without it they stay German
+  const I = typeof self !== 'undefined' ? self.I18n : null;
+  const T = I ? I.t : (text, ...v) => text.replace(/\{(\d)\}/g, (all, i) => v[i] ?? all);
   const CSS = `
 .hp-list{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card)}
 .hp-list details+details{border-top:1px solid var(--line)}
@@ -40,8 +43,8 @@
   }
   // The topic "idea" (Patch 103) is no problem but a wish: violet, with a bulb and its own words
   const WORDS = {
-    '': { label: 'Was klappt nicht?', hint: 'Beschreib es kurz', done: 'Danke, deine Anfrage ist da. Die Antwort findest du hier.' },
-    idea: { label: 'Was können wir besser machen?', hint: 'Beschreib deine Idee kurz', done: 'Danke für deine Idee! Die Antwort findest du hier.' },
+    '': { label: T('Was klappt nicht?'), hint: T('Beschreib es kurz'), done: T('Danke, deine Anfrage ist da. Die Antwort findest du hier.') },
+    idea: { label: T('Was können wir besser machen?'), hint: T('Beschreib deine Idee kurz'), done: T('Danke für deine Idee! Die Antwort findest du hier.') },
   };
   function bulb() {
     const NS = 'http://www.w3.org/2000/svg';
@@ -51,28 +54,28 @@
     s.append(p);
     return s;
   }
-  const day = (iso) => new Date(iso).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit' });
+  const day = (iso) => new Date(iso).toLocaleDateString(I ? I.locale : 'de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit' });
 
   // faq, own: the two cards. call(body): POST /api/help -> { ok, data }. openOwn(): goes to the second card
   function create({ faq, own, call, openOwn }) {
     document.head.append(el('style', null, CSS));
     for (const c of [faq, own]) c.classList.add('hp-card');
     const faqBox = el('div');
-    const more = el('p', 'hp-more', 'Nichts dabei?');
-    const toAsk = el('button', 'primary', 'Frage stellen');
+    const more = el('p', 'hp-more', T('Nichts dabei?'));
+    const toAsk = el('button', 'primary', T('Frage stellen'));
     toAsk.addEventListener('click', openOwn);
     faq.append(faqBox, more, toAsk);
 
     const form = el('div', 'hp-ask');
     const topics = el('fieldset', 'hp-topics');
-    topics.append(el('legend', null, 'Worum geht es?'));
+    topics.append(el('legend', null, T('Worum geht es?')));
     const label = el('label', 'hp-label', WORDS[''].label);
     const text = el('textarea');
     text.id = 'helpText'; label.htmlFor = 'helpText'; text.maxLength = 500; text.placeholder = WORDS[''].hint;
-    const send = el('button', 'primary', 'Absenden');
+    const send = el('button', 'primary', T('Absenden'));
     const msg = el('div', 'msg hidden');
     msg.setAttribute('role', 'status');
-    form.append(topics, label, text, el('small', null, 'Geht an CircleCast, nicht an deinen Circle. Geräte-ID, Circle, Firmware, Online-Status und die Art deines Handys gehen mit. Die Anfrage bleibt gespeichert, auch wenn sie gelöst ist.'), send, msg);
+    form.append(topics, label, text, el('small', null, T('Geht an CircleCast, nicht an deinen Circle. Geräte-ID, Circle, Firmware, Online-Status und die Art deines Handys gehen mit. Die Anfrage bleibt gespeichert, auch wenn sie gelöst ist.')), send, msg);
     const list = el('div', 'hp-own');
     own.append(form, list);
 
@@ -99,7 +102,7 @@
         d.append(el('summary', null, f.q), el('p', null, f.a));
         box.append(d);
       }
-      faqBox.replaceChildren(...(data.faq.length ? [box] : [el('p', 'hp-more', 'Hier stehen bald die häufigsten Fragen.')]));
+      faqBox.replaceChildren(...(data.faq.length ? [box] : [el('p', 'hp-more', T('Hier stehen bald die häufigsten Fragen.'))]));
       if (!topics.querySelector('input')) {
         for (const [key, name] of Object.entries(data.topics)) {
           const l = el('label');
@@ -107,18 +110,18 @@
           i.type = 'radio'; i.name = 'helpTopic'; i.value = key;
           i.addEventListener('change', choice);
           if (key === 'idea') { l.className = 'idea'; l.append(bulb()); }
-          l.append(i, name);
+          l.append(i, T(name));
           topics.append(l);
         }
         if (wanted) choose(wanted);
       }
-      list.replaceChildren(...(data.requests.length ? [el('h3', null, 'Bisher')] : []), ...data.requests.map((r) => {
+      list.replaceChildren(...(data.requests.length ? [el('h3', null, T('Bisher'))] : []), ...data.requests.map((r) => {
         const item = el('article', 'hp-item' + (r.topic === 'idea' ? ' idea' : ''));
         const head = el('header');
         const done = r.status !== 'open';
-        head.append(el('span', null, day(r.createdAt) + ' · ' + (data.topics[r.topic] || '')), el(done ? 'b' : 'span', null, r.status === 'answered' ? 'Beantwortet' : done ? 'Erledigt' : 'Offen'));
+        head.append(el('span', null, day(r.createdAt) + ' · ' + T(data.topics[r.topic] || '')), el(done ? 'b' : 'span', null, r.status === 'answered' ? T('Beantwortet') : done ? T('Erledigt') : T('Offen')));
         item.append(head, r.text);
-        if (r.answer) { const a = el('div'); a.append(el('b', null, 'Antwort von CircleCast'), r.answer); item.append(a); }
+        if (r.answer) { const a = el('div'); a.append(el('b', null, T('Antwort von CircleCast')), r.answer); item.append(a); }
         return item;
       }));
     }
@@ -130,7 +133,7 @@
       try {
         const { ok, data } = await call({ ask: { topic: topic.value, text: text.value } });
         if (ok) { text.value = ''; topic.checked = false; choice(); fill(data); }
-        say(ok ? words(topic.value).done : (data && data.error) || 'Absenden fehlgeschlagen.', ok);
+        say(ok ? words(topic.value).done : (data && data.error) || T('Absenden fehlgeschlagen.'), ok);
       } catch { say('Keine Verbindung. Dein Text bleibt stehen.', false); }
       send.disabled = false;
     });

@@ -43,6 +43,9 @@ Notifications replace each other (only the newest, like the pager). During the q
 
 **Preview of the quiet hours (Patch 98):** the eye at *Anzeige in der Nachtruhe* shows the standby on the app's round display for 15 seconds and then goes back. On the send page the preview runs there and on the pager at the same time; with the pager offline only on the phone.
 
+**Language:** German, English and Turkish. The first time, the phone's language counts (anything but German and Turkish becomes English); change it under gear → *Language*. Before joining and for guests the choice is right on the page. The same goes for the pager's send page. Messages, names and the answers in the help are not translated, and the pager itself stays German. Turkish letters the pager font lacks are written plainly (ş → s, ğ → g, ı → i); the preview shows it while typing.
+
 ## Under the hood
 
 Joining redeems the PIN with `POST /api/claim` (`type: "app"`); the app keeps device ID and token on the phone and sends them as `Authorization: Bearer <deviceId>:<token>`. It uses `/api/status`, `/api/send`, `/api/device/latest` and `/api/device/push` (see [SETUP](SETUP.md), "Without a pager"). If the operator lets the app read along in other circles, their messages show that circle's tag and colour like on a pager, and the notification says "CircleCast · <tag>"; the device info lists them. Delivery is Web Push from the backend (`backend/src/lib/push.js`), not IoT Hub, so apps cost none of its 8,000 messages a day. Files: `backend/src/web/app/` (page, script, service worker, manifest), served by `backend/src/functions/app.js`.
+- **Translations:** `web/shared/i18n.js` picks the language, `lang.js` has one row per text (German, English, Turkish). The code has the German text: `T('Heute noch {0} Nachrichten', n)`. The backend always answers in German, the page translates the answer. A missing row fails `test/i18n.test.js`.

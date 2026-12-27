@@ -7,7 +7,7 @@
 //   id     letters and digits only, never reused (it is stored with every device)
 //   patch  the patch it came with
 //   for    'app' and/or 'pager' (the pager's send page), or 'mod' (the moderator page, Patch 112)
-//   title, text   one thing, at most 26 / 110 characters
+//   title, text   one thing, at most 26 / 110 characters, with a row in lang.js for the other languages
 //   when   whether this device can use it now. If not, it waits: the tip for pictures comes on the
 //          day the circle gets pictures. ctx: { images, targets, help, join, push: 'off' | 'on' | 'none' }
 //   demo   the animation in tip-sheet.js
@@ -56,6 +56,12 @@
       id: 'modPrivate', patch: '120', for: ['mod'], demo: 'lock',
       title: 'Ganz unter euch',
       text: '„Privater Circle“ im Zahnrad: Pager des Betreibers lesen dann nicht mehr mit.',
+      when: () => true,
+    },
+    {
+      id: 'language', patch: '121', for: ['app', 'pager'], demo: 'words',
+      title: 'CircleCast spricht mit dir',
+      text: 'Deutsch, English, Türkçe: Hinter dem Zahnrad wählst du deine Sprache.',
       when: () => true,
     },
     {

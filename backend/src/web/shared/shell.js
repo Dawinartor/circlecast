@@ -7,6 +7,9 @@
 // The moderator page uses it too (Patch 110), with its own three places in the bar.
 (function (root) {
   'use strict';
+  // The words in the page's language (i18n.js); without it they stay German
+  const I = typeof self !== 'undefined' ? self.I18n : null;
+  const T = I ? I.t : (text, ...v) => text.replace(/\{(\d)\}/g, (all, i) => v[i] ?? all);
   const CSS = `
 .cc-shell{display:none}
 html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c5bc;--card:#1a1a19;--line:#2c2c2a;--teal-fg:#5fd3a8;--teal-bg:#0f3b2e;--err-bg:#3a1515;--idea-fg:#c7b0f7;--idea-bg:#2b2147}
@@ -72,7 +75,7 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
   // groups(): [{ title, rows: [{ part, label, value?, note?, danger?, onClick?, toggle?: { on, set } }] }]
   // tabs: [[place, label]] of the bar, each with an icon in PATHS. direct: a part opened from a tab
   // goes back to that tab, not to the list.
-  function create({ settings, onGo, groups, tabs = [['pager', 'Pager'], ['send', 'Senden']], direct = false }) {
+  function create({ settings, onGo, groups, tabs = [['pager', T('Pager')], ['send', T('Senden')]], direct = false }) {
     const isTab = (p) => tabs.some(([name]) => name === p);
     const html = document.documentElement;
     const main = document.querySelector('main');
@@ -80,20 +83,20 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
     document.head.append(el('style', null, CSS));
 
     const gear = el('button', 'cc-shell cc-gear');
-    gear.setAttribute('aria-label', 'Mehr: Einstellungen');
+    gear.setAttribute('aria-label', T('Mehr: Einstellungen'));
     gear.append(icon('gear'));
     gear.addEventListener('click', () => onGo('more'));
     header.append(gear);
 
     const sub = el('div', 'cc-shell cc-sub');
     const back = el('button');
-    back.setAttribute('aria-label', 'Zurück');
+    back.setAttribute('aria-label', T('Zurück'));
     back.append(icon('back'));
     const title = el('h1');
     sub.append(back, title);
     header.after(sub);
 
-    const offline = el('div', 'cc-offline', 'Keine Verbindung. Du siehst den letzten Stand.');
+    const offline = el('div', 'cc-offline', T('Keine Verbindung. Du siehst den letzten Stand.'));
     offline.setAttribute('role', 'status');
     offline.hidden = true;
     sub.after(offline);
@@ -102,7 +105,7 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
     settings.prepend(menu);
 
     const bar = el('nav', 'cc-shell cc-bar');
-    bar.setAttribute('aria-label', 'Ansicht');
+    bar.setAttribute('aria-label', T('Ansicht'));
     for (const [name, label] of tabs) {
       const b = el('button');
       const s = el('span');
@@ -161,7 +164,7 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
       }
       if (html.dataset.place === 'other') renderMenu();
       menu.style.display = next === 'more' ? '' : 'none';
-      title.textContent = next === 'more' ? 'Mehr' : labels.get(next) || '';
+      title.textContent = next === 'more' ? T('Mehr') : labels.get(next) || '';
       for (const p of settings.querySelectorAll('[data-part]')) p.classList.toggle('on', p.dataset.part === next);
       if (moved) root.scrollTo(0, 0);
     }
@@ -176,7 +179,7 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
         const d = gear.querySelector('.cc-dot');
         if (on && !d) gear.append(el('span', 'cc-dot'));
         if (!on && d) d.remove();
-        gear.setAttribute('aria-label', on ? 'Mehr: Einstellungen, es gibt etwas Neues' : 'Mehr: Einstellungen');
+        gear.setAttribute('aria-label', on ? T('Mehr: Einstellungen, es gibt etwas Neues') : T('Mehr: Einstellungen'));
       },
       offline(on) { offline.hidden = !on; },
     };

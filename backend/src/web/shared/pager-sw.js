@@ -13,24 +13,34 @@ self.addEventListener('activate', (ev) => ev.waitUntil(self.clients.claim()));
 
 const isPage = (url) => PAGES.includes(new URL(url).pathname);
 
+// The language the pages wrote down (web/shared/i18n.js); German until one was opened
+const WORDS = {
+  en: { 'Durchsage': 'Announcement', 'Deine Nachricht ist raus': 'Your message is out', 'Neue Nachricht im Circle': 'New message in the circle', 'Neues Bild': 'New picture' },
+  tr: { 'Durchsage': 'Duyuru', 'Deine Nachricht ist raus': 'Mesajın gönderildi', 'Neue Nachricht im Circle': 'Circle’da yeni mesaj', 'Neues Bild': 'Yeni resim' },
+};
+const language = () => caches.open('circlecast-language').then((c) => c.match('/api/assets/language')).then((r) => (r ? r.text() : 'de')).catch(() => 'de');
+
 // { type: "message", id, text, own, circle? } or { type: "announce", id, text, until, circle? }
 self.addEventListener('push', (ev) => {
   let data = {};
   try { data = ev.data ? ev.data.json() : {}; } catch {}
-  const announce = data.type === 'announce';
-  const from = data.circle ? ' · ' + (data.circle.tag || data.circle.name) : '';
-  const title = (announce ? 'Durchsage' : data.own ? 'Deine Nachricht ist raus' : 'CircleCast') + from;
-  ev.waitUntil(Promise.all([
-    self.registration.showNotification(title, {
-      body: data.text || 'Neue Nachricht im Circle',
-      tag: 'circlecast-pager',    // only the newest, like on the pager
-      renotify: !data.own,
-      silent: !!data.own,
-      icon: '/api/assets/icon-192.png',
-      badge: '/api/assets/icon-192.png',
-    }),
-    self.clients.matchAll({ type: 'window' }).then((list) => list.filter((c) => isPage(c.url)).forEach((c) => c.postMessage('refresh'))),
-  ]));
+  ev.waitUntil(language().then((lang) => {
+    const say = (text) => (WORDS[lang] && WORDS[lang][text]) || text;
+    const announce = data.type === 'announce';
+    const from = data.circle ? ' · ' + (data.circle.tag || data.circle.name) : '';
+    const title = (announce ? say('Durchsage') : data.own ? say('Deine Nachricht ist raus') : 'CircleCast') + from;
+    return Promise.all([
+      self.registration.showNotification(title, {
+        body: data.text === 'Neues Bild' ? say(data.text) : data.text || say('Neue Nachricht im Circle'),
+        tag: 'circlecast-pager',    // only the newest, like on the pager
+        renotify: !data.own,
+        silent: !!data.own,
+        icon: '/api/assets/icon-192.png',
+        badge: '/api/assets/icon-192.png',
+      }),
+      self.clients.matchAll({ type: 'window' }).then((list) => list.filter((c) => isPage(c.url)).forEach((c) => c.postMessage('refresh'))),
+    ]);
+  }));
 });
 
 self.addEventListener('notificationclick', (ev) => {

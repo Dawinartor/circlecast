@@ -9,6 +9,12 @@
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.CircleLayout = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
+  // The words in the page's language (i18n.js); without it they stay German
+  const I = typeof self !== 'undefined' ? self.I18n : null;
+  const plain = (text, ...v) => text.replace(/\{(\d)\}/g, (all, i) => v[i] ?? all);
+  const T = I ? I.t : plain;
+  // On the round display only where it is the page's own (app); elsewhere it shows what the pager shows
+  const D = (text, ...v) => (I && I.display ? I.t : plain)(text, ...v);
   const FONTS = {
     20: { size: 20, advance: 12, height: 27 },
     14: { size: 14, advance: 8, height: 20 },
@@ -52,16 +58,16 @@
   // Twemoji graphics (c) Twitter, Inc and other contributors, CC-BY 4.0 (brand/emoji/twemoji).
   // admin: only the admin page offers it and the backend refuses it from the send page; every pager shows it.
   const EMOJIS = [
-    { char: '\u{1F6A8}', name: 'siren', label: 'Blaulicht' },
-    { char: '\u{1F338}', name: 'blossom', label: 'Kirschblüte' },
-    { char: '\u2764', name: 'heart', label: 'Herz' },
-    { char: '\u{1F389}', name: 'party', label: 'Party' },
-    { char: '\u{1F602}', name: 'laugh', label: 'Tränen lachen' },
-    { char: '\u{1F4D6}', name: 'book', label: 'Buch' },
-    { char: '\u{1F355}', name: 'pizza', label: 'Pizza' },
-    { char: '\u2600', name: 'sun', label: 'Sonne' },
-    { char: '\u{1F62D}', name: 'sob', label: 'Weinen' },
-    { char: '\u2615', name: 'coffee', label: 'Kaffee' },
+    { char: '\u{1F6A8}', name: 'siren', label: T('Blaulicht') },
+    { char: '\u{1F338}', name: 'blossom', label: T('Kirschblüte') },
+    { char: '\u2764', name: 'heart', label: T('Herz') },
+    { char: '\u{1F389}', name: 'party', label: T('Party') },
+    { char: '\u{1F602}', name: 'laugh', label: T('Tränen lachen') },
+    { char: '\u{1F4D6}', name: 'book', label: T('Buch') },
+    { char: '\u{1F355}', name: 'pizza', label: T('Pizza') },
+    { char: '\u2600', name: 'sun', label: T('Sonne') },
+    { char: '\u{1F62D}', name: 'sob', label: T('Weinen') },
+    { char: '\u2615', name: 'coffee', label: T('Kaffee') },
     { char: '\u2B55', name: 'circle-client', label: 'Client Circle', admin: true },
     { char: '\uE000', name: 'circle-admin', label: 'Admin Circle', admin: true },
   ];
@@ -77,9 +83,15 @@
     return ch === '\n' || (cp >= 0x20 && cp < 0x7F) || (cp >= 0xA0 && cp < 0x100) || GLYPHS.has(cp) || EMOJI.has(ch);
   };
 
+  // Turkish letters the pager font lacks become their plain relative (Patch 121); the preview shows it
+  // while typing. ç, ö and ü are in the font. Goes away once every pager has a font with all of them.
+  const TURKISH = { 'Ğ': 'G', 'ğ': 'g', 'İ': 'I', 'ı': 'i', 'Ş': 'S', 'ş': 's' };
+
   // Same cleanup as the backend: single spaces, at most one empty line, no blanks at line ends
   function normalize(text) {
     return String(text ?? '')
+      .normalize('NFC')
+      .replace(/[ĞğİıŞş]/g, (ch) => TURKISH[ch])
       .replace(/[\uFE0E\uFE0F]/g, '')               // variation selectors (❤️ = ❤ + U+FE0F)
       .replace(/\r\n?/g, '\n')
       .split('\n').map((line) => line.replace(/\s+/g, ' ').trim()).join('\n')
@@ -215,8 +227,8 @@
     if (!result.fits) {
       ctx.fillStyle = COLORS.error;
       ctx.font = font(14);
-      ctx.fillText(result.unsupported ? 'Zeichen kann der' : 'Nachricht zu lang', 120, 110);
-      ctx.fillText(result.unsupported ? 'Pager nicht zeigen' : 'für das Display', 120, 134);
+      ctx.fillText(result.unsupported ? T('Zeichen kann der') : T('Nachricht zu lang'), 120, 110);
+      ctx.fillText(result.unsupported ? T('Pager nicht zeigen') : T('für das Display'), 120, 134);
     } else {
       ctx.fillStyle = COLORS.text;
       ctx.font = font(result.font);
@@ -248,7 +260,7 @@
       if (kind === 'announce') {    // amber header and ring, like showAnnouncement
         ctx.fillStyle = COLORS.announce;
         ctx.font = font(14);
-        ctx.fillText('Durchsage', 120, HEADER_Y);
+        ctx.fillText(D('Durchsage'), 120, HEADER_Y);
         ctx.strokeStyle = COLORS.announce;
         ctx.lineWidth = 3.5;
         ctx.beginPath();
@@ -362,12 +374,12 @@
     toggle.type = 'button';
     toggle.className = 'emoji-toggle';
     toggle.innerHTML = SMILEY;
-    toggle.setAttribute('aria-label', 'Emoji einfügen');
+    toggle.setAttribute('aria-label', T('Emoji einfügen'));
     toggle.setAttribute('aria-expanded', 'false');
     const pop = document.createElement('div');
     pop.className = 'emoji-pop';
     pop.setAttribute('role', 'group');
-    pop.setAttribute('aria-label', 'Emojis');
+    pop.setAttribute('aria-label', T('Emojis'));
     pop.hidden = true;
     wrap.append(toggle, pop);
 
@@ -446,11 +458,12 @@
   }
 
   // Value line of the countdown, as on the pager (firmware lib/standby_logic/countdown.cpp); null = past
-  function countdownText(days) {
+  // say: I18n.t for a line in the page around the display
+  function countdownText(days, say = D) {
     if (days === null || days < 0) return null;
-    if (days === 0) return 'heute';
-    if (days === 1) return 'noch 1 Tag';
-    return 'noch ' + Math.min(days, COUNTDOWN_MAX_DAYS) + ' Tage';
+    if (days === 0) return say('heute');
+    if (days === 1) return say('noch 1 Tag');
+    return say('noch {0} Tage', Math.min(days, COUNTDOWN_MAX_DAYS));
   }
 
   return { STANDBY_LAYOUT, COUNTDOWN_LABEL_MAX, COUNTDOWN_MAX_DAYS, standbyLayout, daysUntil, countdownText,
