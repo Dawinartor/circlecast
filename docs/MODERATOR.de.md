@@ -39,6 +39,7 @@ Unten liegt eine Leiste mit drei Ansichten, alles andere liegt oben rechts hinte
 - **Gäste-Links:** Sende-Links für Gäste ohne Gerät, die der Betreiber erstellt hat (höchstens 3 Tage gültig, Tageslimit des Circles pro Link). Du kannst einen Link sofort **widerrufen**. Nachrichten von Gästen tragen das Kennzeichen „Gast“.
 - **App und Home Assistant:** Eingeschaltet gilt die PIN auch für die CircleCast-App und Home Assistant. Wer schon drin ist, bleibt drin, wenn du es wieder ausschaltest.
 - **Privater Circle:** Pager des Betreibers lesen nicht mehr mit und können nicht mehr hineinschreiben. Aus anderen Circles hören dann nur noch Geräte mit, die du unter *Geräte* mit Namen siehst. Ein- und ausschalten kannst nur du. Durchsagen an alle Circles kommen weiter an, und auf seiner Seite kann der Betreiber Nachrichten weiterhin sehen.
+- **Sprache:** Deutsch, English oder Türkçe, für diesen Browser. Ohne Auswahl gilt die Sprache des Browsers (jede andere als Deutsch und Türkisch wird Englisch); auf der Einladung und beim Öffnen des Links steht die Auswahl unten. Nachrichten und Namen werden nicht übersetzt. Zum Bestätigen in der Gefahrenzone tippst du das Wort, das in deiner Sprache dasteht.
 - **Gefahrenzone:** alle Geräte entfernen oder den Circle zurücksetzen (nur dieser Circle; Name, Willkommensnachricht und Moderator-Link bleiben).
 
 Beim ersten Öffnen zeigen kurze Tipps, was wo liegt; unter Zahnrad → *Tipps nochmal ansehen* kommen sie wieder.

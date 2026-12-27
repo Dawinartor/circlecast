@@ -39,6 +39,7 @@ At the bottom is a bar with three views, everything else is behind the gear at t
 - **Gäste-Links** (guest links): send links for guests without a device, created by the operator (valid for at most 3 days, the circle's daily limit per link). You can **revoke** a link at once. Messages from guests carry the badge "Gast".
 - **App und Home Assistant:** turned on, the PIN works for the CircleCast app and Home Assistant too. Whoever is in already stays when you turn it off again.
 - **Privater Circle** (private circle): the operator's pagers no longer read along and can't write into it. From other circles only devices you see by name under *Geräte* still hear it. Only you can turn it on and off. Announcements to every circle still arrive, and on their own page the operator can still see messages.
+- **Language:** German, English or Turkish, for this browser. Without a choice the browser's language counts (anything but German and Turkish becomes English); on the invitation and when opening the link the choice is at the bottom. Messages and names are not translated. In the danger zone you type the word shown in your language to confirm.
 - **Gefahrenzone** (danger zone): remove every device or reset the circle (only this circle; its name, welcome text and moderator link stay).
 
 The first time you open the page, short tips show where things are; gear → *Tipps nochmal ansehen* shows them again.

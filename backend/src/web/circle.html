@@ -16,11 +16,14 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/api/assets/mod.webmanifest">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+<script src="/api/assets/i18n.js?v=1"></script>
+<script src="/api/assets/lang.js?v=1"></script>
+<script src="/api/assets/lang-mod.js?v=1"></script>
 <script src="/api/assets/circle-layout.js?v=9"></script>
 <script src="/api/assets/pager-display.js?v=3"></script>
 <script src="/api/assets/orbits.js?v=3"></script>
 <script src="/api/assets/shell.js?v=6"></script>
-<script src="/api/assets/mod-view.js?v=1"></script>
+<script src="/api/assets/mod-view.js?v=2"></script>
 <script src="/api/assets/tips.js?v=14"></script>
 <script src="/api/assets/tip-sheet.js?v=15"></script>
 <style>
@@ -294,6 +297,7 @@ button.act.red,button.askbad{color:#ff8d88;background:transparent}
   <div class="istep" data-step="save"><div class="imid"><div class="iring"></div><h2 id="inviteReady"></h2><p>Sichere dir jetzt deinen Zugang. Mit diesem Link kommst du immer wieder rein, auch auf einem anderen Gerät.</p><div class="ilink" id="inviteUrl"></div><p class="meta">Er ist wie ein Passwort. Bitte nicht weitergeben.</p></div><button class="ibig" id="inviteCopy">Link kopieren</button><button class="ibig line" id="inviteEnter">Zu meinem Circle</button></div>
   <div class="istep" data-step="used"><div class="imid"><div class="iring off"></div><h2>Diese Einladung gilt<br>nicht mehr</h2><p>Sie wurde schon benutzt oder ist älter als 7 Tage. Bitte die Person, die sie dir geschickt hat, um eine neue.</p></div><button class="ibig line hidden" id="inviteHome">Zu meinem Circle</button></div>
   <div id="inviteError" class="msg bad hidden" role="status"></div>
+  <div id="languageInvite"></div>
 </section>
 
 <section id="login" class="hidden">
@@ -304,6 +308,7 @@ button.act.red,button.askbad{color:#ff8d88;background:transparent}
     <button id="saveKey">Öffnen</button>
     <div id="loginError" class="msg bad hidden"></div>
   </div></div>
+  <div id="languageLogin"></div>
 </section>
 
 <div id="app" class="hidden">
@@ -400,6 +405,8 @@ button.act.red,button.askbad{color:#ff8d88;background:transparent}
   <div class="card" id="guests"></div>
   </div>
 
+
+  <div data-part="language"><h2>Sprache</h2><div id="languageCard"></div><p class="lead">Gilt für diesen Browser. Die Texte, die andere schreiben, bleiben, wie sie sind. Auch die Pager zeigen ihre eigenen Hinweise weiter auf Deutsch.</p></div>
 
   <!-- Gefahrenzone: only this circle (POST /api/mod/reset) -->
   <div data-part="clear"><h2>Alle Geräte entfernen</h2><div class="card danger"><div class="form">
@@ -515,6 +522,8 @@ const tokenFrom = (text) => { const t = String(text || '').trim().split('#').pop
 // An invitation (lib/invites.js): …/api/mod#einladung-<id>.<secret>. Checked first, it also looks like a token.
 const INVITE = /^einladung-[0-9a-f]{8}\.[A-Za-z0-9_-]{43}$/;
 const $ = (id) => document.getElementById(id);
+const T = I18n.t;   // the words in the page's language (web/shared/i18n.js, lang-mod.js)
+I18n.page();
 // Opened from the operator page: the circle from the address, the operator's function key
 const OPERATOR_CIRCLE = new URLSearchParams(location.search).get('circle');
 const OPERATOR_KEY = (() => { try { return localStorage.getItem('circlecast-admin-key'); } catch { return null; } })();
@@ -564,14 +573,14 @@ async function api(action, options = {}) {
     ...options,
     headers: { 'Content-Type': 'application/json', 'x-circle-token': key, ...(options.headers || {}) },
   });
-  const body = await res.json().catch(() => ({}));
-  if (res.status === 401) { logout(body.error || 'Dieser Moderator-Link gilt nicht mehr.'); throw new Error('unauthorized'); }
+  const body = I18n.answer(await res.json().catch(() => ({})));
+  if (res.status === 401) { logout(body.error || T('Dieser Moderator-Link gilt nicht mehr.')); throw new Error('unauthorized'); }
   if (res.status === 423) { paused(body.error); throw new Error('paused'); }
   return { res, body };
 }
 
 // ---------- Rendering ----------
-const guestBadge = (m, title) => { if (m.source === 'guest') title.append(el('span', 'badge neutral', 'Gast')); };
+const guestBadge = (m, title) => { if (m.source === 'guest') title.append(el('span', 'badge neutral', T('Gast'))); };
 let toastTimer = null;
 function toast(text) {
   $('toast').textContent = text;
@@ -605,7 +614,7 @@ const ICONS = {
   ha: ['M4 11l8-7 8 7', 'M6 9.5V20h12V9.5', 'M10 20v-5h4v5'],   // house: Home Assistant
   app: ['M7 3h10v18H7z', 'M11 18h2'],                          // phone: the CircleCast app
 };
-const KIND_LABELS = { app: 'App', ha: 'Home Assistant' };
+const KIND_LABELS = { app: T('App'), ha: 'Home Assistant' };
 function svgIcon(name) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
@@ -633,17 +642,17 @@ function deviceRow(d, writer, reads) {
   face.append(svgIcon(iconOf(d)), el('i'));
   const main = el('div', 'grow');
   const full = d.sentToday >= data.rules.maxPerDay;
-  const state = d.enabled === false ? 'Gesperrt' : full ? 'Tageslimit erreicht' : 'Heute ' + d.sentToday + ' von ' + data.rules.maxPerDay;
-  const online = d.connected === null ? 'Status unbekannt' : d.connected ? '' : 'Offline';
+  const state = d.enabled === false ? T('Gesperrt') : full ? T('Tageslimit erreicht') : T('Heute {0} von {1}', d.sentToday, data.rules.maxPerDay);
+  const online = d.connected === null ? T('Status unbekannt') : d.connected ? '' : T('Offline');
   main.append(el('div', 'title' + (d.nickname ? '' : ' id'), d.nickname || d.deviceId),
-    el('div', 'meta' + (!reads && (full || d.enabled === false) ? ' warn' : ''), reads ? [online, 'Liest nur mit'].filter(Boolean).join(' · ') : [online, online && !full && d.enabled !== false && !d.sentToday ? '' : state].filter(Boolean).join(' · ')));
-  row.append(face, main, dotsButton('Optionen für ' + (d.nickname || d.deviceId), () => (writer ? openMember(d, !reads) : openDevice(d))));
+    el('div', 'meta' + (!reads && (full || d.enabled === false) ? ' warn' : ''), reads ? [online, T('Liest nur mit')].filter(Boolean).join(' · ') : [online, online && !full && d.enabled !== false && !d.sentToday ? '' : state].filter(Boolean).join(' · ')));
+  row.append(face, main, dotsButton(T('Optionen für {0}', d.nickname || d.deviceId), () => (writer ? openMember(d, !reads) : openDevice(d))));
   return row;
 }
 function renderDevices() {
   const own = ownDevices();
-  $('deviceCount').textContent = own.length ? own.filter((d) => d.connected).length + ' von ' + own.length + ' online' : '';
-  $('devices').replaceChildren(...(own.length ? own.map((d) => deviceRow(d, false)) : [el('div', 'empty', 'Noch kein Gerät im Circle.')]));
+  $('deviceCount').textContent = own.length ? T('{0} von {1} online', own.filter((d) => d.connected).length, own.length) : '';
+  $('devices').replaceChildren(...(own.length ? own.map((d) => deviceRow(d, false)) : [el('div', 'empty', T('Noch kein Gerät im Circle.'))]));
   renderWriters();
 }
 
@@ -656,29 +665,31 @@ function renderWriters() {
   show('guestDevices', known > 0 || others > 0);
   show('writers', known > 0);
   $('writers').replaceChildren(...writers.map((d) => deviceRow(d, true)), ...readers.map((d) => deviceRow(d, true, true)));
-  $('readers').textContent = !others ? '' : (known ? 'Dazu ' : '') + (others === 1 ? (known ? 'liest' : 'Liest') + ' 1 Gerät' : (known ? 'lesen ' : 'Es lesen ') + others + ' Geräte') + ' mit, vom Betreiber eingerichtet.';
+  $('readers').textContent = !others ? ''
+    : others === 1 ? (known ? T('Dazu liest 1 Gerät mit, vom Betreiber eingerichtet.') : T('Liest 1 Gerät mit, vom Betreiber eingerichtet.'))
+      : known ? T('Dazu lesen {0} Geräte mit, vom Betreiber eingerichtet.', others) : T('Es lesen {0} Geräte mit, vom Betreiber eingerichtet.', others);
 }
-const gone = (n) => (n ? ', ' + n + (n === 1 ? ' wartende Nachricht' : ' wartende Nachrichten') + ' gelöscht' : '');
+const gone = (n) => (!n ? '' : n === 1 ? T(', 1 wartende Nachricht gelöscht') : T(', {0} wartende Nachrichten gelöscht', n));
 async function setMember(d, write) {
   const { res, body } = await api('member-set', { body: JSON.stringify({ deviceId: d.deviceId, write }) });
-  toast(!res.ok ? body.error || 'Speichern fehlgeschlagen' : (write ? 'Darf lesen und schreiben' : 'Liest nur noch mit') + gone(body.cancelled));
+  toast(!res.ok ? body.error || T('Speichern fehlgeschlagen') : (write ? T('Darf lesen und schreiben') : T('Liest nur noch mit')) + gone(body.cancelled));
   load();
 }
 async function removeMember(d) {
   const { res, body } = await api('member-remove', { body: JSON.stringify({ deviceId: d.deviceId }) });
-  toast(!res.ok ? body.error || 'Entfernen fehlgeschlagen' : (d.nickname || d.deviceId) + ' ist nicht mehr dabei' + gone(body.cancelled));
+  toast(!res.ok ? body.error || T('Entfernen fehlgeschlagen') : T('{0} ist nicht mehr dabei{1}', d.nickname || d.deviceId, gone(body.cancelled)));
   load();
 }
 
 // ---------- Nickname and icon (Patch 81): only on the operator and the moderator page ----------
-const DEVICE_ICONS = { phone: 'Smartphone', laptop: 'Laptop', tablet: 'Tablet', ha: 'Home Assistant', pager: 'Pager' };
+const DEVICE_ICONS = { phone: T('Smartphone'), laptop: T('Laptop'), tablet: T('Tablet'), ha: 'Home Assistant', pager: T('Pager') };
 const iconOf = (d) => (DEVICE_ICONS[d.icon] ? d.icon : d.type === 'app' ? 'phone' : d.type === 'ha' ? 'ha' : 'pager');
 const onlyOwn = () => [$('labelName'), $('labelName').previousElementSibling, $('labelIcons'), $('labelIcons').previousElementSibling, $('labelSave')];
 // The window of a device of another circle (Patch 115): what it may do here, and out. Its name
 // belongs to its home circle. Giving the right to write needs the add-on, taking it away doesn't.
 function openMember(d, writes) {
   const dialog = $('labelDialog');
-  $('labelTop').replaceChildren(sheetTop(dialog, d.nickname || 'Gerät'));
+  $('labelTop').replaceChildren(sheetTop(dialog, d.nickname || T('Gerät')));
   $('labelId').textContent = d.deviceId;
   for (const e of onlyOwn()) e.classList.add('hidden');
   const canWrite = writes || (data.joinAllowed && d.type !== 'ha');
@@ -687,8 +698,8 @@ function openMember(d, writes) {
     e.checked = (e.value === 'yes') === writes;
     e.onchange = () => { dialog.close(''); setMember(d, e.value === 'yes'); };
   }
-  $('labelActions').replaceChildren(action('Aus dem Circle entfernen', {
-    cls: 'red', sub: 'Das Gerät selbst läuft in seinem eigenen Circle weiter.', again: 'Wirklich entfernen?',
+  $('labelActions').replaceChildren(action(T('Aus dem Circle entfernen'), {
+    cls: 'red', sub: T('Das Gerät selbst läuft in seinem eigenen Circle weiter.'), again: T('Wirklich entfernen?'),
     run: () => { dialog.close(''); return removeMember(d); },
   }));
   dialog.onclose = null;
@@ -697,7 +708,7 @@ function openMember(d, writes) {
 // The window of a device of this circle
 function openDevice(d) {
   const dialog = $('labelDialog');
-  $('labelTop').replaceChildren(sheetTop(dialog, d.nickname || 'Gerät'));
+  $('labelTop').replaceChildren(sheetTop(dialog, d.nickname || T('Gerät')));
   $('labelId').textContent = d.deviceId;
   for (const e of onlyOwn()) e.classList.remove('hidden');
   show('labelRights', false);
@@ -718,13 +729,13 @@ function openDevice(d) {
   paint();
   const done = (promise) => { dialog.close(''); return promise; };
   $('labelActions').replaceChildren(
-    ...(d.sentToday >= data.rules.maxPerDay ? [action('Tageslimit zurücksetzen', { cls: 'amber', sub: 'Darf heute wieder ' + data.rules.maxPerDay + ' Nachrichten schreiben', run: (b) => done(resetLimit(d, b)) })] : []),
-    action('Aus dem Circle entfernen', { cls: 'red', run: () => { dialog.close(''); removeDevice(d); } }),
+    ...(d.sentToday >= data.rules.maxPerDay ? [action(T('Tageslimit zurücksetzen'), { cls: 'amber', sub: T('Darf heute wieder {0} Nachrichten schreiben', data.rules.maxPerDay), run: (b) => done(resetLimit(d, b)) })] : []),
+    action(T('Aus dem Circle entfernen'), { cls: 'red', run: () => { dialog.close(''); removeDevice(d); } }),
   );
   dialog.onclose = async () => {
     if (dialog.returnValue !== 'save') return;
     const { res, body } = await saveLabel(d, { nickname: $('labelName').value, icon });
-    toast(res.ok ? 'Gespeichert' : body.error || 'Speichern fehlgeschlagen');
+    toast(res.ok ? T('Gespeichert') : body.error || T('Speichern fehlgeschlagen'));
     load();
   };
   dialog.returnValue = '';
@@ -740,7 +751,7 @@ let shownPicture = null;   // { rowKey, img }: the picture on the display
 async function drawDisplay() {
   const canvas = $('pager');
   const { kind, message: m } = ModView.onDisplay(data);
-  canvas.setAttribute('aria-label', { standby: 'Die Pager zeigen die Nachtruhe', logo: 'Die Pager zeigen das Logo' }[kind] || 'Auf den Pagern: ' + (m.image ? 'ein Bild' : m.text));
+  canvas.setAttribute('aria-label', { standby: T('Die Pager zeigen die Nachtruhe'), logo: T('Die Pager zeigen das Logo') }[kind] || T('Auf den Pagern: {0}', m.image ? T('ein Bild') : m.text));
   if (kind === 'standby') { PagerDisplay.drawStandby(canvas); return; }
   if (kind === 'logo') { PagerDisplay.drawLogo(PagerDisplay.blank(canvas), 120, 120, 200); return; }
   if (!m.image) { CircleLayout.render(canvas, { text: m.text, kind: kind === 'announce' ? 'announce' : 'message' }); return; }
@@ -774,7 +785,7 @@ function dotsButton(label, onClick) {
   return b;
 }
 // "Lena", "CircleCast" (written on this page) or the guest's name
-const senderOf = (m) => (m.from === 'admin' || m.admin || m.source !== 'member' ? m.sender : nameOf(data, m.sender));
+const senderOf = (m) => (m.from === 'admin' || m.admin || m.source !== 'member' ? (['Gast', 'Kanal'].includes(m.sender) ? T(m.sender) : m.sender) : nameOf(data, m.sender));
 
 function renderCircle() {
   const items = ModView.attention(data);
@@ -783,8 +794,8 @@ function renderCircle() {
     const row = el('div');
     row.append(el('span', null, it.text));
     if (it.deviceId) {
-      const b = el('button', null, 'Freigeben');
-      b.setAttribute('aria-label', nameOf(data, it.deviceId) + ' heute weiter schreiben lassen');
+      const b = el('button', null, T('Freigeben'));
+      b.setAttribute('aria-label', T('{0} heute weiter schreiben lassen', nameOf(data, it.deviceId)));
       b.addEventListener('click', () => resetLimit(it, b));
       row.append(b);
     }
@@ -804,7 +815,7 @@ function renderCircle() {
     const meta = el('div', 'meta', [senderOf(m), ModView.timeOf(data, i)].filter(Boolean).join(' · '));
     guestBadge(m, meta);
     main.append(content(m), meta);
-    row.append(el('b', null, chance ? '?' : String(i + 1)), main, dotsButton('Optionen für die Nachricht von ' + senderOf(m), () => openMessage(m.rowKey)));
+    row.append(el('b', null, chance ? '?' : String(i + 1)), main, dotsButton(T('Optionen für die Nachricht von {0}', senderOf(m)), () => openMessage(m.rowKey)));
     return row;
   }));
 
@@ -815,7 +826,7 @@ function renderCircle() {
     return b;
   };
   const parked = (data.parked || []).length;
-  $('golist').replaceChildren(...(parked ? [line('parked', 'Vorgemerkt', String(parked))] : []), line('history', 'Verlauf', 'letzte ' + data.rules.retentionDays + ' Tage'));
+  $('golist').replaceChildren(...(parked ? [line('parked', T('Vorgemerkt'), String(parked))] : []), line('history', T('Verlauf'), T('letzte {0} Tage', data.rules.retentionDays)));
 }
 
 // ---------- One message ----------
@@ -839,7 +850,7 @@ function sheetTop(dialog, title) {
   const top = el('div', 'top');
   const close = el('button', 'dots');
   close.type = 'button';
-  close.setAttribute('aria-label', 'Schließen');
+  close.setAttribute('aria-label', T('Schließen'));
   close.append(svgIcon('close'));
   close.lastChild.style.strokeWidth = 2;
   close.addEventListener('click', () => dialog.close());
@@ -855,9 +866,9 @@ function renderMessage() {
   const mode = data.queueSettings.mode;
   const done = (promise) => { dialog.close(); return promise; };
   const parts = [
-    sheetTop(dialog, parked ? 'Vorgemerkt' : mode === 'random' ? 'Wird ausgelost' : i === 0 ? 'Als Nächste dran' : 'Platz ' + (i + 1) + ' von ' + data.queue.length),
+    sheetTop(dialog, parked ? T('Vorgemerkt') : mode === 'random' ? T('Wird ausgelost') : i === 0 ? T('Als Nächste dran') : T('Platz {0} von {1}', i + 1, data.queue.length)),
     m.image ? content(m) : el('div', 'big', m.text),
-    el('div', 'meta', 'von ' + senderOf(m) + ' · ' + (parked ? (m.parkedUntil ? 'erscheint ab ' + when(m.parkedUntil) : 'ohne Zeitpunkt') : ModView.timeOf(data, i) || 'geschrieben ' + when(m.createdAt))),
+    el('div', 'meta', T('von {0} · {1}', senderOf(m), parked ? (m.parkedUntil ? T('erscheint ab {0}', when(m.parkedUntil)) : T('ohne Zeitpunkt')) : ModView.timeOf(data, i) || T('geschrieben {0}', when(m.createdAt)))),
   ];
   if (!parked && mode === 'order' && data.queue.length > 1) {   // only where the list order is the send order
     const two = el('div', 'pair2');
@@ -868,14 +879,14 @@ function renderMessage() {
       b.addEventListener('click', () => { two.querySelectorAll('button').forEach((x) => { x.disabled = true; }); move(m, direction); });
       return b;
     };
-    two.append(step('Nach vorn', 'up', i === 0), step('Nach hinten', 'down', i === data.queue.length - 1));
+    two.append(step(T('Nach vorn'), 'up', i === 0), step(T('Nach hinten'), 'down', i === data.queue.length - 1));
     parts.push(two);
   }
-  if (parked) parts.push(action('Freigeben', { sub: 'Kommt als Nächste dran', run: () => done(unpark(m)) }));
-  parts.push(action('Jetzt zeigen', { cls: 'amber', sub: 'Überspringt die Warteschlange und die Nachtruhe', again: 'Wirklich jetzt allen zeigen?', run: () => done(sendNow(m)) }));
+  if (parked) parts.push(action(T('Freigeben'), { sub: T('Kommt als Nächste dran'), run: () => done(unpark(m)) }));
+  parts.push(action(T('Jetzt zeigen'), { cls: 'amber', sub: T('Überspringt die Warteschlange und die Nachtruhe'), again: T('Wirklich jetzt allen zeigen?'), run: () => done(sendNow(m)) }));
   // Only messages from this page can be put aside: what friends write is never held back
-  if (!parked && m.from === 'admin') parts.push(action('Für später vormerken', { run: () => done(park(m)) }));
-  parts.push(action('Löschen', { cls: 'red', again: 'Wirklich löschen?', run: () => done(cancel(m)) }));
+  if (!parked && m.from === 'admin') parts.push(action(T('Für später vormerken'), { run: () => done(park(m)) }));
+  parts.push(action(T('Löschen'), { cls: 'red', again: T('Wirklich löschen?'), run: () => done(cancel(m)) }));
   $('msgBody').replaceChildren(...parts);
 }
 
@@ -895,7 +906,7 @@ const limitRows = LIMITS.map((l) => {
   const value = el('b');
   const button = (label, d, dir) => {
     const b = el('button');
-    b.setAttribute('aria-label', l.label + ': ' + label);
+    b.setAttribute('aria-label', T(l.label) + ': ' + label);
     b.append(plusMinus(d));
     b.addEventListener('click', () => {
       const v = limitOf(l);
@@ -907,10 +918,10 @@ const limitRows = LIMITS.map((l) => {
     });
     return b;
   };
-  const less = button('weniger', 'M5 12h14', -1);
-  const more = button('mehr', 'M5 12h14M12 5v14', 1);
+  const less = button(T('weniger'), 'M5 12h14', -1);
+  const more = button(T('mehr'), 'M5 12h14M12 5v14', 1);
   value.setAttribute('aria-live', 'polite');
-  row.append(el('span', null, l.label), less, value, more);
+  row.append(el('span', null, T(l.label)), less, value, more);
   return { l, row, value, less, more };
 });
 $('limits').append(...limitRows.map((r) => r.row));
@@ -923,8 +934,8 @@ function renderRules() {
   }
   const r = data.rules;
   $('fixed').replaceChildren(...[
-    ['Nachtruhe', r.quietFrom === r.quietUntil ? 'aus' : r.quietFrom + ' bis ' + r.quietUntil + ' Uhr'],
-    ['Aufbewahrung', r.retentionDays + ' Tage'],
+    [T('Nachtruhe'), r.quietFrom === r.quietUntil ? T('aus') : T('{0} bis {1} Uhr', r.quietFrom, r.quietUntil)],
+    [T('Aufbewahrung'), T('{0} Tage', r.retentionDays)],
   ].map(([k, v]) => { const row = el('div', 'fixrow'); row.append(el('span', null, k), el('small', null, v)); return row; }));
 }
 async function saveLimits() {
@@ -932,10 +943,10 @@ async function saveLimits() {
   try {
     const { res, body } = await api('circle-save', { body: JSON.stringify(patch) });
     if (res.ok) Object.assign(data.rules, patch);
-    toast(res.ok ? 'Gespeichert, gilt ab sofort' : body.error || 'Speichern fehlgeschlagen');
+    toast(res.ok ? T('Gespeichert, gilt ab sofort') : body.error || T('Speichern fehlgeschlagen'));
   } catch (err) {
     if (err.message === 'unauthorized' || err.message === 'paused') return;
-    toast('Keine Verbindung, nicht gespeichert');
+    toast(T('Keine Verbindung, nicht gespeichert'));
   }
   if (limitEdits === patch) limitEdits = {};   // tapped again meanwhile: those are saved next
   else for (const k of Object.keys(patch)) if (limitEdits[k] === patch[k]) delete limitEdits[k];
@@ -950,17 +961,17 @@ function colorPicker(current, onPick, { withNone = true } = {}) {
   const box = el('div', 'picker');
   const slider = el('input', 'hue');
   slider.type = 'range'; slider.min = 0; slider.max = list.length - 1; slider.step = 1;
-  slider.setAttribute('aria-label', 'Farbton');
+  slider.setAttribute('aria-label', T('Farbton'));
   slider.style.background = 'linear-gradient(90deg,' + list.map((p, i) => p.color + ' ' + (i / (list.length - 1) * 100).toFixed(1) + '%').join(',') + ')';
   const line = el('div', 'line');
   const name = el('span');
-  const none = el('button', 'ghost', 'Keine'); none.type = 'button';
+  const none = el('button', 'ghost', T('Keine')); none.type = 'button';
   function set(color) {
     const idx = list.findIndex((p) => p.color === color);
     slider.value = idx >= 0 ? idx : 0;
     slider.classList.toggle('off', idx < 0);
     slider.style.setProperty('--sel', idx >= 0 ? color : '#000');
-    name.textContent = idx >= 0 ? list[idx].name : 'ohne Farbe';
+    name.textContent = idx >= 0 ? T(list[idx].name) : T('ohne Farbe');
     name.style.color = idx >= 0 ? color : '';
     none.setAttribute('aria-pressed', String(idx < 0));
   }
@@ -973,10 +984,10 @@ function colorPicker(current, onPick, { withNone = true } = {}) {
 }
 
 const FEED_RULES = [
-  ['stripPrefixes', 'Am Anfang entfernen', 'z. B. Eilmeldung:'],
-  ['stripSuffixes', 'Am Ende entfernen', 'z. B. | tagesschau.de'],
-  ['include', 'Nur mit diesen Wörtern', 'leer = alle'],
-  ['exclude', 'Nie mit diesen Wörtern', 'z. B. Werbung'],
+  ['stripPrefixes', T('Am Anfang entfernen'), T('z. B. Eilmeldung:')],
+  ['stripSuffixes', T('Am Ende entfernen'), T('z. B. | tagesschau.de')],
+  ['include', T('Nur mit diesen Wörtern'), T('leer = alle')],
+  ['exclude', T('Nie mit diesen Wörtern'), T('z. B. Werbung')],
 ];
 function labeled(text, input) { const l = el('label', 'l', text); l.append(input); return l; }
 
@@ -984,34 +995,34 @@ function labeled(text, input) { const l = el('label', 'l', text); l.append(input
 // preview as the pager shows it. Returns { box, read }.
 function channelFields(ch) {
   const box = el('div', 'chform');
-  const nameIn = el('input'); nameIn.maxLength = 30; nameIn.value = ch ? ch.name : ''; nameIn.placeholder = 'z. B. Tagesschau';
-  const tagIn = el('input'); tagIn.maxLength = 20; tagIn.value = ch ? ch.tag : ''; tagIn.placeholder = 'z. B. NEWS';
+  const nameIn = el('input'); nameIn.maxLength = 30; nameIn.value = ch ? ch.name : ''; nameIn.placeholder = T('z. B. Tagesschau');
+  const tagIn = el('input'); tagIn.maxLength = 20; tagIn.value = ch ? ch.tag : ''; tagIn.placeholder = T('z. B. NEWS');
   let color = ch ? ch.color : '';
   const two = el('div', 'two');
-  two.append(labeled('Name', nameIn), labeled('Kennung (höchstens ' + CircleLayout.TAG_MAX + ' Zeichen)', tagIn));
+  two.append(labeled(T('Name'), nameIn), labeled(T('Kennung (höchstens {0} Zeichen)', CircleLayout.TAG_MAX), tagIn));
   const type = el('select');
-  for (const [v, t] of [['rss', 'RSS- oder Atom-Feed'], ['manual', 'Text, den ihr schreibt']]) { const o = el('option', null, t); o.value = v; type.append(o); }
-  box.append(two, labeled('Farbe', colorPicker(color, (c) => { color = c; })));
-  if (!ch) box.append(labeled('Art', type));
+  for (const [v, t] of [['rss', T('RSS- oder Atom-Feed')], ['manual', T('Text, den ihr schreibt')]]) { const o = el('option', null, t); o.value = v; type.append(o); }
+  box.append(two, labeled(T('Farbe'), colorPicker(color, (c) => { color = c; })));
+  if (!ch) box.append(labeled(T('Art'), type));
   const feed = el('div', 'chform'); feed.style.padding = '0'; feed.style.borderTop = '0';
   const url = el('input'); url.type = 'url'; url.placeholder = 'https://…/feed.xml'; url.value = ch && ch.source ? ch.source : '';
   const areas = {};
   const rules = el('div', 'two');
   for (const [key, label, hint] of FEED_RULES) {
-    const t = el('textarea'); t.placeholder = hint + ' (eins pro Zeile)';
+    const t = el('textarea'); t.placeholder = T('{0} (eins pro Zeile)', hint);
     t.value = ch && ch.rules ? (ch.rules[key] || []).join('\n') : '';
     rules.append(labeled(label, t));
     areas[key] = t;
   }
   const readFeed = () => ({ source: url.value.trim(), rules: Object.fromEntries(FEED_RULES.map(([k]) => [k, areas[k].value.split('\n').map((x) => x.trim()).filter(Boolean)])) });
-  const btn = el('button', 'ghost', 'Vorschau'); btn.type = 'button';
+  const btn = el('button', 'ghost', T('Vorschau')); btn.type = 'button';
   const out = el('div');
   btn.addEventListener('click', async () => {
     btn.disabled = true;
-    out.replaceChildren(el('div', 'meta', 'Feed wird gelesen …'));
+    out.replaceChildren(el('div', 'meta', T('Feed wird gelesen …')));
     const { res, body } = await api('channel-preview', { body: JSON.stringify(readFeed()) });
     btn.disabled = false;
-    if (!res.ok) { out.replaceChildren(el('div', 'msg bad', body.error || 'Vorschau fehlgeschlagen.')); return; }
+    if (!res.ok) { out.replaceChildren(el('div', 'msg bad', body.error || T('Vorschau fehlgeschlagen.'))); return; }
     const row = el('div', 'feedprev');
     for (const e of body.entries) {
       const fig = el('figure');
@@ -1020,14 +1031,14 @@ function channelFields(ch) {
         CircleLayout.render(c, { text: e.text, kind: 'message', channel: { tag: tagIn.value, color } });
         fig.append(c);
       } else {
-        fig.append(el('div', 'meta', 'fällt durch die Regeln weg'));
+        fig.append(el('div', 'meta', T('fällt durch die Regeln weg')));
       }
       fig.append(el('figcaption', null, e.title));
       row.append(fig);
     }
-    out.replaceChildren(el('div', 'meta', 'Die neuesten Einträge, so wie der Pager sie zeigt.'), row);
+    out.replaceChildren(el('div', 'meta', T('Die neuesten Einträge, so wie der Pager sie zeigt.')), row);
   });
-  feed.append(labeled('Feed-Adresse (https)', url), rules, btn, out);
+  feed.append(labeled(T('Feed-Adresse (https)'), url), rules, btn, out);
   const isFeed = () => (ch ? ch.type === 'rss' : type.value === 'rss');
   const showFeed = () => feed.classList.toggle('hidden', !isFeed());
   type.addEventListener('change', showFeed);
@@ -1041,61 +1052,60 @@ const channelOpen = new Set();   // channels whose edit form is open (kept over 
 function feedLine(c) {
   if (c.type !== 'rss') return '';
   const f = c.feed || {};
-  if (f.state === 'new') return ' · Feed noch nicht gelesen';
-  return ' · Feed gelesen ' + (f.lastOkAt ? new Date(f.lastOkAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' }) : '–') +
-    (f.failures ? ' · ' + f.failures + '× fehlgeschlagen (' + f.lastError + ')' : '');
+  if (f.state === 'new') return T(' · Feed noch nicht gelesen');
+  return T(' · Feed gelesen {0}{1}', f.lastOkAt ? new Date(f.lastOkAt).toLocaleTimeString(I18n.locale, { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' }) : '–', f.failures ? T(' · {0}× fehlgeschlagen ({1})', f.failures, f.lastError) : '');
 }
 
 function renderChannels() {
   const list = data.channels || [];
   show('channelsBox', !!data.channelsAllowed);
   const active = list.filter((c) => c.perDay > 0).length;
-  $('channelsInfo').textContent = list.length ? active + ' von ' + data.channelsMaxActive + ' aktiv' : '';
+  $('channelsInfo').textContent = list.length ? T('{0} von {1} aktiv', active, data.channelsMaxActive) : '';
   show('newChannel', list.length < (data.channelsMax || 10));
   const box = $('channels');
   // The page refreshes every minute: keep a field someone is typing in
   if (box.contains(document.activeElement) && document.activeElement !== document.body) return;
   box.replaceChildren();
-  if (!list.length) box.append(el('div', 'empty', 'Noch keine Kanäle. Ein Kanal schickt Schlagzeilen aus einem Feed oder eure eigenen Texte an alle, die ihn abonnieren.'));
+  if (!list.length) box.append(el('div', 'empty', T('Noch keine Kanäle. Ein Kanal schickt Schlagzeilen aus einem Feed oder eure eigenen Texte an alle, die ihn abonnieren.')));
   for (const c of list) {
     const row = el('div', 'row');
     const main = el('div', 'grow');
     const title = el('div', 'title', c.name);
     if (c.tag) { const t = el('span', 'chtag', c.tag); if (c.color) t.style.color = c.color; title.append(t); }
-    title.append(el('span', 'badge neutral', c.type === 'rss' ? 'Feed' : 'Text'));
-    if (c.status === 'paused') title.append(el('span', 'badge amber', 'pausiert'));
-    if (c.feed && c.feed.state === 'error') title.append(el('span', 'badge amber', 'Fehler'));
-    main.append(title, el('div', 'meta', 'heute ' + c.sentToday + ' gesendet · ' + (c.subscribers === 1 ? '1 Abo' : (c.subscribers || 0) + ' Abos') + feedLine(c)));
+    title.append(el('span', 'badge neutral', c.type === 'rss' ? T('Feed') : T('Text')));
+    if (c.status === 'paused') title.append(el('span', 'badge amber', T('pausiert')));
+    if (c.feed && c.feed.state === 'error') title.append(el('span', 'badge amber', T('Fehler')));
+    main.append(title, el('div', 'meta', T('heute {0} gesendet · {1}{2}', c.sentToday, c.subscribers === 1 ? T('1 Abo') : T('{0} Abos', c.subscribers || 0), feedLine(c))));
     const n = el('input');
     n.type = 'number'; n.min = 0; n.max = c.maxPerDay; n.value = c.perDay; n.style.width = '64px';
-    n.setAttribute('aria-label', 'Nachrichten pro Tag von ' + c.name);
+    n.setAttribute('aria-label', T('Nachrichten pro Tag von {0}', c.name));
     n.addEventListener('change', async () => {
       n.disabled = true;
       const { res, body } = await api('channel-set', { body: JSON.stringify({ channelId: c.id, perDay: Number(n.value) }) });
       n.disabled = false;
-      if (!res.ok) toast(body.error || 'Speichern fehlgeschlagen');
-      else toast(body.warning || (Number(n.value) ? Number(n.value) + ' pro Tag' : c.name + ' aus'));
+      if (!res.ok) toast(body.error || T('Speichern fehlgeschlagen'));
+      else toast(body.warning || (Number(n.value) ? T('{0} pro Tag', Number(n.value)) : T('{0} aus', c.name)));
       n.blur();
       load();
     });
-    const perDay = el('div', 'meta', 'pro Tag');
+    const perDay = el('div', 'meta', T('pro Tag'));
     perDay.append(document.createElement('br'), n);
     const actions = el('div', 'actions');
-    const edit = el('button', 'ghost', channelOpen.has(c.id) ? 'Schließen' : 'Bearbeiten');
+    const edit = el('button', 'ghost', channelOpen.has(c.id) ? T('Schließen') : T('Bearbeiten'));
     edit.addEventListener('click', () => { if (!channelOpen.delete(c.id)) channelOpen.add(c.id); renderChannels(); });
-    const pause = el('button', 'ghost', c.status === 'paused' ? 'Fortsetzen' : 'Pausieren');
+    const pause = el('button', 'ghost', c.status === 'paused' ? T('Fortsetzen') : T('Pausieren'));
     pause.addEventListener('click', async () => {
       pause.disabled = true;
       const { res, body } = await api('channel-update', { body: JSON.stringify({ channelId: c.id, status: c.status === 'paused' ? 'active' : 'paused' }) });
-      toast(res.ok ? (c.status === 'paused' ? 'Läuft wieder' : 'Pausiert') : body.error || 'Fehlgeschlagen');
+      toast(res.ok ? (c.status === 'paused' ? T('Läuft wieder') : T('Pausiert')) : body.error || T('Fehlgeschlagen'));
       load();
     });
-    const del = el('button', 'ghost danger', 'Löschen');
+    const del = el('button', 'ghost danger', T('Löschen'));
     del.addEventListener('click', async () => {
-      if (!(await ask({ title: '„' + c.name + '“ löschen?', yes: 'Löschen', bad: true, text: 'Gesendete Nachrichten bleiben im Verlauf, bis sie ablaufen.' }))) return;
+      if (!(await ask({ title: T('„{0}“ löschen?', c.name), yes: T('Löschen'), bad: true, text: T('Gesendete Nachrichten bleiben im Verlauf, bis sie ablaufen.') }))) return;
       del.disabled = true;
       const { res, body } = await api('channel-delete', { body: JSON.stringify({ channelId: c.id }) });
-      toast(res.ok ? 'Kanal gelöscht' : body.error || 'Löschen fehlgeschlagen');
+      toast(res.ok ? T('Kanal gelöscht') : body.error || T('Löschen fehlgeschlagen'));
       channelOpen.delete(c.id);
       load();
     });
@@ -1107,17 +1117,17 @@ function renderChannels() {
     if (c.type === 'manual' && c.status === 'active' && c.perDay > 0) {
       const post = el('div', 'chform');
       const line = el('div', 'chpost');
-      const text = el('textarea'); text.placeholder = 'Nachricht in „' + c.name + '“';
-      const send = el('button', null, 'Senden');
+      const text = el('textarea'); text.placeholder = T('Nachricht in „{0}“', c.name);
+      const send = el('button', null, T('Senden'));
       line.append(text, send);
       const msg = el('div', 'meta');
       send.addEventListener('click', async () => {
         send.disabled = true;
         const { res, body } = await api('channel-post', { body: JSON.stringify({ channelId: c.id, text: text.value }) });
         send.disabled = false;
-        if (!res.ok) { msg.textContent = body.error || 'Senden fehlgeschlagen.'; return; }
+        if (!res.ok) { msg.textContent = body.error || T('Senden fehlgeschlagen.'); return; }
         text.value = '';
-        msg.textContent = body.queued ? 'Kommt beim nächsten Lauf an alle, die den Kanal abonniert haben.' : 'Geht gerade nicht raus (Tageslimit erreicht oder Circle pausiert).';
+        msg.textContent = body.queued ? T('Kommt beim nächsten Lauf an alle, die den Kanal abonniert haben.') : T('Geht gerade nicht raus (Tageslimit erreicht oder Circle pausiert).');
       });
       post.append(line, msg);
       box.append(post);
@@ -1125,15 +1135,15 @@ function renderChannels() {
 
     if (channelOpen.has(c.id)) {
       const f = channelFields(c);
-      const save = el('button', null, 'Speichern');
+      const save = el('button', null, T('Speichern'));
       const msg = el('div', 'msg hidden');
       save.addEventListener('click', async () => {
         save.disabled = true;
         const { res, body } = await api('channel-update', { body: JSON.stringify({ channelId: c.id, ...f.read() }) });
         save.disabled = false;
         msg.className = 'msg ' + (res.ok ? 'ok' : 'bad');
-        msg.textContent = res.ok ? 'Gespeichert.' : body.error || 'Speichern fehlgeschlagen.';
-        if (res.ok) { channelOpen.delete(c.id); toast('Gespeichert'); load(); }
+        msg.textContent = res.ok ? T('Gespeichert.') : body.error || T('Speichern fehlgeschlagen.');
+        if (res.ok) { channelOpen.delete(c.id); toast(T('Gespeichert')); load(); }
       });
       f.box.append(save, msg);
       box.append(f.box);
@@ -1145,8 +1155,8 @@ function renderChannels() {
 let newChannel = null;
 $('newChannel').addEventListener('click', () => {
   newChannel = channelFields(null);
-  const create = el('button', null, 'Anlegen');
-  const cancel = el('button', 'ghost', 'Abbrechen');
+  const create = el('button', null, T('Anlegen'));
+  const cancel = el('button', 'ghost', T('Abbrechen'));
   const msg = el('div', 'msg hidden');
   const line = el('div', 'chpost'); line.append(create, cancel);
   newChannel.box.append(line, msg);
@@ -1155,8 +1165,8 @@ $('newChannel').addEventListener('click', () => {
     create.disabled = true;
     const { res, body } = await api('channel-create', { body: JSON.stringify(newChannel.read()) });
     create.disabled = false;
-    if (!res.ok) { msg.className = 'msg bad'; msg.textContent = body.error || 'Anlegen fehlgeschlagen.'; return; }
-    toast(body.warning || '„' + body.channel.name + '“ angelegt, 3 pro Tag');
+    if (!res.ok) { msg.className = 'msg bad'; msg.textContent = body.error || T('Anlegen fehlgeschlagen.'); return; }
+    toast(body.warning || T('„{0}“ angelegt, 3 pro Tag', body.channel.name));
     show('newChannelBox', false);
     load();
   });
@@ -1177,7 +1187,7 @@ function renderCountdown() {
     $('cdDate').value = cdShown.date;
   }
   $('cdLabel').maxLength = data.countdownMax.label;
-  $('cdState').textContent = !cd ? 'keiner' : cd.running ? 'läuft' : 'abgelaufen';
+  $('cdState').textContent = !cd ? T('keiner') : cd.running ? T('läuft') : T('abgelaufen');
   $('cdRemove').classList.toggle('hidden', !cd);
   $('cdSave').disabled = !cdEdited();
 }
@@ -1185,7 +1195,7 @@ async function saveCountdown(label, date) {
   $('cdSave').disabled = true;
   const { res, body } = await api('countdown', { body: JSON.stringify({ label, date }) });
   show('cdMsg', true);
-  message('cdMsg', res.ok ? (label ? 'Gespeichert, die Pager bekommen ihn gleich.' : 'Countdown entfernt.') : body.error || 'Speichern fehlgeschlagen.', res.ok);
+  message('cdMsg', res.ok ? (label ? T('Gespeichert, die Pager bekommen ihn gleich.') : T('Countdown entfernt.')) : body.error || T('Speichern fehlgeschlagen.'), res.ok);
   if (res.ok) cdShown = null;
   load();
 }
@@ -1193,23 +1203,23 @@ async function saveCountdown(label, date) {
 async function saveApps(on) {
   const { res, body } = await api('circle-save', { body: JSON.stringify({ appsAllowed: on }) });
   if (res.ok) data.appsAllowed = on;   // the switch is drawn again right away
-  toast(res.ok ? (on ? 'Die PIN gilt jetzt auch für App und Home Assistant' : 'Nur noch Pager können beitreten') : body.error || 'Speichern fehlgeschlagen');
+  toast(res.ok ? (on ? T('Die PIN gilt jetzt auch für App und Home Assistant') : T('Nur noch Pager können beitreten')) : body.error || T('Speichern fehlgeschlagen'));
   load();
 }
 
 // Private (Patch 120): what it does and what it doesn't is said before it is on
 async function savePrivate(on) {
-  if (on && !(await ask({ title: 'Circle privat machen?', yes: 'Privat machen', text: 'Pager des Betreibers lesen hier nicht mehr mit und können nicht mehr hineinschreiben. Mitlesen können nur noch Geräte, die du unter „Geräte“ mit Namen siehst.\n\nDurchsagen an alle Circles kommen weiter an. Und der Betreiber verwaltet CircleCast: Auf seiner Seite kann er Nachrichten weiterhin sehen.' }))) return;
+  if (on && !(await ask({ title: T('Circle privat machen?'), yes: T('Privat machen'), text: T('Pager des Betreibers lesen hier nicht mehr mit und können nicht mehr hineinschreiben. Mitlesen können nur noch Geräte, die du unter „Geräte“ mit Namen siehst.\n\nDurchsagen an alle Circles kommen weiter an. Und der Betreiber verwaltet CircleCast: Auf seiner Seite kann er Nachrichten weiterhin sehen.') }))) return;
   const { res, body } = await api('circle-save', { body: JSON.stringify({ private: on }) });
   if (res.ok) data.private = on;
-  toast(res.ok ? (on ? 'Dein Circle ist jetzt privat' : 'Dein Circle ist nicht mehr privat') : body.error || 'Speichern fehlgeschlagen');
+  toast(res.ok ? (on ? T('Dein Circle ist jetzt privat') : T('Dein Circle ist nicht mehr privat')) : body.error || T('Speichern fehlgeschlagen'));
   load();
 }
 
 const QUEUE_HINTS = {
-  order: 'Nachrichten gehen in der Reihenfolge der Liste raus. Über die drei Punkte änderst du sie, neue kommen ans Ende.',
-  fair: 'Wer am längsten nicht dran war, ist als Nächstes dran. Die Liste zeigt die erwartete Reihenfolge.',
-  random: 'Die nächste Nachricht wird ausgelost, ältere sind wahrscheinlicher. Spätestens nach {h} Stunden ist jede dran.',
+  order: T('Nachrichten gehen in der Reihenfolge der Liste raus. Über die drei Punkte änderst du sie, neue kommen ans Ende.'),
+  fair: T('Wer am längsten nicht dran war, ist als Nächstes dran. Die Liste zeigt die erwartete Reihenfolge.'),
+  random: T('Die nächste Nachricht wird ausgelost, ältere sind wahrscheinlicher. Spätestens nach {h} Stunden ist jede dran.'),
 };
 
 function renderQueueSettings() {
@@ -1225,7 +1235,7 @@ const pictures = new Map();   // rowKey -> Promise of an object URL
 function pictureUrl(rowKey) {
   if (!pictures.has(rowKey)) {
     pictures.set(rowKey, api('image', { body: JSON.stringify({ rowKey }) }).then(({ res, body }) => {
-      if (!res.ok) throw new Error(body.error || 'Bild nicht verfügbar');
+      if (!res.ok) throw new Error(body.error || T('Bild nicht verfügbar'));
       const bytes = Uint8Array.from(atob(body.image), (c) => c.charCodeAt(0));
       return URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
     }));
@@ -1240,16 +1250,16 @@ const picSeen = new IntersectionObserver((entries) => {
     pictureUrl(e.target.dataset.row).then((url) => {
       const img = el('img'); img.src = url; img.alt = '';
       e.target.replaceChildren(img);
-    }).catch(() => { e.target.textContent = 'weg'; });
+    }).catch(() => { e.target.textContent = T('weg'); });
   }
 });
 // The text of a message, or its picture
 function content(m) {
   if (!m.image) return el('div', 'text', m.text);
-  const b = el('button', 'pic', 'Bild');
+  const b = el('button', 'pic', T('Bild'));
   b.type = 'button';
   b.dataset.row = m.rowKey;
-  b.setAttribute('aria-label', 'Bild von ' + senderOf(m) + ' groß ansehen');
+  b.setAttribute('aria-label', T('Bild von {0} groß ansehen', senderOf(m)));
   b.addEventListener('click', () => openPicture(m));
   picSeen.observe(b);
   return b;
@@ -1257,7 +1267,7 @@ function content(m) {
 async function openPicture(m) {
   try { $('picImg').src = await pictureUrl(m.rowKey); } catch (err) { toast(err.message); return; }
   $('picSender').textContent = senderOf(m);
-  $('picMeta').textContent = m.sentAt ? 'gesendet ' + when(m.sentAt) : 'wartet, eingegangen ' + when(m.createdAt);
+  $('picMeta').textContent = m.sentAt ? T('gesendet {0}', when(m.sentAt)) : T('wartet, eingegangen {0}', when(m.createdAt));
   $('picDialog').showModal();
 }
 
@@ -1266,23 +1276,23 @@ function renderParked() {
   $('parked').replaceChildren(...(parked.length ? parked.map((m) => {
     const row = el('div', 'qrow');
     const main = el('div', 'grow');
-    main.append(content(m), el('div', 'meta', m.parkedUntil ? 'erscheint ab ' + when(m.parkedUntil) : 'ohne Zeitpunkt, bis du sie freigibst'));
-    row.append(main, dotsButton('Optionen für diese Nachricht', () => openMessage(m.rowKey)));
+    main.append(content(m), el('div', 'meta', m.parkedUntil ? T('erscheint ab {0}', when(m.parkedUntil)) : T('ohne Zeitpunkt, bis du sie freigibst')));
+    row.append(main, dotsButton(T('Optionen für diese Nachricht'), () => openMessage(m.rowKey)));
     return row;
-  }) : [el('div', 'empty', 'Nichts vorgemerkt. Unter „Senden“ geht das mit „Später“.')]));
+  }) : [el('div', 'empty', T('Nichts vorgemerkt. Unter „Senden“ geht das mit „Später“.'))]));
 }
 
 function renderHistory() {
   const box = $('history');
-  if (!data.history.length) { box.replaceChildren(el('div', 'empty', 'In den letzten ' + data.rules.retentionDays + ' Tagen nichts gesendet.')); return; }
+  if (!data.history.length) { box.replaceChildren(el('div', 'empty', T('In den letzten {0} Tagen nichts gesendet.', data.rules.retentionDays))); return; }
   box.replaceChildren(...data.history.map((m) => {
     const row = el('div', 'row');
     const main = el('div', 'grow');
     const from = el('span', null, senderOf(m));
-    if (m.instant) from.append(el('span', 'badge amber', 'Durchsage'));   // same word as on the pager
+    if (m.instant) from.append(el('span', 'badge amber', T('Durchsage')));   // same word as on the pager
     guestBadge(m, from);
-    if (m.channel) from.append(el('span', 'badge neutral', 'Kanal'));
-    if (m.priority) from.append(el('span', 'badge amber', 'Vorgezogen'));
+    if (m.channel) from.append(el('span', 'badge neutral', T('Kanal')));
+    if (m.priority) from.append(el('span', 'badge amber', T('Vorgezogen')));
     const head = el('div', 'meta');
     head.append(from, el('span', null, when(m.sentAt)));
     const to = ModView.delivery(m);
@@ -1298,26 +1308,26 @@ function renderGuests() {
   show('guestsBox', data.guestsAllowed !== false);   // add-on, the operator turns it on (Patch 86)
   const guests = data.guests || [];
   $('guestInfo').textContent = guests.length ? String(guests.length) : '';
-  if (!guests.length) { box.append(el('div', 'empty', 'Keine Gäste-Links. Die erstellt der Betreiber.')); return; }
+  if (!guests.length) { box.append(el('div', 'empty', T('Keine Gäste-Links. Die erstellt der Betreiber.'))); return; }
   for (const g of guests) {
     const row = el('div', 'row');
     const main = el('div', 'grow');
     const title = el('div', 'title', g.label);
-    title.append(el('span', 'badge neutral', 'Gast'));
-    main.append(title, el('div', 'meta', 'gilt bis ' + when(g.expiresAt) + ' · heute ' + g.sentToday + ' von ' + data.rules.maxPerDay + ' gesendet'));
+    title.append(el('span', 'badge neutral', T('Gast')));
+    main.append(title, el('div', 'meta', T('gilt bis {0} · heute {1} von {2} gesendet', when(g.expiresAt), g.sentToday, data.rules.maxPerDay)));
     const icons = el('div', 'icons');
-    icons.append(iconButton('remove', 'Widerrufen', 'danger', (b) => revokeGuest(g, b)));
+    icons.append(iconButton('remove', T('Widerrufen'), 'danger', (b) => revokeGuest(g, b)));
     row.append(main, icons);
     box.append(row);
   }
 }
 
 async function revokeGuest(g, button) {
-  if (!(await ask({ title: 'Gäste-Link „' + g.label + '“ widerrufen?', yes: 'Widerrufen', bad: true, text: 'Der Link funktioniert sofort nicht mehr. Schon wartende Nachrichten bleiben in der Warteschlange.' }))) return;
+  if (!(await ask({ title: T('Gäste-Link „{0}“ widerrufen?', g.label), yes: T('Widerrufen'), bad: true, text: T('Der Link funktioniert sofort nicht mehr. Schon wartende Nachrichten bleiben in der Warteschlange.') }))) return;
   button.disabled = true;
   const { res, body } = await api('guest-revoke', { body: JSON.stringify({ deviceId: g.deviceId }) });
-  if (!res.ok) toast(body.error || 'Widerrufen fehlgeschlagen');
-  else toast('Gäste-Link widerrufen');
+  if (!res.ok) toast(body.error || T('Widerrufen fehlgeschlagen'));
+  else toast(T('Gäste-Link widerrufen'));
   load();
 }
 
@@ -1325,7 +1335,7 @@ function render() {
   const r = data.rules;
   $('circleName').textContent = data.circle.name;
   document.title = data.circle.name + ' – CircleCast';
-  roleLine(data.circle.status === 'paused' ? 'pausiert, nichts wird zugestellt' : '');
+  roleLine(data.circle.status === 'paused' ? T('pausiert, nichts wird zugestellt') : '');
   renderCircle();
   renderDevices();
   renderRules();
@@ -1342,39 +1352,39 @@ function render() {
 // Under the name: who is here, and what is special right now
 function roleLine(extra) {
   const line = $('status');
-  line.textContent = (AS_OPERATOR ? 'Betreiber' : 'Moderator') + (extra ? ' · ' + extra : '');
+  line.textContent = (AS_OPERATOR ? T('Betreiber') : T('Moderator')) + (extra ? ' · ' + extra : '');
   line.classList.toggle('amber', AS_OPERATOR);
-  if (AS_OPERATOR && !extra) { const a = el('a', null, 'zur Betreiber-Seite'); a.href = '/api/manage#circles'; line.append(' · ', a); }
+  if (AS_OPERATOR && !extra) { const a = el('a', null, T('zur Betreiber-Seite')); a.href = '/api/manage#circles'; line.append(' · ', a); }
 }
 
 // ---------- Places: the bar, and what is behind the gear ----------
-const TABS = [['circle', 'Circle'], ['send', 'Senden'], ['devices', 'Geräte']];
+const TABS = [['circle', T('Circle')], ['send', T('Senden')], ['devices', T('Geräte')]];
 // Addresses of the page before Patch 110 still land in the right place
 const OLD_PLACES = { overview: 'circle', pager: 'devices', messages: 'circle', queue: 'circle', history: 'history' };
 let place = null;
-const MODES = { order: 'Fest', fair: 'Reihum', random: 'Zufall' };
+const MODES = { order: T('Fest'), fair: T('Reihum'), random: T('Zufall') };
 const shell = Shell.create({
   settings: $('parts'), tabs: TABS, direct: true, onGo: (p) => go(p),
   groups: () => {
     if (!data) return [];
     const channels = data.channels || [];
     return [
-      { title: 'Nachrichten', rows: [
-        { part: 'rules', label: 'Regeln', value: MODES[data.queueSettings.mode] + ', ' + data.queueSettings.gap + ' Min.' },
-        { part: 'parked', label: 'Vorgemerkt', value: String((data.parked || []).length || 'nichts') },
-        { part: 'history', label: 'Verlauf', value: data.rules.retentionDays + ' Tage' },
+      { title: T('Nachrichten'), rows: [
+        { part: 'rules', label: T('Regeln'), value: T('{0}, {1} Min.', MODES[data.queueSettings.mode], data.queueSettings.gap) },
+        { part: 'parked', label: T('Vorgemerkt'), value: String((data.parked || []).length || T('nichts')) },
+        { part: 'history', label: T('Verlauf'), value: T('{0} Tage', data.rules.retentionDays) },
       ] },
-      { title: 'Circle', rows: [
-        { part: 'countdown', label: 'Countdown', value: !data.countdown ? 'keiner' : data.countdown.running ? data.countdown.label : 'abgelaufen' },
-        data.channelsAllowed ? { part: 'channels', label: 'Kanäle', value: channels.filter((c) => c.perDay > 0).length + ' aktiv' } : null,
-        data.guestsAllowed !== false ? { part: 'guests', label: 'Gäste-Links', value: String((data.guests || []).length || 'keine') } : null,
-        { label: 'App und Home Assistant', toggle: { on: !!data.appsAllowed, set: saveApps } },
-        AS_OPERATOR ? { label: 'Privater Circle', value: data.private ? 'Ja' : 'Nein', onClick: () => toast('Das stellt nur der Moderator ein') }
-          : { label: 'Privater Circle', toggle: { on: !!data.private, set: savePrivate } },
+      { title: T('Circle'), rows: [
+        { part: 'countdown', label: T('Countdown'), value: !data.countdown ? T('keiner') : data.countdown.running ? data.countdown.label : T('abgelaufen') },
+        data.channelsAllowed ? { part: 'channels', label: T('Kanäle'), value: T('{0} aktiv', channels.filter((c) => c.perDay > 0).length) } : null,
+        data.guestsAllowed !== false ? { part: 'guests', label: T('Gäste-Links'), value: String((data.guests || []).length || T('keine')) } : null,
+        { label: T('App und Home Assistant'), toggle: { on: !!data.appsAllowed, set: saveApps } },
+        AS_OPERATOR ? { label: T('Privater Circle'), value: data.private ? T('Ja') : T('Nein'), onClick: () => toast(T('Das stellt nur der Moderator ein')) }
+          : { label: T('Privater Circle'), toggle: { on: !!data.private, set: savePrivate } },
       ] },
-      { title: 'Gefahrenzone', rows: [{ part: 'clear', label: 'Alle Geräte entfernen', danger: true }, { part: 'reset', label: 'Circle zurücksetzen', danger: true }] },
-      canReplay() ? { title: 'Tutorial', rows: [{ label: 'Tipps nochmal ansehen', onClick: () => tipSheet.replay(data.tips) }] } : null,
-      { title: 'Dieser Browser', rows: [AS_OPERATOR ? { label: 'Zur Betreiber-Seite', onClick: () => { location.href = '/api/manage#circles'; } } : { label: 'Abmelden', onClick: signOut }] },
+      { title: T('Gefahrenzone'), rows: [{ part: 'clear', label: T('Alle Geräte entfernen'), danger: true }, { part: 'reset', label: T('Circle zurücksetzen'), danger: true }] },
+      canReplay() ? { title: T('Tutorial'), rows: [{ label: T('Tipps nochmal ansehen'), onClick: () => tipSheet.replay(data.tips) }] } : null,
+      { title: T('Dieser Browser'), rows: [{ part: 'language', label: T('Sprache'), value: I18n.name }, AS_OPERATOR ? { label: T('Zur Betreiber-Seite'), onClick: () => { location.href = '/api/manage#circles'; } } : { label: T('Abmelden'), onClick: signOut }] },
     ].filter(Boolean);
   },
 });
@@ -1406,7 +1416,7 @@ const tipSheet = TipSheet.create({
     modSend() { go('send'); return document.querySelector('#view-send .choice'); },
     modDevices() { go('devices'); return [$('pair'), $('devices')]; },
     modJoin() { go('devices'); return $('pair'); },
-    modPrivate() { go('more'); return [...document.querySelectorAll('.cc-row')].find((r) => r.textContent === 'Privater Circle'); },
+    modPrivate() { go('more'); return [...document.querySelectorAll('.cc-row')].find((r) => r.textContent === T('Privater Circle')); },
     modGear() { go('circle'); return document.querySelector('.cc-gear'); },
   },
 });
@@ -1421,7 +1431,7 @@ function offerTips() {
 // Opened with the link: keep the token, and take it out of the address bar (and history) at once
 const invitation = INVITE.test(location.hash.slice(1)) ? location.hash.slice(1) : null;
 const fromLink = invitation ? null : tokenFrom(location.hash);
-const firstPlace = fromLink ? 'circle' : location.hash.slice(1);
+const firstPlace = fromLink ? 'circle' : I18n.chosen ? 'more' : location.hash.slice(1);
 if (fromLink) { writeKey(fromLink); history.replaceState(null, '', location.pathname + location.search); }
 shell.sync(null);
 // A new link pasted into the address bar of the open page only changes what is behind "#"
@@ -1430,7 +1440,7 @@ addEventListener('hashchange', () => { if (tokenFrom(location.hash) || INVITE.te
 async function load() {
   try {
     const { res, body } = await api('overview');
-    if (!res.ok) { $('status').textContent = body.error || 'Laden fehlgeschlagen (' + res.status + ')'; return; }
+    if (!res.ok) { $('status').textContent = body.error || T('Laden fehlgeschlagen ({0})', res.status); return; }
     data = body;
     show('login', false);
     show('app', true);
@@ -1439,7 +1449,7 @@ async function load() {
     shell.offline(false);
     offerTips();
   } catch (err) {
-    if (err.message !== 'unauthorized' && err.message !== 'paused') { if (data) shell.offline(true); else $('status').textContent = 'Keine Verbindung zu CircleCast.'; }
+    if (err.message !== 'unauthorized' && err.message !== 'paused') { if (data) shell.offline(true); else $('status').textContent = T('Keine Verbindung zu CircleCast.'); }
   }
 }
 
@@ -1450,8 +1460,8 @@ async function operatorApi(action, options) {
   const res = action === 'overview'
     ? await fetch('/api/manage/overview?circle=' + circle, { headers })
     : await fetch('/api/manage/' + action, { method: 'POST', headers, body: JSON.stringify({ ...JSON.parse(options.body || '{}'), circleId: OPERATOR_CIRCLE }) });
-  const body = await res.json().catch(() => ({}));
-  if (res.status === 401) { paused('Der Function Key gilt nicht mehr. Bitte auf der Betreiber-Seite neu anmelden.'); throw new Error('unauthorized'); }
+  const body = I18n.answer(await res.json().catch(() => ({})));
+  if (res.status === 401) { paused(T('Der Function Key gilt nicht mehr. Bitte auf der Betreiber-Seite neu anmelden.')); throw new Error('unauthorized'); }
   if (res.status === 404 && action === 'overview') { paused(body.error || 'Diesen Circle gibt es nicht.'); throw new Error('paused'); }
   return { res, body };
 }
@@ -1469,13 +1479,13 @@ function paused(text) {
 async function cancel(m) {
   orbits.gone(m.rowKey);
   const { res, body } = await api('cancel', { body: JSON.stringify({ rowKey: m.rowKey }) });
-  toast(res.ok ? 'Nachricht gelöscht' : body.error || 'Löschen fehlgeschlagen');
+  toast(res.ok ? T('Nachricht gelöscht') : body.error || T('Löschen fehlgeschlagen'));
   load();
 }
 
 async function move(m, direction) {
   const { res, body } = await api('move', { body: JSON.stringify({ rowKey: m.rowKey, direction }) });
-  if (!res.ok) toast(body.error || 'Verschieben fehlgeschlagen');
+  if (!res.ok) toast(body.error || T('Verschieben fehlgeschlagen'));
   load();
 }
 
@@ -1491,7 +1501,7 @@ function openParkDialog(title, text, onPark) {
     const choice = dialog.returnValue;
     if (choice !== 'at' && choice !== 'open') return;
     const until = choice === 'at' && $('parkUntil').value ? new Date($('parkUntil').value).toISOString() : null;
-    if (choice === 'at' && !until) { toast('Bitte einen Zeitpunkt wählen'); return; }
+    if (choice === 'at' && !until) { toast(T('Bitte einen Zeitpunkt wählen')); return; }
     onPark(until);
   };
   dialog.returnValue = '';
@@ -1499,16 +1509,16 @@ function openParkDialog(title, text, onPark) {
 }
 
 function park(m) {
-  openParkDialog('Nachricht vormerken', '„' + m.text + '“', async (until) => {
+  openParkDialog(T('Nachricht vormerken'), T('„{0}“', m.text), async (until) => {
     const { res, body } = await api('park', { body: JSON.stringify({ rowKey: m.rowKey, until }) });
-    toast(res.ok ? (until ? 'Vorgemerkt ab ' + when(until) : 'Vorgemerkt') : body.error || 'Vormerken fehlgeschlagen');
+    toast(res.ok ? (until ? T('Vorgemerkt ab {0}', when(until)) : T('Vorgemerkt')) : body.error || T('Vormerken fehlgeschlagen'));
     load();
   });
 }
 
 async function unpark(m) {
   const { res, body } = await api('unpark', { body: JSON.stringify({ rowKey: m.rowKey }) });
-  toast(res.ok ? 'Freigegeben, kommt als Nächste dran' : body.error || 'Freigeben fehlgeschlagen');
+  toast(res.ok ? T('Freigegeben, kommt als Nächste dran') : body.error || T('Freigeben fehlgeschlagen'));
   load();
 }
 
@@ -1516,52 +1526,51 @@ async function saveQueueSettings() {
   const mode = document.querySelector('input[name="queueMode"]:checked')?.value;
   const gap = Number(document.querySelector('input[name="queueGap"]:checked')?.value);
   const { res, body } = await api('queue-settings', { body: JSON.stringify({ mode, gap }) });
-  toast(res.ok ? 'Gespeichert' : body.error || 'Speichern fehlgeschlagen');
+  toast(res.ok ? T('Gespeichert') : body.error || T('Speichern fehlgeschlagen'));
   load();
 }
 
 async function sendNow(m) {
   const { res, body } = await api('send-now', { body: JSON.stringify({ rowKey: m.rowKey }) });
-  toast(res.ok ? 'Wird jetzt angezeigt' : body.error || 'Senden fehlgeschlagen');
+  toast(res.ok ? T('Wird jetzt angezeigt') : body.error || T('Senden fehlgeschlagen'));
   load();
 }
 
 async function resetLimit(d, button) {
   button.disabled = true;
   const { res, body } = await api('reset-limit', { body: JSON.stringify({ deviceId: d.deviceId }) });
-  toast(res.ok ? nameOf(data, d.deviceId) + ' darf heute wieder ' + data.rules.maxPerDay + ' Nachrichten schreiben' : body.error || 'Zurücksetzen fehlgeschlagen');
+  toast(res.ok ? T('{0} darf heute wieder {1} Nachrichten schreiben', nameOf(data, d.deviceId), data.rules.maxPerDay) : body.error || T('Zurücksetzen fehlgeschlagen'));
   load();
 }
 
 async function removeDevice(d) {
   const pager = !KIND_LABELS[d.type];
-  if (!(await ask({ title: nameOf(data, d.deviceId) + ' entfernen?', yes: 'Entfernen', bad: true, text: pager
-    ? 'Ist der Pager online, setzt er sich selbst zurück: Er behält sein WLAN und zeigt den Setup-QR-Code für eine neue PIN. Sein Sende-Link wird ungültig, wartende Nachrichten von ihm werden gelöscht. Ist er offline, danach am Pager BOOT 8 s halten und „Pager zurücksetzen“ wählen.'
-    : KIND_LABELS[d.type] + ' verliert den Zugang sofort, wartende Nachrichten davon werden gelöscht. Zum Wiederkommen braucht es eine neue PIN.' }))) return;
+  if (!(await ask({ title: T('{0} entfernen?', nameOf(data, d.deviceId)), yes: T('Entfernen'), bad: true, text: pager
+    ? T('Ist der Pager online, setzt er sich selbst zurück: Er behält sein WLAN und zeigt den Setup-QR-Code für eine neue PIN. Sein Sende-Link wird ungültig, wartende Nachrichten von ihm werden gelöscht. Ist er offline, danach am Pager BOOT 8 s halten und „Pager zurücksetzen“ wählen.')
+    : T('{0} verliert den Zugang sofort, wartende Nachrichten davon werden gelöscht. Zum Wiederkommen braucht es eine neue PIN.', KIND_LABELS[d.type]) }))) return;
   const { res, body } = await api('remove', { body: JSON.stringify({ deviceId: d.deviceId }) });
   const name = nameOf(data, d.deviceId);
-  toast(!res.ok ? body.error || 'Entfernen fehlgeschlagen' : !pager ? name + ' entfernt' : body.reset ? name + ' entfernt, zeigt jetzt den Setup-QR-Code' : name + ' entfernt, am Pager zurücksetzen');
+  toast(!res.ok ? body.error || T('Entfernen fehlgeschlagen') : !pager ? T('{0} entfernt', name) : body.reset ? T('{0} entfernt, zeigt jetzt den Setup-QR-Code', name) : T('{0} entfernt, am Pager zurücksetzen', name));
   load();
 }
 
-// Gefahrenzone: typed confirmation, then the backend checks the word again
-async function resetCircle(scope, button) {
+// Gefahrenzone: typed confirmation in the page's language; the backend checks for the German word
+async function resetCircle(scope, word, button) {
   const id = button.id;
   const result = id + 'Result';
-  const typed = $(id + 'Word').value;
   button.disabled = true;
-  message(result, scope === 'circle' ? 'Circle wird zurückgesetzt …' : 'Geräte werden entfernt …', true);
+  message(result, scope === 'circle' ? T('Circle wird zurückgesetzt …') : T('Geräte werden entfernt …'), true);
   show(result, true);
-  const { res, body } = await api('reset', { body: JSON.stringify({ scope, confirm: typed }) });
+  const { res, body } = await api('reset', { body: JSON.stringify({ scope, confirm: word }) });
   $(id + 'Word').value = '';
   const r = body.result || body;
-  if (!res.ok && !r.pagers) { message(result, body.error || 'Zurücksetzen fehlgeschlagen.', false); load(); return; }
+  if (!res.ok && !r.pagers) { message(result, body.error || T('Zurücksetzen fehlgeschlagen.'), false); load(); return; }
   const offline = (r.pagers || 0) - (r.reset || 0);
-  const parts = [(r.pagers || 0) + ' Geräte entfernt'];
-  if (r.pagers) parts.push(r.reset + ' davon im Setup-Modus' + (offline ? ', ' + offline + ' am Pager zurücksetzen' : ''));
-  if (r.pins) parts.push(r.pins + (r.pins === 1 ? ' PIN' : ' PINs') + ' gelöscht');
-  if (scope === 'circle') parts.push((r.messages || 0) + ' Nachrichten gelöscht, Einstellungen auf Standard');
-  if (r.failed) parts.push(r.failed + ' Pager ließen sich nicht entfernen, bitte nochmal ausführen');
+  const parts = [T('{0} Geräte entfernt', r.pagers || 0)];
+  if (r.pagers) parts.push(T('{0} davon im Setup-Modus{1}', r.reset, offline ? T(', {0} am Pager zurücksetzen', offline) : ''));
+  if (r.pins) parts.push(r.pins === 1 ? T('1 PIN gelöscht') : T('{0} PINs gelöscht', r.pins));
+  if (scope === 'circle') parts.push(T('{0} Nachrichten gelöscht, Einstellungen auf Standard', r.messages || 0));
+  if (r.failed) parts.push(T('{0} Pager ließen sich nicht entfernen, bitte nochmal ausführen', r.failed));
   if (body.error) parts.push(body.error);
   message(result, parts.join(' · '), res.ok);
   load();
@@ -1581,13 +1590,13 @@ const pinFor = () => ({ join: pairKind() === 'join', write: joinWrite() });
 function renderPairSteps() {
   show('pairJoin', data.joinAllowed === true);
   if (!data.joinAllowed && pairKind() === 'join') document.querySelector('input[name="pairKind"]').checked = true;
-  const link = el('a', null, 'CircleCast-App');
+  const link = el('a', null, T('CircleCast-App'));
   link.href = location.origin + '/api/app/start'; link.target = '_blank'; link.rel = 'noopener'; link.style.color = 'var(--teal-fg)';
   const steps = {
-    pager: [['Am Pager BOOT 8 Sekunden halten'], ['QR-Code auf dem Display scannen'], ['Diese PIN eintragen']],
-    app: data.appsAllowed ? [[link, ' am Handy öffnen oder CircleCast in Home Assistant hinzufügen'], ['Diese PIN eintragen']]
-      : [['App und Home Assistant sind für diesen Circle aus. Einschalten: Zahnrad → App und Home Assistant.']],
-    join: [['Am eigenen Handy die App oder Sende-Seite öffnen'], ['Zahnrad, dann „Circle beitreten“'], ['Diese PIN eintragen']],
+    pager: [[T('Am Pager BOOT 8 Sekunden halten')], [T('QR-Code auf dem Display scannen')], [T('Diese PIN eintragen')]],
+    app: data.appsAllowed ? [[link, T(' am Handy öffnen oder CircleCast in Home Assistant hinzufügen')], [T('Diese PIN eintragen')]]
+      : [[T('App und Home Assistant sind für diesen Circle aus. Einschalten: Zahnrad → App und Home Assistant.')]],
+    join: [[T('Am eigenen Handy die App oder Sende-Seite öffnen')], [T('Zahnrad, dann „Circle beitreten“')], [T('Diese PIN eintragen')]],
   };
   for (const part of document.querySelectorAll('.pair-parts>div')) {
     const kind = part.dataset.kind;
@@ -1600,7 +1609,7 @@ function renderPairSteps() {
       return li;
     }));
   }
-  $('pairTop').querySelector('h3').textContent = pairKind() === 'join' ? 'PIN zum Beitreten' : 'PIN für ein neues Gerät';
+  $('pairTop').querySelector('h3').textContent = pairKind() === 'join' ? T('PIN zum Beitreten') : T('PIN für ein neues Gerät');
 }
 // A PIN is for a new device or for joining, never both (lib/pins.js): the backend is told at once.
 // One after the other, so the last choice wins.
@@ -1616,7 +1625,7 @@ function pinKindChanged() {
     if (!pin || pin !== openPin || key === pinSaved) return;
     const { res, body } = await api('pairing-kind', { body: JSON.stringify({ pin, ...want }) }).catch(() => ({ res: { ok: false }, body: {} }));
     if (pin !== openPin) return;
-    if (res.ok) { pinSaved = key; show('pairError', false); } else message('pairError', body.error || 'Keine Verbindung, bitte nochmal versuchen.', false);
+    if (res.ok) { pinSaved = key; show('pairError', false); } else message('pairError', body.error || T('Keine Verbindung, bitte nochmal versuchen.'), false);
     $('pinValue').classList.toggle('expired', !res.ok);
   });
 }
@@ -1633,11 +1642,11 @@ async function pair() {
     const kind = pinFor();
     const { res, body } = await api('pairing', { body: JSON.stringify(kind) });
     if (!$('pairDialog').open) return;   // closed meanwhile
-    if (!res.ok) { message('pairError', body.error || 'PIN konnte nicht erzeugt werden.', false); return; }
+    if (!res.ok) { message('pairError', body.error || T('PIN konnte nicht erzeugt werden.'), false); return; }
     const digits = $('pinValue');
     digits.replaceChildren(...[...body.pin].flatMap((c, i) => i === 3 ? [el('span', 'gap'), el('span', null, c)] : [el('span', null, c)]));
     digits.classList.remove('expired');
-    digits.setAttribute('aria-label', 'PIN ' + body.pin);
+    digits.setAttribute('aria-label', T('PIN {0}', body.pin));
     openPin = body.pin;
     pinSaved = JSON.stringify(kind.join ? kind : { join: false });
     $('pairedId').textContent = body.deviceId;
@@ -1649,7 +1658,7 @@ async function pair() {
     const tick = () => {
       const s = Math.max(0, Math.round((end - Date.now()) / 1000));
       $('pinBar').style.width = (s / total * 100) + '%';
-      $('pinTimer').textContent = s ? 'Noch ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' gültig' : 'Abgelaufen';
+      $('pinTimer').textContent = s ? T('Noch {0}:{1} gültig', Math.floor(s / 60), String(s % 60).padStart(2, '0')) : T('Abgelaufen');
       if (!s) { openPin = null; digits.classList.add('expired'); clearInterval(pinTimer); clearInterval(pinPoll); show('pairAgain', true); }
     };
     tick();
@@ -1661,8 +1670,8 @@ async function pair() {
         const { res: r, body: b } = await api('pairing-status', { body: JSON.stringify({ pin: body.pin }) });
         if (r.ok && b.used) {
           if (b.deviceId) $('pairedId').textContent = b.deviceId;   // the app or Home Assistant get their own prefix
-          $('pairedTitle').textContent = b.joined ? (b.nickname || 'Gerät') + ' ist beigetreten' : { app: 'App gekoppelt', ha: 'Home Assistant gekoppelt' }[b.type] || 'Pager gekoppelt';
-          $('pairTop').querySelector('h3').textContent = 'Geschafft';
+          $('pairedTitle').textContent = b.joined ? T('{0} ist beigetreten', b.nickname || T('Gerät')) : { app: T('App gekoppelt'), ha: T('Home Assistant gekoppelt') }[b.type] || T('Pager gekoppelt');
+          $('pairTop').querySelector('h3').textContent = T('Geschafft');
           pairState('done');
           load();
         }
@@ -1671,7 +1680,7 @@ async function pair() {
     };
     pinPoll = setInterval(poll, 3000);
   } catch (err) {
-    message('pairError', 'Keine Verbindung, bitte nochmal versuchen.', false);
+    message('pairError', T('Keine Verbindung, bitte nochmal versuchen.'), false);
   } finally {
     $('pair').disabled = $('pairAgain').disabled = false;
   }
@@ -1700,19 +1709,19 @@ function updateSend() {
   $('laterAt').disabled = laterOpen();
   const at = $('laterAt').value ? new Date($('laterAt').value) : null;
   const badTime = mode === 'later' && !laterOpen() && (!at || at <= new Date());
-  const error = preview.unsupported ? 'Kann der Pager nicht zeigen: ' + preview.unsupported.join(' ')
-    : n > max ? n + ' von ' + max + ' Zeichen, bitte kürzen'
-    : n && !preview.fits ? 'Passt so nicht aufs Display, bitte kürzen' : '';
+  const error = preview.unsupported ? T('Kann der Pager nicht zeigen: {0}', preview.unsupported.join(' '))
+    : n > max ? T('{0} von {1} Zeichen, bitte kürzen', n, max)
+    : n && !preview.fits ? T('Passt so nicht aufs Display, bitte kürzen') : '';
   const waiting = data ? data.queue.length : 0;
-  const hint = now ? 'Erscheint 3 Minuten auf allen Geräten' + (data && data.quietNow ? ', auch jetzt in der Nachtruhe.' : ', danach kommt die vorige zurück.')
-    : mode === 'later' ? (laterOpen() ? 'Wartet, bis du sie freigibst.' : badTime ? 'Bitte einen Zeitpunkt in der Zukunft wählen.' : 'Ist ab ' + when(at) + ' als Nächste dran.')
-    : data && data.queueSettings.mode === 'order' ? 'Kommt auf Platz ' + (waiting + 1) + ' der Warteschlange.' : 'Kommt in die Warteschlange.';
+  const hint = now ? T('Erscheint 3 Minuten auf allen Geräten{0}', data && data.quietNow ? T(', auch jetzt in der Nachtruhe.') : T(', danach kommt die vorige zurück.'))
+    : mode === 'later' ? (laterOpen() ? T('Wartet, bis du sie freigibst.') : badTime ? T('Bitte einen Zeitpunkt in der Zukunft wählen.') : T('Ist ab {0} als Nächste dran.', when(at)))
+    : data && data.queueSettings.mode === 'order' ? T('Kommt auf Platz {0} der Warteschlange.', waiting + 1) : T('Kommt in die Warteschlange.');
   $('sendNote').textContent = error || hint;
   $('sendNote').className = error ? 'bad' : '';
   const go = $('sendGo');
   go.disabled = sending || !n || !!error || badTime;
   go.classList.toggle('now', now);
-  go.setAttribute('aria-label', { queue: 'Einreihen', now: 'Sofort zeigen', later: 'Vormerken' }[mode]);
+  go.setAttribute('aria-label', { queue: T('Einreihen'), now: T('Sofort zeigen'), later: T('Vormerken') }[mode]);
   const t = $('broadcastText');
   t.style.height = '48px';
   if (t.scrollHeight > 50) t.style.height = Math.min(116, t.scrollHeight + 2) + 'px';
@@ -1726,15 +1735,15 @@ async function send() {
   try {
     const { res, body } = mode === 'now' ? await api('instant', { body: JSON.stringify({ text }) })
       : await api('broadcast', { body: JSON.stringify({ text, ...(mode === 'later' ? { park: { until: until && until.toISOString() } } : {}) }) });
-    if (!res.ok) { toast(body.error || 'Senden fehlgeschlagen'); return; }
+    if (!res.ok) { toast(body.error || T('Senden fehlgeschlagen')); return; }
     $('broadcastText').value = '';
     $('broadcastText').blur();
-    if (mode === 'now') toast('Wird jetzt angezeigt, auf ' + body.delivered + ' von ' + body.recipients + ' Geräten' + (body.held ? ', ' + body.held + ' später' : ''));
-    else if (mode === 'later') toast(until ? 'Vorgemerkt ab ' + when(until) : 'Vorgemerkt, bis du sie freigibst');
+    if (mode === 'now') toast(T('Wird jetzt angezeigt, auf {0} von {1} Geräten{2}', body.delivered, body.recipients, body.held ? T(', {0} später', body.held) : ''));
+    else if (mode === 'later') toast(until ? T('Vorgemerkt ab {0}', when(until)) : T('Vorgemerkt, bis du sie freigibst'));
     await load();
     if (mode === 'queue') go('circle');   // there it circles with the others
   } catch (err) {
-    if (err.message !== 'unauthorized' && err.message !== 'paused') toast('Keine Verbindung, bitte nochmal versuchen');
+    if (err.message !== 'unauthorized' && err.message !== 'paused') toast(T('Keine Verbindung, bitte nochmal versuchen'));
   } finally {
     sending = false;
     if (data) updateSend();
@@ -1742,7 +1751,7 @@ async function send() {
 }
 
 async function signOut() {
-  if (await ask({ title: 'Abmelden?', yes: 'Abmelden', text: 'Dieser Browser vergisst den Moderator-Link. Zum Wiederkommen brauchst du ihn noch einmal.' })) logout();
+  if (await ask({ title: T('Abmelden?'), yes: T('Abmelden'), text: T('Dieser Browser vergisst den Moderator-Link. Zum Wiederkommen brauchst du ihn noch einmal.') })) logout();
 }
 function logout(reason) {
   pairState('idle');
@@ -1752,7 +1761,7 @@ function logout(reason) {
   show('app', false);
   show('login', true);
   $('circleName').textContent = 'CircleCast';
-  $('status').textContent = 'Moderator';
+  $('status').textContent = T('Moderator');
   place = null;
   shell.sync(null);
   document.querySelectorAll('dialog[open]').forEach((d) => d.close());
@@ -1761,7 +1770,7 @@ function logout(reason) {
 
 $('saveKey').addEventListener('click', () => {
   const k = tokenFrom($('key').value);
-  if (!k) { message('loginError', 'Das ist kein Moderator-Link. Er endet mit # und einer langen Zeichenfolge.', false); show('loginError', true); return; }
+  if (!k) { message('loginError', T('Das ist kein Moderator-Link. Er endet mit # und einer langen Zeichenfolge.'), false); show('loginError', true); return; }
   key = k;
   writeKey(k);
   $('key').value = '';
@@ -1777,8 +1786,8 @@ $('pairDialog').addEventListener('close', () => { openPin = null; pairState('idl
 document.querySelectorAll('input[name="pairKind"]').forEach((e) => e.addEventListener('change', pinKindChanged));
 document.querySelectorAll('input[name="joinWrite"]').forEach((e) => e.addEventListener('change', pinKindChanged));
 for (const [id, scope, word] of [['resetPagers', 'pagers', 'ENTFERNEN'], ['resetCircle', 'circle', 'ZURÜCKSETZEN']]) {
-  $(id + 'Word').addEventListener('input', () => { $(id).disabled = $(id + 'Word').value.trim().toUpperCase() !== word; });
-  $(id).addEventListener('click', () => resetCircle(scope, $(id)));
+  $(id + 'Word').addEventListener('input', () => { $(id).disabled = $(id + 'Word').value.trim().toLocaleUpperCase(I18n.locale) !== T(word) && $(id + 'Word').value.trim().toUpperCase() !== T(word); });
+  $(id).addEventListener('click', () => resetCircle(scope, word, $(id)));
 }
 $('broadcastText').addEventListener('input', updateSend);
 $('broadcastText').addEventListener('focus', () => document.documentElement.classList.add('typing'));
@@ -1794,14 +1803,14 @@ if (document.fonts) document.fonts.ready.then(redraw);   // draw again in the re
 document.querySelectorAll('input[name="queueMode"], input[name="queueGap"]').forEach((r) => r.addEventListener('change', saveQueueSettings));
 for (const id of ['cdLabel', 'cdDate']) $(id).addEventListener('input', () => { $('cdSave').disabled = !cdEdited(); });
 $('cdSave').addEventListener('click', () => saveCountdown($('cdLabel').value, $('cdDate').value));
-$('cdRemove').addEventListener('click', async () => { if (await ask({ title: 'Countdown entfernen?', yes: 'Entfernen', bad: true })) saveCountdown('', ''); });
+$('cdRemove').addEventListener('click', async () => { if (await ask({ title: T('Countdown entfernen?'), yes: T('Entfernen'), bad: true })) saveCountdown('', ''); });
 
 // ---------- An invitation (Patch 118, functions/invite.js) ----------
 const linkOf = (k) => location.origin + '/api/mod#' + k;
 async function copyLink(url, button) {
-  try { await navigator.clipboard.writeText(url); } catch { window.prompt('Link:', url); return; }
+  try { await navigator.clipboard.writeText(url); } catch { window.prompt(T('Link:'), url); return; }
   const before = button.textContent;
-  button.textContent = 'Kopiert';
+  button.textContent = T('Kopiert');
   setTimeout(() => { button.textContent = before; }, 2500);
 }
 // The logo's ring in the circle's colour
@@ -1825,8 +1834,8 @@ function inviteStep(step) {
 async function inviteCall(more) {
   try {
     const res = await fetch('/api/invite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invite: invitation, ...more }) });
-    return { status: res.status, body: await res.json().catch(() => ({})) };
-  } catch { return { status: 0, body: { error: 'Keine Verbindung. Bitte gleich nochmal versuchen.' } }; }
+    return { status: res.status, body: I18n.answer(await res.json().catch(() => ({}))) };
+  } catch { return { status: 0, body: { error: T('Keine Verbindung. Bitte gleich nochmal versuchen.') } }; }
 }
 let ownCircle = false;   // the invitation is for a circle of their own (Patch 119): name and colour first
 let makeColor = '';
@@ -1840,7 +1849,7 @@ function makeCircle() {
 }
 function showName() {
   const name = $('makeName').value.trim();
-  $('makeShown').textContent = name || 'Dein Circle';
+  $('makeShown').textContent = name || T('Dein Circle');
   $('makeShown').classList.toggle('off', !name);
   $('makeGo').disabled = !name;
 }
@@ -1852,14 +1861,14 @@ async function openInvitation() {
   if (status !== 200) {
     show('inviteHome', !!old);
     inviteStep(status === 401 ? 'used' : '');
-    if (status !== 401) message('inviteError', body.error || 'Laden fehlgeschlagen.', false);
+    if (status !== 401) message('inviteError', body.error || T('Laden fehlgeschlagen.'), false);
     return;
   }
   ownCircle = body.own === true;
-  $('inviteHead').textContent = ownCircle ? 'Dein eigener Circle' : body.circle.name;
-  $('inviteLead').textContent = ownCircle ? 'Kurze Nachrichten an deine Runde, auf einem kleinen runden Display oder in der App. Du bist eingeladen, einen Circle zu moderieren.'
-    : 'Du bist eingeladen, diesen Circle mit zu moderieren: Geräte dazuholen, Nachrichten an alle senden und die Regeln festlegen.';
-  $('inviteGo').textContent = ownCircle ? 'Circle anlegen' : 'Moderator werden';
+  $('inviteHead').textContent = ownCircle ? T('Dein eigener Circle') : body.circle.name;
+  $('inviteLead').textContent = ownCircle ? T('Kurze Nachrichten an deine Runde, auf einem kleinen runden Display oder in der App. Du bist eingeladen, einen Circle zu moderieren.')
+    : T('Du bist eingeladen, diesen Circle mit zu moderieren: Geräte dazuholen, Nachrichten an alle senden und die Regeln festlegen.');
+  $('inviteGo').textContent = ownCircle ? T('Circle anlegen') : T('Moderator werden');
   show('inviteOther', !!old);
   $('inviteOldCopy').onclick = () => copyLink(linkOf(old), $('inviteOldCopy'));
   inviteStep('hello');
@@ -1869,10 +1878,10 @@ async function acceptInvitation(button, more = {}) {
   const { status, body } = await inviteCall({ accept: true, ...more });
   button.disabled = false;
   if (status === 401) { show('inviteHome', !!readKey()); inviteStep('used'); return; }
-  if (status !== 200) { message('inviteError', body.error || 'Das hat nicht geklappt. Bitte gleich nochmal versuchen.', false); return; }
+  if (status !== 200) { message('inviteError', body.error || T('Das hat nicht geklappt. Bitte gleich nochmal versuchen.'), false); return; }
   writeKey(body.key);
   paintRings(body.circle.color);
-  $('inviteReady').textContent = body.circle.name + ' ist bereit';
+  $('inviteReady').textContent = T('{0} ist bereit', body.circle.name);
   $('inviteUrl').textContent = linkOf(body.key);
   $('inviteCopy').onclick = async () => { await copyLink(linkOf(body.key), $('inviteCopy')); $('inviteCopy').classList.add('line'); $('inviteEnter').classList.remove('line'); };
   history.replaceState(null, '', location.pathname);   // the invitation is used up
@@ -1884,6 +1893,9 @@ $('makeName').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('mak
 $('makeGo').addEventListener('click', () => acceptInvitation($('makeGo'), { name: $('makeName').value.trim(), color: makeColor }));
 $('inviteEnter').addEventListener('click', () => location.reload());
 $('inviteHome').addEventListener('click', () => { history.replaceState(null, '', location.pathname); location.reload(); });
+
+$('languageCard').append(I18n.choice());
+for (const id of ['languageLogin', 'languageInvite']) $(id).append(I18n.choice({ small: true }));   // no gear there
 
 if (invitation) openInvitation();
 else if (AS_OPERATOR) {

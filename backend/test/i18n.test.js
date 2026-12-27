@@ -1,16 +1,17 @@
-// Patch 121: the pages in German, English and Turkish (web/shared/i18n.js, lang.js)
+// Patch 121: the pages in German, English and Turkish (web/shared/i18n.js, lang.js, lang-mod.js)
 const { setup, context, request, loadFunctions, src } = require('./helpers');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { pick, create } = require(src('web/shared/i18n'));
 const words = require(src('web/shared/lang'));
+const mod = require(src('web/shared/lang-mod'));
 const { TIPS, GROUPS } = require(src('web/shared/tips'));
 const Layout = require(src('web/shared/circle-layout'));
 const { hashToken } = require(src('lib/auth'));
 
 const read = (f) => fs.readFileSync(src(f), 'utf8');
-const ROWS = [...words.pages, ...words.server];
+const ROWS = [...words.pages, ...words.server, ...mod.pages];
 const KEYS = new Set(ROWS.map((r) => r[0]));
 const slots = (text) => [...new Set(text.match(/\{\w\}/g) || [])].sort().join();
 const speak = (lang) => { const I = create(lang); I.add(words.pages); I.add(words.server, { server: true }); return I; };
@@ -43,6 +44,20 @@ test('every text of the app, the send page and the shared files has a row', () =
     ...TIPS.flatMap((t) => [t.title, t.text]), ...GROUPS.map((g) => g.top)];
   assert.ok(texts.length > 300);
   assert.deepEqual([...new Set(texts)].filter((t) => t && !KEYS.has(t) && !SAME.has(t)), []);
+});
+
+test('every text of the moderator page has a row (Patch 122)', () => {
+  const page = read('web/circle.html');
+  const texts = [...inHtml(page), ...inScript(page), ...inScript(read('web/shared/mod-view.js')), ...Layout.CIRCLE_COLORS.map((c) => c.name),
+    ...[...page.matchAll(/\{ key: '\w+', label: '([^']+)'/g)].map((m) => m[1])];
+  assert.ok(texts.length > 300);
+  assert.deepEqual([...new Set(texts)].filter((t) => t && !KEYS.has(t) && !SAME.has(t) && !t.startsWith('https://')), []);
+  // The word to type is the one the page asks for, in every language; the backend gets the German one
+  for (const word of ['ENTFERNEN', 'ZURÜCKSETZEN']) {
+    const [typed, ask] = [word, `Zum Bestätigen ${word} eintippen`].map((k) => ROWS.find((r) => r[0] === k));
+    for (const i of [1, 2]) assert.ok(ask[i].includes(typed[i]), ask[i]);
+  }
+  assert.match(page, /confirm: word \}/);
 });
 
 test('tips stay short in every language', () => {
