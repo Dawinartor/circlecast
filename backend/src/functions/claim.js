@@ -19,6 +19,7 @@ const { TOKEN_TYPES, newToken, hashToken } = require('../lib/auth');
 const throttle = require('../lib/throttle');
 const { twinValue } = require('../lib/countdown');   // wrong PINs: 10 a minute per address, 100 overall
 const { createOrGetDevice } = require('../lib/devices');
+const { isFull, FULL } = require('../lib/circle-size');
 
 app.http('claim', {
   methods: ['POST'],
@@ -58,6 +59,8 @@ app.http('claim', {
     if (type !== 'pager' && !circle.appsAllowed) {
       return { status: 403, jsonBody: { error: 'In diesem Circle sind App und Home Assistant nicht freigeschaltet.' } };
     }
+    // Before the PIN is used up, so it still works once there is room again (Patch 126)
+    if (await isFull(circleId)) return { status: 403, jsonBody: { error: FULL } };
     // PINs from before Patch 65 only have the full pager ID
     const suffix = pairing.suffix || String(pairing.deviceId ?? '').replace(/^pager-/, '');
     const deviceId = type === 'pager' && pairing.deviceId ? pairing.deviceId : `${type}-${suffix}`;

@@ -368,6 +368,7 @@
     ['Diesem Circle kann man gerade nicht zusätzlich beitreten.', 'It is not possible to join this circle additionally right now.', 'Bu Circle’a şu anda ek olarak katılınamıyor.'],
     ['Dieser Circle ist gerade pausiert.', 'This circle is paused right now.', 'Bu Circle şu anda duraklatılmış.'],
     ['In diesem Circle ist die App nicht freigeschaltet.', 'The app is not enabled in this circle.', 'Bu Circle’da uygulama açık değil.'],
+    ['Dieser Circle ist voll, mehr als 12 Geräte gehen nicht.', 'This circle is full, it can’t have more than 12 devices.', 'Bu Circle dolu, 12 cihazdan fazlası olmuyor.'],
     ['Dieser Circle ist gerade voll. Bitte den Moderator fragen.', 'This circle is full right now. Please ask the moderator.', 'Bu Circle şu anda dolu. Lütfen moderatöre sor.'],
     ['Deinen Heimat-Circle kannst du hier nicht verlassen.', 'You can’t leave your home circle here.', 'Ana Circle’ından buradan ayrılamazsın.'],
     ['In diesem Circle bist du nicht mehr.', 'You are no longer in this circle.', 'Artık bu Circle’da değilsin.'],

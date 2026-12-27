@@ -15,6 +15,7 @@ const { table, registry, getOrNull } = require('./clients');
 const { listMessages, createMessage, updateMessage, deleteMessage } = require('./messages');
 const { allMemberships, listenOf, restingIn, listenersFor, writesOf, writersFor, setAccess, removeCircleMemberships, dropListen } = require('./memberships');
 const { deliverToAll, nudgeHa, ALL_CIRCLES } = require('./delivery');
+const { MAX_DEVICES, FULL, isFull } = require('./circle-size');
 const { onlineFromSeen, hasHubState, removeDevice, cancelWaiting, unpairDevices } = require('./devices');
 const { migrateInner } = require('./migrate-inner');
 const { loadManifest } = require('./firmware');
@@ -354,6 +355,7 @@ async function deviceUpdate({ body, context }) {
     if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
     if (circle.id !== circleOf(device)) {
       if (circle.private && (device.operator === true || body.operator === true)) return { status: 403, jsonBody: { error: 'Dieser Circle ist privat, ein Betreiber-Pager kann nicht dazu.' } };
+      if (await isFull(circle.id, { deviceId })) return { status: 409, jsonBody: { error: FULL } };
       cancelled += await cancelWaiting(deviceId, [circleOf(device)]);
       patch.circleId = circle.id;
     }
@@ -392,6 +394,9 @@ async function deviceUpdate({ body, context }) {
     await nudgeHa([device], context, { bucket: patch.circleId });
   }
   if (body.listen !== undefined || body.write !== undefined) {
+    for (const id of Array.isArray(body.write) ? new Set(body.write.map(String)) : []) {
+      if (await isFull(id, { deviceId })) return { status: 409, jsonBody: { error: `„${(await getCircle(id))?.name ?? id}“ ist voll, mehr als ${MAX_DEVICES} Geräte gehen nicht.` } };
+    }
     const saved = await setAccess(device, { listen: body.listen, write: body.write });
     if (saved.error) return { status: 400, jsonBody: { error: saved.error } };
     patch.listen = saved.listen;

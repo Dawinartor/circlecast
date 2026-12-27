@@ -10,6 +10,7 @@ const { app } = require('@azure/functions');
 const { table, getOrNull } = require('../lib/clients');
 const { getCircle } = require('../lib/circles');
 const { createPin } = require('../lib/pins');
+const { isFull, FULL } = require('../lib/circle-size');
 
 app.http('pairing', {
   methods: ['POST'],
@@ -20,6 +21,7 @@ app.http('pairing', {
     const circleId = String(body.circleId ?? '');
     if (!circleId) return { status: 400, jsonBody: { error: 'Bitte einen Circle wählen.' } };
     if (!/^[a-z0-9-]{1,40}$/.test(circleId) || !(await getCircle(circleId, { fresh: true }))) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
+    if (await isFull(circleId)) return { status: 409, jsonBody: { error: FULL } };
     const result = await createPin(circleId);
     context.log(`PIN created for ${result.deviceId} in circle ${circleId}, valid until ${result.expiresAt}`);
     return { jsonBody: result };

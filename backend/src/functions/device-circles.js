@@ -17,6 +17,7 @@ const { deviceRows } = require('../lib/delivery');
 const channelsLib = require('../lib/channels');
 const iotBudget = require('../lib/iot-budget');
 const throttle = require('../lib/throttle');
+const { isFull, FULL } = require('../lib/circle-size');
 
 const NOT_IN_CIRCLE = { status: 401, jsonBody: { error: 'Dieses Gerät ist nicht mehr im Circle.' } };
 const refuse = (status, error) => ({ status, jsonBody: { error } });
@@ -51,8 +52,10 @@ app.http('device-join', {
     const rows = await allMemberships({ fresh: true });
     const problem = joinProblem(device, circle, rows);
     if (problem) return refuse(400, problem);
+    const devices = await deviceRows();
+    if (pin.write && await isFull(circle.id, { devices, memberships: rows })) return refuse(400, FULL);   // only reading along still works
     if (await iotBudget.tooMuch({
-      circles: await listCircles(), devices: await deviceRows(), grants: await channelsLib.allGrants(),
+      circles: await listCircles(), devices, grants: await channelsLib.allGrants(),
       before: rows, after: withMember(rows, device.rowKey, circle.id, pin.write),
     })) return refuse(400, 'Dieser Circle ist gerade voll. Bitte den Moderator fragen.');
 

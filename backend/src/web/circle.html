@@ -17,7 +17,7 @@
 <link rel="manifest" href="/api/assets/mod.webmanifest">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/i18n.js?v=2"></script>
-<script src="/api/assets/lang.js?v=3"></script>
+<script src="/api/assets/lang.js?v=4"></script>
 <script src="/api/assets/lang-mod.js?v=1"></script>
 <script src="/api/assets/circle-layout.js?v=10"></script>
 <script src="/api/assets/pager-display.js?v=3"></script>
@@ -1622,7 +1622,8 @@ function pinKindChanged() {
   pinQueue = pinQueue.then(async () => {
     const want = pinFor();
     const key = JSON.stringify(want.join ? want : { join: false });
-    if (!pin || pin !== openPin || key === pinSaved) return;
+    if (!pin || pin !== openPin) return;
+    if (key === pinSaved) { show('pairError', false); $('pinValue').classList.remove('expired'); return; }   // back to what it already is for
     const { res, body } = await api('pairing-kind', { body: JSON.stringify({ pin, ...want }) }).catch(() => ({ res: { ok: false }, body: {} }));
     if (pin !== openPin) return;
     if (res.ok) { pinSaved = key; show('pairError', false); } else message('pairError', body.error || T('Keine Verbindung, bitte nochmal versuchen.'), false);
@@ -1636,6 +1637,8 @@ async function pair() {
   pairState('wait');
   openPin = null;
   $('pairTop').replaceChildren(sheetTop($('pairDialog'), ''));
+  // Full (Patch 126): only reading along still works
+  if (data.full && data.joinAllowed) for (const [name, value] of [['pairKind', 'join'], ['joinWrite', 'no']]) document.querySelector('input[name="' + name + '"][value="' + value + '"]').checked = true;
   renderPairSteps();
   if (!$('pairDialog').open) $('pairDialog').showModal();
   try {

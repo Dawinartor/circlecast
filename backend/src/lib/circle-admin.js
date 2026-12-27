@@ -33,6 +33,7 @@ const channelsLib = require('./channels');
 const { sentToday: channelSentToday, publish } = require('./channel-publish');
 const feeds = require('./feeds');
 const iotBudget = require('./iot-budget');
+const { MAX_DEVICES, FULL, writingIn, isFull } = require('./circle-size');
 
 const { queueSettings, queuedMessages, parkedMessages, lastSent, lastSentKey, nextSlot, predictedOrder, schedule, sortKey, frontOrder, claimForSending, releaseClaim } = queueLib;
 
@@ -199,6 +200,8 @@ async function overview(c) {
       writers,
       readers,
       listeners,
+      devicesMax: MAX_DEVICES,
+      full: writingIn(circle.id, rows, memberships).length >= MAX_DEVICES,   // no new device (Patch 126)
       joinAllowed: circle.joinAllowed,   // devices of other circles may join with a PIN (add-on, Patch 115)
       // Guest send links that still work (Patch 73), only while the add-on is on (Patch 86)
       guestsAllowed: circle.guestsAllowed,
@@ -522,6 +525,7 @@ async function writerRevoke(c) {
 
 // ---------- Devices of other circles (Patch 115) ----------
 
+const TOO_MANY = { status: 409, jsonBody: { error: FULL } };
 const NOT_HERE = { status: 404, jsonBody: { error: 'Dieses Gerät ist nicht mehr in deinem Circle.' } };
 
 // { deviceId }: a device of another circle the moderator knows by name -> { device, row, rows } or null.
@@ -545,6 +549,7 @@ async function memberSet(c) {
   if (write && row.role !== MEMBER) {
     if (!c.circle.joinAllowed) return { status: 403, jsonBody: { error: 'Das ist für deinen Circle gerade nicht eingeschaltet.' } };
     if (!CAN_WRITE.includes(device.type || 'pager')) return { status: 400, jsonBody: { error: 'Home Assistant kann in anderen Circles nur mitlesen.' } };
+    if (await isFull(c.circle.id, { deviceId: device.rowKey, memberships: rows })) return TOO_MANY;
     if (await iotBudget.tooMuch({
       circles: await listCircles(), devices: await deviceRows(), grants: await channelsLib.allGrants(),
       before: rows, after: withMember(rows, device.rowKey, c.circle.id, true),
@@ -578,6 +583,7 @@ function pinKind(c) {
 async function pairingKind(c) {
   const { kind, answer } = pinKind(c);
   if (answer) return answer;
+  if ((!kind.join || kind.write) && await isFull(c.circle.id)) return TOO_MANY;
   return await setPinKind(c.body.pin, c.circle.id, kind) ? { jsonBody: { ok: true } } : { status: 404, jsonBody: { error: 'Diese PIN gilt nicht mehr.' } };
 }
 
@@ -586,6 +592,8 @@ async function pairing(c) {
   const { kind, answer } = pinKind(c);
   if (answer) return answer;
   if (isOperator(c) && c.body?.operator === true && c.circle.private) return { status: 403, jsonBody: { error: 'Dieser Circle ist privat, ein Betreiber-Pager kann nicht dazu.' } };
+  // Full (Patch 126): only a PIN to read along still makes sense
+  if ((!kind.join || kind.write) && await isFull(c.circle.id)) return TOO_MANY;
   // "Betreiber-Pager" (Patch 88): only from the operator page, never through a moderator link
   const result = await createPin(c.circle.id, { operator: isOperator(c) && c.body?.operator === true, ...kind });
   c.context.log(kind.join ? `${who(c)} created a PIN to join ${c.circle.id}, valid until ${result.expiresAt}` : `${who(c)} created a PIN for ${result.deviceId}, valid until ${result.expiresAt}`);
