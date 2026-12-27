@@ -78,8 +78,6 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
       + '<text class="disp" font-size="16" text-anchor="middle" fill="#e8efec"><tspan x="272" y="78">Alles Gute</tspan><tspan x="272" y="99">euch!</tspan></text>',
     images: TO_PAGER + PHONE + '<rect x="52" y="24" width="66" height="16" rx="8" fill="#24302c"/><rect x="85" y="24" width="33" height="16" rx="8" fill="#1d9e75"/><text x="68" y="35.5" font-size="9" text-anchor="middle" fill="#c2cec9">Text</text><text x="101" y="35.5" font-size="9" font-weight="700" text-anchor="middle" fill="#0b1210">Bild</text><rect x="52" y="48" width="66" height="72" fill="#2c6f8f"/><circle cx="99" cy="68" r="8" fill="#f6c75b"/><path d="M52 104l20-25 16 18 12-13 18 21v15H52z" fill="#1c4a3c"/><circle cx="85" cy="84" r="31" fill="none" stroke="#e8efec" stroke-width="2" stroke-dasharray="4 4"/><rect x="52" y="128" width="66" height="17" rx="6" fill="#1d9e75"/><text x="85" y="140" font-size="9" font-weight="700" text-anchor="middle" fill="#0b1210">Senden</text>'
       + '<path d="M211 82a61 61 0 0 1 122 0z" fill="#2c6f8f"/><circle cx="300" cy="50" r="14" fill="#f6c75b"/><path d="M211 82a61 61 0 0 0 122 0q0-1-1-6l-20-18-22 23-28-34-49 28q-2 4-2 7z" fill="#1c4a3c"/>',
-    ui: '<rect x="58" y="8" width="84" height="146" rx="13" fill="#141d1a" stroke="#33433e" stroke-width="2"/><path d="M71 24h12M94 24h12M117 24h12" stroke="#53645e" stroke-width="6" stroke-linecap="round"/><circle cx="100" cy="68" r="25" fill="#050807" stroke="#33433e" stroke-width="3"/><path d="M70 110h60M70 122h60M70 134h40" stroke="#33433e" stroke-width="5" stroke-linecap="round"/><path d="M163 82h34M189 74l8 8-8 8" fill="none" stroke="#ef9f27" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'
-      + '<rect x="218" y="8" width="84" height="146" rx="13" fill="#141d1a" stroke="#1d9e75" stroke-width="2"/><circle cx="260" cy="66" r="30" fill="#050807" stroke="#33433e" stroke-width="3"/><circle cx="289" cy="21" r="4" fill="none" stroke="#c2cec9" stroke-width="2"/><path d="M219 122h82" stroke="#33433e" stroke-width="2"/><circle cx="240" cy="133" r="5" fill="none" stroke="#5fd3a8" stroke-width="2"/><path d="M274 128l12 5-12 5 2-5z" fill="none" stroke="#c2cec9" stroke-width="2" stroke-linejoin="round"/><text x="240" y="149" font-size="8" text-anchor="middle" fill="#5fd3a8">Pager</text><text x="280" y="149" font-size="8" text-anchor="middle" fill="#c2cec9">Senden</text>',
     help: '<path d="M36 22h206a12 12 0 0 1 12 12v24a12 12 0 0 1-12 12H60l-14 12V70H36a12 12 0 0 1-12-12V34a12 12 0 0 1 12-12z" fill="#24302c"/><text x="40" y="43" font-size="12" fill="#e8efec">Kann ich den Pager auch im</text><text x="40" y="60" font-size="12" fill="#e8efec">Büro-WLAN nutzen?</text>'
       + '<path d="M118 92h206a12 12 0 0 1 12 12v24a12 12 0 0 1-12 12h-10v12l-14-12H118a12 12 0 0 1-12-12v-24a12 12 0 0 1 12-12z" fill="#ef9f27"/><text x="122" y="113" font-size="12" font-weight="600" fill="#0b1210">Ja, wenn es keine Anmelde-</text><text x="122" y="130" font-size="12" font-weight="600" fill="#0b1210">seite hat.</text>',
     join: '<circle cx="128" cy="85" r="62" fill="#141d1a" stroke="#5aa9e6" stroke-width="4"/><circle cx="232" cy="85" r="62" fill="none" stroke="#1d9e75" stroke-width="4"/><path d="M180 51.500a62 62 0 0 1 0 67a62 62 0 0 1 0-67z" fill="#24302c"/>'
@@ -118,21 +116,11 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
       text: 'Fotos statt Text senden, passend zum runden Display zugeschnitten.',
       hint: 'Zählt wie eine Nachricht. Pager brauchen Firmware v0.9.0.',
       off: 'Aus: Niemand kann Bilder senden. Was schon wartet, wird noch zugestellt.',
-      confirm: 'Bilder für alle Circles ausschalten?\n\nDer Umschalter „Bild“ verschwindet. Was schon wartet, wird noch zugestellt.',
+      confirm: 'Bilder für alle Circles ausschalten?\n\nDer Knopf mit der Kamera verschwindet. Was schon wartet, wird noch zugestellt.',
       fact: (c, data, oldPagers) => {
         const old = oldPagers(c);
         return old ? { text: old + (old === 1 ? ' Pager braucht' : ' Pager brauchen') + ' Update', warn: true } : { text: 'alle Pager bereit' };
       },
-    },
-    {
-      key: 'ui', name: 'Neue Oberfläche', granted: 'uiGranted', field: 'uiAllowed',
-      icon: 'M7 3h10v18H7zM7 16.5h10M10.5 18.8h.01M13.5 18.8h.01',
-      picture: 'Vorher drei Tabs oben, nachher Pager und Senden unten',
-      text: 'App und Sende-Seite bekommen die Leiste unten, der Rest liegt hinter dem Zahnrad.',
-      hint: 'Ausgeschaltet sehen beide aus wie vorher. Es geht nichts verloren.',
-      off: 'Aus: App und Sende-Seite sehen aus wie bisher.',
-      confirm: 'Neue Oberfläche für alle Circles ausschalten?\n\nApp und Sende-Seite sehen wieder aus wie vorher. Es geht nichts verloren.',
-      fact: () => ({ text: '' }),
     },
     {
       key: 'help', name: 'Hilfe', granted: 'helpGranted', field: 'helpAllowed',

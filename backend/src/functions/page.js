@@ -12,15 +12,14 @@
 // send token in the header) and, if switched on in the settings, notifications like the app's
 // (service worker /api/assets/pager-sw.js). Opened from the home screen the page starts there,
 // from the QR code in the browser on "Senden". Guests have neither.
-// New look (Patch 95, web/shared/shell.js) while the add-on "ui" is on in the circle: the same bar
-// and "Mehr" as in the app. Guests keep the plain page.
-// "Text | Bild" on top (Patch 93) only where the add-on pictures is on: the photo is cropped in the
-// browser (web/shared/image-editor.js), only the 240 x 240 JPEG is sent.
+// Bar at the bottom and "Mehr" behind the gear as in the app (web/shared/shell.js, for everyone since
+// Patch 117); a guest sees only "Senden". Pictures (Patch 93) only where the add-on is on: the photo
+// is cropped in the browser (web/shared/image-editor.js), only the 240 x 240 JPEG is sent.
 const { app } = require('@azure/functions');
 const { htmlHeaders } = require('../lib/security');
 
 const PAGE = `<!doctype html>
-<html lang="de"><head><meta charset="utf-8">
+<html lang="de" class="ui2" data-place="none"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0b0b">
 <title>CircleCast – Nachricht senden</title>
@@ -30,24 +29,23 @@ const PAGE = `<!doctype html>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/circle-layout.js?v=8"></script>
-<script src="/api/assets/send-choice.js?v=5"></script>
-<script src="/api/assets/target-picker.js?v=3"></script>
-<script src="/api/assets/composer.js?v=1"></script>
+<script src="/api/assets/send-choice.js?v=6"></script>
+<script src="/api/assets/target-picker.js?v=4"></script>
+<script src="/api/assets/composer.js?v=2"></script>
 <script src="/api/assets/pager-display.js?v=2"></script>
-<script src="/api/assets/tips.js?v=11"></script>
+<script src="/api/assets/tips.js?v=12"></script>
 <script src="/api/assets/tip-sheet.js?v=13"></script>
 <script src="/api/assets/orbits.js?v=2"></script>
-<script src="/api/assets/shell.js?v=4"></script>
+<script src="/api/assets/shell.js?v=5"></script>
 <script src="/api/assets/help.js?v=2"></script>
-<script src="/api/assets/circles.js?v=1"></script>
+<script src="/api/assets/circles.js?v=2"></script>
 <script src="/api/assets/image-crop.js?v=1"></script>
 <script src="/api/assets/image-editor.js?v=2"></script>
 <style>
 /* The CircleCast emojis (Twemoji) in the text, instead of the phone's own (only for these characters) */
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
 @font-face{font-family:"JetBrains Mono";font-weight:600;font-display:swap;src:url(/api/assets/JetBrainsMono-SemiBold.woff2) format("woff2")}
-:root{color-scheme:light dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#9a978e;--soft:#c8c5bc;--card:#1a1a19;--line:#2c2c2a;--teal:#1d9e75;--teal-fg:#3fbf93;--teal-bg:#0f3b2e;--amber:#ef9f27;--err:#e24b4a;--err-bg:#3a1515}
-@media (prefers-color-scheme:light){:root{--bg:#f6f5f2;--fg:#1f1f1d;--muted:#6b6962;--soft:#4a4843;--card:#fff;--line:#e2e0d8;--teal-fg:#13795a;--teal-bg:#e1f5ee;--err-bg:#fcebeb;--idea-fg:#5f3fb0;--idea-bg:#ede6fb}}
+:root{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#9a978e;--soft:#c8c5bc;--card:#1a1a19;--line:#2c2c2a;--teal:#1d9e75;--teal-fg:#3fbf93;--teal-bg:#0f3b2e;--amber:#ef9f27;--err:#e24b4a;--err-bg:#3a1515}
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);line-height:1.45}
 main{max-width:440px;margin:0 auto;padding:20px 16px 40px}
@@ -62,35 +60,17 @@ h2{font-size:16px;margin:0 0 10px}
 #tabs button[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--fg)}
 #tabs button[data-tab="send"][aria-selected="true"]{color:var(--teal-fg);border-bottom-color:var(--teal)}
 textarea{width:100%;height:110px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:16px/1.4 "CircleCast Emoji",ui-monospace,monospace;resize:none}
-.row{display:flex;justify-content:space-between;align-items:center;margin:8px 0 16px;color:var(--muted);font-size:14px}
-.badge{font-size:12px;padding:1px 8px;border-radius:99px;background:var(--teal-bg);color:var(--teal-fg);font-weight:600}
-.over{color:var(--err);font-weight:600}
 .primary{width:100%;padding:14px;border:0;border-radius:10px;background:var(--teal);color:#fff;font-size:17px;font-weight:600;cursor:pointer}
 .primary:disabled{opacity:.45;cursor:default}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:16px;font-size:15px}
-.card.mine{background:var(--teal-bg);border-color:var(--teal)}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--teal);flex:none;display:inline-block}
 .dot.off{background:transparent;border:2px solid var(--muted)}
 #infoState{display:flex;align-items:center;gap:8px}
-.line{display:flex;align-items:center;gap:8px}
-.head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
-.head b{color:var(--teal-fg)}
-.place{font-size:13px;font-weight:600;padding:4px 10px;min-height:32px;border-radius:99px;white-space:nowrap;cursor:pointer;background:transparent;color:var(--muted);border:1px solid var(--line)}
-.place[aria-pressed="true"]{background:var(--teal);color:#fff;border-color:var(--teal)}
-.quote{color:var(--soft);font-family:"CircleCast Emoji",system-ui,sans-serif}
 .msg{padding:10px 12px;border-radius:10px;margin-top:16px;font-size:14px}
 .ok{background:var(--teal-bg);color:var(--teal-fg)}.bad{background:var(--err-bg);color:var(--err)}
 .hidden{display:none!important}
-.preview{text-align:center;margin:0 0 16px}
-.preview canvas{width:200px;height:200px}
-.preview span{display:block;color:var(--muted);font-size:13px}
 .panel{display:flex;flex-direction:column;gap:14px}
 .panel .card{margin-top:0}
-.fold{width:100%;display:flex;align-items:center;gap:12px;padding:0;background:transparent;border:0;color:var(--fg);text-align:left;cursor:pointer;font:inherit}
-.fold svg{flex:none;transition:transform .15s}
-.fold[aria-expanded="true"] svg{transform:rotate(90deg)}
-.fold small{display:block;color:var(--muted);font-size:13px}
-.fold strong{font-size:16px}
 .slider{display:flex;align-items:center;gap:12px;margin-top:10px}
 .slider input{flex:1;height:44px;margin:0;accent-color:var(--teal)}
 .slider output{width:52px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
@@ -114,15 +94,9 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 .chan-type{color:var(--muted);font-size:13px;margin-left:auto}
 .label{margin:14px 0 0;color:var(--muted);font-size:13px}
 .card.corner{position:relative}
-.card.corner .fold{padding-right:44px}
 .peek{position:absolute;top:10px;right:10px;width:32px;height:32px;display:flex;align-items:center;justify-content:center;padding:0;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;font:600 13px ui-monospace,monospace;font-variant-numeric:tabular-nums}
 .peek[aria-pressed="true"]{border-color:var(--teal);color:var(--teal-fg);background:var(--teal-bg);cursor:default}
 .peek:disabled:not([aria-pressed="true"]){opacity:.4;cursor:default}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
-.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 10px;border-radius:99px;border:1px solid var(--c,var(--line));color:var(--c,var(--fg));background:transparent;font:600 13px "JetBrains Mono",ui-monospace,monospace;cursor:pointer}
-.chip span{font:600 15px system-ui,sans-serif;color:var(--muted);padding:0 4px}
-.chip.add{padding:4px 10px;color:var(--muted);border-style:dashed}
-.kind{margin:0 0 14px}
 #imagePart{margin:0 0 12px}
 .menu{margin:0 0 12px;padding:0;overflow:hidden}
 .menu .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 14px}
@@ -138,7 +112,6 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 .menu button.opt{padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--soft);font:600 14px system-ui,sans-serif;cursor:pointer}
 .menu button.opt[aria-pressed="true"]{border-color:var(--teal);background:var(--teal-bg);color:var(--teal-fg)}
 .menu .done{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--fg);font:600 14px system-ui,sans-serif;cursor:pointer}
-.copy-tags{color:var(--muted);font-size:13px;margin-top:6px}
 .pager{display:block;margin:8px auto 4px;width:min(78vw,300px);height:min(78vw,300px);border-radius:50%;box-shadow:0 0 0 10px #161615,0 0 0 11px var(--line);cursor:pointer}
 .pagerhint{color:var(--muted);font-size:13px;text-align:center;margin:12px 0 0;min-height:19px}
 .ghostbtn{margin-top:10px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--soft);font:600 14px system-ui,sans-serif;cursor:pointer}
@@ -154,40 +127,23 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 </header>
 
 <div id="app" class="hidden">
-  <nav role="tablist" id="tabs" class="old-ui">
-    <button role="tab" data-tab="pager" aria-selected="false">Pager</button>
-    <button role="tab" data-tab="send" aria-selected="true">Senden</button>
-    <button role="tab" data-tab="settings" aria-selected="false">Einstellungen</button>
-  </nav>
-
   <section id="panel-pager" class="hidden">
     <canvas class="pager" id="pagerView" width="480" height="480" aria-label="Was dein Pager gerade zeigt" role="img"></canvas>
     <p class="pagerhint" id="pagerHint"></p>
   </section>
 
   <section id="panel-send">
-    <div id="kind" class="choice small kind hidden" role="radiogroup" aria-label="Was möchtest du senden?">
-      <label><input type="radio" name="kind" value="text" checked>Text</label>
-      <label><input type="radio" name="kind" value="image">Bild</label>
-    </div>
-    <div id="targetChips" class="chips hidden"></div>
     <div id="targetMenu" class="card menu hidden"></div>
-    <div id="textPart"><label for="text" class="sr">Nachricht</label><textarea id="text" placeholder="Nachricht an die Runde" autocomplete="off"></textarea></div>
+    <div id="textPart"><label for="text" class="sr">Nachricht</label><textarea id="text" placeholder="Nachricht" autocomplete="off"></textarea></div>
     <div id="imagePart" class="hidden"></div>
-    <div class="row"><span class="badge" id="limit"></span><span id="count">0/75</span></div>
-    <div class="preview" id="previewBox"><canvas id="preview" width="400" height="400"></canvas><span id="previewNote">So sehen es die anderen</span></div>
+    <div id="previewBox"><canvas id="preview" width="400" height="400"></canvas></div>
     <button class="primary" id="send">Senden</button>
     <div id="feedback" class="msg hidden"></div>
-    <div id="queue"></div>
   </section>
 
   <section id="panel-settings" class="panel hidden">
     <div class="card" data-part="bright">
-      <button class="fold" id="brightFold" aria-expanded="false" aria-controls="brightBody">
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span><strong>Helligkeit einstellen</strong></span>
-      </button>
-      <div id="brightBody" class="hidden">
+      <div>
         <div class="slider">
           <label for="bright" class="sr">Helligkeit</label>
           <input id="bright" type="range" min="5" max="100" step="5" value="60">
@@ -199,11 +155,7 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
     </div>
 
     <div class="card" data-part="rotation">
-      <button class="fold" id="rotFold" aria-expanded="false" aria-controls="rotBody">
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span><strong>Display drehen</strong></span>
-      </button>
-      <div id="rotBody" class="hidden">
+      <div>
         <div class="choice small" role="radiogroup" aria-label="Drehung im Uhrzeigersinn">
           <label><input type="radio" name="rotation" value="0">0°</label>
           <label><input type="radio" name="rotation" value="90">90°</label>
@@ -217,11 +169,8 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
 
     <div class="card corner" data-part="standby">
       <button class="peek" id="standbyPeek" aria-pressed="false" aria-label="Vorschau hier und am Pager, 15 Sekunden" title="Vorschau hier und am Pager (15 s)"><svg id="peekIcon" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M1.5 9s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="9" cy="9" r="2.3" fill="currentColor"/></svg><span id="peekLeft" class="hidden"></span></button>
-      <button class="fold" id="standbyFold" aria-expanded="false" aria-controls="standbyBody">
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span><strong>Anzeige in der Nachtruhe</strong><small id="standbyHours"></small></span>
-      </button>
-      <div id="standbyBody" class="hidden">
+      <p class="hint" id="standbyHours"></p>
+      <div>
         <p class="label">Pager Hintergrund</p>
         <div class="choice" role="group" aria-label="Pager Hintergrund">
           <label><input type="checkbox" name="standbyPart" value="logo">Logo</label>
@@ -308,11 +257,8 @@ try {
   if (linkKey) localStorage.setItem(OP_KEY, linkKey);
   opKey = localStorage.getItem(OP_KEY) || opKey;
 } catch { /* private mode: the key lives as long as the page */ }
-// The "@" choice (Patch 89; web/shared/target-picker.js since 92): chips before the text, the list
-const picker = TargetPicker.create({
-  chips: $('targetChips'), menu: $('targetMenu'),
-  onChange: () => render(), onDone: () => { if (!asImage() && !shell.on) $('text').focus(); },
-});
+// The "@" choice (Patch 89; web/shared/target-picker.js since 92)
+const picker = TargetPicker.create({ menu: $('targetMenu'), onChange: () => render() });
 // "Text" or "Bild" (Patch 93): pictures in the home circle or in another one it may write into
 let kind = 'text';
 const imagesOn = () => !!state && (state.images || (targets() || []).some((t) => t.images));
@@ -326,11 +272,9 @@ function forgetKey(note) {
   if (state) { delete state.targets; delete state.copies; load(); }   // it may still write into some circles without the key
   if (note) feedback(note, false);
 }
-const OPEN_KEY = 'circlecast-brightness-open';
-const STANDBY_OPEN_KEY = 'circlecast-standby-open';
 let savingStandby = false;  // don't jump back to the old choice while saving or dragging
 let state = null;
-let placeShown = false;     // queue position: hidden after every page load, shown on request
+let justSent = false;       // a guest reads it in the line under the display, until typing again
 let dragging = false;       // don't move the slider under the finger when the status refreshes
 
 const chars = (s) => CircleLayout.length(CircleLayout.normalize(s));
@@ -348,52 +292,17 @@ function feedback(text, ok) {
   const f = $('feedback');
   f.textContent = text;
   f.className = 'msg ' + (ok ? 'ok' : 'bad');
-  if (shell.on) (tab === 'pager' ? document.querySelector('.orb-list') : document.querySelector('.cmp-bar')).before(f);
+  (tab === 'pager' ? document.querySelector('.orb-list') : document.querySelector('.cmp-bar')).before(f);
 }
 const date = (iso) => new Date(iso).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });
-// Waiting copies of a send into several circles (Patch 89): one card per send (target-picker.js)
 // which: { id, circleId? } for one message, or the sendId of a send into several circles
 async function withdraw(which) {
   const { res, data } = await api('withdraw', typeof which === 'string' ? { sendId: which } : which);
   if (data.status) applyStatus(data.status);
-  if (!shell.on || !res.ok) feedback(res.ok ? 'Zurückgezogen.' : data.error || 'Zurückziehen fehlgeschlagen.', res.ok);
+  if (!res.ok) feedback(data.error || 'Zurückziehen fehlgeschlagen.', false);
   render();
   drawPagerTab();
 }
-function renderQueue() {
-  const q = $('queue');
-  q.replaceChildren();
-  if (shell.on) return;   // the new look has them on the tab "Pager", around the display (Patch 105)
-  if (targets()) TargetPicker.renderCopies(q, state.copies, withdraw);
-  // Every waiting message with its own place (Patch 85); older backends only send "waiting".
-  // Copies of a send into several circles are shown above instead.
-  const list = (state.waitingList || (state.waiting ? [state.waiting] : [])).filter((w) => !(targets() && w.sendId));
-  if (!list.length && targets() && (state.copies || []).length) return;
-  if (list.length) {
-    for (const w of list) {
-      const card = el('div', 'card mine');
-      const head = el('div', 'head');
-      const title = el('b', 'line');
-      title.append(el('span', 'dot'), w.image ? 'Dein Bild wartet' : 'Deine Nachricht wartet');
-      head.append(title);
-      if (w.position) {   // none when the circle draws by chance
-        const place = el('button', 'place', placeShown ? 'Auf Platz ' + w.position : 'Platz anzeigen');
-        place.setAttribute('aria-pressed', String(placeShown));
-        place.addEventListener('click', () => { placeShown = !placeShown; renderQueue(); });
-        head.append(place);
-      }
-      card.append(head);
-      if (!w.image) card.append(el('span', 'quote', '„' + w.text + '“'));
-      q.append(card);
-    }
-    return;
-  }
-  const n = state.queueLength;
-  const card = el('div', 'card line');
-  card.append(el('span', 'dot'), n === 0 ? 'Warteschlange leer' : n === 1 ? '1 Nachricht in der Warteschlange' : n + ' Nachrichten in der Warteschlange');
-  q.append(card);
-}
-
 function renderStandby() {
   const st = state.settings;
   $('standbyHours').textContent = st.quietFrom === st.quietUntil
@@ -483,49 +392,41 @@ const guest = () => state && state.device.type === 'guest';
 const untilText = (iso) => new Date(iso).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 function render() {
   if (!state) return;
-  picker.render(targets(), { image: asImage(), always: shell.on });
+  picker.render(targets());
   const chosen = picker.chosen;
   const r = chosen.length ? { ...state.rules, maxLength: SendChoice.maxLength(chosen, targets()) } : state.rules;
   $('who').textContent = guest()
     ? 'Nachricht als Gast' + (state.device.expiresAt ? ' · Link gilt bis ' + untilText(state.device.expiresAt) + ' Uhr' : '')
-    : shell.on ? (state.device.circle || '') : 'Nachricht an deinen Circle';
-  $('tabs').classList.toggle('hidden', guest());
-  $('kind').classList.toggle('hidden', !imagesOn());
+    : (state.device.circle || '');
   $('textPart').classList.toggle('hidden', asImage());
   $('previewBox').classList.toggle('hidden', asImage());
   $('imagePart').classList.toggle('hidden', !asImage());
-  $('text').placeholder = shell.on ? 'Nachricht' : targets() ? 'Nachricht an deinen Circle, @ für andere' : 'Nachricht an die Runde';
   $('app').classList.remove('hidden');
-  $('limit').textContent = state.remainingToday === 1 ? 'Heute noch 1 Nachricht' : 'Heute noch ' + state.remainingToday + ' Nachrichten';
+  let left = state.remainingToday === 1 ? 'Heute noch 1 Nachricht' : 'Heute noch ' + state.remainingToday + ' Nachrichten';
   const n = chars($('text').value);
   const preview = CircleLayout.render($('preview'), { text: $('text').value });
-  $('previewNote').textContent = preview.fits ? 'So sehen es die anderen'
+  const unfit = preview.fits ? ''
     : preview.unsupported ? 'Kann der Pager nicht zeigen: ' + preview.unsupported.join(' ') + '. Emojis gehen nur über das Smiley im Textfeld.'
     : 'Passt so nicht aufs Display, bitte kürzer fassen';
-  $('previewNote').className = preview.fits ? '' : 'over';
-  $('count').textContent = n + '/' + r.maxLength;
-  $('count').className = asImage() ? 'hidden' : n > r.maxLength ? 'over' : '';
   let block = '';
   if (chosen.length) {
     // Into several circles: each chosen circle's own limits (Patch 89)
     block = SendChoice.blocked(chosen, targets(), { image: asImage() });
-    $('limit').textContent = block || (chosen.length > 1 ? 'An ' + chosen.length + ' Circles' : shell.on ? SendChoice.left(targets().find((t) => t.id === chosen[0])) : 'An 1 Circle');
+    left = chosen.length > 1 ? 'An ' + chosen.length + ' Circles' : SendChoice.left(targets().find((t) => t.id === chosen[0]));
     $('send').textContent = SendChoice.buttonText(chosen, targets());
     $('send').disabled = (asImage() ? !editor.jpeg() : !n || n > r.maxLength || !preview.fits) || !!block;
   } else {
     const waitingFull = state.waitingCount >= r.maxWaiting;
     // Pictures only in another circle: that one has to be chosen first
     const notHere = asImage() && !state.images;
-    if (notHere) $('limit').textContent = 'In deinem Circle sind Bilder aus, bitte einen anderen wählen';
     $('send').textContent = waitingFull ? 'Gesendet' : asImage() ? 'Bild senden' : 'Senden';
     $('send').disabled = (asImage() ? !editor.jpeg() : !n || n > r.maxLength || !preview.fits) || notHere || waitingFull || state.remainingToday <= 0;
-    block = notHere ? $('limit').textContent : waitingFull ? 'Deine letzte Nachricht wartet noch' : state.remainingToday <= 0 ? 'Für heute hast du alles gesendet' : '';
+    block = notHere ? 'In deinem Circle sind Bilder aus, bitte einen anderen wählen' : waitingFull ? 'Deine letzte Nachricht wartet noch' : state.remainingToday <= 0 ? 'Für heute hast du alles gesendet' : '';
   }
   composer.update({
     targets: targets(), images: imagesOn(), image: asImage(), busy: editor.busy, error: editor.error, n, max: r.maxLength,
-    unfit: preview.fits ? '' : $('previewNote').textContent, block, left: $('limit').textContent,
+    unfit, block: justSent ? '' : block, left: justSent ? 'Gesendet, steht in der Warteschlange' : left,
   });
-  renderQueue();
   shell.dot(!!state.helpNews);
   if (!guest()) { renderSettings(); renderCircles(); shell.refresh(); }
 }
@@ -561,8 +462,7 @@ async function load({ tips = false } = {}) {
   const { res, data } = answer;
   if (!res.ok) { if (first) $('who').textContent = data.error || 'Fehler beim Laden.'; return; }
   applyStatus(data);
-  applyLook(first);
-  if (first && !guest() && STANDALONE) selectTab('pager');
+  if (first) { shell.alone(guest()); selectTab(!guest() && STANDALONE ? 'pager' : tab); }
   render();
   if (!guest()) loadLatest();
   if (first || tips) offerTips();
@@ -571,8 +471,7 @@ async function load({ tips = false } = {}) {
 // ---------- Tabs (not in the URL: the hash holds the send link) ----------
 let tab = 'send';
 let circleParts = {};   // which of the cards "Deine Circles" and "Circle beitreten" there are
-let part = 'more';   // new look: the list "Mehr" or one card of the settings
-const LOOK = 'circlecast-look-' + device;
+let part = 'more';   // the list "Mehr" or one card of the settings
 const STANDBY_NAMES = { logo: 'Logo', clock: 'Uhrzeit', date: 'Datum', countdown: 'Countdown' };
 const shell = Shell.create({
   settings: $('panel-settings'),
@@ -611,21 +510,11 @@ const shell = Shell.create({
     ];
   },
 });
-// On or off as the circle has it; remembered here, so the page doesn't open in the old look first
-function applyLook(first) {
-  const on = !!(state.addons && state.addons.ui);
-  try { if (on) localStorage.setItem(LOOK, '1'); else localStorage.removeItem(LOOK); } catch {}
-  if (!on) kind = 'text';
-  composer.enable(on);
-  if (shell.enable(on) || first) selectTab(tab);
-}
-try { if (localStorage.getItem(LOOK) === '1') shell.enable(true); } catch {}
 shell.sync(null);
 
 function selectTab(name, which = 'more') {
   tab = name;
   part = which;
-  for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
   $('panel-pager').classList.toggle('hidden', name !== 'pager');
   $('panel-send').classList.toggle('hidden', name !== 'send');
   $('panel-settings').classList.toggle('hidden', name !== 'settings');
@@ -634,22 +523,14 @@ function selectTab(name, which = 'more') {
   shell.sync(name === 'settings' ? part : name);
   if (name === 'settings') renderHelp();
 }
-for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => { previewing = false; selectTab(b.dataset.tab); });
 
-// ---------- Brightness: folded away until someone has used it once ----------
-function setFold(open) {
-  $('brightFold').setAttribute('aria-expanded', String(open));
-  $('brightBody').classList.toggle('hidden', !open);
-}
-try { setFold(localStorage.getItem(OPEN_KEY) === '1'); } catch {}
-$('brightFold').addEventListener('click', () => setFold($('brightFold').getAttribute('aria-expanded') !== 'true'));
+// ---------- Brightness ----------
 $('bright').addEventListener('input', () => {
   dragging = true;
   $('brightValue').textContent = $('bright').value + ' %';
 });
 $('bright').addEventListener('change', async () => {   // on release, not on every step
   const percent = Number($('bright').value);
-  try { localStorage.setItem(OPEN_KEY, '1'); } catch {}
   $('brightMsg').textContent = 'Wird gespeichert …';
   const { res, data } = await api('brightness', { percent });
   dragging = false;
@@ -661,19 +542,11 @@ $('bright').addEventListener('change', async () => {   // on release, not on eve
   }
 });
 
-// ---------- Rotation of the display in 90° steps (Patch 89c), folded away like the brightness ----------
-const ROT_OPEN_KEY = 'circlecast-rotation-open';
+// ---------- Rotation of the display in 90° steps (Patch 89c) ----------
 let savingRotation = false;
-function setRotFold(open) {
-  $('rotFold').setAttribute('aria-expanded', String(open));
-  $('rotBody').classList.toggle('hidden', !open);
-}
-try { setRotFold(localStorage.getItem(ROT_OPEN_KEY) === '1'); } catch {}
-$('rotFold').addEventListener('click', () => setRotFold($('rotFold').getAttribute('aria-expanded') !== 'true'));
 for (const r of document.querySelectorAll('input[name="rotation"]')) {
   r.addEventListener('change', async () => {
     const degrees = Number(r.value);
-    try { localStorage.setItem(ROT_OPEN_KEY, '1'); } catch {}
     savingRotation = true;
     $('rotMsg').textContent = 'Wird gespeichert …';
     const { res, data } = await api('rotation', { degrees });
@@ -689,12 +562,6 @@ for (const r of document.querySelectorAll('input[name="rotation"]')) {
 }
 
 // ---------- Standby during the quiet hours: saved on every change ----------
-function setStandbyFold(open) {
-  $('standbyFold').setAttribute('aria-expanded', String(open));
-  $('standbyBody').classList.toggle('hidden', !open);
-}
-try { setStandbyFold(localStorage.getItem(STANDBY_OPEN_KEY) === '1'); } catch {}
-$('standbyFold').addEventListener('click', () => setStandbyFold($('standbyFold').getAttribute('aria-expanded') !== 'true'));
 $('standbyBright').addEventListener('input', () => {
   savingStandby = true;
   $('standbyBrightValue').textContent = $('standbyBright').value + ' %';
@@ -705,7 +572,6 @@ async function saveStandby() {
   const date = standbyValue('standbyDate');
   const brightness = Number($('standbyBright').value);
   showFormatRows();
-  try { localStorage.setItem(STANDBY_OPEN_KEY, '1'); } catch {}
   savingStandby = true;
   $('standbyMsg').textContent = 'Wird gespeichert …';
   const { res, data } = await api('standby', { parts, clock, date, brightness });
@@ -731,7 +597,6 @@ $('standbyPeek').addEventListener('click', async () => {
     try { ({ res, data } = await api('standby/preview')); } catch { res = { ok: false }; data = { error: 'Keine Verbindung.' }; }
   }
   if (!res.ok && res.status !== 409) {   // 409: offline by now, the phone shows it anyway
-    setStandbyFold(true);   // the message sits in the folded part
     $('standbyMsg').textContent = data.error || 'Vorschau fehlgeschlagen.';
     renderPeek();
     return;
@@ -744,7 +609,7 @@ $('standbyPeek').addEventListener('click', async () => {
   window.scrollTo(0, 0);
   previewing = true;
   display.preview(seconds, () => {
-    if (previewing && tab === 'pager') { selectTab('settings', 'standby'); if (!shell.on) $('standbyPeek').scrollIntoView({ block: 'center' }); }
+    if (previewing && tab === 'pager') selectTab('settings', 'standby');
     previewing = false;
   });
   clearInterval(peekTimer);
@@ -826,7 +691,7 @@ const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator
 const AUTH = 'Bearer ' + device + ':' + token;   // the send token in the header (lib/auth.js)
 let latest = null;
 let latestTag = null;
-// The waiting messages around the display in the new look (Patch 105)
+// The waiting messages around the display (Patch 105)
 const orbits = Orbits.create({
   canvas: $('pagerView'), hint: $('pagerHint'),
   onPick(c) { if (c.id !== 'home') picker.pick(c.id, targets()); selectTab('send'); render(); },
@@ -835,7 +700,7 @@ const orbits = Orbits.create({
 const display = PagerDisplay.create($('pagerView'), { authHeader: () => AUTH, onChange: () => drawPagerTab() });
 function drawPagerTab() {
   if (tab !== 'pager' || !state || guest()) return;
-  if (shell.on) orbits.render(state);
+  orbits.render(state);
   const st = state.settings || {};
   const sb = st.standby || {};
   $('pagerHint').textContent = display.draw({
@@ -930,7 +795,7 @@ async function togglePush() {
   } catch (err) {
     pushBusy = false;
     await renderPush();
-    if (shell.on) selectTab('settings', 'push');   // the reason is on the card
+    selectTab('settings', 'push');   // the reason is on the card
     setTimeout(() => { $('pushState').textContent = err.message || 'Das hat nicht geklappt.'; }, 50);
   } finally {
     b.disabled = false;
@@ -938,16 +803,13 @@ async function togglePush() {
 }
 
 const editor = ImageEditor.create($('imagePart'), { onChange: () => render(), onPhoto: () => { kind = 'image'; } });
-// The new look's layout (Patch 104): takes text field, preview, photo and button into one bar
+// The layout (Patch 104): takes text field, preview, photo and button into one bar
 const composer = Composer.create({
   section: $('panel-send'), editor, picker,
   onKind(next) { kind = next; $('feedback').className = 'msg hidden'; }, onChange: () => render(),
 });
-if (shell.on) composer.enable(true);
-for (const r of document.querySelectorAll('input[name="kind"]')) {
-  r.addEventListener('change', () => { kind = r.value; picker.close(); $('feedback').className = 'msg hidden'; render(); });
-}
 $('text').addEventListener('input', () => {
+  justSent = false;
   // "@" as the very first character opens the circle list (only with targets); the @ goes away
   if (targets() && SendChoice.opensList($('text').value)) {
     $('text').value = SendChoice.withoutAt($('text').value);
@@ -960,17 +822,17 @@ $('send').addEventListener('click', async () => {
   const circles = picker.chosen.length ? picker.chosen : null;
   const image = asImage() ? editor.jpeg() : null;
   const content = image ? { image: ImageEditor.base64(image.bytes) } : { text: $('text').value };
-  const sent = () => { if (image) { editor.clear(); if (shell.on) kind = 'text'; } else $('text').value = ''; };
+  const sent = () => { if (image) { editor.clear(); kind = 'text'; } else $('text').value = ''; };
   const { res, data } = await api('send', { ...content, ...(circles ? { circles } : {}) });
   if (data.status) applyStatus(data.status);
-  if (res.ok && circles) {
+  if (res.ok) {
     sent();
     picker.reset();
-    const line = SendChoice.statusLine(state.copies || [], data.sendId);
-    feedback('Gesendet. ' + (line || (image ? 'Dein Bild' : 'Deine Nachricht') + ' steht in den Warteschlangen.'), true);
-  } else if (res.ok) { sent(); feedback('Gesendet. ' + (image ? 'Dein Bild' : 'Deine Nachricht') + ' steht in der Warteschlange.', true); }
-  else if (!data.operatorKeyRejected) feedback(data.error || 'Senden fehlgeschlagen.', false);
-  if (res.ok && shell.on) { $('feedback').className = 'msg hidden'; orbits.expect(); selectTab('pager'); }   // it flies onto its orbit
+    $('feedback').className = 'msg hidden';
+    // It flies onto its orbit; a guest has no pager to look at
+    if (guest()) justSent = true;
+    else { orbits.expect(); selectTab('pager'); }
+  } else if (!data.operatorKeyRejected) feedback(data.error || 'Senden fehlgeschlagen.', false);
   render();
 });
 
@@ -982,7 +844,7 @@ const circles = Circles.create({
   onChange(list, joined) {
     state.circles = list;
     render();
-    if (joined && shell.on) selectTab('settings', 'circles');
+    if (joined) selectTab('settings', 'circles');
     load();   // where it may write, and the circle's newest message
   },
 });
@@ -992,15 +854,15 @@ function renderCircles() { circleParts = circles.render(state.circles, !!(state.
 const help = Help.create({
   faq: $('faqCard'), own: $('askCard'),
   call: async (body) => { const { res, data } = await api('help', body); return { ok: res.ok, data }; },
-  openOwn() { if (shell.on) selectTab('settings', 'requests'); else $('askCard').scrollIntoView({ behavior: 'smooth' }); },
+  openOwn() { selectTab('settings', 'requests'); },
 });
 async function renderHelp() {
   const on = !!(state && !guest() && state.addons && state.addons.help);
   for (const id of ['faqCard', 'askCard']) $(id).classList.toggle('hidden', !on);
-  if (!on || (shell.on && !['faq', 'requests'].includes(part))) return;
+  if (!on || !['faq', 'requests'].includes(part)) return;
   await help.load();
   // The answer is on screen now: the dot goes away
-  if (state.helpNews && (!shell.on || part === 'requests') && await help.seen()) { state.helpNews = false; shell.dot(false); }
+  if (state.helpNews && part === 'requests' && await help.seen()) { state.helpNews = false; shell.dot(false); }
 }
 
 // ---------- Tips "Neu in CircleCast" (Patch 94, web/shared/tips.js) ----------
@@ -1011,15 +873,11 @@ const tipSheet = TipSheet.create({
   back(place) {
     previewing = false;   // a running preview of the quiet hours doesn't lead away again
     picker.close();
-    if (kind === 'image' && !editor.jpeg()) {   // looked at "Bild" without choosing one
-      kind = 'text';
-      document.querySelector('input[name="kind"][value="text"]').checked = true;
-    }
     selectTab(place.tab, place.part);
     render();
   },
   context: async () => ({
-    images: imagesOn(), targets: (targets() || []).length, ui: shell.on, help: !!(state.addons && state.addons.help), join: !!(state.addons && state.addons.join),
+    images: imagesOn(), targets: (targets() || []).length, help: !!(state.addons && state.addons.help), join: !!(state.addons && state.addons.join),
     push: !canPush || Notification.permission === 'denied' ? 'none' : (await currentSub()) ? 'on' : 'off',
   }),
   save: async (tipsSeen) => (await api('settings', { tipsSeen })).res.ok,
@@ -1030,20 +888,13 @@ const tipSheet = TipSheet.create({
     ideas() { selectTab('settings', 'requests'); help.choose('idea'); return $('askCard'); },
     joinCircle() { selectTab('settings', 'join'); return $('joinCard'); },
     newLook() { selectTab('pager'); return [...document.querySelectorAll('.cc-gear, .cc-bar button')]; },
-    pagerView() { selectTab('pager'); return shell.on ? $('pagerView') : document.querySelector('#tabs button[data-tab="pager"]'); },
+    pagerView() { selectTab('pager'); return $('pagerView'); },
     pagerPush() { selectTab('settings', 'push'); return $('pushCard'); },
     orbits() { selectTab('pager'); return orbits.element; },
     composer() { selectTab('send'); render(); return $('text').closest('.cmp-bar'); },
-    pictures() {
-      if (shell.on) { selectTab('send'); render(); return composer.photoButton; }
-      kind = 'image';
-      document.querySelector('input[name="kind"][value="image"]').checked = true;
-      selectTab('send'); render();
-      return $('kind');
-    },
+    pictures() { selectTab('send'); render(); return composer.photoButton; },
     severalCircles() {
       kind = 'text';
-      document.querySelector('input[name="kind"][value="text"]').checked = true;
       picker.openList();
       selectTab('send'); render();
       return $('targetMenu');

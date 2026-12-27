@@ -42,16 +42,6 @@ test('button text, tightest length, first blocked circle', () => {
   assert.equal(C.blocked(['c-uni'], T), 'In Uni wartet deine letzte Nachricht noch.');
 });
 
-test('status line and groups of the waiting copies', () => {
-  const copies = [
-    { id: '1-a', circleId: 'c-tic', tag: 'TIC', name: 'x', text: 'Hi', sendId: 's1', position: 2 },
-    { id: '1-b', circleId: 'c-ooc', tag: 'OOC', name: 'y', text: 'Hi', sendId: 's1', position: null },
-    { id: '2-a', circleId: 'c-tic', tag: 'TIC', name: 'x', text: 'Zwei', sendId: 's2', position: 3 },
-  ];
-  assert.equal(C.statusLine(copies, 's1'), 'TIC: Platz 2 · OOC: wartet');
-  assert.deepEqual(C.groups(copies).map((g) => [g.sendId, g.copies.length]), [['s1', 2], ['s2', 1]]);
-});
-
 test('the send page loads it; a normal pager sees nothing of it without targets', () => {
   const page = fs.readFileSync(src('functions/page.js'), 'utf8');
   assert.match(page, /\/api\/assets\/send-choice\.js/);

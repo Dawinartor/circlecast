@@ -1,11 +1,10 @@
-// Patch 95: add-ons "tips" and "ui" per circle, the orbits of the waiting messages (Patch 105)
+// Patch 95: add-on "tips" per circle, the orbits of the waiting messages (Patch 105)
 const { setup, context, request, loadFunctions, src } = require('./helpers');
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const Orbits = require(src('web/shared/orbits'));
 const { hashToken } = require(src('lib/auth'));
-const { getCircle, resetCircle } = require(src('lib/circles'));
 const { setAccess } = require(src('lib/memberships'));
 const { OPERATOR_ACTIONS } = require(src('lib/operator'));
 const { setReleased } = require(src('lib/tips'));
@@ -23,17 +22,12 @@ beforeEach(() => {
 const op = (name, body) => OPERATOR_ACTIONS[name]({ body, context: context() });
 const status = async () => (await handlers.get('status')(request({ body: { details: true }, headers: { authorization: `Bearer app-abc123:${TOKEN}` } }), context())).jsonBody;
 
-test('the new look needs both switches and stays when the circle is reset', async () => {
-  assert.deepEqual((await status()).addons, { ui: false, help: false, join: false }, 'off at first');
-  await op('addon-set', { addon: 'ui', on: true });
-  assert.equal((await status()).addons.ui, false, 'not yet in this circle');
-  await op('circle-update', { circleId: 'c-ooc', uiAllowed: true });
-  assert.equal((await status()).addons.ui, true);
-  assert.equal((await getCircle('c-tic')).uiAllowed, false, 'other circles keep the old one');
-  await resetCircle('c-ooc');
-  assert.equal((await getCircle('c-ooc')).uiAllowed, true);
-  await op('addon-set', { addon: 'ui', on: false });
-  assert.equal((await status()).addons.ui, false);
+test('there is only one look, without any switch (Patch 117)', async () => {
+  assert.equal((await status()).addons.ui, true, 'for pages still open from before');
+  assert.ok((await op('addon-set', { addon: 'ui', on: false })).status === 400);
+  const read = (f) => fs.readFileSync(src(f), 'utf8');
+  for (const f of ['functions/page.js', 'web/app/start.html', 'web/circle.html']) assert.match(read(f), /<html lang="de" class="ui2" data-place="none">/, f);
+  for (const f of ['functions/page.js', 'web/app/start.html', 'web/app/app.js']) assert.doesNotMatch(read(f), /old-ui|shell\.on\b|targetChips|prefers-color-scheme/, f);
 });
 
 test('tips only in circles with the add-on; the release alone is not enough', async () => {

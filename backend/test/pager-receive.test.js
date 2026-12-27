@@ -119,13 +119,13 @@ test('the service worker may cover /api/ and the pages load the shared modules',
 
   const page = fs.readFileSync(src('functions/page.js'), 'utf8');
   for (const f of ['target-picker.js', 'pager-display.js']) assert.match(page, new RegExp('/api/assets/' + f.replace('.', '\\.')));
-  assert.match(page, /data-tab="pager"/);
+  assert.match(page, /id="panel-pager"/);
   assert.match(page, /register\('\/api\/assets\/pager-sw\.js', \{ scope: '\/api\/' \}\)/);
   const start = fs.readFileSync(src('web/app/start.html'), 'utf8');
   for (const f of ['send-choice.js', 'target-picker.js', 'pager-display.js']) assert.match(start, new RegExp('/api/assets/' + f.replace('.', '\\.')));
-  assert.match(start, /id="targetChips"/);
+  assert.match(start, /id="targetMenu"/);
   const appSw = fs.readFileSync(src('web/app/sw.js'), 'utf8');
-  for (const f of ['send-choice.js?v=5', 'target-picker.js?v=3', 'composer.js?v=1', 'pager-display.js?v=2']) assert.ok(appSw.includes('/api/assets/' + f), f);
+  for (const f of ['send-choice.js?v=6', 'target-picker.js?v=4', 'composer.js?v=2', 'pager-display.js?v=2']) assert.ok(appSw.includes('/api/assets/' + f), f);
 });
 
 test('standby texts like the firmware', () => {

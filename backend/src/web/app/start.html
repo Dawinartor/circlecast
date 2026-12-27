@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de"><head><meta charset="utf-8">
+<html lang="de" class="ui2" data-place="none"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0b0b">
 <title>CircleCast</title>
@@ -13,16 +13,16 @@
 <script src="/api/assets/circle-layout.js?v=8"></script>
 <script src="/api/assets/image-crop.js?v=1"></script>
 <script src="/api/assets/image-editor.js?v=2"></script>
-<script src="/api/assets/send-choice.js?v=5"></script>
-<script src="/api/assets/target-picker.js?v=3"></script>
-<script src="/api/assets/composer.js?v=1"></script>
+<script src="/api/assets/send-choice.js?v=6"></script>
+<script src="/api/assets/target-picker.js?v=4"></script>
+<script src="/api/assets/composer.js?v=2"></script>
 <script src="/api/assets/pager-display.js?v=2"></script>
-<script src="/api/assets/tips.js?v=11"></script>
+<script src="/api/assets/tips.js?v=12"></script>
 <script src="/api/assets/tip-sheet.js?v=13"></script>
 <script src="/api/assets/orbits.js?v=2"></script>
-<script src="/api/assets/shell.js?v=4"></script>
+<script src="/api/assets/shell.js?v=5"></script>
 <script src="/api/assets/help.js?v=2"></script>
-<script src="/api/assets/circles.js?v=1"></script>
+<script src="/api/assets/circles.js?v=2"></script>
 <script src="/api/app/app.js" defer></script>
 <style>
 @font-face{font-family:"CircleCast Emoji";font-display:swap;src:url(/api/assets/CircleCastEmoji.woff2) format("woff2");unicode-range:U+2600,U+2615,U+2764,U+2B55,U+E000,U+FE0F,U+1F338,U+1F355,U+1F389,U+1F4D6,U+1F602,U+1F62D,U+1F6A8}
@@ -43,25 +43,13 @@ h2{font-size:17px;margin:0 0 8px}
 .hidden{display:none!important}
 .pager{display:block;margin:8px auto 4px;width:min(78vw,300px);height:min(78vw,300px);border-radius:50%;box-shadow:0 0 0 10px #161615,0 0 0 11px var(--line);cursor:pointer}
 .hint{color:var(--muted);font-size:13px;text-align:center;margin:12px 0 0;min-height:19px}
-.stats{display:flex;justify-content:center;gap:8px;margin:18px 0 20px;color:var(--muted);font-size:14px}
-.badge{font-size:12px;padding:2px 9px;border-radius:99px;background:var(--teal-bg);color:var(--teal-fg);font-weight:600}
 .primary{width:100%;padding:14px;border:0;border-radius:12px;background:var(--teal);color:#fff;font-size:17px;font-weight:600;cursor:pointer}
 .primary:disabled{opacity:.45;cursor:default}
 .ghost{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--soft);font-size:15px;cursor:pointer;margin-top:10px}
 .danger{color:var(--err);border-color:var(--err-bg)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:14px;font-size:15px}
-.card.mine{background:var(--teal-bg);border-color:var(--teal)}
-.quote{color:var(--soft);font-family:"CircleCast Emoji",system-ui,sans-serif}
 #waiting .card{margin-top:10px}
-.head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
-.place{font-size:13px;font-weight:600;padding:4px 10px;min-height:32px;border-radius:99px;white-space:nowrap;cursor:pointer;background:transparent;color:var(--muted);border:1px solid var(--line)}
-.place[aria-pressed="true"]{background:var(--teal);color:#fff;border-color:var(--teal)}
 textarea{width:100%;height:110px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:16px/1.4 "CircleCast Emoji",ui-monospace,monospace;resize:none}
-.row{display:flex;justify-content:space-between;align-items:center;margin:8px 0 14px;color:var(--muted);font-size:14px}
-.over{color:var(--err);font-weight:600}
-.preview{text-align:center;margin:0 0 16px}
-.preview canvas{width:200px;height:200px}
-.preview span{display:block;color:var(--muted);font-size:13px}
 .pin{width:100%;padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:600 28px ui-monospace,monospace;letter-spacing:.3em;text-align:center}
 .msg{padding:10px 12px;border-radius:10px;margin-top:14px;font-size:14px}
 .ok{background:var(--teal-bg);color:var(--teal-fg)}.bad{background:var(--err-bg);color:var(--err)}
@@ -85,14 +73,8 @@ dl>div{display:contents}dl>div[hidden]{display:none}
 .mono{font-family:ui-monospace,monospace;font-size:13px;color:var(--soft)}
 .label{margin:12px 0 0;color:var(--muted);font-size:13px}
 .sr{position:absolute;left:-9999px}
-.line{display:flex;align-items:center;gap:8px}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--teal);flex:none;display:inline-block}
-.copy-tags{color:var(--muted);font-size:13px;margin-top:6px}
 /* The "@" choice (Patch 92, like the pager's send page) */
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
-.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 10px;border-radius:99px;border:1px solid var(--c,var(--line));color:var(--c,var(--fg));background:transparent;font:600 13px "JetBrains Mono",ui-monospace,monospace;cursor:pointer}
-.chip span{font:600 15px system-ui,sans-serif;color:var(--muted);padding:0 4px}
-.chip.add{padding:4px 10px;color:var(--muted);border-style:dashed}
 .menu{margin:0 0 12px;padding:0;overflow:hidden}
 .menu .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 14px}
 .menu .top b{flex:1}
@@ -116,8 +98,6 @@ dl>div{display:contents}dl>div[hidden]{display:none}
 <header>
   <svg width="36" height="36" viewBox="-4 -4 248 248" aria-hidden="true"><circle cx="120" cy="120" r="96" fill="none" stroke="#1D9E75" stroke-width="7"/><circle cx="72" cy="36.86" r="22" fill="#EF9F27"/><circle cx="168" cy="36.86" r="16" fill="#1D9E75"/><circle cx="216" cy="120" r="16" fill="#1D9E75"/><circle cx="168" cy="203.14" r="16" fill="#1D9E75"/><circle cx="72" cy="203.14" r="16" fill="#1D9E75"/><circle cx="24" cy="120" r="16" fill="#1D9E75"/></svg>
   <div class="grow"><h1>CircleCast</h1><p class="sub" id="who"></p></div>
-  <button class="icon old-ui hidden" id="toSettings" aria-label="Einstellungen"><svg viewBox="0 0 24 24"><path d="M19 10L21.7 10.5L21.7 13.5L19 14L18.4 15.5L19.9 17.8L17.8 19.9L15.5 18.4L14 19L13.5 21.7L10.5 21.7L10 19L8.5 18.4L6.2 19.9L4.1 17.8L5.6 15.5L5 14L2.3 13.5L2.3 10.5L5 10L5.6 8.5L4.1 6.2L6.2 4.1L8.5 5.6L10 5L10.5 2.3L13.5 2.3L14 5L15.5 5.6L17.8 4.1L19.9 6.2L18.4 8.5z"/><path d="M12 9a3 3 0 1 0 .01 0z"/></svg></button>
-  <button class="icon old-ui hidden" id="back" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
 </header>
 
 <!-- iPhone in Safari: notifications and the stored access only work in the app on the home screen -->
@@ -151,24 +131,14 @@ dl>div{display:contents}dl>div[hidden]{display:none}
 <section data-view="home" class="hidden">
   <canvas class="pager" id="pager" width="480" height="480" aria-label="Neueste Nachricht" role="img"></canvas>
   <p class="hint" id="pagerHint"></p>
-  <div class="stats old-ui"><span class="badge" id="today"></span></div>
-  <button class="primary old-ui" id="toSend">Nachricht senden</button>
-  <div id="waiting"></div>
 </section>
 
 <section data-view="send" class="hidden">
-  <!-- Pictures (Patch 93): only where the add-on is on -->
-  <div id="kind" class="choice hidden" role="radiogroup" aria-label="Was möchtest du senden?" style="margin:0 0 14px">
-    <label><input type="radio" name="kind" value="text" checked>Text</label>
-    <label><input type="radio" name="kind" value="image">Bild</label>
-  </div>
-  <div id="targetChips" class="chips hidden"></div>
   <div id="targetMenu" class="card menu hidden" style="margin-top:0"></div>
   <div id="textPart"><label for="text" class="sr">Nachricht</label>
-  <textarea id="text" placeholder="Nachricht an die Runde" autocomplete="off"></textarea></div>
+  <textarea id="text" placeholder="Nachricht" autocomplete="off"></textarea></div>
   <div id="imagePart" class="hidden"></div>
-  <div class="row"><span class="badge" id="limit"></span><span id="count"></span></div>
-  <div class="preview" id="previewBox"><canvas id="preview" width="400" height="400"></canvas><span id="previewNote">So sehen es die anderen</span></div>
+  <div id="previewBox"><canvas id="preview" width="400" height="400"></canvas></div>
   <button class="primary" id="send">Senden</button>
   <div id="sendMsg" class="msg hidden"></div>
 </section>

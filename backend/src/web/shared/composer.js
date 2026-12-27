@@ -1,18 +1,17 @@
-// "Senden" in the new look (Patch 104, add-on "ui"): the round display is the stage and shows live
+// "Senden" (Patch 104): the round display is the stage and shows live
 // what is being written or the photo to be moved; under it one line, at the bottom one bar with
 // camera, text field and send button like in a messenger. No switch between text and picture.
 // Nothing here knows the backend: the app and the pager's send page keep their own elements
-// (text field, preview, photo editor, send button) and logic. While the look is on the composer
-// takes those elements into its layout, afterwards it puts them back where they were.
+// (text field, preview, photo editor, send button) and logic; the composer takes those elements
+// into its layout.
 (function (root) {
   'use strict';
   const CSS = `
-.cmp-only{display:none}
 .ui2[data-place=send] main,.ui2[data-place=send] #app{display:flex;flex-direction:column}
 .ui2[data-place=send] main{height:100vh;height:100dvh;min-height:540px;padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+.ui2.cc-alone[data-place=send] main{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
 .ui2[data-place=send] #app{flex:1;min-height:0}
 .ui2 .cmp:not(.hidden){flex:1;display:flex;flex-direction:column;min-height:0}
-.ui2 .cmp #kind,.ui2 .cmp #targetChips,.ui2 .cmp .cmp-old{display:none!important}
 .ui2 .cmp-to:not([hidden]){display:flex;align-items:center;gap:8px;color:var(--muted);font-size:15px}
 .cmp-to button{min-width:0;min-height:44px;display:flex;align-items:center;gap:9px;padding:0 14px;border:1px solid var(--line);border-radius:99px;background:var(--card);color:var(--fg);font:600 15px system-ui,sans-serif;cursor:pointer}
 .cmp-to i{flex:none;width:10px;height:10px;border-radius:50%;background:var(--c,var(--teal))}
@@ -95,7 +94,7 @@
     return { text: left, tone: '' };
   }
 
-  // section: the page's "Senden". Its elements by their IDs: kind, targetChips, targetMenu, textPart
+  // section: the page's "Senden". Its elements by their IDs: targetMenu, textPart
   // (with text), imagePart, previewBox, send. editor: ImageEditor. picker: TargetPicker.
   // onKind('text' | 'image'): a photo was chosen or removed. onChange(): render again.
   function create({ section, editor, picker, onKind, onChange }) {
@@ -103,14 +102,13 @@
     const html = document.documentElement;
     document.head.append(el('style', null, CSS));
     section.classList.add('cmp');
-    for (const e of section.children) if (e.matches('.row')) e.classList.add('cmp-old');
 
-    const to = el('div', 'cmp-only cmp-to');
+    const to = el('div', 'cmp-to');
     const toButton = el('button');
     toButton.type = 'button';
     to.append('An', toButton);
     toButton.addEventListener('click', () => { picker.openList(); onChange(); });
-    const stage = el('div', 'cmp-only cmp-stage');
+    const stage = el('div', 'cmp-stage');
     const round = el('div', 'cmp-round');
     const ghost = el('div', 'cmp-ghost', 'So sieht es dein Circle');
     const remove = el('button', 'cmp-x');
@@ -118,9 +116,9 @@
     remove.addEventListener('click', () => { editor.clear(); onKind('text'); onChange(); });
     round.append(ghost, remove);
     stage.append(round);
-    const note = el('div', 'cmp-only cmp-note');
+    const note = el('div', 'cmp-note');
     note.setAttribute('role', 'status');
-    const bar = el('div', 'cmp-only cmp-bar');
+    const bar = el('div', 'cmp-bar');
     const photo = el('button', 'cmp-photo');
     photo.type = 'button'; photo.setAttribute('aria-label', 'Foto wählen'); photo.append(icon('photo'));
     photo.addEventListener('click', () => editor.choose());
@@ -131,11 +129,11 @@
     // A tap beside the open list closes it, like "Fertig"
     const closeList = () => { if (picker.open) { picker.close(); onChange(); } };
     document.addEventListener('pointerdown', (e) => {
-      if (on && picker.open && !$('targetMenu').contains(e.target)) { e.preventDefault(); closeList(); }
+      if (picker.open && !$('targetMenu').contains(e.target)) { e.preventDefault(); closeList(); }
     });
     document.addEventListener('click', (e) => { if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
-    document.addEventListener('pointerdown', (e) => { swallow = on && picker.open && !$('targetMenu').contains(e.target); }, true);
-    document.addEventListener('keydown', (e) => { if (on && e.key === 'Escape') closeList(); });
+    document.addEventListener('pointerdown', (e) => { swallow = picker.open && !$('targetMenu').contains(e.target); }, true);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeList(); });
     let swallow = false;   // the click that belongs to that tap must not press what is behind the list
 
     // ---------- The keyboard ----------
@@ -147,7 +145,7 @@
       if (width !== root.innerWidth) { width = root.innerWidth; full = 0; }
       full = Math.max(full, root.innerHeight, vv.height);
       // Zoomed in: the viewport is small without any keyboard
-      const typing = on && document.activeElement === $('text') && vv.scale < 1.05 && full - vv.height > 120;
+      const typing = document.activeElement === $('text') && vv.scale < 1.05 && full - vv.height > 120;
       html.classList.toggle('cmp-typing', typing);
       html.style.setProperty('--vt', vv.offsetTop + 'px');
       html.style.setProperty('--vh', vv.height + 'px');
@@ -158,40 +156,18 @@
 
     function grow() {
       const t = $('text');
-      if (!on) { t.style.height = ''; return; }
       t.style.height = '48px';
       if (t.scrollHeight > 50) t.style.height = Math.min(116, t.scrollHeight + 2) + 'px';
     }
 
-    // ---------- In and out of the layout ----------
-    let on = false;
-    const places = [];   // { node, mark }: a comment holds the old place
-    function take(node, into, before = null) {
-      const mark = document.createComment('');
-      node.replaceWith(mark);
-      into.insertBefore(node, before);
-      places.push({ node, mark });
-    }
-    function enable(next) {
-      if (next === on) return;
-      on = next;
-      if (on) {
-        take($('previewBox'), round, ghost);
-        take($('imagePart'), round, ghost);
-        take($('textPart'), bar);
-        take(editor.zoomRow, bar);
-        take($('send'), bar);
-      } else {
-        for (const { node, mark } of places.splice(0)) mark.replaceWith(node);
-        $('send').removeAttribute('aria-label');
-      }
-      measure();
-      grow();
-    }
+    round.insertBefore($('previewBox'), ghost);
+    round.insertBefore($('imagePart'), ghost);
+    bar.append($('textPart'), editor.zoomRow, $('send'));
+    measure();
+    grow();
 
     // v: what noteFor() needs, and targets (or null), images (pictures possible), label of the button
     function update(v) {
-      if (!on) return;
       const t = v.targets;
       to.hidden = !t;
       if (t) {
@@ -203,7 +179,7 @@
       }
       const line = noteFor(v);
       if (note.textContent !== line.text) note.textContent = line.text;
-      note.className = 'cmp-only cmp-note' + (line.tone ? ' ' + line.tone : '');
+      note.className = 'cmp-note' + (line.tone ? ' ' + line.tone : '');
       ghost.hidden = v.image || v.n > 0;
       remove.hidden = !v.image;
       photo.hidden = v.image || !v.images;
@@ -212,7 +188,7 @@
       b.replaceChildren(icon('send'));
       grow();
     }
-    return { enable, update, photoButton: photo, get on() { return on; } };
+    return { update, photoButton: photo };
   }
 
   const api = { create, noteFor };

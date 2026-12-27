@@ -35,7 +35,7 @@ test('facts at a circle: pagers without the update stand out', () => {
 
 test('the operator page loads the tiles', () => {
   const page = fs.readFileSync(src('web/operator.html'), 'utf8');
-  assert.match(page, /addon-tiles\.js\?v=7/);
+  assert.match(page, /addon-tiles\.js\?v=8/);
   assert.match(page, /id="addonList"/);
 });
 

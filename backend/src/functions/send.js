@@ -218,7 +218,8 @@ async function statusFor(deviceId, sender, { details = false, operatorKey = '' }
   // What the pages show differently in this circle (Patch 95)
   if (CAN_WRITE.includes(sender.type || 'pager')) {
     // join: the add-on is on at all. Whether it is allowed is up to the circle someone joins (Patch 115)
-    status.addons = { ui: circle.uiAllowed, help: circle.helpAllowed, join: (await getAddons()).join };
+    // ui: only for an app or a send page that was open before Patch 117, else it falls back to the old look
+    status.addons = { ui: true, help: circle.helpAllowed, join: (await getAddons()).join };
     const circles = await circlesOf({ ...sender, rowKey: deviceId }).catch(() => null);
     if (circles) status.circles = circles;
     if (circle.helpAllowed) status.helpNews = sender.helpNews === true;   // an answer not seen yet (Patch 96)

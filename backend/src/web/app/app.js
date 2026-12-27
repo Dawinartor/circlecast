@@ -25,10 +25,8 @@ let view = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/api/app/sw.js', { scope: '/api/app/' }).catch(() => {});
 
 // ---------- Views ----------
-// The new look (Patch 95, web/shared/shell.js) while the add-on is on in the circle. This phone
-// remembers it, so the app doesn't open in the old look first.
-const LOOK = 'circlecast-look';
-let part = 'more';       // new look: the list "Mehr" or one card of the settings
+// Bar, gear and the list behind it: web/shared/shell.js
+let part = 'more';       // the list "Mehr" or one card of the settings
 let circleParts = {};    // which of the cards "Deine Circles" and "Circle beitreten" there are
 let pushState = 'none';  // 'on', 'off' (can be switched on) or 'none' (not possible, the card says why)
 const shell = Shell.create({
@@ -61,33 +59,18 @@ const shell = Shell.create({
   ],
 });
 const placeOf = (name) => ({ home: 'pager', send: 'send', settings: part })[name] ?? null;
-function applyLook() {
-  const on = !!(status && status.addons && status.addons.ui);
-  write(LOOK, on);
-  if (!shell.enable(on)) return;
-  composer.enable(on);
-  if (!on) kind = 'text';
-  part = 'more';
-  shell.sync(placeOf(view));
-}
-
 function show(name) {
   view = name;
   if (name !== 'home') previewing = false;
   for (const s of document.querySelectorAll('section[data-view]')) s.classList.toggle('hidden', s.dataset.view !== name);
-  $('toSettings').classList.toggle('hidden', name !== 'home');
-  $('back').classList.toggle('hidden', !['send', 'settings'].includes(name));
   $('who').textContent = me && me.circle ? me.circle : '';
   if (name === 'home') drawPager();
-  // In the new look the keyboard only comes with a tap on the field: camera and circles are in reach
-  if (name === 'send') { renderSend(); if (!asImage() && !shell.on) $('text').focus(); }
+  // The keyboard only comes with a tap on the field: camera and circles are in reach
+  if (name === 'send') renderSend();
   if (name === 'settings') renderSettings();
   shell.sync(placeOf(name));
   if (name === 'settings') renderHelp();
 }
-$('back').addEventListener('click', () => show('home'));
-$('toSettings').addEventListener('click', () => { part = 'more'; show('settings'); });
-$('toSend').addEventListener('click', () => show('send'));
 
 let toastTimer = null;
 function toast(text) {
@@ -121,9 +104,7 @@ async function call(path, { method = 'POST', body, headers = {} } = {}) {
 function gone() {
   me = null;
   status = latest = etag = null;
-  try { localStorage.removeItem(STORE); localStorage.removeItem(LOOK); } catch {}
-  shell.enable(false);
-  composer.enable(false);
+  try { localStorage.removeItem(STORE); } catch {}
   shell.offline(false);
   show('gone');
 }
@@ -152,14 +133,13 @@ async function refresh({ details = false, tips = false } = {}) {
     if (err.message === 'gone') return;
   }
   shell.offline(!reached);
-  if (reached) applyLook();
   if (view === 'home') drawPager();
   if (view === 'send') renderSend();
   if (view === 'settings') { renderInfo(); renderCircles(); shell.refresh(); }
   if (tips) offerTips();
 }
 
-// The waiting messages around the display in the new look (Patch 105)
+// The waiting messages around the display (Patch 105)
 const orbits = Orbits.create({
   canvas: $('pager'), hint: $('pagerHint'),
   onPick(c) { if (c.id !== 'home') picker.pick(c.id, targets()); show('send'); },
@@ -186,53 +166,15 @@ $('standbyPeek').addEventListener('click', () => {
   scrollTo(0, 0);
   previewing = true;
   display.preview(15, () => {
-    if (previewing && view === 'home') { part = 'standby'; show('settings'); if (!shell.on) $('standbyPeek').scrollIntoView({ block: 'center' }); }
+    if (previewing && view === 'home') { part = 'standby'; show('settings'); }
     previewing = false;
   });
 });
 function drawPager() {
   drawDisplay();
   if (status) {
-    $('today').textContent = 'Heute ' + status.sentToday + ' von ' + status.rules.maxPerDay + ' gesendet';
-    renderWaiting();
     shell.dot(!!status.helpNews);
-    if (shell.on) orbits.render(status);
-  }
-}
-
-// Every waiting message of this device with its place in the queue (Patch 85, like the send
-// page: the place shows on a tap, none when the circle draws by chance)
-let placeShown = false;
-function renderWaiting() {
-  const w = $('waiting');
-  w.replaceChildren();
-  if (shell.on) return;   // there they circle around the display
-  // Copies of a send into several circles (Patch 92): one card per send with "Zurückziehen"
-  const several = !!(status && status.targets && status.targets.length > 1);
-  if (several) TargetPicker.renderCopies(w, status.copies, withdraw);
-  const list = ((status && (status.waitingList || (status.waiting ? [status.waiting] : []))) || []).filter((m) => !(several && m.sendId));
-  for (const m of list) {
-    const card = document.createElement('div');
-    card.className = 'card mine';
-    const head = document.createElement('div');
-    head.className = 'head';
-    const title = document.createElement('b');
-    title.textContent = m.image ? 'Dein Bild wartet' : 'Deine Nachricht wartet';
-    head.append(title);
-    if (m.position) {
-      const place = document.createElement('button');
-      place.className = 'place';
-      place.textContent = placeShown ? 'Auf Platz ' + m.position : 'Platz anzeigen';
-      place.setAttribute('aria-pressed', String(placeShown));
-      place.addEventListener('click', () => { placeShown = !placeShown; renderWaiting(); });
-      head.append(place);
-    }
-    const quote = document.createElement('span');
-    quote.className = 'quote';
-    quote.textContent = '„' + m.text + '“';
-    card.append(head);
-    if (!m.image) card.append(quote);
-    w.append(card);
+    orbits.render(status);
   }
 }
 
@@ -307,8 +249,8 @@ $('allow').addEventListener('click', async () => { if (await allow('notifyMsg'))
 $('later').addEventListener('click', start);
 $('pushOn').addEventListener('click', () => setPush(true));
 $('pushOff').addEventListener('click', () => setPush(false));
-// On and off in the settings. What went wrong stays on the card (its own line), and the new look
-// opens that card.
+// On and off in the settings. What went wrong stays on the card (its own line), and that card
+// opens.
 async function setPush(on) {
   $('pushMsg').classList.add('hidden');
   let ok = true;
@@ -326,7 +268,7 @@ async function setPush(on) {
     }
   }
   await renderSettings();
-  if (!ok && shell.on) { part = 'push'; show('settings'); }
+  if (!ok) { part = 'push'; show('settings'); }
 }
 
 // ---------- Sending ----------
@@ -340,60 +282,49 @@ let kind = 'text';
 const targets = () => (status && status.targets && status.targets.length > 1 ? status.targets : null);
 const imagesOn = () => !!status && (status.images || (targets() || []).some((t) => t.images));
 const asImage = () => kind === 'image' && imagesOn();
-// The "@" choice (Patch 92, like the pager's send page): chips before the text, the list
-const picker = TargetPicker.create({
-  chips: $('targetChips'), menu: $('targetMenu'),
-  onChange: () => renderSend(), onDone: () => { if (!asImage() && !shell.on) $('text').focus(); },
-});
+// The "@" choice (Patch 92, like the pager's send page)
+const picker = TargetPicker.create({ menu: $('targetMenu'), onChange: () => renderSend() });
 const editor = ImageEditor.create($('imagePart'), { onChange: () => renderSend(), onPhoto: () => { kind = 'image'; } });
-// The new look's layout (Patch 104): takes the elements above into one bar under the display
+// The layout (Patch 104): takes the elements above into one bar under the display
 const composer = Composer.create({
   section: document.querySelector('[data-view="send"]'), editor, picker,
   onKind(next) { kind = next; $('sendMsg').classList.add('hidden'); }, onChange: () => renderSend(),
 });
-if (me && read(LOOK, false)) { shell.enable(true); composer.enable(true); }
-for (const r of document.querySelectorAll('input[name="kind"]')) r.addEventListener('change', () => { kind = r.value; picker.close(); $('sendMsg').classList.add('hidden'); renderSend(); });
 
 function renderSend() {
   if (!status) return;
-  picker.render(targets(), { image: asImage(), always: shell.on });
+  picker.render(targets());
   const chosen = picker.chosen;
-  $('kind').classList.toggle('hidden', !imagesOn());
-  for (const id of ['textPart', 'previewBox', 'count']) $(id).classList.toggle('hidden', asImage());
+  for (const id of ['textPart', 'previewBox']) $(id).classList.toggle('hidden', asImage());
   $('imagePart').classList.toggle('hidden', !asImage());
-  $('text').placeholder = shell.on ? 'Nachricht' : targets() ? 'Nachricht an deinen Circle, @ für andere' : 'Nachricht an die Runde';
   const r = chosen.length ? { ...status.rules, maxLength: SendChoice.maxLength(chosen, targets()) } : status.rules;
   const n = chars($('text').value);
-  $('limit').textContent = status.remainingToday === 1 ? 'Heute noch 1 Nachricht' : 'Heute noch ' + status.remainingToday + ' Nachrichten';
-  $('count').textContent = n + '/' + r.maxLength;
-  $('count').className = asImage() ? 'hidden' : n > r.maxLength ? 'over' : '';
+  let left = status.remainingToday === 1 ? 'Heute noch 1 Nachricht' : 'Heute noch ' + status.remainingToday + ' Nachrichten';
   const preview = CircleLayout.render($('preview'), { text: $('text').value, kind: 'own' });
-  $('previewNote').textContent = preview.fits ? 'So sehen es die anderen'
+  const unfit = preview.fits ? ''
     : preview.unsupported ? 'Kann der Pager nicht zeigen: ' + preview.unsupported.join(' ') + '. Emojis gehen nur über das Smiley im Textfeld.'
     : 'Passt so nicht aufs Display, bitte kürzer fassen';
-  $('previewNote').className = preview.fits ? '' : 'over';
   const content = asImage() ? !editor.jpeg() : !n || n > r.maxLength || !preview.fits;
   if (chosen.length) {
     // Into several circles: each chosen circle's own limits (send-choice.js)
     const block = SendChoice.blocked(chosen, targets(), { image: asImage() });
-    $('limit').textContent = block || (chosen.length > 1 ? 'An ' + chosen.length + ' Circles' : shell.on ? SendChoice.left(targets().find((t) => t.id === chosen[0])) : 'An 1 Circle');
+    if (!block) left = chosen.length > 1 ? 'An ' + chosen.length + ' Circles' : SendChoice.left(targets().find((t) => t.id === chosen[0]));
     $('send').textContent = SendChoice.buttonText(chosen, targets());
     $('send').disabled = content || !!block;
-    compose(block, $('limit').textContent);
+    compose(block);
     return;
   }
   const waitingFull = status.waitingCount >= r.maxWaiting;
   // Pictures only in another circle: that one has to be chosen first
   const notHere = asImage() && !status.images;
-  if (notHere) $('limit').textContent = 'In deinem Circle sind Bilder aus, bitte einen anderen wählen';
   $('send').disabled = content || notHere || waitingFull || status.remainingToday <= 0;
   $('send').textContent = waitingFull ? 'Deine Nachricht wartet noch' : asImage() ? 'Bild senden' : 'Senden';
-  compose(notHere ? $('limit').textContent : waitingFull ? 'Deine letzte Nachricht wartet noch' : status.remainingToday <= 0 ? 'Für heute hast du alles gesendet' : '', $('limit').textContent);
+  compose(notHere ? 'In deinem Circle sind Bilder aus, bitte einen anderen wählen' : waitingFull ? 'Deine letzte Nachricht wartet noch' : status.remainingToday <= 0 ? 'Für heute hast du alles gesendet' : '');
 
-  function compose(block, left) {
+  function compose(block) {
     composer.update({
       targets: targets(), images: imagesOn(), image: asImage(), busy: editor.busy, error: editor.error, n, max: r.maxLength,
-      unfit: preview.fits ? '' : $('previewNote').textContent, block, left,
+      unfit, block, left,
     });
   }
 }
@@ -415,12 +346,10 @@ $('send').addEventListener('click', async () => {
     // Targets and copies come with every status: gone means gone (like the send page)
     if (data && data.status) status = { ...status, ...data.status, targets: data.status.targets, copies: data.status.copies, device: { ...(status.device || {}), ...(data.status.device || {}) } };
     if (res.ok) {
-      if (image) { editor.clear(); if (shell.on) kind = 'text'; } else $('text').value = '';
+      if (image) { editor.clear(); kind = 'text'; } else $('text').value = '';
       picker.reset();
       $('sendMsg').classList.add('hidden');
-      const line = circles ? SendChoice.statusLine((status && status.copies) || [], data.sendId) : '';
-      if (shell.on) orbits.expect();   // the way onto the orbit says it all
-      else toast(line || (circles ? 'Kommt in die Warteschlangen' : 'Kommt in die Warteschlange'));
+      orbits.expect();   // the way onto the orbit says it all
       show('home');
     } else {
       message('sendMsg', (data && data.error) || 'Senden fehlgeschlagen.', false);
@@ -571,9 +500,7 @@ $('leave').addEventListener('click', async () => {
   } catch {}
   me = null;
   status = latest = etag = null;
-  try { localStorage.removeItem(STORE); localStorage.removeItem(LOOK); } catch {}
-  shell.enable(false);
-  composer.enable(false);
+  try { localStorage.removeItem(STORE); } catch {}
   shell.offline(false);
   show('join');
 });
@@ -585,7 +512,7 @@ const circles = Circles.create({
   openJoin() { part = 'join'; show('settings'); },
   onChange(list, joined) {
     status.circles = list;
-    if (joined) part = shell.on ? 'circles' : 'more';
+    if (joined) part = 'circles';
     if (view === 'settings') show('settings');
     refresh({ details: true });   // where it may write, and the circle's newest message
   },
@@ -596,15 +523,15 @@ function renderCircles() { circleParts = circles.render(status && status.circles
 const help = Help.create({
   faq: $('faqCard'), own: $('askCard'),
   call: async (body) => { const { res, data } = await call('help', { body }); return { ok: res.ok, data }; },
-  openOwn() { if (shell.on) { part = 'requests'; show('settings'); } else $('askCard').scrollIntoView({ behavior: 'smooth' }); },
+  openOwn() { part = 'requests'; show('settings'); },
 });
 async function renderHelp() {
   const on = !!(status && status.addons && status.addons.help);
   for (const id of ['faqCard', 'askCard']) $(id).classList.toggle('hidden', !on);
-  if (!on || (shell.on && !['faq', 'requests'].includes(part))) return;
+  if (!on || !['faq', 'requests'].includes(part)) return;
   await help.load();
   // The answer is on screen now: the dot goes away
-  if (status.helpNews && (!shell.on || part === 'requests') && await help.seen()) { status.helpNews = false; shell.dot(false); }
+  if (status.helpNews && part === 'requests' && await help.seen()) { status.helpNews = false; shell.dot(false); }
 }
 
 // ---------- Tips "Neu in CircleCast" (Patch 94, web/shared/tips.js) ----------
@@ -615,34 +542,23 @@ const tipSheet = TipSheet.create({
   back(place) {
     previewing = false;   // a running preview of the quiet hours doesn't lead away again
     picker.close();
-    if (kind === 'image' && !editor.jpeg()) {   // looked at "Bild" without choosing one
-      kind = 'text';
-      document.querySelector('input[name="kind"][value="text"]').checked = true;
-    }
     part = place.part;
     show(place.view);
   },
-  context: () => ({ images: imagesOn(), targets: (targets() || []).length, ui: shell.on, help: !!(status.addons && status.addons.help), join: !!(status.addons && status.addons.join), push: 'none' }),
+  context: () => ({ images: imagesOn(), targets: (targets() || []).length, help: !!(status.addons && status.addons.help), join: !!(status.addons && status.addons.join), push: 'none' }),
   save: async (tipsSeen) => (await call('settings', { body: { tipsSeen } })).res.ok,
   // "Ausprobieren": goes there and returns what to mark
   actions: {
     nightPreview() { part = 'standby'; show('settings'); return $('standbyPeek'); },
-    helpDesk() { part = shell.on ? 'faq' : 'more'; show('settings'); return $('faqCard'); },
-    ideas() { part = shell.on ? 'requests' : 'more'; show('settings'); help.choose('idea'); return $('askCard'); },
-    joinCircle() { part = shell.on ? 'join' : 'more'; show('settings'); return $('joinCard'); },
+    helpDesk() { part = 'faq'; show('settings'); return $('faqCard'); },
+    ideas() { part = 'requests'; show('settings'); help.choose('idea'); return $('askCard'); },
+    joinCircle() { part = 'join'; show('settings'); return $('joinCard'); },
     newLook() { show('home'); return [...document.querySelectorAll('.cc-gear, .cc-bar button')]; },
     orbits() { show('home'); return orbits.element; },
     composer() { show('send'); return $('text').closest('.cmp-bar'); },
-    pictures() {
-      if (shell.on) { show('send'); return composer.photoButton; }
-      kind = 'image';
-      document.querySelector('input[name="kind"][value="image"]').checked = true;
-      show('send');
-      return $('kind');
-    },
+    pictures() { show('send'); return composer.photoButton; },
     severalCircles() {
       kind = 'text';
-      document.querySelector('input[name="kind"][value="text"]').checked = true;
       picker.openList();
       show('send');
       $('text').blur();   // no keyboard over the list

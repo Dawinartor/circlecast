@@ -37,7 +37,7 @@ Mitteilungen ersetzen einander (nur die neueste, wie am Pager). In der Nachtruhe
 
 **Neu in CircleCast:** Gibt es eine neue Funktion, zeigt die App beim Öffnen höchstens drei kurze Schritte mit *Ausprobieren*. Dabei bleibt unten ein Balken stehen, der zum nächsten Tipp zurückführt. Jeder Tipp kommt pro Gerät nur einmal und erst, wenn die Funktion im Circle an ist. Nochmal ansehen: *Einstellungen* → *Tipps nochmal ansehen*. Die Sende-Seite des Pagers macht es genauso.
 
-**Neue Oberfläche (Add-On, Patch 95):** unten *Pager* und *Senden*, alles Weitere hinter dem Zahnrad. Was du gesendet hast, kreist um das Display, bis es dran ist. Ein Tipp auf einen Circle in der Liste öffnet *Senden* mit diesem Circle. Ohne Verbindung sagt die App, dass sie den letzten Stand zeigt. Mitteilungen lassen sich in den Einstellungen auch wieder ausschalten.
+**Bedienung:** unten *Pager* und *Senden*, alles Weitere hinter dem Zahnrad. Was du gesendet hast, kreist um das Display, bis es dran ist. Ein Tipp auf einen Circle in der Liste öffnet *Senden* mit diesem Circle. Ohne Verbindung sagt die App, dass sie den letzten Stand zeigt. Mitteilungen lassen sich in den Einstellungen auch wieder ausschalten.
 
 **Mehrere Circles (Add-On, Patch 115/116):** Zahnrad → *Circle beitreten*, PIN vom Moderator des anderen Circles eintragen, Namen prüfen, *Beitreten*. Dein eigener Circle bleibt. *Deine Circles* zeigt alle, in denen das Gerät ist, und ob es dort schreiben darf; jeden außer dem Heimat-Circle kannst du dort wieder verlassen. Höchstens 6 Circles pro Gerät. Die Sende-Seite des Pagers kann dasselbe. *Circle verlassen* in der App nimmt das Gerät dagegen ganz heraus, aus allen Circles.
 

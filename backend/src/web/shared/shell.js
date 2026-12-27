@@ -1,29 +1,22 @@
-// The new look of the app and the pager's send page (Patch 95, add-on "ui", per circle): a bar with
-// "Pager" and "Senden" at the bottom, everything else behind the gear as one short list ("Mehr").
-// Both pages keep their own cards; the shell only decides which one is on screen. While the add-on
-// is off nothing changes: every rule below hangs on the class "ui2" of <html>.
+// The frame of the app and the pager's send page (Patch 95): a bar with "Pager" and "Senden" at the
+// bottom, everything else behind the gear as one short list ("Mehr"). Both pages keep their own
+// cards; the shell only decides which one is on screen. Since Patch 117 there is no other look:
+// every page has <html class="ui2" data-place="none"> from the start.
 //   A page marks its settings cards with data-part="…"; "Mehr" lists them, a tap shows one alone.
-//   A card with data-part="" never shows in the new look (its action is a line in the list).
+//   A card with data-part="" never shows (its action is a line in the list).
 // The moderator page uses it too (Patch 110), with its own three places in the bar.
 (function (root) {
   'use strict';
   const CSS = `
 .cc-shell{display:none}
-.chip-to{color:var(--muted);font-size:14px;align-self:center}
 html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c5bc;--card:#1a1a19;--line:#2c2c2a;--teal-fg:#5fd3a8;--teal-bg:#0f3b2e;--err-bg:#3a1515;--idea-fg:#c7b0f7;--idea-bg:#2b2147}
-.ui2 .old-ui,.ui2 [data-part]{display:none!important}
+.ui2 [data-part]{display:none!important}
 .ui2 [data-part].on:not(.hidden):not([hidden]){display:block!important;margin-top:0}
 .ui2 [data-part].on>h2:first-child{display:none}
-.ui2 [data-part] .fold{pointer-events:none}
-.ui2 [data-part] .fold svg,.ui2 [data-part] .fold strong{display:none}
-.ui2 [data-part] .fold+*{display:block!important}
-.ui2 .chips{align-items:center}
-.ui2 .chip{min-height:36px}
-.ui2 .chip.own{padding:4px 12px}
-.ui2 .chip.add{min-height:44px;padding:4px 14px;color:var(--fg)}
 .ui2 main{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
 .ui2 main>header{margin-bottom:14px}
 .ui2[data-place=other] main>header,.ui2[data-place=other] .cc-bar,.ui2[data-place=none] .cc-bar,.ui2[data-place=none] .cc-gear{display:none!important}
+.ui2.cc-alone .cc-bar,.ui2.cc-alone .cc-gear{display:none!important}
 .ui2 .cc-gear{display:flex;position:relative;margin-left:auto;width:48px;height:48px;align-items:center;justify-content:center;border:0;background:transparent;color:var(--soft);cursor:pointer;padding:0}
 .ui2 .cc-gear svg{width:25px;height:25px}
 .cc-dot{position:absolute;top:8px;right:8px;width:10px;height:10px;border-radius:50%;background:var(--amber);border:2px solid var(--bg);box-sizing:content-box}
@@ -156,14 +149,13 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
       }
     }
 
-    // What is on screen now; null: a view without the bar (joining, removed, a guest)
+    // What is on screen now; null: a view without the bar (joining, removed)
     function sync(next) {
       const moved = next !== place;
       if (moved) origin = direct && isTab(place) ? place : 'more';
       if (isTab(next)) before = next;
       place = next;
       html.dataset.place = next === null ? 'none' : isTab(next) ? next : 'other';
-      if (!api.on) return;
       for (const b of bar.children) {
         if (b.dataset.place === next) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
       }
@@ -175,17 +167,11 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
     }
 
     const api = {
-      on: html.classList.contains('ui2'),
-      // Turns the look on or off (status.addons.ui). Returns true if that changed something.
-      enable(on) {
-        if (on === api.on) return false;
-        api.on = on;
-        html.classList.toggle('ui2', on);
-        return true;
-      },
+      // Only sending, no bar and no gear: a guest (send page)
+      alone(on) { html.classList.toggle('cc-alone', on); },
       sync,
       get place() { return place; },
-      refresh() { if (api.on && place === 'more') renderMenu(); },
+      refresh() { if (place === 'more') renderMenu(); },
       dot(on) {
         const d = gear.querySelector('.cc-dot');
         if (on && !d) gear.append(el('span', 'cc-dot'));

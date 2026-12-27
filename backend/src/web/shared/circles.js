@@ -12,8 +12,7 @@
 .ci-row small{font-size:14px;color:var(--muted)}
 .ci-row button{flex:none;width:98px;min-height:48px;padding:0;border:0;background:transparent;color:var(--err);font:600 15px system-ui,sans-serif;cursor:pointer}
 .ci-row button:disabled{opacity:.5}
-.ci-more{display:none;margin-top:16px}
-.ui2 .ci-more{display:block}
+.ci-more{margin-top:16px}
 .ui2 .ci-row button,.ui2 .ci-join p.bad,.ui2 .ci-said.bad{color:#ff8d88}
 .ci-said{margin:14px 0 0;min-height:21px;text-align:center;font-size:14px;line-height:21px;color:var(--teal-fg)}
 .ci-said.bad{background:none;color:var(--err)}

@@ -26,7 +26,7 @@
     return ordered([...set], targets);
   }
 
-  // The new look (Patch 104) shows the home circle as chosen while nothing else is: taps then start
+  // The list (Patch 104) shows the home circle as chosen while nothing else is: taps then start
   // from it, and only the home circle is again the empty choice. The last one stays.
   function chooseHome(chosen, pick, targets) {
     const home = targets.filter((t) => t.home).map((t) => t.id);
@@ -77,21 +77,5 @@
     return null;
   }
 
-  // "TIC: Platz 2 · OOC: wartet" for one send, from the waiting copies of the status
-  function statusLine(copies, sendId) {
-    return copies.filter((c) => c.sendId === sendId)
-      .map((c) => (c.tag || c.name) + ': ' + (c.position ? 'Platz ' + c.position : 'wartet')).join(' · ');
-  }
-
-  // The waiting copies grouped by send, oldest first: [{ sendId, text, copies: [...] }]
-  function groups(copies) {
-    const map = new Map();
-    for (const c of copies) {
-      if (!map.has(c.sendId)) map.set(c.sendId, { sendId: c.sendId, text: c.text, copies: [] });
-      map.get(c.sendId).copies.push(c);
-    }
-    return [...map.values()];
-  }
-
-  return { label, opensList, withoutAt, choose, chooseHome, shortcut, buttonText, maxLength, left, note, blocked, statusLine, groups };
+  return { label, opensList, withoutAt, choose, chooseHome, shortcut, buttonText, maxLength, left, note, blocked };
 });

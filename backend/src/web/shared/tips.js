@@ -9,7 +9,7 @@
 //   for    'app' and/or 'pager' (the pager's send page), or 'mod' (the moderator page, Patch 112)
 //   title, text   one thing, at most 26 / 110 characters
 //   when   whether this device can use it now. If not, it waits: the tip for pictures comes on the
-//          day the circle gets pictures. ctx: { images, targets, ui, help, join, push: 'off' | 'on' | 'none' }
+//          day the circle gets pictures. ctx: { images, targets, help, join, push: 'off' | 'on' | 'none' }
 //   demo   the animation in tip-sheet.js
 // "Ausprobieren" runs the page's action with the same id (web/app/app.js, functions/page.js,
 // web/circle.html).
@@ -62,13 +62,13 @@
       id: 'orbits', patch: '105', for: ['app', 'pager'], demo: 'orbit',
       title: 'Deine Nachricht kreist',
       text: 'Jeder Circle hat seine Bahn. Die Zahl ist dein Platz, oben am Pfeil geht es ins Display.',
-      when: (ctx) => ctx.ui === true,
+      when: () => true,
     },
     {
       id: 'composer', patch: '104', for: ['app', 'pager'], demo: 'write',
       title: 'Senden wie im Chat',
       text: 'Unten schreiben oder die Kamera antippen. Oben siehst du sofort, was dein Circle sieht.',
-      when: (ctx) => ctx.ui === true,
+      when: () => true,
     },
     {
       id: 'ideas', patch: '103', for: ['app', 'pager'], demo: 'idea',
@@ -92,7 +92,7 @@
       id: 'newLook', patch: '95', for: ['app', 'pager'], demo: 'bar',
       title: 'Alles an seinem Platz',
       text: 'Unten wechselst du zwischen Pager und Senden. Alles Weitere liegt hinter dem Zahnrad.',
-      when: (ctx) => ctx.ui === true,
+      when: () => true,
     },
     {
       id: 'pagerView', patch: '92', for: ['pager'], demo: 'pager',

@@ -1,4 +1,4 @@
-// The tab "Pager" of the new look (Patch 105, add-on "ui"): this device's waiting messages circle
+// The tab "Pager" (Patch 105): this device's waiting messages circle
 // around the round display, one orbit per circle in its colour, so several queues don't mix.
 // The dot with the number is an own message on its place, the small ones before it are the others';
 // at the top it goes into the display. With every place the dots move on. When a message appears

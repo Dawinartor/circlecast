@@ -4,7 +4,6 @@
 //   guests    guest send links (Patch 73), per circle Circles.guestsAllowed
 //   images    pictures (Patch 93), per circle Circles.imagesAllowed
 //   tips      the tips "Neu in CircleCast" (Patch 94), per circle Circles.tipsAllowed
-//   ui        the new look of app and send page (Patch 95), per circle Circles.uiAllowed
 //   help      questions and answers, requests to the operator (Patch 96), per circle Circles.helpAllowed
 //   join      devices of other circles join with a PIN of the moderator (Patch 115), per circle
 //             Circles.joinAllowed; off: nobody new, who is in stays
@@ -13,8 +12,8 @@
 // guest links stay and work again as before once it is back on.
 const { table, getOrNull } = require('./clients');
 
-const ADDONS = ['channels', 'guests', 'images', 'tips', 'ui', 'help', 'join'];
-const OFF_AT_FIRST = ['images', 'tips', 'ui', 'help', 'join'];
+const ADDONS = ['channels', 'guests', 'images', 'tips', 'help', 'join'];
+const OFF_AT_FIRST = ['images', 'tips', 'help', 'join'];
 const ROW = 'addons';
 const CACHE_MS = 60_000;
 let cache = null;   // { value, at }
