@@ -49,7 +49,8 @@
 //   POST /api/manage/mod-link         { modId? }  a new link for one moderator of the circle (the old one stops working);
 //                                     without modId: the first one, which it makes if need be
 //   POST /api/manage/mod-remove       { circleId, modId }  one moderator loses the access, the others stay (Patch 118)
-//   POST /api/manage/invite-create    { name, circleId }  an invitation to moderate, once and for 7 days (lib/invites.js)
+//   POST /api/manage/invite-create    { name, circleId? }  an invitation to moderate, once and for 7 days (lib/invites.js);
+//                                     without circleId the person makes a circle of their own
 //   POST /api/manage/invite-drop      { id }  it stops working
 //   POST /api/manage/cleanup          run the daily cleanup right away (defined in cleanup.js, for testing with curl)
 //   POST /api/manage/rollout          offer the current firmware release to all official pagers, tidy old offers;

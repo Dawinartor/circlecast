@@ -252,7 +252,7 @@ details.danger summary{padding:14px 20px;cursor:pointer;font-weight:600;color:va
 
 <!-- Circles -->
 <section class="panel stack hidden" id="panel-circles">
-  <h2>Circles <small id="circlesInfo"></small><span class="grow"></span><button class="small" id="newCircle">+ Circle anlegen</button></h2>
+  <h2>Circles <small id="circlesInfo"></small><span class="grow"></span><button class="small ghost" id="newCircle">+ Circle anlegen</button><button class="small" id="inviteOwn">Moderator einladen</button></h2>
   <div class="card pad stack hidden" id="createBox">
     <b>Neuer Circle</b>
     <div class="edit" style="border:0;padding:0;margin:0">
@@ -1031,14 +1031,15 @@ function renderInvites() {
     return row;
   }));
 }
-const inviteFor = (i) => circleName(i.circleId);
+const inviteFor = (i) => (i.circleId ? circleName(i.circleId) : 'Eigener Circle');
 
 // The window: who is invited, then the link to send. Both steps have the same height.
+// c: moderates this circle too; null: makes a circle of their own (Patch 119)
 let inviteCircle = null;
 function openInvite(c) {
   inviteCircle = c;
   $('inviteTitle').textContent = 'Moderator einladen';
-  $('inviteText').textContent = 'Die Person moderiert „' + c.name + '“ mit und bekommt einen eigenen Zugang.';
+  $('inviteText').textContent = c ? 'Die Person moderiert „' + c.name + '“ mit und bekommt einen eigenen Zugang.' : 'Die Person legt mit der Einladung ihren eigenen Circle an und moderiert ihn.';
   $('inviteName').value = '';
   $('inviteMake').disabled = true;
   show('inviteMsg', false);
@@ -1050,10 +1051,11 @@ async function makeInvite() {
   const name = $('inviteName').value.trim();
   if (!name) return;
   $('inviteMake').disabled = true;
-  const { res, body } = await api('invite-create', { name, circleId: inviteCircle.id });
+  const { res, body } = await api('invite-create', { name, ...(inviteCircle ? { circleId: inviteCircle.id } : {}) });
   $('inviteMake').disabled = false;
   if (!res.ok) { message('inviteMsg', body.error || 'Einladung konnte nicht erstellt werden.', false); return; }
-  showLink('Einladung für ' + name, 'Gilt 7 Tage und nur einmal. Der Link ist nur jetzt sichtbar.', body.url, 'Du bist eingeladen, „' + inviteCircle.name + '“ bei CircleCast mit zu moderieren:');
+  showLink('Einladung für ' + name, 'Gilt 7 Tage und nur einmal. Der Link ist nur jetzt sichtbar.', body.url,
+    inviteCircle ? 'Du bist eingeladen, „' + inviteCircle.name + '“ bei CircleCast mit zu moderieren:' : 'Du bist eingeladen, bei CircleCast deinen eigenen Circle anzulegen:');
   load();
 }
 let linkShown = null;   // { url, text }
@@ -1067,6 +1069,7 @@ function showLink(title, note, url, text) {
   show('inviteForm', false); show('inviteLink', true);
   if (!$('inviteDialog').open) $('inviteDialog').showModal();
 }
+$('inviteOwn').addEventListener('click', () => openInvite(null));
 $('inviteName').addEventListener('input', () => { $('inviteMake').disabled = !$('inviteName').value.trim(); });
 $('inviteName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!$('inviteMake').disabled) makeInvite(); } });
 $('inviteMake').addEventListener('click', makeInvite);

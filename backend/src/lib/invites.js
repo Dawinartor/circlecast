@@ -1,6 +1,7 @@
 // Invitations to moderate (Patch 118): the operator makes one for a person and sends the link
 // https://<host>/api/mod#einladung-<id>.<secret>. It works once, for 7 days.
-//   table Invites   PartitionKey 'invite', RowKey = 8 hex; name (only the operator sees it), circleId,
+//   table Invites   PartitionKey 'invite', RowKey = 8 hex; name (only the operator sees it), circleId
+//                   ("": the person makes a circle of their own with it, Patch 119),
 //                   tokenHash, createdAt, expiresAt, used
 // Opening the link uses nothing up, so the preview in a messenger does no harm; only accepting does
 // (functions/invite.js). Then the person gets an access link of their own (lib/mod-token.js).
@@ -19,7 +20,7 @@ async function allRows() {
 const works = (r, now = Date.now()) => r.used !== true && Date.parse(r.expiresAt) > now;
 
 // Returns { id, token, expiresAt }; the token is shown once, only its hash is stored
-async function createInvite({ name, circleId }) {
+async function createInvite({ name, circleId = '' }) {
   const id = crypto.randomBytes(4).toString('hex');
   const secret = newToken();
   const now = Date.now();

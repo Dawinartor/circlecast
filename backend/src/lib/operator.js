@@ -310,14 +310,14 @@ async function modRemove({ body, context }) {
   context.log(`Admin removed moderator ${modId} of ${circle.id}`);
   return { jsonBody: { ok: true } };
 }
-// { name, circleId }: answers the link once, never logged
+// { name, circleId? }: without a circle the person makes one of their own (Patch 119). Answers the link once, never logged
 async function inviteCreate({ body, context, request }) {
   const { name, error } = checkName(body.name);
   if (error) return { status: 400, jsonBody: { error } };
-  const circle = await getCircle(String(body.circleId ?? ''), { fresh: true });
-  if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
-  const { id, token, expiresAt } = await createInvite({ name, circleId: circle.id });
-  context.log(`Admin created invitation ${id} for ${circle.id}, valid until ${expiresAt}`);
+  const circle = body.circleId === undefined ? null : await getCircle(String(body.circleId), { fresh: true });
+  if (body.circleId !== undefined && !circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
+  const { id, token, expiresAt } = await createInvite({ name, circleId: circle?.id });
+  context.log(`Admin created invitation ${id} for ${circle ? circle.id : 'a new circle'}, valid until ${expiresAt}`);
   return { jsonBody: { ok: true, id, expiresAt, url: `${new URL(request.url).origin}/api/mod#${token}` } };
 }
 async function inviteDrop({ body, context }) {

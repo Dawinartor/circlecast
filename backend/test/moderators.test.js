@@ -109,3 +109,19 @@ test('deleting a circle takes its moderators and invitations along', async () =>
   assert.equal((await op('circle-delete', { circleId: 'c-b' })).status, 200);
   assert.deepEqual([env.t('Moderators').all().map((m) => m.name), env.t('Invites').all().length], [['Lena'], 0]);
 });
+
+test('an own circle (Patch 119): name and colour, app allowed, tutorial and help as far as they are on', async () => {
+  const { setAddon } = require(src('lib/addons'));
+  await setAddon('tips', true);
+  const token = tokenOf(await op('invite-create', { name: 'Mia' }));
+  assert.deepEqual((await invite({ invite: token })).body, { own: true });
+  for (const bad of [{}, { name: ' ' }, { name: 'Sommer', color: '#123456' }]) assert.equal((await invite({ invite: token, accept: true, ...bad })).status, 400);
+  assert.equal(env.t('Circles').all().length, 2, 'nothing made yet, and the invitation still works');
+  const { body } = await invite({ invite: token, accept: true, name: 'Familie Sommer', color: '#63A6FF', guestsAllowed: true, maxPerDay: 50 });
+  const row = env.t('Circles').all().find((c) => c.name === 'Familie Sommer');
+  assert.deepEqual([row.color, row.appsAllowed, row.tipsAllowed, row.helpAllowed, row.guestsAllowed, row.maxPerDay, row.modTokenHash], ['#63A6FF', true, true, false, false, undefined, undefined]);
+  assert.equal((await mod(body.key)).body.circle.name, 'Familie Sommer');
+  assert.deepEqual((await circles())[row.rowKey].map((m) => m.name), ['Mia']);
+  assert.equal((await invite({ invite: token, accept: true, name: 'Noch einer' })).status, 401, 'one invitation, one circle');
+  assert.equal((await mod('c-a.' + body.key.split('.')[1])).status, 401, 'no way into other circles');
+});

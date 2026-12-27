@@ -260,6 +260,13 @@ button.act.red,button.askbad{color:#ff8d88;background:transparent}
 #invite h2{margin:22px 0 8px;font-size:26px;line-height:1.2;color:var(--fg);overflow-wrap:anywhere}
 #invite p{margin:0;max-width:320px;font-size:16px;color:var(--soft)}
 #invite p.meta{margin-top:12px;font-size:14px;color:var(--muted)}
+#invite label,#invite .ilabel{margin:4px 2px -4px;font-size:14px;color:var(--muted)}
+#invite input#makeName{min-height:50px;border-radius:12px;font-size:16px}
+#invite #makeColor{margin-bottom:12px}
+#makeShown.off{color:var(--muted)}
+#first{text-align:center}
+#first h2{justify-content:center;margin:18px 0 6px;font-size:20px;color:var(--fg)}
+#first p{max-width:310px;margin:0 auto 20px;color:var(--soft)}
 #invite .ilink{width:100%;margin-top:20px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);font:600 13px/1.5 "JetBrains Mono",ui-monospace,monospace;color:var(--soft);text-align:left;overflow-wrap:anywhere}
 .ibig{width:100%;min-height:50px;border:1px solid var(--teal);border-radius:14px;color:#06110d}
 .ibig.line{border-color:#3a3a37;background:transparent;color:var(--fg)}
@@ -283,6 +290,7 @@ button.act.red,button.askbad{color:#ff8d88;background:transparent}
 <!-- An invitation to moderate (Patch 118): what it is, then the own access link to keep -->
 <section id="invite" class="hidden">
   <div class="istep" data-step="hello"><div class="imid"><div class="iring"></div><h2 id="inviteHead"></h2><p id="inviteLead"></p><p class="meta hidden" id="inviteOther">Dieser Browser gehört schon zu einem anderen Circle. Kopiere dir zuerst dessen Link, hier wird er ersetzt. <button class="link" id="inviteOldCopy">Bisherigen Link kopieren</button></p></div><button class="ibig" id="inviteGo"></button></div>
+  <div class="istep" data-step="make"><div class="imid"><div class="iring"></div><h2 id="makeShown"></h2></div><label for="makeName">Wie heißt dein Circle?</label><input id="makeName" maxlength="40" autocomplete="off" placeholder="z. B. Familie Sommer"><div class="ilabel">Farbe</div><div id="makeColor"></div><button class="ibig" id="makeGo" disabled>Fertig</button></div>
   <div class="istep" data-step="save"><div class="imid"><div class="iring"></div><h2 id="inviteReady"></h2><p>Sichere dir jetzt deinen Zugang. Mit diesem Link kommst du immer wieder rein, auch auf einem anderen Gerät.</p><div class="ilink" id="inviteUrl"></div><p class="meta">Er ist wie ein Passwort. Bitte nicht weitergeben.</p></div><button class="ibig" id="inviteCopy">Link kopieren</button><button class="ibig line" id="inviteEnter">Zu meinem Circle</button></div>
   <div class="istep" data-step="used"><div class="imid"><div class="iring off"></div><h2>Diese Einladung gilt<br>nicht mehr</h2><p>Sie wurde schon benutzt oder ist älter als 7 Tage. Bitte die Person, die sie dir geschickt hat, um eine neue.</p></div><button class="ibig line hidden" id="inviteHome">Zu meinem Circle</button></div>
   <div id="inviteError" class="msg bad hidden" role="status"></div>
@@ -304,6 +312,8 @@ button.act.red,button.askbad{color:#ff8d88;background:transparent}
     <div id="todo" class="todo hidden"></div>
     <canvas class="pager" id="pager" width="480" height="480" aria-label="Was die Pager gerade zeigen" role="img"></canvas>
     <p id="pagerHint"></p>
+    <!-- A new circle without any device (Patch 119) -->
+    <div id="first" class="hidden"><h2>Noch ist niemand da</h2><p>Hol das erste Gerät dazu: einen Pager oder die App auf deinem Handy.</p><button class="ibig" id="firstPair">Gerät hinzufügen</button></div>
     <div class="card" id="queue"></div>
     <div class="cc-list golist" id="golist"></div>
   </section>
@@ -781,7 +791,9 @@ function renderCircle() {
     return row;
   }));
   drawDisplay();
-  orbits.showQueue({ name: data.circle.name, color: data.circle.color, line: ModView.line(data), messages: ModView.dots(data) });
+  const nobody = !data.devices.length && !data.queue.length;
+  show('first', nobody);
+  orbits.showQueue({ name: data.circle.name, color: data.circle.color, line: nobody ? '' : ModView.line(data), messages: ModView.dots(data) });
 
   const chance = data.queueSettings.mode === 'random';
   show('queue', data.queue.length > 0);
@@ -933,7 +945,7 @@ async function saveLimits() {
 
 // ---------- Channels (Patch 76/77; since 78b the circle's own, run here) ----------
 // Colour picker: a hue slider over the circle colours (as the display shows them) and "none"
-function colorPicker(current, onPick) {
+function colorPicker(current, onPick, { withNone = true } = {}) {
   const list = CircleLayout.CIRCLE_COLORS.filter((p) => p.hue !== null);
   const box = el('div', 'picker');
   const slider = el('input', 'hue');
@@ -955,7 +967,7 @@ function colorPicker(current, onPick) {
   slider.addEventListener('input', () => { const c = list[Number(slider.value)].color; set(c); onPick(c); });
   none.addEventListener('click', () => { set(''); onPick(''); });
   set(current || '');
-  line.append(name, el('span', 'grow'), none);
+  line.append(name, el('span', 'grow'), ...(withNone ? [none] : []));
   box.append(slider, line);
   return box;
 }
@@ -1746,6 +1758,7 @@ $('saveKey').addEventListener('click', () => {
 });
 $('key').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('saveKey').click(); });
 $('pair').addEventListener('click', pair);
+$('firstPair').addEventListener('click', () => { go('devices'); pair(); });
 $('pairAgain').addEventListener('click', pair);
 $('pairNext').addEventListener('click', pair);
 $('pairDialog').addEventListener('close', () => { openPin = null; pairState('idle'); });
@@ -1803,6 +1816,22 @@ async function inviteCall(more) {
     return { status: res.status, body: await res.json().catch(() => ({})) };
   } catch { return { status: 0, body: { error: 'Keine Verbindung. Bitte gleich nochmal versuchen.' } }; }
 }
+let ownCircle = false;   // the invitation is for a circle of their own (Patch 119): name and colour first
+let makeColor = '';
+function makeCircle() {
+  const list = CircleLayout.CIRCLE_COLORS.filter((p) => p.hue !== null);
+  makeColor = list[Math.floor(Math.random() * list.length)].color;
+  $('makeColor').replaceChildren(colorPicker(makeColor, (c) => { makeColor = c; paintRings(c); }, { withNone: false }));
+  paintRings(makeColor);
+  showName();
+  inviteStep('make');
+}
+function showName() {
+  const name = $('makeName').value.trim();
+  $('makeShown').textContent = name || 'Dein Circle';
+  $('makeShown').classList.toggle('off', !name);
+  $('makeGo').disabled = !name;
+}
 async function openInvitation() {
   $('status').textContent = '';
   const old = readKey();
@@ -1814,9 +1843,11 @@ async function openInvitation() {
     if (status !== 401) message('inviteError', body.error || 'Laden fehlgeschlagen.', false);
     return;
   }
-  $('inviteHead').textContent = body.circle.name;
-  $('inviteLead').textContent = 'Du bist eingeladen, diesen Circle mit zu moderieren: Geräte dazuholen, Nachrichten an alle senden und die Regeln festlegen.';
-  $('inviteGo').textContent = 'Moderator werden';
+  ownCircle = body.own === true;
+  $('inviteHead').textContent = ownCircle ? 'Dein eigener Circle' : body.circle.name;
+  $('inviteLead').textContent = ownCircle ? 'Kurze Nachrichten an deine Runde, auf einem kleinen runden Display oder in der App. Du bist eingeladen, einen Circle zu moderieren.'
+    : 'Du bist eingeladen, diesen Circle mit zu moderieren: Geräte dazuholen, Nachrichten an alle senden und die Regeln festlegen.';
+  $('inviteGo').textContent = ownCircle ? 'Circle anlegen' : 'Moderator werden';
   show('inviteOther', !!old);
   $('inviteOldCopy').onclick = () => copyLink(linkOf(old), $('inviteOldCopy'));
   inviteStep('hello');
@@ -1835,7 +1866,10 @@ async function acceptInvitation(button, more = {}) {
   history.replaceState(null, '', location.pathname);   // the invitation is used up
   inviteStep('save');
 }
-$('inviteGo').addEventListener('click', () => acceptInvitation($('inviteGo')));
+$('inviteGo').addEventListener('click', () => (ownCircle ? makeCircle() : acceptInvitation($('inviteGo'))));
+$('makeName').addEventListener('input', showName);
+$('makeName').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('makeName').blur(); });
+$('makeGo').addEventListener('click', () => acceptInvitation($('makeGo'), { name: $('makeName').value.trim(), color: makeColor }));
 $('inviteEnter').addEventListener('click', () => location.reload());
 $('inviteHome').addEventListener('click', () => { history.replaceState(null, '', location.pathname); location.reload(); });
 

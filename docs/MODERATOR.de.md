@@ -6,7 +6,7 @@ Mit einem **Moderator-Link** betreust du einen Circle, ohne Zugang zu Azure: Pag
 
 ## Öffnen
 
-**Eingeladen:** Die Einladung antippen und annehmen. Sie gilt 7 Tage und nur einmal. Danach zeigt die Seite deinen eigenen Moderator-Link: kopieren und gut aufheben, damit kommst du auch auf einem anderen Gerät wieder rein. Ein Circle kann mehrere Moderatoren haben, jeder mit eigenem Link.
+**Eingeladen:** Die Einladung antippen und annehmen. Je nach Einladung moderierst du einen vorhandenen Circle mit oder legst deinen eigenen an, mit Name und Farbe. Sie gilt 7 Tage und nur einmal. Danach zeigt die Seite deinen eigenen Moderator-Link: kopieren und gut aufheben, damit kommst du auch auf einem anderen Gerät wieder rein. Ein Circle kann mehrere Moderatoren haben, jeder mit eigenem Link.
 
 **Mit deinem Link:**
 
@@ -48,4 +48,4 @@ Was beim Betreiber bleibt: Firmware-Updates, Nachtruhe und Aufbewahrung (gelten 
 
 ## Für den Betreiber
 
-Betreiber-Seite → *Circles* → Circle aufklappen → **Moderatoren** → **Moderator einladen**: Namen eintragen (nur du siehst ihn) und den Link verschicken. Offene Einladungen stehen oben und lassen sich zurückziehen. Bei jedem Moderator steht, wann er zuletzt da war; **Neuer Link** hilft, wenn jemand seinen verloren hat, **Entfernen** nimmt nur diesem einen den Zugang. Links zeigt die Seite genau einmal, gespeichert wird nur ein Hash. Technische Details: [SETUP.de.md](SETUP.de.md), Abschnitt „Moderatoren“.
+Betreiber-Seite → *Circles* → Circle aufklappen → **Moderatoren** → **Moderator einladen**: Namen eintragen (nur du siehst ihn) und den Link verschicken. Der Knopf oben neben *Circle anlegen* lädt jemanden ein, der sich damit seinen **eigenen Circle** anlegt. Offene Einladungen stehen oben und lassen sich zurückziehen. Bei jedem Moderator steht, wann er zuletzt da war; **Neuer Link** hilft, wenn jemand seinen verloren hat, **Entfernen** nimmt nur diesem einen den Zugang. Links zeigt die Seite genau einmal, gespeichert wird nur ein Hash. Technische Details: [SETUP.de.md](SETUP.de.md), Abschnitt „Moderatoren“.

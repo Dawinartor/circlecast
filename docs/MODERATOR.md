@@ -6,7 +6,7 @@ With a **moderator link** you look after one circle without access to Azure: add
 
 ## Opening it
 
-**Invited:** tap the invitation and accept it. It is valid for 7 days and works once. The page then shows your own moderator link: copy it and keep it, it gets you back in on another device too. A circle can have several moderators, each with their own link.
+**Invited:** tap the invitation and accept it. Depending on the invitation you help moderate an existing circle or make your own, with a name and a colour. It is valid for 7 days and works once. The page then shows your own moderator link: copy it and keep it, it gets you back in on another device too. A circle can have several moderators, each with their own link.
 
 **With your link:**
 
@@ -48,4 +48,4 @@ What stays with the operator: firmware updates, quiet hours and retention (for e
 
 ## For the operator
 
-Operator page → *Circles* → open a circle → **Moderatoren** → **Moderator einladen** (invite): enter a name (only you see it) and send the link. Open invitations are on top and can be taken back. Each moderator shows when they were last there; **Neuer Link** (new link) helps someone who lost theirs, **Entfernen** (remove) takes the access of that one only. The page shows a link exactly once, only a hash is stored. Technical details: [SETUP.md](SETUP.md), "Moderators".
+Operator page → *Circles* → open a circle → **Moderatoren** → **Moderator einladen** (invite): enter a name (only you see it) and send the link. The button on top next to *Circle anlegen* invites someone who makes **a circle of their own** with it. Open invitations are on top and can be taken back. Each moderator shows when they were last there; **Neuer Link** (new link) helps someone who lost theirs, **Entfernen** (remove) takes the access of that one only. The page shows a link exactly once, only a hash is stored. Technical details: [SETUP.md](SETUP.md), "Moderators".
