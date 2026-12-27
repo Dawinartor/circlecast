@@ -29,14 +29,14 @@ const PAGE = `<!doctype html>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/i18n.js?v=1"></script>
-<script src="/api/assets/lang.js?v=2"></script>
+<script src="/api/assets/lang.js?v=3"></script>
 <script src="/api/assets/circle-layout.js?v=10"></script>
 <script src="/api/assets/send-choice.js?v=7"></script>
 <script src="/api/assets/target-picker.js?v=5"></script>
 <script src="/api/assets/composer.js?v=3"></script>
 <script src="/api/assets/pager-display.js?v=3"></script>
 <script src="/api/assets/tips.js?v=14"></script>
-<script src="/api/assets/tip-sheet.js?v=15"></script>
+<script src="/api/assets/tip-sheet.js?v=16"></script>
 <script src="/api/assets/orbits.js?v=3"></script>
 <script src="/api/assets/shell.js?v=6"></script>
 <script src="/api/assets/help.js?v=3"></script>

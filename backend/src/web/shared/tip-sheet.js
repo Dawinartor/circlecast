@@ -9,6 +9,9 @@
   // The words in the page's language (i18n.js); without it they stay German
   const I = typeof self !== 'undefined' ? self.I18n : null;
   const T = I ? I.t : (text, ...v) => text.replace(/\{(\d)\}/g, (all, i) => v[i] ?? all);
+  // The message on the drawn display, a bit smaller when the word is longer (Merhaba!)
+  const hello = () => T('Hallo!');
+  const helloFont = () => `600 ${hello().length > 6 ? 21 : 24}px "JetBrains Mono", ui-monospace, monospace`;
   const CSS = `
 .tipsheet{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.6);animation:tipfade .2s}
 .tipsheet>div{width:100%;max-width:440px;max-height:100%;overflow:auto;background:var(--card);color:var(--fg);border:1px solid var(--line);border-bottom:0;border-radius:20px 20px 0 0;padding:14px 20px calc(20px + env(safe-area-inset-bottom));text-align:center;outline:none;animation:tipup .25s ease-out}
@@ -99,7 +102,7 @@
       ctx.strokeStyle = '#1d9e75'; ctx.beginPath(); ctx.arc(120, 120, 84, (-90 - at * 42) * Math.PI / 180, -Math.PI / 2); ctx.stroke();
       ctx.strokeStyle = '#9a978e'; ctx.beginPath(); ctx.arc(120, 120, 56, 0, Math.PI * 2); ctx.stroke();
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
-      if (!place) { ctx.font = '600 24px "JetBrains Mono", ui-monospace, monospace'; ctx.fillText('Hallo!', 120, 121); }
+      if (!place) { ctx.font = helloFont(); ctx.fillText(hello(), 120, 121); }
       for (const n of [1, 2]) if (at - n > 0.3) { const [x, y] = spot(at - n); disc(ctx, x, y, 8, '#1d9e75'); disc(ctx, x, y, 5, '#000'); }
       if (place) { const [x, y] = spot(at); disc(ctx, x, y, 15, '#1d9e75'); ctx.fillStyle = '#000'; ctx.font = '700 17px system-ui, sans-serif'; ctx.fillText(String(place), x, y + 1); }
     },
@@ -163,11 +166,11 @@
     },
     // Letters typed in the field below appear on the display above
     write(ctx, t) {
-      const text = 'Hallo!'.slice(0, Math.min(6, Math.max(0, Math.floor((t % 5 - 0.5) / 0.35))));
+      const text = hello().slice(0, Math.max(0, Math.floor((t % 5 - 0.5) / 2.1 * hello().length)));
       disc(ctx, 120, 90, 58, '#33433e'); disc(ctx, 120, 90, 55, '#000');
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
-      ctx.font = '600 24px "JetBrains Mono", ui-monospace, monospace'; ctx.fillText(text, 120, 91);
-      box(ctx, 52, 166, 100, 32, 16, '#2c2c2a'); disc(ctx, 174, 182, 16, text.length === 6 ? '#1d9e75' : '#2c2c2a');
+      ctx.font = helloFont(); ctx.fillText(text, 120, 91);
+      box(ctx, 52, 166, 100, 32, 16, '#2c2c2a'); disc(ctx, 174, 182, 16, text === hello() ? '#1d9e75' : '#2c2c2a');
       ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = '16px system-ui, sans-serif'; ctx.fillText(text, 66, 183);
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(168, 175); ctx.lineTo(183, 182); ctx.lineTo(168, 189); ctx.fill();
     },

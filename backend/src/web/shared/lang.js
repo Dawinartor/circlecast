@@ -294,6 +294,7 @@
     ['Verbesserungsvorschlag', 'Suggestion', 'Öneri'],
 
     // ---------- Tips (web/shared/tips.js): title at most 26, text at most 110 characters ----------
+    ['Hallo!', 'Hello!', 'Merhaba!'],
     ['Neu in CircleCast', 'New in CircleCast', 'CircleCast’te yeni'],
     ['Neu für Moderatoren', 'New for moderators', 'Moderatörler için yeni'],
     ['Tipps', 'Tips', 'İpuçları'],
