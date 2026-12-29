@@ -83,6 +83,8 @@ You need an ESP32-C3 SuperMini, a round 1.28″ GC9A01 display (the 8-pin module
 
 ## Documentation
 
+The Function App serves a public project page to share at `/api/projekt` (in German): demo, components, cases with a 3D view and download, wiring step by step and the current firmware to flash from the browser.
+
 - [Build and setup guide](docs/SETUP.md)
 - [CircleCast app (without a pager)](docs/APP.md)
 - [Home Assistant integration (separate repo)](https://github.com/Dawinartor/circlecast-ha)
@@ -101,4 +103,6 @@ CircleCast is a learning project. I wanted to get to know the Azure cloud by bui
 
 - No license has been chosen for CircleCast itself yet. Until then, all rights are reserved.
 - Font JetBrains Mono: SIL Open Font License 1.1 ([`firmware/fonts/OFL.txt`](firmware/fonts/OFL.txt))
+- Font Figtree (project page): SIL Open Font License 1.1 ([`Figtree.LICENSE.txt`](backend/src/web/project/Figtree.LICENSE.txt))
+- esptool-js 0.8.1 by Espressif (project page, flashing in the browser): Apache License 2.0 ([`esptool.LICENSE.txt`](backend/src/web/project/esptool.LICENSE.txt))
 - Emoji graphics: [Twemoji](https://github.com/jdecked/twemoji), © Twitter, Inc and other contributors, licensed under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) ([`brand/emoji/twemoji/LICENSE-GRAPHICS`](brand/emoji/twemoji/LICENSE-GRAPHICS)). The two circles (⭕ and the admin circle) are CircleCast's own.

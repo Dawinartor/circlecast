@@ -3,11 +3,17 @@
 
     python3 firmware/tools/release.py keygen    once: create the signing key pair
     python3 firmware/tools/release.py           build, sign and put the release into backend/firmware/
+    python3 firmware/tools/release.py full      only add the image for new pagers to the current release
 
 The private key stays on this computer (default ~/.circlecast/ota_signing_key.pem, or the
 path in CIRCLECAST_OTA_KEY). Only the public key goes into the repo and into the firmware.
 A release is built from a clean working tree, so its version (git describe) names exactly
 one commit. Tag the commit first, e.g. `git tag v0.3.0`.
+
+Two files per chip: the signed app image for updates over the air, and the full image
+(bootloader, partition table and app) that a new, empty chip gets over USB. The project page
+(/api/projekt) offers the full image. "full" is for releases made before it existed; it needs
+the build of that release to still be in firmware/.pio.
 
 After the release: deploy the backend, then press "Update verteilen" on the admin page.
 """
@@ -19,6 +25,7 @@ import hashlib
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -27,6 +34,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 FIRMWARE = REPO / "firmware"
 OUT_DIR = REPO / "backend" / "firmware"
+BUILD_DIR = FIRMWARE / ".pio" / "build"
 PUBKEY = FIRMWARE / "certs" / "ota_signing_pub.pem"
 DEFAULT_KEY = Path.home() / ".circlecast" / "ota_signing_key.pem"
 
@@ -35,6 +43,10 @@ ENVS = {
     "c3": "esp32c3",
     # "c6": "esp32c6",   # once the C6 env exists in platformio.ini
 }
+
+# Fixed addresses on the C3 and C6; the app's comes from the partition table
+BOOTLOADER_AT = 0x0
+PARTITIONS_AT = 0x8000
 
 
 def fail(text):
@@ -104,6 +116,65 @@ def sign(path, key):
         os.unlink(sig_path)
 
 
+def app_offset(partitions):
+    """Address of the first app slot in a partition table (32 bytes per entry, magic AA 50)."""
+    for i in range(0, len(partitions) - 31, 32):
+        magic, kind, subtype, offset, _size = struct.unpack_from("<HBBII", partitions, i)
+        if magic != 0x50AA:
+            break
+        if kind == 0 and subtype == 0x10:   # app, ota_0
+            return offset
+    fail("No app slot ota_0 in partitions.bin.")
+
+
+def full_image(build_dir):
+    """Bootloader, partition table and app in one image for address 0x0. The gaps are 0xFF, like
+    erased flash: this clears the settings, and with an empty otadata the bootloader starts ota_0."""
+    bootloader = (build_dir / "bootloader.bin").read_bytes()
+    partitions = (build_dir / "partitions.bin").read_bytes()
+    app = (build_dir / "firmware.bin").read_bytes()
+    if bootloader[0] != 0xE9 or app[0] != 0xE9:
+        fail(f"{build_dir}: bootloader.bin or firmware.bin is not an ESP32 image.")
+    image = bytearray()
+    for data, offset in ((bootloader, BOOTLOADER_AT), (partitions, PARTITIONS_AT), (app, app_offset(partitions))):
+        if len(image) > offset:
+            fail(f"{build_dir}: the parts of the full image overlap at 0x{offset:x}.")
+        image += b"\xff" * (offset - len(image)) + data
+    return bytes(image)
+
+
+def add_full(build_dir, chip, version):
+    """Writes the full image into OUT_DIR and returns its entry for the manifest."""
+    image = full_image(build_dir)
+    name = f"circlecast-{chip}-{version}-full.bin"
+    (OUT_DIR / name).write_bytes(image)
+    return {"file": name, "size": len(image), "sha256": hashlib.sha256(image).hexdigest()}
+
+
+def write_manifest(manifest):
+    (OUT_DIR / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+
+
+def full(_args):
+    path = OUT_DIR / "manifest.json"
+    if not path.exists():
+        fail(f"No release in {OUT_DIR.relative_to(REPO)}/. Make one with: python3 firmware/tools/release.py")
+    manifest = json.loads(path.read_text())
+    for pio_env, chip in ENVS.items():
+        build = manifest["builds"].get(chip)
+        if not build:
+            continue
+        build_dir = BUILD_DIR / pio_env
+        binary = build_dir / "firmware.bin"
+        if not binary.exists() or hashlib.sha256(binary.read_bytes()).hexdigest() != build["sha256"]:
+            fail(f"{binary.relative_to(REPO)} is not the build of {manifest['version']} any more.\n"
+                 "The next release brings the full image by itself.")
+        build["full"] = add_full(build_dir, chip, manifest["version"])
+        print(f"{chip}: {build['full']['file']} ({build['full']['size']:,} bytes)")
+    write_manifest(manifest)
+    print("\nNext: deploy the backend. The project page then offers it to new pagers.")
+
+
 def release(args):
     key = key_path()
     if not key.exists():
@@ -124,7 +195,7 @@ def release(args):
     for pio_env, chip in ENVS.items():
         print(f"\n== Building {pio_env} ({chip}), {version} ==")
         run([pio, "run", "-d", str(FIRMWARE), "-e", pio_env], env=env)
-        binary = FIRMWARE / ".pio" / "build" / pio_env / "firmware.bin"
+        binary = BUILD_DIR / pio_env / "firmware.bin"
         data = binary.read_bytes()
         name = f"circlecast-{chip}-{version}.bin"
         builds[chip] = {
@@ -141,18 +212,22 @@ def release(args):
         old.unlink()
     for binary, name in files:
         shutil.copyfile(binary, OUT_DIR / name)
+    for pio_env, chip in ENVS.items():
+        builds[chip]["full"] = add_full(BUILD_DIR / pio_env, chip, version)
     manifest = {
         "version": version,
         "createdAt": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         "builds": builds,
     }
-    (OUT_DIR / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    write_manifest(manifest)
 
     print(f"\nRelease {version} is in {OUT_DIR.relative_to(REPO)}/:")
     for chip, b in builds.items():
         print(f"  {chip}: {b['file']} ({b['size']:,} bytes)")
+        print(f"  {' ' * len(chip)}  {b['full']['file']} ({b['full']['size']:,} bytes, for new pagers over USB)")
     print("\nNext:")
     print("  1. Deploy the backend (cd backend && func azure functionapp publish <app> --javascript)")
+    print("     From then on the project page (/api/projekt) offers this version")
     print("  2. Admin page -> Wartung -> \"Update verteilen\"")
 
 
@@ -160,10 +235,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command")
     sub.add_parser("keygen", help="create the signing key pair (once)")
+    sub.add_parser("full", help="add the image for new pagers to the current release")
     parser.add_argument("--allow-dirty", action="store_true", help="release with uncommitted changes (testing only)")
     args = parser.parse_args()
     if args.command == "keygen":
         keygen(args)
+    elif args.command == "full":
+        full(args)
     else:
         release(args)
 

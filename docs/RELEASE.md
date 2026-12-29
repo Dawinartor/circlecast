@@ -21,7 +21,7 @@ git tag v0.3.4                      # next free version
 python3 firmware/tools/release.py
 ```
 
-`release.py` builds an official firmware, signs it and puts it into `backend/firmware/`. It refuses a working tree with uncommitted changes or untracked files, so the version names exactly one commit.
+`release.py` builds an official firmware, signs it and puts it into `backend/firmware/`. Next to it goes a full image (`…-full.bin`: bootloader, partition table and app) for new pagers, which the project page offers. It refuses a working tree with uncommitted changes or untracked files, so the version names exactly one commit.
 
 ## 3. Deploy the backend
 
@@ -31,13 +31,15 @@ cd backend && func azure functionapp publish <your-function-app> --javascript &&
 
 If the deployment fails with "deployment ID couldn't be found", the Function App is stopped. Start it first.
 
+From now on the project page `/api/projekt` shows the new version and offers it to new pagers, so already before step 4. Test a release on a pager first.
+
 Then check that everything is up:
 
 ```bash
 node backend/scripts/smoke-test.mjs https://<your-function-app>.azurewebsites.net
 ```
 
-It calls `/api/health` (Table Storage, IoT Hub, heartbeats of the timers), the send page, the operator page and an asset, and exits with 1 if anything failed. With `CIRCLECAST_FUNCTION_KEY` set it checks the admin API too. Right after the first deploy with Patch 51, `cleanup` shows "degraded (no run yet)" until its first run at 06:30.
+It calls `/api/health` (Table Storage, IoT Hub, heartbeats of the timers), the send page, the operator page, the project page and an asset, and exits with 1 if anything failed. With `CIRCLECAST_FUNCTION_KEY` set it checks the admin API too. Right after the first deploy with Patch 51, `cleanup` shows "degraded (no run yet)" until its first run at 06:30.
 
 ## 4. Distribute
 
@@ -65,7 +67,7 @@ v0.6.0 also changes the send QR code to the shorter `/api/s`, trusts a second TL
 
 ## New pagers
 
-A pager gets updates over the air only if it runs an official build. Flash every new pager once over USB:
+A pager gets updates over the air only if it runs an official build. Flash every new pager once over USB, easiest on the project page `/api/projekt` → *Firmware* (Chrome or Edge on a computer; the page is in German). This erases Wi-Fi and pairing, so it is not for paired pagers. Or from the repo:
 
 ```bash
 CIRCLECAST_CHANNEL=official pio run -d firmware -e c3 -t upload -t monitor

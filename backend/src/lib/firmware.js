@@ -1,6 +1,8 @@
 // Firmware release for updates over the air, made by firmware/tools/release.py:
 //   backend/firmware/manifest.json   { version, createdAt, builds: { <chip>: { file, size, sha256, sig } } }
 //   backend/firmware/<file>.bin      one signed app image per chip
+//   builds.<chip>.full { file, size, sha256 }   bootloader, partition table and app in one image, for
+//                                    a new pager over USB (project page, Patch 137); never sent to pagers
 // Deployed together with the backend. Without a release the folder is missing and
 // updates are simply not offered.
 const fs = require('node:fs');
@@ -25,7 +27,7 @@ function loadManifest() {
 function firmwareFile(name) {
   const manifest = loadManifest();
   if (!manifest || !FILE_PATTERN.test(name)) return null;
-  const known = Object.values(manifest.builds).some((b) => b && b.file === name);
+  const known = Object.values(manifest.builds).some((b) => b && (b.file === name || b.full?.file === name));
   return known ? path.join(DIR, name) : null;
 }
 

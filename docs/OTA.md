@@ -61,6 +61,8 @@ cd backend && func azure functionapp publish <your-function-app> --javascript
 
 Then press **„Update verteilen“** on the *Firmware* tab. It also tidies up out-of-date offers, e.g. after a pager fell back, so press it once after withdrawing a release as well. Online pagers start right away, the others when they next connect. The pager shows the download progress on its display and restarts with the new version.
 
+Pagers never get the full image `…-full.bin` (since Patch 137) over the air, it is only for new pagers over USB. If an older release lacks it, `python3 firmware/tools/release.py full` adds it, as long as that release's build is still in `firmware/.pio`.
+
 `backend/firmware/` is not in git: each release replaces it, and it reaches Azure with the next deployment.
 
 ## Limits

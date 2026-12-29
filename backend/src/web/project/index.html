@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="de">
+<!-- Public project page (GET /api/projekt, functions/project.js): what CircleCast is, a small demo,
+     cases, wiring and firmware for building a pager. The names in double braces are filled in from the current firmware
+     release (lib/project-page.js), so a new release shows up here with the next deploy. -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CircleCast · Ein kleiner runder Pager für den engsten Kreis</title>
+<meta name="description" content="Was CircleCast ist, wie es funktioniert und wie du dir einen eigenen Pager baust: Case, Verkabelung und Firmware.">
+<meta name="theme-color" content="#0d4334">
+<meta property="og:title" content="CircleCast">
+<meta property="og:description" content="Ein kleiner runder Pager für den engsten Kreis. Ausprobieren, nachbauen, Firmware aufspielen.">
+<link rel="icon" type="image/png" href="/api/assets/favicon-32.png">
+<link rel="apple-touch-icon" href="/api/assets/apple-touch-icon.png">
+<link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/api/projekt/page.css">
+<script src="/api/assets/circle-layout.js" defer></script>
+<script src="/api/projekt/animation.js" defer></script>
+<script src="/api/projekt/viewer.js" defer></script>
+<script src="/api/projekt/page.js" defer></script>
+</head>
+<body>
+
+<header class="green">
+  <div class="wrap bar">
+    <a class="brand" href="#start">
+      <svg width="34" height="34" viewBox="-4 -4 248 248" aria-hidden="true"><circle cx="120" cy="120" r="96" fill="none" stroke="#2fc393" stroke-width="9"/><circle cx="72" cy="36.9" r="24" fill="#ef9f27"/><g fill="#2fc393"><circle cx="168" cy="36.9" r="18"/><circle cx="216" cy="120" r="18"/><circle cx="168" cy="203" r="18"/><circle cx="72" cy="203" r="18"/><circle cx="24" cy="120" r="18"/></g></svg>
+      <span>CircleCast</span>
+    </a>
+    <nav aria-label="Hauptmenü">
+      <a href="#demo">Ausprobieren</a>
+      <a href="#komponenten">Komponenten</a>
+      <a href="#case">Case</a>
+      <a href="#verkabeln">Verkabeln</a>
+      <a href="#firmware">Firmware</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<section id="start" class="green">
+  <div class="wrap split hero">
+    <div class="stack">
+      <h1>Ein kleiner runder Pager für den engsten Kreis</h1>
+      <p class="lead">Jeder im Circle hat einen auf dem Schreibtisch. Du schreibst am Handy ein paar Worte, und irgendwann später erscheinen sie bei allen. CircleCast ist absichtlich langsam: für kleine Lebenszeichen, nicht zum Chatten.</p>
+      <div class="row">
+        <a class="button amber" href="#demo">Nachricht ausprobieren</a>
+        <a class="button outline" href="#nachbauen">Selbst nachbauen</a>
+      </div>
+    </div>
+    <div class="front">
+      <svg viewBox="0 0 520 520" aria-hidden="true"><g fill="#0f100f" stroke="#343634" stroke-width="2"><circle cx="110" cy="110" r="17"/><circle cx="410" cy="110" r="17"/><circle cx="110" cy="410" r="17"/><circle cx="410" cy="410" r="17"/></g><path d="M104 104l12 12M116 104l-12 12M404 112h12M410 106v12M107 402l6 16M102 413l16-6M405 404l10 12M404 415l12-10" stroke="#8d8f8a" stroke-width="4" stroke-linecap="round"/><circle cx="260" cy="260" r="178" fill="#080908"/></svg>
+      <canvas id="hero" width="680" height="680" role="img" aria-label="Pager-Display: das CircleCast-Logo sendet Wellen, danach erscheint eine Nachricht"></canvas>
+    </div>
+  </div>
+</section>
+
+<section id="demo">
+  <div class="wrap split">
+    <form class="stack" id="demoForm">
+      <h2>Schreib deinem Circle</h2>
+      <p class="soft">Sechs Freunde, sechs Pager. Schick eine Nachricht los und sieh zu, wie sie ankommt. Dein eigener Pager markiert sie mit einem kleinen grünen Punkt. Namen gibt es nicht.</p>
+      <label for="demoText">Deine Nachricht</label>
+      <div class="send">
+        <input id="demoText" value="Kaffee um vier bei mir?" maxlength="50" autocomplete="off">
+        <button class="amber" id="demoSend">Senden</button>
+      </div>
+      <div class="row samples" id="samples">
+        <button type="button">Bin gut angekommen ❤️</button>
+        <button type="button">Wer hat Lust auf Pizza? 🍕</button>
+        <button type="button">☕</button>
+      </div>
+      <p id="demoStatus" aria-live="polite"></p>
+    </form>
+    <div class="ring" id="ring">
+      <div class="line"></div>
+      <div class="orbit" id="orbit" hidden><span></span></div>
+      <div class="center" id="demoCenter"></div>
+      <span class="mine">Dein Pager</span>
+    </div>
+  </div>
+</section>
+
+<section id="komponenten" class="raised">
+  <div class="wrap stack wide">
+    <div class="stack">
+      <h2>Was alles dazugehört</h2>
+      <p class="soft">So kommt eine Nachricht vom Handy auf den Schreibtisch deiner Freunde.</p>
+    </div>
+    <ol class="path">
+      <li><strong>Handy</strong><span>Du schreibst auf der Sende-Seite oder in der App.</span></li>
+      <li><strong>Backend</strong><span>Prüft Länge, Tageslimit und Circle.</span></li>
+      <li><strong>Warteschlange</strong><span>Hält Abstand und wartet die Nachtruhe ab.</span></li>
+      <li><strong>IoT Hub</strong><span>Stellt verschlüsselt zu, auch wenn ein Pager gerade aus war.</span></li>
+      <li><strong>Alle Pager</strong><span>Logo, Wellen, dann deine Nachricht.</span></li>
+    </ol>
+    <div class="parts">
+      <article><h3>Der Pager</h3><p>Rundes Display mit 1,28 Zoll und ein ESP32-C3, versorgt über USB-C. Er empfängt nur: keine Antworten, kein Ton. Nachts dimmt er sich und zeigt Logo, Uhrzeit, Datum oder einen Countdown.</p><small>C++ · PlatformIO · LovyanGFX</small></article>
+      <article><h3>Die Sende-Seite</h3><p>Taste am Pager 2 Sekunden halten, QR-Code scannen, schreiben. Ohne App und ohne Konto. Die Seite zeigt vorab, wie deine Nachricht auf dem runden Display aussieht.</p><small>Webseite, Link mit dem Schlüssel des Pagers signiert</small></article>
+      <article><h3>Die App</h3><p>Für alle ohne Pager: neueste Nachricht sehen, selbst senden und eine Mitteilung bekommen. Sie kommt mit derselben PIN in den Circle wie ein Pager.</p><small>Web-App für den Home-Bildschirm</small></article>
+      <article><h3>Home Assistant</h3><p>Die neueste Nachricht als Sensor, ein Ereignis für Automationen und eine Karte, die das runde Display ins Dashboard zeichnet.</p><small><a href="https://github.com/Dawinartor/circlecast-ha">circlecast-ha auf GitHub</a></small></article>
+      <article><h3>Die Moderator-Seite</h3><p>Jeder Circle hat jemanden, der sich kümmert: Geräte per PIN dazuholen, die Warteschlange ordnen, Regeln festlegen, Durchsagen schicken.</p><small>Webseite, Zugang über einen eigenen Link</small></article>
+      <article><h3>Das Backend</h3><p>Hält die Warteschlange, achtet auf Abstand, Tageslimit und Nachtruhe und stellt an alle Geräte zu. Nachrichten werden nach einer Frist gelöscht.</p><small>Azure Functions · IoT Hub · Table Storage · Node.js</small></article>
+    </div>
+  </div>
+</section>
+
+<section id="nachbauen" class="onamber">
+  <div class="wrap split top">
+    <div class="stack">
+      <h2>Bau dir deinen eigenen Pager</h2>
+      <p>Vier Schritte: Case drucken, acht Kabel löten, Firmware aufspielen, mit dem Circle koppeln. Zum Koppeln brauchst du eine PIN vom Moderator deines Circles.</p>
+    </div>
+    <div class="stack">
+      <h3>Das brauchst du</h3>
+      <ul class="shopping">
+        <li><b>1</b><span><strong>ESP32-C3 SuperMini</strong> ohne Stiftleisten</span></li>
+        <li><b>1</b><span><strong>Display GC9A01, 1,28 Zoll</strong> das Modul mit 8 Pins, einer davon BLK</span></li>
+        <li><b>8</b><span><strong>dünne Litzen</strong> zum Löten</span></li>
+        <li><b>4</b><span><strong>Schrauben M2 × 8</strong> mit Senkkopf, halten das Display</span></li>
+        <li><b>4</b><span><strong>Schmelzgewinde M2</strong> 3 mm lang, 3,5 mm außen, magnetisches Case</span></li>
+        <li><b>4</b><span><strong>Muttern M2</strong> nur beim Prototyp-Case</span></li>
+        <li><b>2</b><span><strong>Magnete 6 × 2 mm</strong> nur beim magnetischen Case</span></li>
+        <li><b>1</b><span><strong>USB-C-Kabel</strong> mit USB-Netzteil</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="case">
+  <div class="wrap stack wide">
+    <div class="stack">
+      <h2>Case drucken</h2>
+      <p class="soft">Such dir ein Case aus, dreh es und klapp es auf. Beide sind gedruckt und im Alltag erprobt.</p>
+    </div>
+    <div class="split stretch">
+      <div class="stage">
+        <canvas id="view" role="img" aria-label="Drehbares 3D-Modell"></canvas>
+        <div class="controls">
+          <div class="swatches" id="colors" role="group" aria-label="Farbe">
+            <button type="button" data-color="#23674d" aria-label="Dunkelgrün" aria-pressed="true"></button>
+            <button type="button" data-color="#2a4a80" aria-label="Dunkelblau" aria-pressed="false"></button>
+          </div>
+          <label>Aufklappen <input type="range" id="open" min="0" max="100" value="0"></label>
+        </div>
+      </div>
+      <div class="stack">
+        <div class="choice" id="cases" role="group" aria-label="Case wählen">
+          <button type="button" data-case="magnet" aria-pressed="true"><strong>Magnetisches Case</strong><span>52 × 52 × 15,1 mm</span></button>
+          <button type="button" data-case="proto" aria-pressed="false"><strong>Prototyp-Case</strong><span>48 × 50 × 76 mm</span></button>
+        </div>
+        <div class="stack" data-for="magnet">
+          <p>Klein, geschlossen und hält am Kühlschrank. USB-C kommt seitlich heraus, BOOT erreichst du durch ein Fenster in der Rückseite. Zwei Klammern halten den ESP32-C3 ohne Kleber.</p>
+          <dl><dt>Teile</dt><dd>Front, Deckel, 2 Klammern, 4 Ringe</dd><dt>Schrauben</dt><dd>4 × M2 × 8, Senkkopf</dd><dt>Schmelzgewinde</dt><dd>4 × M2, 3 mm lang, 3,5 mm außen</dd><dt>Magnete</dt><dd>2 × 6 × 2 mm, eingeklebt</dd></dl>
+          <div class="row"><a class="button teal" href="/api/projekt/circlecast-magnetic-v5.2.5-15.1mm.3mf" download>3MF herunterladen (234 KB)</a></div>
+        </div>
+        <div class="stack" data-for="proto" hidden>
+          <p>Ein offener, schräger Ständer aus einem Stück. Schnell gedruckt und ideal zum Testen, weil du an alles herankommst.</p>
+          <dl><dt>Teile</dt><dd>1, ohne Zusammenbau</dd><dt>Schrauben</dt><dd>4 × M2 × 8, Senkkopf, für das Display</dd><dt>Muttern</dt><dd>4 × M2, hinten am Display</dd><dt>Schmelzgewinde</dt><dd>keine nötig</dd><dt>ESP32-C3</dt><dd>steckt offen in der Halterung hinten</dd></dl>
+          <div class="row"><a class="button teal" href="/api/projekt/circlecast-prototyping-case-esp32c3-v1.3mf" download>3MF herunterladen (40 KB)</a></div>
+        </div>
+        <small>Die echte Druckdatei, zusammengesetzt. Display, ESP32-C3 und Kleinteile sind vereinfacht.</small>
+      </div>
+    </div>
+    <div class="notes">
+      <p><strong>Schmelzgewinde einsetzen:</strong> Beim magnetischen Case kommen vor dem Zusammenbau vier Schmelzgewinde in die Säulen des Deckels. Setz sie auf die Löcher und drück sie mit dem Lötkolben langsam und gerade hinein, bis sie bündig sitzen. Erst abkühlen lassen, dann schrauben. Die Schrauben gehen von vorne durch Case und Display.</p>
+      <p><strong>Display anschrauben:</strong> Beim Prototyp-Case hältst du das Display von hinten an die Öffnung, steckst die vier Schrauben M2 × 8 von vorne durch und ziehst hinten die Muttern handfest an.</p>
+    </div>
+  </div>
+</section>
+
+<section id="verkabeln" class="raised">
+  <div class="wrap stack wide">
+    <div class="stack">
+      <h2>Kabel für Kabel verbinden</h2>
+      <p class="soft">Verbinde nach der Beschriftung auf der Platine, nie nach der Position. Andere Händler verwenden manchmal eine andere Reihenfolge.</p>
+    </div>
+    <div class="wiring">
+      <div class="wire">
+        <svg id="wires" viewBox="0 0 720 470" role="img" aria-label="Verkabelung: GND an G, VCC an 3.3, SCL an GPIO 4, SDA an GPIO 6, RES an GPIO 3, DC an GPIO 10, CS an GPIO 7, BLK an GPIO 5">
+          <rect x="24" y="64" width="270" height="342" rx="12" fill="#16304a"/>
+          <circle cx="122" cy="235" r="88" fill="#05080b" stroke="#2f5578" stroke-width="2"/>
+          <circle cx="122" cy="235" r="60" fill="none" stroke="#1d9e75" stroke-width="5"/>
+          <circle cx="92" cy="183" r="13" fill="#ef9f27"/><g fill="#1d9e75"><circle cx="152" cy="183" r="10"/><circle cx="182" cy="235" r="10"/><circle cx="152" cy="287" r="10"/><circle cx="92" cy="287" r="10"/><circle cx="62" cy="235" r="10"/></g>
+          <text x="294" y="46" font-size="17" text-anchor="end" fill="#f1efe8">Display</text>
+          <text x="470" y="46" font-size="17" fill="#f1efe8">ESP32-C3 SuperMini</text>
+          <rect x="536" y="58" width="58" height="26" rx="5" fill="#a9aaa6"/>
+          <rect x="470" y="70" width="190" height="340" rx="12" fill="#1f2a26"/>
+          <text x="565" y="98" font-size="13" text-anchor="middle" fill="#c8c5bc">USB-C</text>
+          <text x="565" y="398" font-size="13" text-anchor="middle" fill="#a5b0ab">Antenne</text>
+        </svg>
+      </div>
+      <div class="stack steps">
+        <div class="picked"><span id="wireColor"></span><strong id="wireName"></strong></div>
+        <p class="soft" id="wireInfo"></p>
+        <button type="button" class="teal" id="wireNext"></button>
+        <div class="pins" id="wirePins" role="group" aria-label="Kabel wählen"></div>
+        <p class="soft" id="wireProgress" aria-live="polite"></p>
+      </div>
+    </div>
+    <div class="notes">
+      <p><strong>Vor dem Einstecken:</strong> GND und VCC noch einmal vergleichen. Sind sie vertauscht, entsteht ein Kurzschluss, der ESP32 startet nicht und verschwindet vom USB. An GPIO 2, 8 und 9 nichts anschließen, sie bestimmen, wie der ESP32 startet.</p>
+    </div>
+  </div>
+</section>
+
+<section id="firmware" data-state="{{state}}" data-file="{{file}}" data-size="{{size}}" data-sha256="{{sha256}}">
+  <div class="wrap split top">
+    <div class="stack">
+      <h2>Firmware aufspielen</h2>
+      <p class="soft">Nur einmal nötig, für einen neuen ESP32-C3. Danach kommen Updates über WLAN, ganz ohne Kabel.</p>
+      <p class="version"><strong>{{version}}</strong> <span>{{date}}</span></p>
+      <div class="stack ready">
+        <dl><dt>Für</dt><dd>ESP32-C3 SuperMini</dd><dt>SHA-256</dt><dd class="hash">{{sha256}}</dd></dl>
+        <div class="row"><a class="button outline" href="/api/firmware/{{file}}" download>Firmware herunterladen</a><a href="https://github.com/Dawinartor/circlecast">Quellcode auf GitHub</a></div>
+      </div>
+      <p class="missing">Die Datei für neue Pager ist gerade nicht verfügbar. Bis dahin kannst du die Firmware <a href="https://github.com/Dawinartor/circlecast/blob/main/docs/SETUP.de.md">selbst aus dem Quellcode bauen</a>.</p>
+      <h3>Updates über WLAN (OTA)</h3>
+      <p class="soft">Ist der Pager gekoppelt, kann der Betreiber von CircleCast neue Firmware aus der Ferne einspielen. Der Pager installiert nur Updates mit gültiger Signatur und kehrt zur vorherigen Version zurück, falls die neue nicht läuft.</p>
+      <p class="soft">Du möchtest das nicht? Dann baue die Firmware selbst aus dem Quellcode. Solche Pager bekommen keine Updates vom Betreiber.</p>
+    </div>
+    <div class="panel ready">
+      <div class="tabs" id="ways" role="group" aria-label="Weg zum Aufspielen"><button type="button" data-way="browser" aria-pressed="true">Im Browser</button><button type="button" data-way="terminal" aria-pressed="false">Im Terminal</button></div>
+      <div class="stack" data-for="browser">
+        <ol>
+          <li>Diese Seite am Computer in Chrome oder Edge öffnen.</li>
+          <li>Den ESP32-C3 mit einem USB-C-Datenkabel anschließen.</li>
+          <li>Auf „Pager verbinden“ klicken und den Anschluss <strong>USB JTAG/serial</strong> wählen.</li>
+          <li>Warten, bis das CircleCast-Logo erscheint. Kabel so lange stecken lassen.</li>
+        </ol>
+        <button type="button" class="amber" id="flash">Pager verbinden</button>
+        <progress id="flashBar" max="100" value="0" aria-label="Fortschritt" hidden></progress>
+        <p id="flashNote" aria-live="polite" hidden></p>
+      </div>
+      <div class="stack" data-for="terminal" hidden>
+        <ol>
+          <li>Firmware herunterladen und Terminal in diesem Ordner öffnen.</li>
+          <li>esptool installieren (braucht Python).</li>
+          <li>ESP32-C3 anschließen und den zweiten Befehl ausführen.</li>
+        </ol>
+        <pre id="commands">pip install esptool
+esptool --chip esp32c3 write-flash 0x0 {{file}}</pre>
+        <button type="button" class="outline" id="copy">Befehle kopieren</button>
+      </div>
+      <p class="hint"><strong>Nur für neue Pager.</strong> Bei einem gekoppelten Pager löscht das Aufspielen WLAN und Kopplung.</p>
+      <p class="hint"><strong>Wird er nicht gefunden?</strong> BOOT gedrückt halten, RST kurz drücken, BOOT loslassen und noch einmal versuchen.</p>
+    </div>
+  </div>
+</section>
+
+<section id="koppeln" class="green">
+  <div class="wrap stack wide">
+    <h2>Mit deinem Circle koppeln</h2>
+    <ol class="three">
+      <li><strong>PIN holen</strong><span>Dein Moderator erzeugt eine sechsstellige PIN. Sie gilt 15 Minuten und nur einmal.</span></li>
+      <li><strong>Pager-WLAN beitreten</strong><span>Scanne den QR-Code auf dem Display. Die Einrichtungsseite öffnet sich von selbst, sonst 192.168.4.1 aufrufen.</span></li>
+      <li><strong>WLAN und PIN eintragen</strong><span>Nur 2,4 GHz. Der Pager startet neu, löst die PIN ein und gehört zum Circle.</span></li>
+    </ol>
+    <h3>Eine Taste, drei Funktionen</h3>
+    <ul class="three press">
+      <li><i style="width:24px"></i><strong>BOOT kurz drücken</strong><span>Beendet eine Durchsage oder Vorschau früher</span></li>
+      <li><i style="width:25%"></i><strong>2 Sekunden halten</strong><span>Zeigt den QR-Code zum Senden</span></li>
+      <li><i style="width:100%"></i><strong>8 Sekunden halten</strong><span>Öffnet die Einrichtung für WLAN und PIN</span></li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap bar">
+    <div><strong>CircleCast</strong><p>Ein privates Lernprojekt mit öffentlichem Quellcode, gebaut mit Claude. Emojis von Twemoji (CC BY 4.0).</p></div>
+    <nav aria-label="Dokumentation">
+      <a href="https://github.com/Dawinartor/circlecast/blob/main/docs/SETUP.de.md">Ganze Anleitung</a>
+      <a href="https://github.com/Dawinartor/circlecast/blob/main/docs/ERRORS.de.md">Fehlercodes</a>
+      <a href="https://github.com/Dawinartor/circlecast">GitHub</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

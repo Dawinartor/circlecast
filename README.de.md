@@ -83,6 +83,8 @@ Du brauchst einen ESP32-C3 SuperMini, ein rundes 1,28″-GC9A01-Display (das 8-P
 
 ## Dokumentation
 
+Die Function App liefert unter `/api/projekt` eine öffentliche Projektseite zum Weitergeben aus: Demo, Komponenten, Cases mit 3D-Ansicht und Download, Verkabelung Schritt für Schritt und die aktuelle Firmware zum Aufspielen im Browser.
+
 - [Nachbau und Einrichtung](docs/SETUP.de.md)
 - [CircleCast-App (ohne Pager)](docs/APP.de.md)
 - [Home-Assistant-Integration (eigenes Repo)](https://github.com/Dawinartor/circlecast-ha/blob/main/README.de.md)
@@ -101,4 +103,6 @@ CircleCast ist ein Lernprojekt. Ich wollte die Azure-Cloud an etwas Echtem kenne
 
 - Für CircleCast selbst ist noch keine Lizenz festgelegt. Bis dahin sind alle Rechte vorbehalten.
 - Schrift JetBrains Mono: SIL Open Font License 1.1 ([`firmware/fonts/OFL.txt`](firmware/fonts/OFL.txt))
+- Schrift Figtree (Projektseite): SIL Open Font License 1.1 ([`Figtree.LICENSE.txt`](backend/src/web/project/Figtree.LICENSE.txt))
+- esptool-js 0.8.1 von Espressif (Projektseite, Flashen im Browser): Apache License 2.0 ([`esptool.LICENSE.txt`](backend/src/web/project/esptool.LICENSE.txt))
 - Emoji-Grafiken: [Twemoji](https://github.com/jdecked/twemoji), © Twitter, Inc and other contributors, lizenziert unter [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) ([`brand/emoji/twemoji/LICENSE-GRAPHICS`](brand/emoji/twemoji/LICENSE-GRAPHICS)). Die beiden Kreise (⭕ und der Admin-Kreis) sind CircleCasts eigene.

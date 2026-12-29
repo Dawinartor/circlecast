@@ -21,7 +21,7 @@ git tag v0.3.4                      # nächste freie Version
 python3 firmware/tools/release.py
 ```
 
-`release.py` baut eine offizielle Firmware, signiert sie und legt sie in `backend/firmware/`. Bei offenen Änderungen oder ungetrackten Dateien bricht es ab, damit die Version genau einen Commit bezeichnet.
+`release.py` baut eine offizielle Firmware, signiert sie und legt sie in `backend/firmware/`. Dazu kommt eine Gesamtdatei (`…-full.bin`: Bootloader, Partitionstabelle und App) für neue Pager, die die Projektseite anbietet. Bei offenen Änderungen oder ungetrackten Dateien bricht es ab, damit die Version genau einen Commit bezeichnet.
 
 ## 3. Backend deployen
 
@@ -31,13 +31,15 @@ cd backend && func azure functionapp publish <deine-function-app> --javascript &
 
 Scheitert das Deployment mit „deployment ID couldn't be found“, ist die Function App gestoppt. Erst starten.
 
+Ab jetzt zeigt die Projektseite `/api/projekt` die neue Version und bietet sie neuen Pagern an, also schon vor Schritt 4. Teste ein Release deshalb vorher an einem Pager.
+
 Danach prüfen, ob alles läuft:
 
 ```bash
 node backend/scripts/smoke-test.mjs https://<deine-function-app>.azurewebsites.net
 ```
 
-Das Skript ruft `/api/health` (Table Storage, IoT Hub, Heartbeats der Timer), die Sende-Seite, die Betreiber-Seite und eine Datei auf und endet mit 1, wenn etwas fehlschlägt. Mit gesetztem `CIRCLECAST_FUNCTION_KEY` prüft es auch die Admin-API. Direkt nach dem ersten Deploy mit Patch 51 zeigt `cleanup` „degraded (no run yet)“, bis es um 6:30 das erste Mal gelaufen ist.
+Das Skript ruft `/api/health` (Table Storage, IoT Hub, Heartbeats der Timer), die Sende-Seite, die Betreiber-Seite, die Projektseite und eine Datei auf und endet mit 1, wenn etwas fehlschlägt. Mit gesetztem `CIRCLECAST_FUNCTION_KEY` prüft es auch die Admin-API. Direkt nach dem ersten Deploy mit Patch 51 zeigt `cleanup` „degraded (no run yet)“, bis es um 6:30 das erste Mal gelaufen ist.
 
 ## 4. Verteilen
 
@@ -65,7 +67,7 @@ v0.6.0 stellt außerdem den Sende-QR-Code auf das kürzere `/api/s` um, vertraut
 
 ## Neue Pager
 
-Updates über WLAN bekommt ein Pager nur mit einem offiziellen Build. Jeden neuen Pager einmal per USB flashen:
+Updates über WLAN bekommt ein Pager nur mit einem offiziellen Build. Jeden neuen Pager einmal per USB flashen, am einfachsten auf der Projektseite `/api/projekt` → *Firmware* (Chrome oder Edge am Computer). Das löscht WLAN und Kopplung, ist also nichts für gekoppelte Pager. Oder aus dem Repo:
 
 ```bash
 CIRCLECAST_CHANNEL=official pio run -d firmware -e c3 -t upload -t monitor

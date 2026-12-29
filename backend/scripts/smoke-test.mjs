@@ -57,6 +57,7 @@ for (const [name, path, type] of [
   ['operator page', '/api/manage', 'text/html'],
   ['app', '/api/app/start', 'text/html'],
   ['moderator page', '/api/mod', 'text/html'],
+  ['project page', '/api/projekt', 'text/html'],
   ['assets', '/api/assets/icon-192.png', 'image/png'],
 ]) {
   await check(name, async () => {
