@@ -150,6 +150,31 @@ void test_vault_letters_belong_to_the_cables_in_turn() {
   TEST_ASSERT_EQUAL_INT(1, vault_marks::charBytes("\xC3"));
 }
 
+void test_vault_lines_share_the_edge() {
+  vault_marks::Cables c, before;
+  vault_marks::parse("4:EF9F27:1,0:00B6E7:0,8:FF699C:2", c);
+  // 3 parts of 120 degrees from the top, in the order of the places
+  TEST_ASSERT_EQUAL_FLOAT(275, vault_marks::arcOf(c, 1, false).from);
+  TEST_ASSERT_EQUAL_FLOAT(285, vault_marks::arcOf(c, 1, false).to);
+  TEST_ASSERT_EQUAL_FLOAT(395, vault_marks::arcOf(c, 0, true).from);
+  TEST_ASSERT_EQUAL_FLOAT(505, vault_marks::arcOf(c, 0, true).to);
+  // A quarter from the top: smooth at the edges, nothing beyond its round end
+  const vault_marks::Arc a{270, 360};
+  TEST_ASSERT_EQUAL_FLOAT(1, vault_marks::coverage(a, 82, -82));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.5f, vault_marks::coverage(a, 118.5f, -0.5f));
+  TEST_ASSERT_EQUAL_FLOAT(1, vault_marks::coverage(a, 116, 1));
+  TEST_ASSERT_EQUAL_FLOAT(0, vault_marks::coverage(a, 116, 4));
+  TEST_ASSERT_EQUAL_FLOAT(0, vault_marks::coverage(a, -82, -82));
+  TEST_ASSERT_EQUAL_FLOAT(0, vault_marks::coverage(a, 0, 0));
+  // Only a cable that was open before grows
+  vault_marks::parse("4:EF9F27:0,0:00B6E7:0,8:FF699C:0", before);
+  TEST_ASSERT_TRUE(vault_marks::isNew(c, before, 0));
+  TEST_ASSERT_FALSE(vault_marks::isNew(c, before, 1));
+  TEST_ASSERT_FALSE(vault_marks::isNew(c, before, 2));
+  TEST_ASSERT_FALSE(vault_marks::isNew(c, c, 0));
+  TEST_ASSERT_FALSE(vault_marks::isNew(c, vault_marks::Cables{}, 0));
+}
+
 void test_vault_key_of_a_message() {
   TEST_ASSERT_TRUE(vault_marks::sameKey("1764488400000-1764480000000-a1b2c3", "1764499900000-1764480000000-a1b2c3"));
   TEST_ASSERT_FALSE(vault_marks::sameKey("1764488400000-1764480000000-a1b2c3", "1764488400000-1764480000000-a1b2c4"));
@@ -170,6 +195,7 @@ int main(int, char**) {
   RUN_TEST(test_rotation_steps);
   RUN_TEST(test_vault_cables_from_text);
   RUN_TEST(test_vault_letters_belong_to_the_cables_in_turn);
+  RUN_TEST(test_vault_lines_share_the_edge);
   RUN_TEST(test_vault_key_of_a_message);
   return UNITY_END();
 }

@@ -1,22 +1,24 @@
-// A secret message on the pager (Patch 135, v0.10.0): its cables as dots on the edge, and whose cable
-// a letter belongs to. The same as in backend/src/web/shared/circle-layout.js (vaultSeats,
-// vaultLetters); the text comes from the backend with noise for everything nobody may read yet.
+// A secret message on the pager (Patch 135, v0.10.0): its cables as lines on the edge (Patch 140,
+// v0.10.1, before that dots), and whose cable a letter belongs to. The same as in backend/src/web/shared/circle-layout.js (vaultSeats,
+// vaultArcs, vaultLetters); the text comes from the backend with noise for everything nobody may read yet.
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 
 namespace vault_marks {
 
-// Places on the edge: 0 to 11, clockwise from the logo's amber dot at the top left, 30 degrees apart
+// Places of the cables: 0 to 11, clockwise. Only their order counts
 constexpr int PLACES = 12;
 constexpr bool valid(int place) { return place >= 0 && place < PLACES; }
-constexpr float angleOf(int place) { return float(-120 + 30 * place); }   // 0 = right, clockwise
 
 constexpr int MAX_CABLES = 8;
-constexpr int DOT_R = 114;            // middle of a dot from the middle of the display
-constexpr int DOT_SIZE = 5;           // radius of a dot, an open one is hollow
+constexpr int LINE_R = 116;           // middle of a line from the middle of the display
+constexpr int LINE_WIDTH = 5;
+constexpr int GAP = 10;               // free degrees between two parts of the edge
+constexpr int STUB = 10;              // degrees an open cable shows of its part
 constexpr uint32_t NOISE = 0x8F8C82;  // letters nobody may read
 constexpr uint32_t ASH = 0x5C5A52;    // burnt cables, and all of them once it is lost
 
@@ -47,6 +49,36 @@ inline bool parse(const char* text, Cables& out) {
     else if (*text) { out.n = 0; return false; }
   }
   return out.n > 0;
+}
+
+// The line of a cable, in degrees: 0 = right, clockwise
+struct Arc { float from, to; };
+// The edge is shared out equally, clockwise from the top in the order of the places. A cable that is
+// in fills its part, any other only shows the start of it
+inline Arc arcOf(const Cables& c, int i, bool full) {
+  int rank = 0;
+  for (int j = 0; j < c.n; j++) rank += c.list[j].at < c.list[i].at || (c.list[j].at == c.list[i].at && j < i);
+  const float part = 360.0f / c.n, from = 270 + part * rank + GAP / 2.0f;
+  return Arc{from, from + (full ? part - GAP : float(STUB))};
+}
+// How much of a pixel the line covers, 0 to 1; dx, dy: from the middle of the display. Round ends
+inline float coverage(const Arc& a, float dx, float dy) {
+  constexpr float RAD = 3.14159265f / 180;
+  const float r = sqrtf(dx * dx + dy * dy);
+  float d = fabsf(r - LINE_R);
+  const float reach = LINE_WIDTH / 2.0f + 0.5f;
+  if (d >= reach) return 0;
+  const float past = fmodf(atan2f(dy, dx) / RAD - a.from + 1080, 360);
+  if (past > a.to - a.from) {
+    const float x0 = dx - LINE_R * cosf(a.from * RAD), y0 = dy - LINE_R * sinf(a.from * RAD);
+    const float x1 = dx - LINE_R * cosf(a.to * RAD), y1 = dy - LINE_R * sinf(a.to * RAD);
+    d = sqrtf(fminf(x0 * x0 + y0 * y0, x1 * x1 + y1 * y1));
+  }
+  return fmaxf(0, fminf(1, reach - d));
+}
+// Whether the cable went in since the display showed "before"
+inline bool isNew(const Cables& now, const Cables& before, int i) {
+  return now.list[i].plug == RIGHT && i < before.n && before.list[i].at == now.list[i].at && before.list[i].plug == OPEN;
 }
 
 // Bytes of the UTF-8 character at s

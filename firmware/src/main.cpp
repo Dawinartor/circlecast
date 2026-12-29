@@ -233,9 +233,10 @@ bool overlayShown() {
 }
 
 // Draws a stored message right away: its text, or its picture from the flash (Patch 93)
-void showMessageNow(const PagerMessage& m) {
+// before: the secret message as it was shown until now
+void showMessageNow(const PagerMessage& m, const VaultMark* before = nullptr) {
   if (!m.image.length()) {
-    showCircleMessage(m.text, m.own, m.circle, m.vault);
+    showCircleMessage(m.text, m.own, m.circle, m.vault, before);
     return;
   }
   logoHide();
@@ -497,13 +498,14 @@ void tickPicture() {
   Serial.printf("Picture: %s, trying again in %lu s\n", error.c_str(), (unsigned long)(wait / 1000));
 }
 
-// The secret message on the display changed (v0.10.0): only letters and dots, no animation
-void updateVault(const PagerMessage& m) {
+// The secret message on the display changed (v0.10.0): no arrival again, only the line of the cable
+// that went in grows and its letters show
+void updateVault(const PagerMessage& m, const VaultMark& before) {
   storeMessage(m);
   Serial.printf("Vault: %c\n", m.vault.state);
   if (messageWaiting || overlayShown() || standbyActive) return;   // shown from the flash when that ends
   if (logoVisible()) notify(m);   // its arrival is still running
-  else showMessageNow(m);
+  else showMessageNow(m, &before);
 }
 
 // New message: store it and show it, unless it is the one already stored (redelivery),
@@ -516,7 +518,7 @@ void handleMessage(const PagerMessage& m) {
   PagerMessage last;
   const bool hasLast = loadLastMessage(last);
   if (hasLast && isVaultUpdate(m, last)) {
-    updateVault(m);
+    updateVault(m, last.vault);
     return;
   }
   if (hasLast && (sameMessage(m, last) || isOlder(m, last))) {

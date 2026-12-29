@@ -312,7 +312,8 @@ static void drawChannelTag(const CircleMark& c) {
 // Circle message. Pagers have no names: the sender's own pager marks the message with a teal
 // dot on top (text leaves room for it), every other pager uses the whole circle for the text.
 // Same layout as layout() in backend/src/web/shared/circle-layout.js.
-static void drawCircleMessage(const String& text, bool own, const CircleMark& circle, const vault_marks::Cables* vault) {
+// secret: the lines of its cables take the place of another circle's ring, the tag stays
+static void drawCircleMessage(const String& text, bool own, const CircleMark& circle, const vault_marks::Cables* vault, bool secret) {
   if (circle.foreign) {
     bool ok = drawFitted(text, TFT_WHITE, JetBrainsMono20, 5, -14, vault)
            || drawFitted(text, TFT_WHITE, JetBrainsMono14, 7, -12, vault);
@@ -325,7 +326,7 @@ static void drawCircleMessage(const String& text, bool own, const CircleMark& ci
       return;
     }
     drawCircleTag(circle);
-    tft.fillArc(120, 120, 117, 119, 0, 360, circleColor(circle));
+    if (!secret) tft.fillArc(120, 120, 117, 119, 0, 360, circleColor(circle));
     return;
   }
   if (!own) {
@@ -341,24 +342,66 @@ static void drawCircleMessage(const String& text, bool own, const CircleMark& ci
   tft.fillCircle(120, 30, 4, COLOR_OWN);
 }
 
-// A secret message (Patch 135): on top of the usual layout a dot per cable on the edge, hollow while
-// it is open, filled once it is in, ash when it burnt out. Letters whose cable is in have its colour,
-// the noise is grey. Cracked: the text in white. Lost: everything stays grey.
-void showCircleMessage(const String& text, bool own, const CircleMark& circle, const VaultMark& vault) {
-  vault_marks::Cables cables;
+// The part of a cable's line between two angles, with smooth edges on the black background. "line" ends
+// at "to", so the line can grow: the next call goes on from there
+static void drawCableLine(const vault_marks::Arc& line, float from, float to, uint32_t color) {
+  constexpr float STEP = 6;   // degrees at once, so the box around them stays small
+  const int margin = vault_marks::LINE_WIDTH / 2 + 2;
+  tft.startWrite();
+  for (float a = from; a < to || a == from; a += STEP) {
+    const float a0 = a * DEG_TO_RAD, a1 = fminf(a + STEP, to) * DEG_TO_RAD;
+    const float x0 = 120 + vault_marks::LINE_R * cosf(a0), y0 = 120 + vault_marks::LINE_R * sinf(a0);
+    const float x1 = 120 + vault_marks::LINE_R * cosf(a1), y1 = 120 + vault_marks::LINE_R * sinf(a1);
+    const int right = min(239, int(fmaxf(x0, x1)) + margin), bottom = min(239, int(fmaxf(y0, y1)) + margin);
+    for (int y = max(0, int(fminf(y0, y1)) - margin); y <= bottom; y++) {
+      for (int x = max(0, int(fminf(x0, x1)) - margin); x <= right; x++) {
+        const float c = vault_marks::coverage(line, x + 0.5f - 120, y + 0.5f - 120);
+        if (c <= 0) continue;
+        tft.drawPixel(x, y, lgfx::color565(uint8_t((color >> 16 & 0xFF) * c), uint8_t((color >> 8 & 0xFF) * c), uint8_t((color & 0xFF) * c)));
+      }
+    }
+  }
+  tft.endWrite();
+}
+
+// A secret message (Patch 135): on top of the usual layout a line per cable on the edge (Patch 140),
+// only its start while it is open, the whole part once it is in, the start in ash when it burnt out.
+// Letters whose cable is in have its colour, the noise is grey. Cracked: the text in white. Lost:
+// everything stays grey. before: what the display showed until now, then the lines of the cables
+// that went in since grow to their full length
+void showCircleMessage(const String& text, bool own, const CircleMark& circle, const VaultMark& vault, const VaultMark* before) {
+  vault_marks::Cables cables, old;
   if (!vault.state || !vault_marks::parse(vault.seats.c_str(), cables)) {
-    drawCircleMessage(text, own, circle, nullptr);
+    drawCircleMessage(text, own, circle, nullptr, false);
     return;
   }
+  if (before) vault_marks::parse(before->seats.c_str(), old);
   const bool lost = vault.state == 'l';
   if (lost) for (int i = 0; i < cables.n; i++) cables.list[i].plug = vault_marks::BURNT;
-  drawCircleMessage(text, own, circle, vault.state == 'c' ? nullptr : &cables);
+  drawCircleMessage(text, own, circle, vault.state == 'c' ? nullptr : &cables, true);
+  bool growing = false;
   for (int i = 0; i < cables.n; i++) {
     const vault_marks::Cable& c = cables.list[i];
-    const float a = vault_marks::angleOf(c.at) * DEG_TO_RAD;
-    const int x = lroundf(120 + vault_marks::DOT_R * cosf(a)), y = lroundf(120 + vault_marks::DOT_R * sinf(a));
-    tft.fillSmoothCircle(x, y, vault_marks::DOT_SIZE, color565(c.plug == vault_marks::BURNT ? vault_marks::ASH : c.color));
-    if (c.plug == vault_marks::OPEN) tft.fillSmoothCircle(x, y, vault_marks::DOT_SIZE - 2, TFT_BLACK);
+    const bool fresh = vault_marks::isNew(cables, old, i);
+    growing |= fresh;
+    const vault_marks::Arc line = vault_marks::arcOf(cables, i, c.plug == vault_marks::RIGHT && !fresh);
+    drawCableLine(line, line.from, line.to, c.plug == vault_marks::BURNT ? vault_marks::ASH : c.color);
+  }
+  if (!growing) return;
+  constexpr uint32_t GROW_MS = 500;
+  const uint32_t start = millis();
+  float shown = 0;
+  while (shown < 1) {
+    const float t = min(1.0f, float(millis() - start) / GROW_MS);
+    const float next = 1 - (1 - t) * (1 - t);   // slower towards the end
+    for (int i = 0; i < cables.n; i++) {
+      if (!vault_marks::isNew(cables, old, i)) continue;
+      const vault_marks::Arc open = vault_marks::arcOf(cables, i, false), full = vault_marks::arcOf(cables, i, true);
+      const float from = open.to + (full.to - open.to) * shown, to = open.to + (full.to - open.to) * next;
+      drawCableLine(vault_marks::Arc{open.from, to}, from, to, cables.list[i].color);
+    }
+    shown = next;
+    delay(10);
   }
 }
 

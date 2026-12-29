@@ -166,12 +166,11 @@
       if (missing !== undefined) onMissing(missing);
     }
     function round(item) {
-      const dots = item.seats.map((s) => {
-        const a = (s.at * 30 - 120) * Math.PI / 180;
-        const burnt = s.state === 'burnt';
-        return '<circle cx="' + (120 + 92 * Math.cos(a)).toFixed(1) + '" cy="' + (120 + 92 * Math.sin(a)).toFixed(1) + '" r="21" fill="' + (burnt ? '#33332f' : s.state === 'right' ? color(s.color) : '#0b0b0b') + '" stroke="' + (burnt ? ASH : color(s.color)) + '" stroke-width="7"/>';
-      }).join('');
-      return '<svg viewBox="0 0 240 240" aria-hidden="true"><circle cx="120" cy="120" r="92" fill="#000" stroke="#33332f" stroke-width="8"/>' + dots + '<text x="120" y="146" text-anchor="middle" fill="#f1efe8" font-family="system-ui,sans-serif" font-size="76" font-weight="700">' + Number(item.right) + '</text></svg>';
+      const at = (deg) => (120 + 100 * Math.cos(deg * Math.PI / 180)).toFixed(1) + ' ' + (120 + 100 * Math.sin(deg * Math.PI / 180)).toFixed(1);
+      const cables = item.seats.map((s) => ({ at: Number(s.at), color: color(s.color), plug: s.state === 'burnt' ? 2 : s.state === 'right' ? 1 : 0 }));
+      const lines = root.CircleLayout.vaultArcs(cables, { lost: item.state === 'lost', gap: 24, stub: 9 })
+        .map((a) => '<path d="M' + at(a.from) + 'A100 100 0 0 1 ' + at(a.to) + '" stroke="' + a.color + '"/>').join('');
+      return '<svg viewBox="0 0 240 240" aria-hidden="true"><circle cx="120" cy="120" r="112" fill="#000"/><g fill="none" stroke-width="17" stroke-linecap="round">' + lines + '</g><text x="120" y="146" text-anchor="middle" fill="#f1efe8" font-family="system-ui,sans-serif" font-size="76" font-weight="700">' + Number(item.right) + '</text></svg>';
     }
     function renderList() {
       const intro = el('p', 'vmuted', T('Geheime Nachrichten bleiben 24 Stunden hier.'));
@@ -432,7 +431,7 @@
       }, 35);
       changed();
     }
-    // Over the preview: the ring closes in amber, the cables light up one by one, letters turn to noise
+    // Over the preview: a line in amber goes round, the cables light up one by one, letters turn to noise
     function paint() {
       if (!drawn || !shut) return;   // open: the page draws the plain text
       const i = available();
@@ -444,16 +443,14 @@
       root.CircleLayout.render(canvas, { text: noisy, kind: 'message' });
       const ctx = canvas.getContext('2d');
       ctx.save();
-      ctx.strokeStyle = '#EF9F27'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(120, 120, 112, Math.PI / 2, Math.PI / 2 + Math.PI * 2 * shut); ctx.stroke();
-      i.seats.forEach((s) => {
-        const turn = ((s.at * 30 - 120 - 90 + 720) % 360) / 360;   // from the bottom, clockwise like the ring
-        const v = Math.max(0, Math.min(1, (shut * 1.15 - turn) * 8));
-        if (!v) return;
-        const a = (s.at * 30 - 120) * Math.PI / 180;
-        ctx.beginPath(); ctx.arc(120 + 109 * Math.cos(a), 120 + 109 * Math.sin(a), 8 * v, 0, Math.PI * 2);
-        ctx.fillStyle = '#0b0b0b'; ctx.fill(); ctx.strokeStyle = color(s.color); ctx.lineWidth = 3; ctx.stroke();
-      });
+      // Goes round once from the top and leaves the start of every cable's part behind, as it arrives
+      const done = Math.min(1, shut / 0.8);
+      ctx.globalAlpha = Math.min(1, (1 - shut) / 0.2);
+      if (shut < 1) root.CircleLayout.drawArc(ctx, { from: 270, to: 270 + 359.9 * done, color: '#EF9F27' });
+      ctx.globalAlpha = 1;
+      for (const a of root.CircleLayout.vaultArcs(i.seats.map((s) => ({ at: s.at, color: color(s.color), plug: 0 })))) {
+        if (a.from - 270 <= 360 * done) root.CircleLayout.drawArc(ctx, a);
+      }
       ctx.restore();
     }
     // Called by the composer with every change. Returns what its line says

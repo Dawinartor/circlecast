@@ -30,7 +30,7 @@ const PAGE = `<!doctype html>
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/i18n.js?v=2"></script>
 <script src="/api/assets/lang.js?v=6"></script>
-<script src="/api/assets/circle-layout.js?v=11"></script>
+<script src="/api/assets/circle-layout.js?v=12"></script>
 <script src="/api/assets/send-choice.js?v=8"></script>
 <script src="/api/assets/target-picker.js?v=5"></script>
 <script src="/api/assets/composer.js?v=4"></script>
@@ -39,7 +39,7 @@ const PAGE = `<!doctype html>
 <script src="/api/assets/tip-sheet.js?v=17"></script>
 <script src="/api/assets/orbits.js?v=4"></script>
 <script src="/api/assets/shell.js?v=7"></script>
-<script src="/api/assets/vault-view.js?v=1"></script>
+<script src="/api/assets/vault-view.js?v=2"></script>
 <script src="/api/assets/help.js?v=3"></script>
 <script src="/api/assets/circles.js?v=3"></script>
 <script src="/api/assets/image-crop.js?v=2"></script>

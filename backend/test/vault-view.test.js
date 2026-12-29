@@ -54,6 +54,19 @@ test('the display reads the cables of the backend', () => {
   assert.deepEqual(Layout.vaultSeats({ seats: 'x<svg>' }), []);
 });
 
+test('every cable has a line on the edge: full once it is in, else only its start', () => {
+  const cables = Layout.vaultSeats({ seats: '4:EF9F27:1,0:00B6E7:0,8:FF699C:2' });
+  assert.deepEqual(Layout.vaultArcs(cables), [
+    { from: 395, to: 505, color: '#EF9F27' }, { from: 275, to: 285, color: '#00B6E7' }, { from: 515, to: 525, color: '#5c5a52' },
+  ]);
+  assert.ok(Layout.vaultArcs(cables, { lost: true }).every((a) => a.to - a.from === 10 && a.color === '#5c5a52'), 'lost: all of them short and grey');
+  for (let n = 2; n <= vault.MAX_PLAYERS; n++) {
+    const all = Layout.vaultArcs(Array.from({ length: n }, (_, at) => ({ at, color: '#EF9F27', plug: 1 })));
+    assert.ok(all.every((a, i) => Math.abs((all[i + 1] ? all[i + 1].from : all[0].from + 360) - a.to - 10) < 1e-6), n + ' cables');
+  }
+  assert.deepEqual(Layout.vaultArcs([]), []);
+});
+
 test('composer, limits, orbit and tips', () => {
   assert.equal(Composer.noteFor({ n: 5, max: 75, left: 'x', secret: 'Verschlossen' }).text, 'Verschlossen');
   assert.equal(Composer.noteFor({ n: 80, max: 75, left: 'x', secret: 'Verschlossen' }).tone, 'bad', 'too long still says so');
@@ -72,14 +85,14 @@ test('app and send page load it and have its three parts', () => {
     for (const part of ['vault', 'vault-play', 'vault-setup']) assert.ok(page.includes(`data-part="${part}"`), f + ' ' + part);
     assert.ok(page.indexOf('/vault-view.js?') > page.indexOf('/circle-layout.js?'));
   }
-  assert.ok(fs.readFileSync(src('web/app/sw.js'), 'utf8').includes('/api/assets/vault-view.js?v=1'));
+  assert.ok(fs.readFileSync(src('web/app/sw.js'), 'utf8').includes('/api/assets/vault-view.js?v=2'));
 });
 
-test('the pager draws it like the preview (firmware/lib/display_logic/vault_marks.h, Patch 135)', () => {
+test('the pager draws it like the preview (firmware/lib/display_logic/vault_marks.h, Patch 140)', () => {
   const h = fs.readFileSync(src('../../firmware/lib/display_logic/vault_marks.h'), 'utf8');
   const js = fs.readFileSync(src('web/shared/circle-layout.js'), 'utf8');
-  const [, noise, ash, r] = js.match(/VAULT = \{ noise: '#(\w{6})', ash: '#(\w{6})', dotR: (\d+)/);
-  assert.match(h, new RegExp(`DOT_R = ${r};`));
+  const [, noise, ash, r, width, gap, stub] = js.match(/VAULT = \{ noise: '#(\w{6})', ash: '#(\w{6})', r: (\d+), width: (\d+), gap: (\d+), stub: (\d+)/);
+  for (const [name, value] of Object.entries({ LINE_R: r, LINE_WIDTH: width, GAP: gap, STUB: stub })) assert.match(h, new RegExp(`${name} = ${value};`));
   assert.match(h, new RegExp(`NOISE = 0x${noise.toUpperCase()};`));
   assert.match(h, new RegExp(`ASH = 0x${ash.toUpperCase()};`));
   assert.match(h, new RegExp(`MAX_CABLES = ${vault.MAX_PLAYERS};`));

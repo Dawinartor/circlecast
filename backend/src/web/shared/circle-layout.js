@@ -208,7 +208,7 @@
   // channel { tag, color } (Patch 79): a channel message, the same place for the text, at the
   // bottom the feed symbol and the tag in the channel's colour, no ring.
   // vault { state, seats } (Patch 134): a secret message, "text" is what may be read right now. Its cables
-  // are dots on the edge, a letter whose cable is in has the colour of the cable (firmware v0.10.0).
+  // are lines on the edge, a letter whose cable is in has the colour of the cable (firmware v0.10.1).
   function render(canvas, { text = '', kind = 'message', admin = false, circle = null, channel = null, vault = null } = {}) {
     if (channel) circle = null;
     const strict = layout(text, true, { admin, footer: kind === 'announce' });
@@ -241,7 +241,7 @@
       const cables = vault ? vaultSeats(vault) : [];
       const letters = cables.length && vault.state !== 'cracked' ? vaultLetters(text, cables, vault.state) : null;
       for (const l of result.lines) drawLine(ctx, l.text, l.y, FONTS[result.font], letters);
-      for (const s of cables) drawCable(ctx, s, vault.state);
+      for (const a of vaultArcs(cables, { lost: !!vault && vault.state === 'lost' })) drawArc(ctx, a);
 
       if (circle) {                  // another circle: its tag at the bottom, ring in its colour
         const color = circle.color || COLORS.foreign;
@@ -250,7 +250,7 @@
           ctx.font = font(14);
           ctx.fillText(circle.tag, 120, FOOTER_Y);
         }
-        if (kind !== 'announce') {
+        if (kind !== 'announce' && !cables.length) {   // the edge belongs to the cables
           ctx.strokeStyle = color;
           ctx.lineWidth = 2;
           ctx.beginPath();
@@ -331,7 +331,7 @@
 
   // One line centered at x = 120, emojis as pictures in a cell two characters wide (like drawLineE)
   // ---------- Secret messages (backend/src/lib/vault.js vaultView) ----------
-  const VAULT = { noise: '#8f8c82', ash: '#5c5a52', dotR: 114, dot: 5.5 };
+  const VAULT = { noise: '#8f8c82', ash: '#5c5a52', r: 116, width: 5, gap: 10, stub: 10 };
   // "2:00B6E7:1,4:FF699C:0" -> [{ at, color, plug }], plug: 0 open, 1 right, 2 burnt
   const vaultSeats = (vault) => String(vault.seats || '').split(',').map((s) => s.match(/^(\d{1,2}):([0-9A-F]{6}):([012])$/i)).filter(Boolean)
     .map((m) => ({ at: Number(m[1]), color: '#' + m[2], plug: Number(m[3]) }));
@@ -346,15 +346,28 @@
       return state === 'open' && c.plug === 1 ? c.color : VAULT.noise;
     };
   }
-  function drawCable(ctx, s, state) {
-    const a = (s.at * 30 - 120) * Math.PI / 180;
+  // The edge is shared out equally, clockwise from the top in the order of the places (Patch 140).
+  // A cable that is in fills its part, an open one only shows the start of it; burnt, or all of them
+  // once it is lost: the start in ash. -> [{ from, to, color }] in degrees, 0 = right, clockwise.
+  // gap: free degrees between two parts, stub: degrees an open one shows
+  function vaultArcs(cables, { lost = false, gap = VAULT.gap, stub = VAULT.stub } = {}) {
+    const part = 360 / cables.length;
+    return cables.map((c, i) => {
+      const rank = cables.filter((o, j) => o.at < c.at || (o.at === c.at && j < i)).length;
+      const from = 270 + part * rank + gap / 2;
+      const ash = lost || c.plug === 2;
+      return { from, to: from + (!ash && c.plug === 1 ? part - gap : stub), color: ash ? VAULT.ash : c.color };
+    });
+  }
+  function drawArc(ctx, { from, to, color }) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = VAULT.width;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(120 + VAULT.dotR * Math.cos(a), 120 + VAULT.dotR * Math.sin(a), VAULT.dot - 1, 0, Math.PI * 2);
-    ctx.fillStyle = state === 'lost' || s.plug === 2 ? VAULT.ash : s.plug === 1 ? s.color : '#000';
-    ctx.strokeStyle = state === 'lost' || s.plug === 2 ? VAULT.ash : s.color;
-    ctx.lineWidth = 2;
-    ctx.fill();
+    ctx.arc(120, 120, VAULT.r, from * Math.PI / 180, to * Math.PI / 180);
     ctx.stroke();
+    ctx.restore();
   }
 
   function drawLine(ctx, text, y, font, colorOf = null) {
@@ -502,6 +515,6 @@
     return say('noch {0} Tage', Math.min(days, COUNTDOWN_MAX_DAYS));
   }
 
-  return { vaultSeats, STANDBY_LAYOUT, COUNTDOWN_LABEL_MAX, COUNTDOWN_MAX_DAYS, standbyLayout, daysUntil, countdownText,
+  return { vaultSeats, vaultArcs, drawArc, STANDBY_LAYOUT, COUNTDOWN_LABEL_MAX, COUNTDOWN_MAX_DAYS, standbyLayout, daysUntil, countdownText,
     EMOJIS, CIRCLE_COLORS, TAG_MAX, FEED_ICON, emojisFor, normalize, length, unsupported, letterHint, emojiOnly, layout, fits, render, setAssetBase, loadEmojis, emojiPicker };
 });
