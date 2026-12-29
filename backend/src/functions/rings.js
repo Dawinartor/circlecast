@@ -1,4 +1,5 @@
-// The growth rings of the device's home circle (Patch 130, lib/rings.js), for app and pager:
+// The growth rings of all circles the device is in (its home and the ones it reads along or writes in,
+// Patch 142; until then only the home), for app and pager (Patch 130, lib/rings.js):
 //   GET  /api/device/rings?span=week|month|year|total   -> the picture. &for=pager: ready to draw,
 //                                    with the words in the person's language (lib/rings-pager.js)
 //   POST /api/rings          { device, token, on?, style?, lang?, plans? }   -> the style, and when this
@@ -6,12 +7,12 @@
 //                                    what is in it changes. An app only has the style
 //   POST /api/rings/preview  { device, token, span? }   -> shows them on this pager for 15 s now
 // Signed in in the header like GET /api/device/latest: an app by its token, a pager by its send
-// token. Only while the add-on "Jahresringe" is on in the circle. Only counts, never a text or name.
+// token. Only while the add-on "Jahresringe" is on in the home circle. Only counts, never a text or name.
 const { app } = require('@azure/functions');
 const { table, registry } = require('../lib/clients');
 const { authenticateDevice } = require('../lib/auth');
 const { circleOf, getCircle } = require('../lib/circles');
-const { CAN_WRITE } = require('../lib/memberships');
+const { CAN_WRITE, audienceCircles } = require('../lib/memberships');
 const { deliverTo } = require('../lib/delivery');
 const { SPANS, ringsOf } = require('../lib/rings');
 const { today, sinceOf } = require('../lib/rings-store');
@@ -21,14 +22,14 @@ const { forPager } = require('../lib/rings-pager');
 const PREVIEW_SECONDS = 15;
 const answer = (status, error) => ({ answer: { status, jsonBody: { error } } });
 
-// { deviceId, sender, circle } of a pager or app whose circle has the add-on, or { answer }
+// { deviceId, sender, circle, circles } of a pager or app whose circle has the add-on, or { answer }
 async function caller(request, body, context) {
   const auth = await authenticateDevice(request, body, context);
   if (!auth) return answer(401, 'Dieses Gerät ist nicht mehr im Circle.');
   if (!CAN_WRITE.includes(auth.sender.type || 'pager')) return answer(403, 'Das geht nur mit Pager und App.');
   const circle = await getCircle(circleOf(auth.sender));
   if (!circle?.ringsAllowed) return answer(403, 'Die Jahresringe sind in deinem Circle nicht eingeschaltet.');
-  return { ...auth, circle };
+  return { ...auth, circle, circles: await audienceCircles({ ...auth.sender, rowKey: auth.deviceId }) };
 }
 
 app.http('device-rings', {
@@ -40,11 +41,11 @@ app.http('device-rings', {
     if (who.answer) return who.answer;
     const span = request.query?.get?.('span') || 'week';
     if (!SPANS.includes(span)) return answer(400, 'Diesen Zeitraum gibt es nicht.').answer;
-    const data = await ringsOf(who.circle.id, span);
+    const data = await ringsOf(who.circles, span);
     const pager = request.query?.get?.('for') === 'pager';
     return {
       headers: { 'Cache-Control': 'private, no-store' },
-      jsonBody: pager ? forPager(data, { ...planOf(who.sender), today: today() }) : data,
+      jsonBody: pager ? forPager(data, { ...planOf(who.sender), today: today() }) : { ...data, circles: who.circles.length },
     };
   },
 });
@@ -63,7 +64,7 @@ app.http('rings', {
     const { plan, error } = withChange(before, body);
     if (error) return answer(400, error).answer;
     // The twin first, it costs an IoT Hub message: only if the pager's rules change
-    const since = await sinceOf(who.circle.id) ?? today();
+    const since = await sinceOf(who.circles) ?? today();
     const rules = rulesFor(plan, since);
     if (pager && (!who.sender.rings || JSON.stringify(rules) !== JSON.stringify(rulesFor(before, since)))) {
       try {

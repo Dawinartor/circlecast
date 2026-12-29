@@ -166,6 +166,8 @@
 .rng-tabs button{min-width:0;min-height:44px;margin:0;padding:0;border:0;border-radius:11px;background:transparent;color:var(--soft);font:600 15px system-ui,sans-serif;cursor:pointer}
 .rng-tabs button[aria-pressed=true]{background:var(--teal);color:#06110d}
 .rng-when{display:block;min-height:22px;margin:12px 0 10px;text-align:center;font-size:16px}
+.rng-from{display:block;margin:-6px 0 10px;text-align:center;font-size:14px;color:var(--muted)}
+.rng-from:empty{display:none}
 .rng canvas{display:block;width:min(100%,336px);aspect-ratio:1;margin:0 auto}
 .rng-how{min-height:40px;margin:10px 0 4px;text-align:center;font-size:14px;line-height:1.4;color:var(--soft);text-wrap:balance}
 .rng-slide{position:relative;height:44px;margin:0 8px}
@@ -217,6 +219,7 @@
       tabs.append(b);
     }
     const when = el('b', 'rng-when');
+    const together = el('small', 'rng-from');   // more than one circle (Patch 142)
     const canvas = el('canvas');
     canvas.width = canvas.height = Math.round(336 * Math.min(3, root.devicePixelRatio || 1));
     canvas.setAttribute('role', 'img');
@@ -245,7 +248,7 @@
       onPager.addEventListener('click', () => pager.open());
       card.append(onPager);
     }
-    box.append(tabs, when, canvas, how, slide, ends, card);
+    box.append(tabs, when, together, canvas, how, slide, ends, card);
 
     let span = 'week';
     let pick = -1;             // the ring under the slider, -1: all
@@ -277,6 +280,7 @@
       const d = loaded[span];
       for (const b of tabs.children) b.setAttribute('aria-pressed', String(b.dataset.span === span));
       when.textContent = d ? periodName(d) : '';
+      together.textContent = d && d.circles > 1 ? T('Deine {0} Circles zusammen', d.circles) : '';
       how.textContent = d ? explain(d, style()) : problem;
       const any = !!(d && d.total);
       slide.hidden = ends.hidden = !any || d.rings.length < 2;

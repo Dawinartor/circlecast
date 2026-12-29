@@ -189,7 +189,7 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
       icon: 'M12 10a2 2 0 1 0 .01 0zM12 6a6 6 0 1 0 .01 0zM12 2.500a9.500 9.500 0 1 0 .01 0z',
       picture: 'Fünf Ringe aus kurzen Strichen, einer davon in Amber',
       text: 'Jede Nachricht wird ein Strich: Woche, Monat, Jahr und alles seit Beginn als Ringe.',
-      hint: 'Gezählt wird immer und nur der Zeitpunkt, kein Text und kein Name.',
+      hint: 'Jedes Gerät sieht alle Circles zusammen, in denen es ist. Der Schalter gilt für seinen Heimat-Circle. Gezählt wird immer und nur der Zeitpunkt, kein Text und kein Name.',
       off: 'Aus: Niemand sieht die Ringe. Gezählt wird weiter, beim Einschalten fehlt nichts.',
       confirm: 'Jahresringe für alle Circles ausschalten?\n\nDie Ringe verschwinden von allen Seiten. Gezählt wird weiter.',
       fact: () => ({ text: '' }),

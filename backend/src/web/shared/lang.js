@@ -424,7 +424,8 @@
 
     // ---------- The growth rings (Patch 130) ----------
     ['Jahresringe', 'Growth rings', 'Yıl halkaları'],
-    ['Jede Nachricht wird ein Strich. Im Tab „Pager“ siehst du, welches Muster euer Circle bekommt.', 'Every message becomes a stroke. In the “Pager” tab you can watch your circle’s pattern grow.', 'Her mesaj bir çizgi olur. “Pager” sekmesinde Circle’ının deseninin nasıl büyüdüğünü görürsün.'],
+    ['Jede Nachricht wird ein Strich. Im Tab „Pager“ siehst du, welches Muster deine Circles bekommen.', 'Every message becomes a stroke. In the “Pager” tab you can watch your circles’ pattern grow.', 'Her mesaj bir çizgi olur. “Pager” sekmesinde Circle’larının deseninin nasıl büyüdüğünü görürsün.'],
+    ['Deine {0} Circles zusammen', 'Your {0} circles together', '{0} Circle’ın bir arada'],
     ['Zeitraum', 'Period', 'Dönem'],
     ['Woche', 'Week', 'Hafta'],
     ['Monat', 'Month', 'Ay'],

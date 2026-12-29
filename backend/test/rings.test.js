@@ -169,3 +169,28 @@ test('the wave: highest at the peak, never below its base', () => {
   for (let i = 0; i < 100; i++) { const v = View.wave(bars, i / 100); assert.ok(v >= 0 && v <= 1); }
   assert.equal(View.wave([0, 0], 0.3), 0);
 });
+
+test('all circles the device is in, added up (Patch 142)', async () => {
+  const token = 'x'.repeat(43);
+  env.addDevice('app-aaaaaa1', { circleId: 'c-a', type: 'app', tokenHash: auth.hashToken(token) });
+  for (const id of ['c-b', 'c-c', 'c-other']) env.addCircle(id);   // the add-on is only on at home
+  env.addCircle('c-private', { private: true });
+  const member = (id, role) => env.t('Memberships').put({ partitionKey: id, rowKey: 'app-aaaaaa1', role, createdAt: '2026-12-01T00:00:00Z' });
+  member('c-b', 'member'); member('c-c', 'listen'); member('c-private', 'listen');
+  require(src('lib/memberships')).clearCache();
+  meta('2026-12-01');
+  env.t('Rings').put({ partitionKey: 'c-b', rowKey: 'meta', since: '2026-03-01', countedUntil: '2026-12-29' });
+  env.t('Rings').put({ partitionKey: 'c-b', rowKey: 'y-2026', n: 50 });
+  year(2026, 3);
+  day('2026-12-28', { 9: 3 });
+  day('2026-12-28', { 9: 2, 14: 1 }, 'c-b');
+  day('2026-12-29', { 9: 4 }, 'c-c');
+  day('2026-12-29', { 9: 100 }, 'c-private');
+  day('2026-12-29', { 9: 100 }, 'c-other');
+  env.addMessage({ rowKey: `${NOW - 3600e3}-bbbbbb`, from: 'pager-a1', circleId: 'c-b', status: 'sent', sentAt: '2026-12-30T11:00:00Z' });
+  const bearer = `Bearer app-aaaaaa1:${token}`;
+  const week = (await get(bearer)).jsonBody;
+  assert.deepEqual(week.rings.slice(0, 3).map((r) => r.n), [6, 4, 1]);
+  assert.deepEqual([week.total, week.circles, week.since], [11, 3, '2026-03-01']);
+  assert.equal((await get(bearer, 'total')).jsonBody.total, 54);
+});

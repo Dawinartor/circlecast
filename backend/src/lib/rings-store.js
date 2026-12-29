@@ -115,8 +115,19 @@ async function countFinishedDays(context, now = Date.now()) {
 
 // ---------- Reading ----------
 
-// { days: Map day -> 24 counts, since } from the day `from` on, today included
-async function readDays(circleId, from) {
+// Several circles in one picture (Patch 142): what one circle has, added up. A message that went
+// into several of them counts in each, the counters don't know which one it was.
+const listOf = (circles) => [].concat(circles);
+const earliest = (days) => days.filter(Boolean).sort()[0] ?? null;
+
+// { days: Map day -> 24 counts, since } from the day `from` on, today included. circles: ID or list of IDs
+async function readDays(circles, from) {
+  const all = await Promise.all(listOf(circles).map((id) => daysOf(id, from)));
+  const days = new Map();
+  for (const one of all) for (const [day, hours] of one.days) days.set(day, days.has(day) ? days.get(day).map((n, h) => n + hours[h]) : [...hours]);
+  return { days, since: earliest(all.map((one) => one.since)) };
+}
+async function daysOf(circleId, from) {
   const [stored, meta, sent] = await Promise.all([
     rows(circleId, `d-${from}`, 'd.'), getOrNull(await table(TABLE), circleId, 'meta'), sentOf(circleId)]);
   const live = countDays(sent, meta?.countedUntil);
@@ -126,7 +137,12 @@ async function readDays(circleId, from) {
 }
 
 // { "2026": 1554, … }, today included. Years whose days are gone count as well.
-async function readYears(circleId) {
+async function readYears(circles) {
+  const total = {};
+  for (const one of await Promise.all(listOf(circles).map(yearsOf))) for (const [year, n] of Object.entries(one)) total[year] = (total[year] ?? 0) + n;
+  return total;
+}
+async function yearsOf(circleId) {
   const [stored, meta, sent] = await Promise.all([
     rows(circleId, 'y-', 'y.'), getOrNull(await table(TABLE), circleId, 'meta'), sentOf(circleId)]);
   const total = Object.fromEntries(stored.map((r) => [r.rowKey.slice(2), r.n]));
@@ -138,8 +154,9 @@ async function readYears(circleId) {
 const removeRings = (circleId) => deleteWhere(TABLE, odata`PartitionKey eq ${circleId}`);
 
 // The first counted day, null before the first cleanup with a message
-async function sinceOf(circleId) {
-  return (await getOrNull(await table(TABLE), circleId, 'meta'))?.since ?? null;
+async function sinceOf(circles) {
+  const client = await table(TABLE);
+  return earliest((await Promise.all(listOf(circles).map((id) => getOrNull(client, id, 'meta')))).map((meta) => meta?.since));
 }
 
 module.exports = { addDays, today, sum, countDays, countFinishedDays, readDays, readYears, sinceOf, removeRings };

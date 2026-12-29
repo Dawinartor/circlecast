@@ -61,7 +61,7 @@
     {
       id: 'rings', patch: '130', for: ['app', 'pager'], demo: 'rings',
       title: 'Jahresringe',
-      text: 'Jede Nachricht wird ein Strich. Im Tab „Pager“ siehst du, welches Muster euer Circle bekommt.',
+      text: 'Jede Nachricht wird ein Strich. Im Tab „Pager“ siehst du, welches Muster deine Circles bekommen.',
       when: (ctx) => ctx.rings === true,
     },
     {

@@ -45,7 +45,7 @@ test('the limit of the vault says what it means for the circle (Patch 141)', () 
 
 test('the operator page loads the tiles', () => {
   const page = fs.readFileSync(src('web/operator.html'), 'utf8');
-  assert.match(page, /addon-tiles\.js\?v=11/);
+  assert.match(page, /addon-tiles\.js\?v=12/);
   assert.match(page, /id="addonList"/);
 });
 

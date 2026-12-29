@@ -99,23 +99,24 @@ function pack(places) {
 
 // { span, from, to, since, total, per, best, top, rings: [{ key, n, at }], wave: [{ n, ring }] }
 // from, to: null for "total". best: index of the strongest ring, -1 without messages.
+// circles: an ID, or a list of IDs added up (Patch 142).
 // top: the hour that stands at the top (week). at: the strokes' places, packed.
-async function ringsOf(circleId, span, now = Date.now()) {
+async function ringsOf(circles, span, now = Date.now()) {
   const day = today(now);
   let shown = null;
   let years = [];
   let total = null;
   let read;
   if (span === 'total') {
-    const sums = await readYears(circleId);
+    const sums = await readYears(circles);
     total = sum(Object.values(sums));
     const first = Math.min(Number(day.slice(0, 4)), ...Object.keys(sums).map(Number));
     for (let y = Math.max(first, Number(day.slice(0, 4)) - MAX_YEARS + 1); y <= Number(day.slice(0, 4)); y++) years.push(String(y));
-    read = await readDays(circleId, `${years[0]}-01-01`);
+    read = await readDays(circles, `${years[0]}-01-01`);
   } else {
     const running = period(span, day);
     const before = period(span, day, true);
-    read = await readDays(circleId, before.from);
+    read = await readDays(circles, before.from);
     const hadBefore = [...read.days.keys()].some((d) => d <= before.to);
     shown = running.from === day && hadBefore ? before : running;
   }

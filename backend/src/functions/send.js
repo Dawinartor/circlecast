@@ -32,7 +32,7 @@ const { authenticateDevice, GUEST_ID } = require('../lib/auth');
 const { queueSettings, queuedMessages, lastSent, predictedOrder } = require('../lib/queue');
 const { circleOf, getCircle } = require('../lib/circles');
 const { createMessage, listMessages, updateMessage, WAITING } = require('../lib/messages');
-const { ALL, CAN_WRITE, allMemberships, listenOf, listenSince, restingIn } = require('../lib/memberships');
+const { ALL, CAN_WRITE, allMemberships, audienceCircles, listenOf, listenSince, restingIn } = require('../lib/memberships');
 const { joinedAtOf } = require('../lib/joined');
 const { countdownOf } = require('../lib/countdown');
 const { activeChannelsFor } = require('../lib/channels');
@@ -281,7 +281,7 @@ async function statusFor(deviceId, sender, { details = false, operatorKey = '' }
     quietUntil: RULES.quietUntil,
   };
   // When it shows the growth rings by itself (Patch 131), and whether its firmware can
-  if (circle.ringsAllowed) status.settings.rings = { ...planOf(sender), since: await sinceOf(circle.id).catch(() => null) ?? today(), ready: ready(info.firmware) };
+  if (circle.ringsAllowed) status.settings.rings = { ...planOf(sender), since: await audienceCircles({ ...sender, rowKey: deviceId }).then(sinceOf).catch(() => null) ?? today(), ready: ready(info.firmware) };
   Object.assign(status.device, {
     circle: circle.name,   // the home circle's name for "Geräteinfo" (Patch 83)
     // "Im Circle seit": the same source as for the app and Home Assistant (lib/joined.js)
