@@ -47,9 +47,17 @@ dialog.addon-win{width:min(92vw,860px);border-radius:18px;max-height:92vh;max-he
 .addon-win .steps{flex:none;display:flex;align-items:center}
 .addon-win .steps button{width:44px;height:44px;padding:0;background:transparent;color:var(--fg);font:400 24px/1 system-ui,sans-serif}
 .addon-win .steps button:disabled{color:var(--line2);opacity:1}
-.addon-win .steps b{min-width:22px;text-align:center;font-size:17px}
+.addon-win .steps b{min-width:74px;text-align:center;font-size:17px;white-space:nowrap}
+.addon-win .steps b small{font-size:13px;font-weight:400;color:var(--soft)}
+.addon-win .rowc.has-rule{flex-wrap:wrap}
+.addon-win .rule{flex:none;width:calc(100% - 12px);margin:0 0 14px;padding:0 0 0 14px;border-left:3px solid var(--c,var(--line2))}
+.addon-win .rule>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px;font-weight:600}
+.addon-win .rule .steps{margin-right:-4px}
+.addon-win .rowc .rule .meta{text-align:left;white-space:normal;font-size:14px;line-height:1.45;color:var(--soft)}
+.addon-win .rowc .rule .meta.warn{color:var(--amber)}
+.addon-win .iot .meta{margin-top:8px;line-height:1.45}
 .addon-win .iot{margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);font-size:14px}
-.addon-win .iot>div{display:flex;justify-content:space-between;gap:10px}
+.addon-win .iot>div:first-child{display:flex;justify-content:space-between;gap:10px}
 .addon-win .iot progress{display:block;width:100%;height:8px;margin:9px 0 0;accent-color:var(--teal)}
 .addon-win .iot.warn progress{accent-color:var(--amber)}
 .addon-win .tips{border:1px solid var(--line2);border-radius:12px;padding:0 2px 0 14px}
@@ -159,11 +167,20 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
       icon: 'M4 4h16v15H4zM12 8.500a3 3 0 1 0 .01 0zM12 8.500V7M12 16v-1.500M9 11.500H7.500M16.500 11.500H15M7 19v2M17 19v2',
       picture: 'Bunte Kabel stecken in Buchsen, die Nachricht darunter ist erst halb lesbar',
       text: 'Geheime Nachrichten, die der Circle gemeinsam mit Kabeln und Rätseln öffnet.',
-      hint: 'Für Circles mit 2 bis 8 Geräten, die schreiben dürfen. Die Zahl gilt pro Gerät und Tag.',
+      hint: 'Für Circles mit 2 bis 8 Geräten, die schreiben dürfen.',
       off: 'Aus: Niemand kann geheime Nachrichten senden oder Kabel stecken. Deine Auswahl bleibt gespeichert.',
       confirm: 'Tresor für alle Circles ausschalten?\n\nLaufende Spiele ruhen, ihre 24 Stunden laufen aber weiter.',
-      fact: (c) => { const n = c.players || 0; return { text: n + (n === 1 ? ' Gerät' : ' Geräte'), warn: n < 2 || n > 8 }; },
-      steps: { field: 'vaultPerDay', min: 1, max: 10, label: 'geheime Nachrichten am Tag' },
+      fact: () => ({ text: '' }),
+      // The number stands under its circle, with what it means there (Patch 141)
+      steps: {
+        field: 'vaultPerDay', min: 1, max: 10, title: 'Limit pro Gerät', unit: 'am Tag', label: 'geheime Nachrichten pro Gerät und Tag',
+        explain: (c) => {
+          const n = c.players || 0, per = c.vaultPerDay;
+          if (n < 2) return { text: 'Hier ' + (n ? 'darf nur 1 Gerät' : 'darf noch kein Gerät') + ' schreiben. Der Tresor braucht mindestens 2.', warn: true };
+          if (n > 8) return { text: 'Hier dürfen ' + n + ' Geräte schreiben. Der Tresor geht nur bis 8.', warn: true };
+          return { text: 'Jedes der ' + n + ' Geräte darf am Tag ' + (per === 1 ? '1 geheime Nachricht' : per + ' geheime Nachrichten') + ' senden, zusammen höchstens ' + n * per + '.' };
+        },
+      },
     },
     {
       key: 'tips', name: 'Tutorial', granted: 'tipsGranted', field: 'tipsAllowed',
@@ -321,9 +338,23 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
       return box;
     }
 
+    // The setting of a circle, right under its name and with its colour at the side: what is counted,
+    // the number, and a sentence that says what it means for this circle (Patch 141)
+    function rule(a, c) {
+      const { title, explain } = a.steps;
+      const says = explain(c);
+      const box = el('div', 'rule');
+      if (c.color) box.style.setProperty('--c', c.color);
+      if (!says.warn) {
+        const line = el('div'); line.append(el('span', null, title), stepper(a, c));
+        box.append(line);
+      }
+      box.append(el('div', 'meta' + (says.warn ? ' warn' : ''), says.text));
+      return box;
+    }
     // A number per circle with - and + (Patch 133)
     function stepper(a, c) {
-      const { field, min, max, label } = a.steps;
+      const { field, min, max, label, unit } = a.steps;
       const value = c[field];
       const box = el('span', 'steps');
       const btn = (sign, by, word) => {
@@ -336,7 +367,7 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
         });
         return b;
       };
-      const now = el('b', null, String(value)); now.title = value + ' ' + label;
+      const now = el('b', null, String(value)); now.append(' ', el('small', null, unit));
       box.append(btn('−', -1, 'Weniger'), now, btn('+', 1, 'Mehr'));
       return box;
     }
@@ -344,9 +375,9 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
     function iotBox(est) {
       const n = (v) => Number(v).toLocaleString('de-DE');
       const box = el('div', 'iot' + (est.daily > est.warn ? ' warn' : ''));
-      const line = el('div'); line.append(el('span', null, 'IoT Hub, höchstens am Tag'), el('b', null, n(est.daily) + ' von ' + n(est.limit)));
+      const line = el('div'); line.append(el('span', null, 'IoT Hub, alle Circles'), el('b', null, n(est.daily) + ' von ' + n(est.limit)));
       const bar = el('progress'); bar.max = est.limit; bar.value = Math.min(est.daily, est.limit); bar.setAttribute('aria-hidden', 'true');
-      box.append(line, bar);
+      box.append(line, bar, el('div', 'meta', 'So viele Nachrichten am Tag wären es, wenn jeder sein Limit ausschöpft, normale mitgezählt. Mehr als ' + n(est.limit) + ' gehen nicht.'));
       return box;
     }
 
@@ -389,12 +420,12 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
         const fact = has ? a.fact(c, data, oldPagers) : { text: '' };
         const name = el('span', 'name'); name.append(root.CircleTag.create(c));
         row.append(name, el('span', 'meta' + (fact.warn ? ' warn' : ''), fact.text));
-        if (has && a.steps) row.append(stepper(a, c));
         row.append(
           toggle('c-' + c.id, a.name + ' für ' + c.name, has, (s) => {
             s.disabled = true;
             change([['circle-update', { circleId: c.id, [a.field]: s.checked }]], a.name + ' für „' + c.name + '“ ' + (s.checked ? 'freigegeben' : 'gesperrt'), 'c-' + c.id);
           }));
+        if (has && a.steps) { row.classList.add('has-rule'); row.append(rule(a, c)); }
         rows.append(row);
       }
       right.append(sub, rows);

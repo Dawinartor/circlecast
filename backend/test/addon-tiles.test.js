@@ -33,9 +33,19 @@ test('facts at a circle: pagers without the update stand out', () => {
   assert.deepEqual(images.fact({}, {}, () => 2), { text: '2 Pager brauchen Update', warn: true });
 });
 
+test('the limit of the vault says what it means for the circle (Patch 141)', () => {
+  const { explain } = ADDONS.find((x) => x.key === 'vault').steps;
+  assert.deepEqual(explain({ players: 3, vaultPerDay: 1 }), { text: 'Jedes der 3 Geräte darf am Tag 1 geheime Nachricht senden, zusammen höchstens 3.' });
+  assert.deepEqual(explain({ players: 6, vaultPerDay: 2 }), { text: 'Jedes der 6 Geräte darf am Tag 2 geheime Nachrichten senden, zusammen höchstens 12.' });
+  for (const [players, says] of [[0, /noch kein Gerät/], [1, /nur 1 Gerät/], [9, /9 Geräte.*nur bis 8/]]) {
+    assert.match(explain({ players, vaultPerDay: 2 }).text, says);
+    assert.equal(explain({ players, vaultPerDay: 2 }).warn, true);
+  }
+});
+
 test('the operator page loads the tiles', () => {
   const page = fs.readFileSync(src('web/operator.html'), 'utf8');
-  assert.match(page, /addon-tiles\.js\?v=9/);
+  assert.match(page, /addon-tiles\.js\?v=10/);
   assert.match(page, /id="addonList"/);
 });
 
