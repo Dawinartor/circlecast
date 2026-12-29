@@ -54,6 +54,28 @@
 
   // ---------- The animations: 240 x 240 units, t = seconds since the step opened ----------
   const DEMOS = {
+    // The rings stand for a while, then the clock of the quiet hours takes over
+    evening(ctx, t) {
+      const k = t % 6;
+      const night = ease((k - 3.8) / 0.6) * (1 - ease((k - 5.6) / 0.4));
+      ctx.save();
+      ctx.globalAlpha = 1 - night;
+      const g = ctx.globalAlpha;
+      ctx.lineCap = 'round'; ctx.lineWidth = 7;
+      [5, 7, 4, 9, 6].forEach((n, i) => {
+        ctx.strokeStyle = i === 3 ? '#ef9f27' : i < 2 ? '#1d9e75' : '#5fd3a8';
+        ctx.globalAlpha = g * ease((k - 0.2 - i * 0.3) / 0.7);
+        for (let j = 0; j < n; j++) {
+          const a = ((j + 0.3 * Math.sin(j * 7 + i * 3)) / n + i * 0.07) * Math.PI * 2 - Math.PI / 2;
+          const r = 62 + i * 11;
+          ctx.beginPath(); ctx.moveTo(120 + (r - 3) * Math.cos(a), 120 + (r - 3) * Math.sin(a)); ctx.lineTo(120 + (r + 3) * Math.cos(a), 120 + (r + 3) * Math.sin(a)); ctx.stroke();
+        }
+      });
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.globalAlpha = 1 - night; ctx.font = '600 40px "JetBrains Mono", ui-monospace, monospace'; ctx.fillText('31', 120, 122);
+      ctx.globalAlpha = night * 0.6; ctx.font = '600 46px "JetBrains Mono", ui-monospace, monospace'; ctx.fillText('22:00', 120, 122);
+      ctx.restore();
+    },
     // Strokes stand up ring by ring, one ring is amber
     rings(ctx, t) {
       ctx.lineCap = 'round';

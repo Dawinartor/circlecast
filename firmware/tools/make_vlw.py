@@ -62,7 +62,7 @@ def write_header(data: bytes, name: str, path: str, source: str, size: int) -> N
         "#pragma once",
         "#include <stdint.h>",
         "",
-        f"const uint8_t {name}[{len(data)}] = {{",
+        f"inline const uint8_t {name}[{len(data)}] = {{",
     ]
     for i in range(0, len(data), 20):
         lines.append("  " + ",".join(f"0x{b:02x}" for b in data[i:i + 20]) + ",")

@@ -28,6 +28,7 @@
 #include "standby.h"
 #include "image_load.h"
 #include "image_store.h"
+#include "rings.h"
 
 PagerConfig cfg;
 IotHubCredentials hub;
@@ -47,6 +48,7 @@ void toggleSendQr();    // defined below
 void endInstant();      // defined below
 void endConfirm();      // defined below
 void endPreview();      // defined below
+void endRings();        // defined below
 
 // Overlays: the send QR and instant announcements sit on top of the normal screen.
 // While one is shown, incoming messages wait and are animated in afterwards.
@@ -72,6 +74,12 @@ bool previewActive = false;
 uint32_t previewStart = 0;
 uint32_t previewMs = 0;
 constexpr int PREVIEW_MAX_SECONDS = 60;
+
+// Growth rings (v0.11.0, see rings.h): 90 seconds, usually until the quiet hours begin, or a few
+// seconds as a preview from the send page. Like the preview above they give way to announcements.
+bool ringsActive = false;
+uint32_t ringsStart = 0;
+uint32_t ringsMs = 0;
 
 // The send QR closes by itself after a while, or as soon as the backend confirms a sent message
 constexpr uint32_t QR_TIMEOUT_MS = 2 * 60 * 1000;
@@ -109,6 +117,7 @@ void checkButton() {
     }
     if (held >= LONG_PRESS_MS && !longHandled) {
       longHandled = true;
+      if (online && ringsActive) endRings();
       if (online && !instantActive && !confirmActive && !previewActive) toggleSendQr();
     }
     return;
@@ -127,6 +136,10 @@ void checkButton() {
     }
     if (previewActive) {                      // ... and the standby preview
       if (held > 50) endPreview();
+      return;
+    }
+    if (ringsActive) {                        // ... and the growth rings
+      if (held > 50) endRings();
       return;
     }
   }
@@ -229,7 +242,7 @@ constexpr time_t TOKEN_LIFETIME = 24 * 60 * 60;
 bool renewingToken = false;   // the current reconnect only renews the token, nothing was lost
 
 bool overlayShown() {
-  return sendQrShown || instantActive || confirmActive || previewActive;
+  return sendQrShown || instantActive || confirmActive || previewActive || ringsActive;
 }
 
 // Draws a stored message right away: its text, or its picture from the flash (Patch 93)
@@ -336,6 +349,7 @@ void startInstant(const PagerMessage& m) {
   if (m.id.length() && m.id == lastInstantId) return;   // redelivery
   lastInstantId = m.id;
   if (previewActive) endPreview();                      // the announcement goes first
+  if (ringsActive) endRings();
   if (!instantActive) {
     if (sendQrShown) instantReturn = Screen::SendQr;
     else if (confirmActive) instantReturn = returnToMessage ? Screen::Message : Screen::Logo;
@@ -388,6 +402,7 @@ void tickInstant() {
 // has the page. An announcement from the admin is not interrupted.
 void startPreview(int seconds) {
   if (instantActive) return;
+  if (ringsActive) endRings();
   if (sendQrShown || confirmActive) {         // returnToMessage was set when the QR opened
     sendQrShown = false;
     confirmActive = false;
@@ -416,6 +431,118 @@ void endPreview() {
 // Called from loop()
 void tickPreview() {
   if (previewActive && millis() - previewStart >= previewMs) endPreview();
+}
+
+// ---------- Growth rings ----------
+void showRings(uint32_t ms) {
+  if (sendQrShown || confirmActive) {         // only a preview gets here with them, like startPreview
+    sendQrShown = false;
+    confirmActive = false;
+  } else if (!standbyActive) {
+    returnToMessage = !logoIsIdle();          // message or message animation on screen
+  }
+  if (standbyActive) applyBrightness(loadBrightness());   // a preview at night: the standby may be dark
+  logoHide();
+  ringsActive = true;
+  ringsStart = millis();
+  ringsMs = ms;
+  Serial.printf("Rings for %u s\n", unsigned(ms / 1000));
+  ringsShow();
+}
+
+void endRings() {
+  ringsActive = false;
+  ringsFree();
+  if (!standbyActive && !catchUpUntil && standbyDue()) {   // they end when the quiet hours begin
+    standbyActive = true;
+    Serial.println("Standby: quiet hours");
+  }
+  if (standbyActive) {
+    standbyDraw();
+    return;
+  }
+  if (showWaitingMessage()) return;
+  if (returnToMessage) showStoredMessage();
+  else logoReady();
+}
+
+// Asked for on the send page. The callback only takes note of it, tickRings loads the picture.
+int ringsPreviewSpan = -1;
+uint32_t ringsPreviewMs = 0;
+void wantRingsPreview(const char* span, int seconds) {
+  const char* names[] = {"week", "month", "year", "total"};
+  ringsPreviewSpan = 0;
+  for (int i = 0; i < 4; i++) {
+    if (strcmp(span, names[i]) == 0) ringsPreviewSpan = i;
+  }
+  ringsPreviewMs = uint32_t(constrain(seconds, 1, PREVIEW_MAX_SECONDS)) * 1000;
+}
+
+// Called from loop(): loads the picture 2 to 5 minutes before (every pager at another moment, so
+// not all ask at once), shows it on time and takes it away again. Whatever goes wrong only means
+// that nothing is shown today.
+constexpr int RINGS_SECONDS = 90;
+constexpr int RINGS_MIN_SECONDS = 20;         // less is not worth it, e.g. an announcement was in the way
+constexpr int RINGS_LOAD_LATEST = 120;        // seconds before the start
+constexpr int RINGS_LOAD_SPREAD = 180;
+constexpr uint32_t RINGS_RETRY_MS = 30000;
+void tickRings() {
+  if (ringsActive) {
+    if (millis() - ringsStart >= ringsMs) endRings();
+    else ringsTick();
+    return;
+  }
+  if (ringsPreviewSpan >= 0) {
+    const int span = ringsPreviewSpan;
+    ringsPreviewSpan = -1;
+    if (!online || catchUpUntil || instantActive) return;
+    String error = ringsLoad(span, hub.deviceId, sendToken());
+    if (error.length()) Serial.printf("Rings preview: %s\n", error.c_str());
+    else {
+      if (previewActive) endPreview();
+      showRings(ringsPreviewMs);
+    }
+    return;
+  }
+
+  static uint32_t lastCheck = 0;
+  static uint32_t nextTry = 0;
+  static long doneDay = 0;
+  if (millis() - lastCheck < 1000) return;
+  lastCheck = millis();
+  if (standbyActive) ringsFree();
+  if (!online || catchUpUntil || standbyActive) return;
+  const RingsPlan plan = ringsPlan(standbyQuietFrom(), standbyQuietUntil());
+  if (!plan.today || plan.day == doneDay) return;
+  const long left = RINGS_SECONDS + plan.untilStart;   // until the end
+  if (left < RINGS_MIN_SECONDS) {
+    ringsFree();
+    return;
+  }
+  static const int spread = [] {
+    uint32_t h = 0;
+    for (char c : hub.deviceId) h = h * 31 + (uint8_t)c;
+    return int(h % RINGS_LOAD_SPREAD);
+  }();
+  if (!ringsLoaded(plan.span)) {
+    if (plan.untilStart > RINGS_LOAD_LATEST + spread || (int32_t)(millis() - nextTry) < 0) return;
+    if (overlayShown()) return;                // loading blocks for a moment, not while someone scans
+    nextTry = millis() + RINGS_RETRY_MS;
+    String error = ringsLoad(plan.span, hub.deviceId, sendToken());
+    if (error.length()) {
+      Serial.printf("Rings: %s\n", error.c_str());
+      if (error == "HTTP 401" || error == "HTTP 403") doneDay = plan.day;   // add-on off: not today
+    }
+    return;
+  }
+  if (ringsEmpty()) {                          // no message in that time: nothing to look at
+    doneDay = plan.day;
+    ringsFree();
+    return;
+  }
+  if (plan.untilStart > 0 || overlayShown()) return;
+  doneDay = plan.day;
+  showRings(uint32_t(left) * 1000 + 1500);     // into the quiet hours, so nothing flashes up in between
 }
 
 // Drops the stored message once it is older than the retention period. If it is on screen,
@@ -642,6 +769,7 @@ void onTwinMessage(const PagerMessage& m) {
 //   "lastMessage"  newest circle message (read after every connect)
 //   "brightness"   backlight in percent, set on the send page (read after connect and live)
 //   "rotation"     0, 90, 180 or 270 degrees, set on the send page (v0.8.1, read after connect and live)
+//   "rings"      when the growth rings come on, set on the send page (v0.11.0, see rings.h)
 //   "retentionDays" days the stored message is kept (RETENTION_DAYS, read after connect and live)
 //   "ota"          firmware update for official builds (see ota.h, read after connect and live)
 // Reported properties, set by the pager: "wifi" (network name), "firmware" (version) and
@@ -684,6 +812,7 @@ void applyDesiredSettings(JsonVariantConst desired) {
   // A new rotation only applies to what is drawn next: draw the current screen again. An
   // overlay (send QR, announcement, confirmation) keeps its look until it closes.
   bool rotated = desired["rotation"].is<int>() && applyRotation(desired["rotation"].as<int>());
+  if (rotated && ringsActive) ringsShow();
   if (rotated && !overlayShown() && !standbyActive) {
     tft.fillScreen(TFT_BLACK);
     showStoredMessage();
@@ -692,6 +821,7 @@ void applyDesiredSettings(JsonVariantConst desired) {
     setRetentionDays(desired["retentionDays"].as<int>());
     discardExpiredMessage();
   }
+  applyRingsSettings(desired);
   bool standbyChanged = applyStandbySettings(desired);   // "quiet" and "standby"
   // In standby: show the new choice right away, and stay dimmed after a brightness change
   // Same during a preview, so a choice changed meanwhile shows up right away
@@ -739,7 +869,7 @@ void otaProgress(int percent) {
 
 // Called from loop()
 void tickOta() {
-  if (!otaOffered || catchUpUntil || sendQrShown || instantActive || confirmActive) return;
+  if (!otaOffered || catchUpUntil || sendQrShown || instantActive || confirmActive || ringsActive) return;
   otaOffered = false;
   if (!otaWanted(otaOffer.as<JsonVariantConst>())) return;   // e.g. waiting after a failed download
   String version = otaOffer["version"] | "";
@@ -852,11 +982,12 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
   bool isJson = deserializeJson(doc, msg) == DeserializationError::Ok;
 
   // Control messages from the backend, never shown as text:
-  //   {"type":"queued"}  {"type":"standby-preview","seconds":15}
+  //   {"type":"queued"}  {"type":"standby-preview","seconds":15}  {"type":"rings-preview","span":"week","seconds":15}
   if (isJson && doc["type"].is<const char*>()) {
     const char* type = doc["type"].as<const char*>();
     if (strcmp(type, "queued") == 0) startConfirm();
     else if (strcmp(type, "standby-preview") == 0) startPreview(doc["seconds"] | 15);
+    else if (strcmp(type, "rings-preview") == 0) wantRingsPreview(doc["span"] | "week", doc["seconds"] | 15);
     return;
   }
 
@@ -923,6 +1054,7 @@ void restoreAfterReconnect() {
 
 void connectMqtt() {
   if (previewActive) endPreview();   // a reconnect redraws the screen anyway
+  if (ringsActive) endRings();
   online = false;
   const bool reconnect = everConnected;
   // Hourly token renewal must not wipe a message or the send QR that is on screen
@@ -1024,6 +1156,7 @@ void setup() {
   // copy in its own NVS area, which would survive a change in the setup portal.
   WiFi.persistent(false);
   standbyBegin();          // standby settings and time zone, kept in flash
+  ringsBegin();
   tft.init();
   initRotation();          // before anything is drawn, also the setup portal
   applyBrightness(loadBrightness());
@@ -1046,7 +1179,7 @@ void setup() {
 
   tls.setCACert(root_ca);
   mqtt.setServer(hub.host.c_str(), 8883);
-  mqtt.setBufferSize(2560);   // SAS token, topics and the twin document are longer than the default
+  mqtt.setBufferSize(2816);   // SAS token, topics and the twin document are longer than the default
   mqtt.setKeepAlive(60);
   mqtt.setCallback(onMessage);
   connectMqtt();
@@ -1066,6 +1199,7 @@ void loop() {
   tickSendQr();
   tickExpiry();
   tickOta();
+  tickRings();             // before the standby: they end when it begins
   tickStandby();
   tickPicture();
   checkButton();

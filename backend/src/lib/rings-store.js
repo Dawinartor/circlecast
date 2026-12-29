@@ -137,4 +137,9 @@ async function readYears(circleId) {
 // A circle that is reset or deleted takes its counters with it
 const removeRings = (circleId) => deleteWhere(TABLE, odata`PartitionKey eq ${circleId}`);
 
-module.exports = { addDays, today, sum, countDays, countFinishedDays, readDays, readYears, removeRings };
+// The first counted day, null before the first cleanup with a message
+async function sinceOf(circleId) {
+  return (await getOrNull(await table(TABLE), circleId, 'meta'))?.since ?? null;
+}
+
+module.exports = { addDays, today, sum, countDays, countFinishedDays, readDays, readYears, sinceOf, removeRings };

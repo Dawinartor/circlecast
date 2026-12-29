@@ -178,7 +178,10 @@
 .rng-card{margin-top:14px;border:1px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden}
 .rng-card>*{width:100%;min-height:50px;display:flex;align-items:center;gap:10px;padding:0 14px;border:0;border-radius:0;background:transparent;color:var(--fg);font:15px system-ui,sans-serif;text-align:left}
 .rng-card>[hidden]{display:none}
-.rng-card>*+*{border-top:1px solid var(--line)}
+.rng-card>button{cursor:pointer}
+.rng-card>button svg{width:18px;height:18px;color:var(--muted)}
+.rng-card small{font-size:14px;color:var(--muted)}
+.rng-card>:not([hidden])+*{border-top:1px solid var(--line)}
 .rng-card i{flex:none;width:11px;height:11px;border-radius:50%;background:var(--amber)}
 .rng-card span{flex:1}
 .rng-card b{font-weight:600;color:var(--amber)}
@@ -186,9 +189,10 @@
   const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="2.500" stroke="#5fd3a8"/><circle cx="12" cy="12" r="6.200" stroke="#ef9f27"/><circle cx="12" cy="12" r="10" stroke="#5fd3a8"/></svg>';
   const NEXT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
 
+  // pager: { text(), open() } for the row "Auf dem Pager" (Patch 131), only on a pager's page.
   // box: the empty element of the view. above: the round display, the button goes over it.
   // on(): whether the add-on is on. style(): 'rings' or 'wave'. get(span): { ok, data }. open(): shows the view.
-  function create({ box, above, on, style = () => 'rings', get, open }) {
+  function create({ box, above, on, style = () => 'rings', get, open, pager = null }) {
     const doc = document;
     const el = (tag, cls, text) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
     doc.head.append(el('style', null, CSS));
@@ -232,6 +236,15 @@
     const bestText = el('b');
     best.append(el('i'), bestLabel, bestText);
     card.append(best);
+    const onPager = el('button');
+    const onPagerText = el('small');
+    if (pager) {
+      onPager.type = 'button';
+      onPager.append(el('span', null, T('Auf dem Pager')), onPagerText);
+      onPager.insertAdjacentHTML('beforeend', NEXT);
+      onPager.addEventListener('click', () => pager.open());
+      card.append(onPager);
+    }
     box.append(tabs, when, canvas, how, slide, ends, card);
 
     let span = 'week';
@@ -267,7 +280,9 @@
       how.textContent = d ? explain(d, style()) : problem;
       const any = !!(d && d.total);
       slide.hidden = ends.hidden = !any || d.rings.length < 2;
-      card.hidden = !any;
+      best.hidden = !any;
+      card.hidden = !any && !pager;
+      if (pager) onPagerText.textContent = pager.text();
       canvas.setAttribute('aria-label', d ? periodName(d) + ', ' + centre(d).join(' ') : '');
       if (!any) return;
       const n = d.rings.length;

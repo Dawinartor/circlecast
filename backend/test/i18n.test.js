@@ -38,7 +38,7 @@ test('every row: three languages, once, the same {0} in each', () => {
 
 test('every text of the app, the send page and the shared files has a row', () => {
   const page = read('functions/page.js');
-  const shared = ['circle-layout', 'circles', 'composer', 'help', 'image-crop', 'image-editor', 'orbits', 'pager-display', 'rings', 'send-choice', 'shell', 'target-picker', 'tip-sheet', 'vault-view'];
+  const shared = ['circle-layout', 'circles', 'composer', 'help', 'image-crop', 'image-editor', 'orbits', 'pager-display', 'rings', 'rings-setup', 'send-choice', 'shell', 'target-picker', 'tip-sheet', 'vault-view'];
   const texts = [...inHtml(read('web/app/start.html')), ...inHtml(page.slice(page.indexOf('<!doctype'), page.indexOf('</html>'))),
     ...inScript(page), ...inScript(read('web/app/app.js')), ...shared.flatMap((f) => inScript(read(`web/shared/${f}.js`))),
     ...TIPS.flatMap((t) => [t.title, t.text]), ...GROUPS.map((g) => g.top)];

@@ -20,6 +20,8 @@
 void standbyBegin();                              // loads the settings and sets the time zone (before NTP)
 const char* standbyTimeZone();                    // POSIX time zone for configTzTime()
 bool applyStandbySettings(JsonVariantConst desired);   // "quiet", "standby" and "countdown"; true = something changed
+int standbyQuietFrom();                           // the quiet hours, 0-23; the same = none
+int standbyQuietUntil();
 bool standbyDue();                                // now within the quiet hours (false without a valid clock)
 void standbyDraw();                               // whole standby screen, dims the backlight
 void standbyTick();                               // redraws the time when it changes; call often

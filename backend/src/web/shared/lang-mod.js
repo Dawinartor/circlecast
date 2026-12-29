@@ -136,7 +136,6 @@
     [' ({0} übersprungen)', ' ({0} skipped)', ' ({0} tanesi atlandı)'],
 
     // ---------- Sending ----------
-    ['Wann', 'When', 'Ne zaman'],
     ['Einreihen', 'Queue', 'Sıraya al'],
     ['Sofort', 'Now', 'Hemen'],
     ['Vorschau', 'Preview', 'Önizleme'],

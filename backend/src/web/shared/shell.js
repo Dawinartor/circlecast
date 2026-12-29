@@ -97,7 +97,8 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
   // groups(): [{ title, rows: [{ part, label, value?, note?, danger?, onClick?, toggle?: { on, set } }] }]
   // tabs: [[place, label]] of the bar, each with an icon in PATHS. direct: a part opened from a tab
   // goes back to that tab, not to the list. titles: { part: title } of parts that are not in the list.
-  // parents: { part: place } parts that are not in the list "Mehr" and where back leads from them; 'tab':
+  // parents: { part: place } parts that are not in the list "Mehr" and where back leads from them (or a
+  // function of where it was opened, Patch 131); 'tab':
   // to the tab it was opened from, with the bar still there.
   // ring(): the places of the ring [{ place, label, icon, note, badge }], an empty one means no button.
   function create({ settings, onGo, groups, tabs = [['pager', T('Pager')], ['send', T('Senden')]], direct = false, titles = {}, parents = {}, ring = null }) {
@@ -234,16 +235,17 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
     // What is on screen now; null: a view without the bar (joining, removed)
     function sync(next) {
       const moved = next !== place;
+      const parent = typeof parents[next] === 'function' ? parents[next](place) : parents[next];
       if (moved) origin = direct && isTab(place) ? place : 'more';
       if (isTab(next)) before = next;
-      if (parents[next]) origin = parents[next] === 'tab' ? before : parents[next];
+      if (moved && parent) origin = parent === 'tab' ? before : parent;
       if (ringOpen) toggleRing(false);
       place = next;
       html.dataset.place = next === null ? 'none' : isTab(next) ? next : 'other';
       for (const b of bar.children) {
         if (b.dataset.place === next) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
       }
-      html.classList.toggle('cc-withbar', parents[next] === 'tab');
+      html.classList.toggle('cc-withbar', parent === 'tab');
       subNote.textContent = '';
       if (html.dataset.place === 'other') renderMenu();
       menu.style.display = next === 'more' ? '' : 'none';

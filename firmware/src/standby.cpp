@@ -156,6 +156,9 @@ const char* standbyTimeZone() {
   return cfg.tz.c_str();
 }
 
+int standbyQuietFrom() { return cfg.from; }
+int standbyQuietUntil() { return cfg.until; }
+
 bool applyStandbySettings(JsonVariantConst desired) {
   Settings before = cfg;
   JsonVariantConst quiet = desired["quiet"];

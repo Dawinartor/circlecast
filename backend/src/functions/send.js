@@ -44,6 +44,8 @@ const { LABEL, readImage, saveImage } = require('../lib/images');
 const vault = require('../lib/vault');
 const { missingFor } = require('../lib/vault-play');
 const { themes } = require('../lib/riddles');
+const { planOf, ready } = require('../lib/rings-plan');
+const { sinceOf, today } = require('../lib/rings-store');
 const { tipsFor, markSeen } = require('../lib/tips');
 
 const BRIGHTNESS_MIN = 5;
@@ -277,6 +279,8 @@ async function statusFor(deviceId, sender, { details = false, operatorKey = '' }
     quietFrom: RULES.quietFrom,
     quietUntil: RULES.quietUntil,
   };
+  // When it shows the growth rings by itself (Patch 131), and whether its firmware can
+  if (circle.ringsAllowed) status.settings.rings = { ...planOf(sender), since: await sinceOf(circle.id).catch(() => null) ?? today(), ready: ready(info.firmware) };
   Object.assign(status.device, {
     circle: circle.name,   // the home circle's name for "Geräteinfo" (Patch 83)
     // "Im Circle seit": the same source as for the app and Home Assistant (lib/joined.js)
