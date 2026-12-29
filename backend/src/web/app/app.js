@@ -32,10 +32,10 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/api/app/sw.
 let part = 'more';       // the list "Mehr" or one card of the settings
 let circleParts = {};    // which of the cards "Deine Circles" and "Circle beitreten" there are
 let pushState = 'none';  // 'on', 'off' (can be switched on) or 'none' (not possible, the card says why)
-const VAULT_PARENTS = { vault: 'tab', 'vault-play': 'vault', 'vault-setup': 'send' };
+const PARENTS = { rings: 'tab', vault: 'tab', 'vault-play': 'vault', 'vault-setup': 'send' };
 const shell = Shell.create({
   settings: document.querySelector('[data-view="settings"]'),
-  parents: VAULT_PARENTS, titles: { vault: T('Tresor'), 'vault-setup': T('Kabel und Rätsel'), 'vault-play': T('Dein Kabel') },
+  parents: PARENTS, titles: { rings: T('Jahresringe'), vault: T('Tresor'), 'vault-setup': T('Kabel und Rätsel'), 'vault-play': T('Dein Kabel') },
   // The ring in the middle of the bar (Patch 134): so far only the vault
   ring: () => (status && status.vault ? [{ place: 'vault', label: T('Tresor'), icon: 'vault', badge: status.vault.missing, note: status.vault.missing ? T('{0} wartet auf dein Kabel', status.vault.missing) : T('Kein Kabel fehlt') }] : []),
   onGo(place) {
@@ -158,6 +158,14 @@ const orbits = Orbits.create({
   onWithdraw: (which) => withdraw(which),
 });
 
+// ---------- The growth rings (Patch 130, web/shared/rings.js) ----------
+const rings = RingsView.create({
+  box: $('ringsView'), above: orbits.element,
+  on: () => !!(status && status.addons && status.addons.rings),
+  get: async (span) => { const { res, data } = await call('device/rings?span=' + span, { method: 'GET' }); return { ok: res.ok, data }; },
+  open() { part = 'rings'; show('settings'); },
+});
+
 // ---------- The vault (Patch 134, web/shared/vault-view.js) ----------
 const vault = VaultView.create({
   list: $('vaultList'), play: $('vaultPlay'), setup: $('vaultSetup'), home: $('pagerHint'), store: 'circlecast-app-vault',
@@ -173,6 +181,7 @@ const vault = VaultView.create({
 });
 vault.onHeadline((text, note) => { if (view === 'settings' && part === 'vault-play') shell.headline(text, note); });
 function renderVault() {
+  if (part === 'rings') rings.show();
   if (part === 'vault' || part === 'vault-play') vault.load();
   if (part === 'vault-setup') vault.renderSetup();
 }
@@ -209,6 +218,7 @@ function drawPager() {
     shell.dot(!!status.helpNews);
     orbits.render(status);
     vault.home();
+    rings.home();
   }
 }
 
@@ -587,7 +597,7 @@ const tipSheet = TipSheet.create({
     part = place.part;
     show(place.view);
   },
-  context: () => ({ images: imagesOn(), vault: !!(status && status.vault), secret: !!(status && status.vault && status.vault.send), targets: (targets() || []).length, help: !!(status && status.addons && status.addons.help), join: !!(status && status.addons && status.addons.join), push: 'none' }),
+  context: () => ({ images: imagesOn(), vault: !!(status && status.vault), secret: !!(status && status.vault && status.vault.send), targets: (targets() || []).length, help: !!(status && status.addons && status.addons.help), join: !!(status && status.addons && status.addons.join), rings: !!(status && status.addons && status.addons.rings), push: 'none' }),
   save: async (tipsSeen) => (await call('settings', { body: { tipsSeen } })).res.ok,
   // "Ausprobieren": goes there and returns what to mark
   actions: {
@@ -598,6 +608,7 @@ const tipSheet = TipSheet.create({
     language() { part = 'language'; show('settings'); return $('languageCard'); },
     newLook() { show('home'); return [...document.querySelectorAll('.cc-gear, .cc-bar button')]; },
     orbits() { show('home'); return orbits.element; },
+    rings() { show('home'); return rings.button; },
     vault() { show('send'); return vault.lock.button; },
     vaultRing() { show('home'); return document.querySelector('.cc-ring'); },
     composer() { show('send'); return $('text').closest('.cmp-bar'); },

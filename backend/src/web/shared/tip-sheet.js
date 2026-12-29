@@ -54,6 +54,22 @@
 
   // ---------- The animations: 240 x 240 units, t = seconds since the step opened ----------
   const DEMOS = {
+    // Strokes stand up ring by ring, one ring is amber
+    rings(ctx, t) {
+      ctx.lineCap = 'round';
+      [5, 7, 4, 9, 6].forEach((n, i) => {
+        const p = ease((t % 5 - 0.3 - i * 0.45) / 0.8);
+        const r = 44 + i * 15;
+        ctx.strokeStyle = i === 3 ? '#ef9f27' : i < 2 ? '#1d9e75' : '#5fd3a8';
+        ctx.globalAlpha = 0.3 * p; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(120, 120, r, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = p; ctx.lineWidth = 7;
+        for (let k = 0; k < n; k++) {
+          const a = ((k + 0.3 * Math.sin(k * 7 + i * 3)) / n + i * 0.07) * Math.PI * 2 * (0.6 + 0.4 * p) - Math.PI / 2;
+          ctx.beginPath(); ctx.moveTo(120 + (r - 4) * Math.cos(a), 120 + (r - 4) * Math.sin(a)); ctx.lineTo(120 + (r + 4) * Math.cos(a), 120 + (r + 4) * Math.sin(a)); ctx.stroke();
+        }
+      });
+      ctx.globalAlpha = 1; ctx.lineCap = 'butt';
+    },
     // The ring closes in amber, letters turn to noise
     secret(ctx, t) {
       const p = ease((t % 4 - 0.8) / 1.2);

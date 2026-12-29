@@ -1,10 +1,10 @@
 // Service worker of the CircleCast app: keeps the app shell for offline starts and shows the
 // notifications. API answers are never cached.
 'use strict';
-const CACHE = 'circlecast-app-v38';
+const CACHE = 'circlecast-app-v39';
 const SHELL = [
   '/api/app/start', '/api/app/app.js', '/api/app/app.webmanifest',
-  '/api/assets/i18n.js?v=2', '/api/assets/lang.js?v=6', '/api/assets/circle-layout.js?v=12', '/api/assets/image-crop.js?v=2', '/api/assets/image-editor.js?v=3', '/api/assets/send-choice.js?v=8', '/api/assets/target-picker.js?v=5', '/api/assets/composer.js?v=4', '/api/assets/pager-display.js?v=4', '/api/assets/tips.js?v=15', '/api/assets/tip-sheet.js?v=17', '/api/assets/orbits.js?v=4', '/api/assets/shell.js?v=7', '/api/assets/vault-view.js?v=2', '/api/assets/help.js?v=3', '/api/assets/circles.js?v=3', '/api/assets/JetBrainsMono-SemiBold.woff2', '/api/assets/CircleCastEmoji.woff2',
+  '/api/assets/i18n.js?v=2', '/api/assets/lang.js?v=7', '/api/assets/circle-layout.js?v=12', '/api/assets/image-crop.js?v=2', '/api/assets/image-editor.js?v=3', '/api/assets/send-choice.js?v=8', '/api/assets/target-picker.js?v=5', '/api/assets/composer.js?v=4', '/api/assets/pager-display.js?v=4', '/api/assets/tips.js?v=16', '/api/assets/tip-sheet.js?v=18', '/api/assets/orbits.js?v=4', '/api/assets/rings.js?v=1', '/api/assets/shell.js?v=7', '/api/assets/vault-view.js?v=2', '/api/assets/help.js?v=3', '/api/assets/circles.js?v=3', '/api/assets/JetBrainsMono-SemiBold.woff2', '/api/assets/CircleCastEmoji.woff2',
   '/api/assets/icon-192.png',
 ];
 

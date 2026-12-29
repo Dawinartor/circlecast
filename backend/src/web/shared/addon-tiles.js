@@ -102,6 +102,8 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
     vault: [['#ef9f27', 60, 180], ['', 120, 0], ['#ff699c', 180, 60], ['', 240, 0], ['#94b200', 300, 300]].map(([c, x, to]) => '<circle cx="' + x + '" cy="30" r="13" fill="#0b1210" stroke="' + (c || '#53645e') + '" stroke-width="3"/><circle cx="' + x + '" cy="30" r="5" fill="' + (c || '#53645e') + '"/>'
       + (c ? '<path d="M' + x + ' 30C' + x + ' 88 ' + to + ' 52 ' + to + ' 112" fill="none" stroke="' + c + '" stroke-width="7" stroke-linecap="round"/>' : '')).join('')
       + '<text class="disp" x="180" y="154" font-size="22" text-anchor="middle" fill="#74857f"><tspan fill="#ef9f27">B</tspan>7<tspan fill="#ff699c">s</tspan>K <tspan fill="#94b200">m</tspan>4<tspan fill="#ef9f27">r</tspan>Q<tspan fill="#ff699c">e</tspan>N</text>',
+    rings: [[5, 22], [7, 33], [9, 44], [6, 55], [8, 66]].map(([n, r], i) => '<circle cx="180" cy="85" r="' + r + '" fill="none" stroke="' + (i === 2 ? '#ef9f27' : '#1d9e75') + '" stroke-opacity=".3"/>'
+      + Array.from({ length: n }, (_, k) => { const a = (k + 0.3 * Math.sin(k * 7 + i * 3)) / n * Math.PI * 2 - Math.PI / 2; const at = (d) => (180 + d * Math.cos(a)).toFixed(1) + ' ' + (85 + d * Math.sin(a)).toFixed(1); return '<path d="M' + at(r - 3.5) + 'L' + at(r + 3.5) + '" stroke="' + (i === 2 ? '#ef9f27' : i < 2 ? '#1d9e75' : '#5fd3a8') + '" stroke-width="6" stroke-linecap="round"/>'; }).join('')).join(''),
     tips: '<rect x="62" y="12" width="236" height="146" rx="16" fill="#141d1a" stroke="#1d9e75" stroke-width="2"/><text x="82" y="38" font-size="11" font-weight="700" fill="#5fd3a8">NEU IN CIRCLECAST</text><text x="82" y="62" font-size="16" font-weight="700" fill="#e8efec">Bilder senden</text><text x="82" y="82" font-size="12" fill="#c2cec9">Kamera antippen, Foto wählen.</text><rect x="82" y="100" width="112" height="30" rx="8" fill="#1d9e75"/><text x="138" y="119.5" font-size="12" font-weight="700" text-anchor="middle" fill="#0b1210">Ausprobieren</text><text x="232" y="119.5" font-size="12" text-anchor="middle" fill="#c2cec9">Weiter</text><circle cx="168" cy="145" r="3.5" fill="#5fd3a8"/><circle cx="180" cy="145" r="3.5" fill="#33433e"/><circle cx="192" cy="145" r="3.5" fill="#33433e"/>',
   };
 
@@ -181,6 +183,16 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
           return { text: 'Jedes der ' + n + ' Geräte darf am Tag ' + (per === 1 ? '1 geheime Nachricht' : per + ' geheime Nachrichten') + ' senden, zusammen höchstens ' + n * per + '.' };
         },
       },
+    },
+    {
+      key: 'rings', name: 'Jahresringe', granted: 'ringsGranted', field: 'ringsAllowed',
+      icon: 'M12 10a2 2 0 1 0 .01 0zM12 6a6 6 0 1 0 .01 0zM12 2.500a9.500 9.500 0 1 0 .01 0z',
+      picture: 'Fünf Ringe aus kurzen Strichen, einer davon in Amber',
+      text: 'Jede Nachricht wird ein Strich: Woche, Monat, Jahr und alles seit Beginn als Ringe.',
+      hint: 'Gezählt wird immer und nur der Zeitpunkt, kein Text und kein Name.',
+      off: 'Aus: Niemand sieht die Ringe. Gezählt wird weiter, beim Einschalten fehlt nichts.',
+      confirm: 'Jahresringe für alle Circles ausschalten?\n\nDie Ringe verschwinden von allen Seiten. Gezählt wird weiter.',
+      fact: () => ({ text: '' }),
     },
     {
       key: 'tips', name: 'Tutorial', granted: 'tipsGranted', field: 'tipsAllowed',

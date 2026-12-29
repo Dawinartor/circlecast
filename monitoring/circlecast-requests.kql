@@ -79,6 +79,7 @@ let Names = datatable(Fn:string, Bereich:string, Aktion:string) [
   "vault",                 "Gerät",       "Tresor geladen",
   "vault-plug",            "Gerät",       "Tresor: Kabel gesteckt",
   "vault-riddles",         "Gerät",       "Tresor: Rätsel geladen",
+  "device-rings",          "Gerät",       "Jahresringe geladen",
   "invite",                "Moderator",   "Einladung geöffnet / angenommen",
   "mod",                   "Moderator",   "Moderator-Aktion",
   "health",                "Betrieb",     "Health-Check",

@@ -421,6 +421,34 @@
     ['Tippe auf das Schloss am Display. Deine Nachricht kommt als Buchstabensalat an.', 'Tap the lock at the display. Your message arrives as scrambled letters.', 'Ekrandaki kilide dokun. Mesajın karışık harfler olarak ulaşır.'],
     ['Gemeinsam knacken', 'Crack it together', 'Birlikte çözün'],
     ['Hinter dem Ring liegt der Tresor. Löse dein Rätsel und steck dein Kabel in die richtige Buchse.', 'The vault is behind the ring. Solve your riddle and plug your cable into the right socket.', 'Kasa halkanın arkasında. Bilmeceni çöz ve kablonu doğru yuvaya tak.'],
+
+    // ---------- The growth rings (Patch 130) ----------
+    ['Jahresringe', 'Growth rings', 'Yıl halkaları'],
+    ['Jede Nachricht wird ein Strich. Im Tab „Pager“ siehst du, welches Muster euer Circle bekommt.', 'Every message becomes a stroke. In the “Pager” tab you can watch your circle’s pattern grow.', 'Her mesaj bir çizgi olur. “Pager” sekmesinde Circle’ının deseninin nasıl büyüdüğünü görürsün.'],
+    ['Zeitraum', 'Period', 'Dönem'],
+    ['Woche', 'Week', 'Hafta'],
+    ['Monat', 'Month', 'Ay'],
+    ['Jahr', 'Year', 'Yıl'],
+    ['Gesamt', 'All', 'Tümü'],
+    ['Stärkster Tag', 'Busiest day', 'En yoğun gün'],
+    ['Stärkste Woche', 'Busiest week', 'En yoğun hafta'],
+    ['Stärkster Monat', 'Busiest month', 'En yoğun ay'],
+    ['Stärkstes Jahr', 'Busiest year', 'En yoğun yıl'],
+    ['KW {0}', 'Week {0}', '{0}. hafta'],
+    ['Seit {0}', 'Since {0}', '{0} gününden beri'],
+    ['Seit Beginn', 'Since the start', 'Başından beri'],
+    ['{0} durchgehen', 'Step through: {0}', '{0}: tek tek gez'],
+    ['Jeder Ring ist ein Tag, innen Montag. Jeder Strich ist eine Nachricht, oben ist {0} Uhr.', 'Each ring is a day, Monday inside. Each stroke is a message, {0}:00 is at the top.', 'Her halka bir gün, en içte pazartesi. Her çizgi bir mesaj, en üst saat {0}.00.'],
+    ['Jeder Ring ist eine Woche, innen die erste. Jeder Strich ist eine Nachricht, oben ist Montag.', 'Each ring is a week, the first one inside. Each stroke is a message, Monday is at the top.', 'Her halka bir hafta, en içte ilki. Her çizgi bir mesaj, en üst pazartesi.'],
+    ['Jeder Ring ist ein Monat, innen Januar. Jeder Strich ist eine Nachricht, oben ist der Erste.', 'Each ring is a month, January inside. Each stroke is a message, the 1st is at the top.', 'Her halka bir ay, en içte ocak. Her çizgi bir mesaj, en üst ayın biri.'],
+    ['Jeder Ring ist ein Jahr, innen das erste. Jeder Strich ist eine Nachricht, oben ist der 1. Januar.', 'Each ring is a year, the first one inside. Each stroke is a message, January 1 is at the top.', 'Her halka bir yıl, en içte ilki. Her çizgi bir mesaj, en üst 1 Ocak.'],
+    ['Jeder Ring ist ein Tag, innen Montag. Oben ist {0} Uhr.', 'Each ring is a day, Monday inside. {0}:00 is at the top.', 'Her halka bir gün, en içte pazartesi. En üst saat {0}.00.'],
+    ['Jeder Ring ist eine Woche, innen die erste. Oben ist Montag.', 'Each ring is a week, the first one inside. Monday is at the top.', 'Her halka bir hafta, en içte ilki. En üst pazartesi.'],
+    ['Jeder Ring ist ein Monat, innen Januar. Oben ist der Erste.', 'Each ring is a month, January inside. The 1st is at the top.', 'Her halka bir ay, en içte ocak. En üst ayın biri.'],
+    ['Jeder Ring ist ein Jahr, innen das erste. Oben ist der 1. Januar.', 'Each ring is a year, the first one inside. January 1 is at the top.', 'Her halka bir yıl, en içte ilki. En üst 1 Ocak.'],
+    ['Ein Strich steht hier für {0} Nachrichten.', 'One stroke stands for {0} messages here.', 'Burada bir çizgi {0} mesaj demek.'],
+    ['Wo die Welle ausschlägt, war viel los. Der Punkt in Amber ist die Spitze.', 'Where the wave swings out, a lot was going on. The amber dot is the peak.', 'Dalganın yükseldiği yerde çok mesaj vardı. Kehribar nokta zirve.'],
+    ['Noch keine Nachrichten. Die erste zeichnet den ersten Strich.', 'No messages yet. The first one draws the first stroke.', 'Henüz mesaj yok. İlk mesaj ilk çizgiyi çizer.'],
   ];
 
   // What the backend answers (always German, "error" and "warning"); I18n.said finds the row, also
@@ -429,6 +457,8 @@
     // Access
     ['Dieser Sende-Link ist ungültig. Bitte den QR-Code am Pager neu scannen.', 'This send link is not valid. Please scan the QR code on the pager again.', 'Bu gönderme bağlantısı geçersiz. Lütfen Pager’daki QR kodunu yeniden tara.'],
     ['Dieses Gerät ist nicht mehr im Circle.', 'This device is no longer in the circle.', 'Bu cihaz artık Circle’da değil.'],
+    ['Die Jahresringe sind in deinem Circle nicht eingeschaltet.', 'The growth rings are not turned on in your circle.', 'Circle’ında yıl halkaları açık değil.'],
+    ['Diesen Zeitraum gibt es nicht.', 'This period does not exist.', 'Böyle bir dönem yok.'],
     ['Dieser Link ist abgelaufen.', 'This link has expired.', 'Bu bağlantının süresi doldu.'],
     ['Gäste-Links sind gerade ausgeschaltet.', 'Guest links are turned off right now.', 'Misafir bağlantıları şu anda kapalı.'],
     ['Diese Einstellung gibt es nur für Pager.', 'This setting is only for pagers.', 'Bu ayar yalnızca Pager’lar için.'],

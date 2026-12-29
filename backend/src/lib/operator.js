@@ -149,7 +149,7 @@ async function view({ query, context }) {
         // Add-ons (Patch 86): ...Allowed = what applies, ...Granted = the circle's own switch
         channelsAllowed: c.channelsAllowed, channelsGranted: c.channelsGranted, guestsAllowed: c.guestsAllowed, guestsGranted: c.guestsGranted,
         imagesAllowed: c.imagesAllowed, imagesGranted: c.imagesGranted, tipsGranted: c.tipsGranted, helpGranted: c.helpGranted, joinGranted: c.joinGranted,
-        vaultGranted: c.vaultGranted, vaultPerDay: c.vaultPerDay,
+        vaultGranted: c.vaultGranted, vaultPerDay: c.vaultPerDay, ringsGranted: c.ringsGranted,
         players: writingIn(c.id, deviceRows, rows).filter((d) => CAN_WRITE.includes(d.type || 'pager')).length,   // who would have a cable (Patch 133)
         // The circle's channels (Patch 78b: the moderator runs them): how many, how many active
         channels: { total: channels.filter((ch) => ch.circleId === c.id).length, active: channels.filter((ch) => ch.circleId === c.id && ch.perDay > 0).length }, rules: { maxPerDay: c.maxPerDay, maxLength: c.maxLength, maxWaiting: c.maxWaiting },
@@ -185,7 +185,7 @@ async function vaultTooMuch(circle, patch) {
     ? `Das wären im schlimmsten Fall ${after} IoT-Nachrichten am Tag, mehr als ${iotBudget.LIMIT} gehen nicht.` : null;
 }
 
-const UPDATE_KEYS = ['name', 'tag', 'color', 'status', 'appsAllowed', 'maxPerDay', 'maxLength', 'maxWaiting', 'welcomeText', 'channelsAllowed', 'guestsAllowed', 'imagesAllowed', 'tipsAllowed', 'helpAllowed', 'joinAllowed', 'vaultAllowed', 'vaultPerDay'];
+const UPDATE_KEYS = ['name', 'tag', 'color', 'status', 'appsAllowed', 'maxPerDay', 'maxLength', 'maxWaiting', 'welcomeText', 'channelsAllowed', 'guestsAllowed', 'imagesAllowed', 'tipsAllowed', 'helpAllowed', 'joinAllowed', 'vaultAllowed', 'vaultPerDay', 'ringsAllowed'];
 async function circleUpdate({ body, context }) {
   const circle = await getCircle(String(body.circleId ?? ''), { fresh: true });
   if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };

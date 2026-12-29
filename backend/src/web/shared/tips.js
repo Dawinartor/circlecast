@@ -9,7 +9,7 @@
 //   for    'app' and/or 'pager' (the pager's send page), or 'mod' (the moderator page, Patch 112)
 //   title, text   one thing, at most 26 / 110 characters, with a row in lang.js for the other languages
 //   when   whether this device can use it now. If not, it waits: the tip for pictures comes on the
-//          day the circle gets pictures. ctx: { images, targets, help, join, vault, secret, push: 'off' | 'on' | 'none' }
+//          day the circle gets pictures. ctx: { images, targets, help, join, vault, secret, rings, push: 'off' | 'on' | 'none' }
 //   demo   the animation in tip-sheet.js
 // "Ausprobieren" runs the page's action with the same id (web/app/app.js, functions/page.js,
 // web/circle.html).
@@ -57,6 +57,12 @@
       title: 'Ganz unter euch',
       text: '„Privater Circle“ im Zahnrad: Pager des Betreibers lesen dann nicht mehr mit.',
       when: () => true,
+    },
+    {
+      id: 'rings', patch: '130', for: ['app', 'pager'], demo: 'rings',
+      title: 'Jahresringe',
+      text: 'Jede Nachricht wird ein Strich. Im Tab „Pager“ siehst du, welches Muster euer Circle bekommt.',
+      when: (ctx) => ctx.rings === true,
     },
     {
       id: 'vault', patch: '134', for: ['app', 'pager'], demo: 'secret',

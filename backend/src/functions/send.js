@@ -237,7 +237,7 @@ async function statusFor(deviceId, sender, { details = false, operatorKey = '' }
   if (CAN_WRITE.includes(sender.type || 'pager')) {
     // join: the add-on is on at all. Whether it is allowed is up to the circle someone joins (Patch 115)
     // ui: only for an app or a send page that was open before Patch 117, else it falls back to the old look
-    status.addons = { ui: true, help: circle.helpAllowed, join: (await getAddons()).join };
+    status.addons = { ui: true, help: circle.helpAllowed, join: (await getAddons()).join, rings: circle.ringsAllowed };
     // The vault (Patch 133): sending in the home circle, and how many wait for this device's cable
     // (null: none of its circles has it). Never a reason for the status to fail
     const missing = await missingFor({ ...sender, rowKey: deviceId }).catch(() => null);

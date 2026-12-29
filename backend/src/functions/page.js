@@ -29,15 +29,16 @@ const PAGE = `<!doctype html>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/i18n.js?v=2"></script>
-<script src="/api/assets/lang.js?v=6"></script>
+<script src="/api/assets/lang.js?v=7"></script>
 <script src="/api/assets/circle-layout.js?v=12"></script>
 <script src="/api/assets/send-choice.js?v=8"></script>
 <script src="/api/assets/target-picker.js?v=5"></script>
 <script src="/api/assets/composer.js?v=4"></script>
 <script src="/api/assets/pager-display.js?v=4"></script>
-<script src="/api/assets/tips.js?v=15"></script>
-<script src="/api/assets/tip-sheet.js?v=17"></script>
+<script src="/api/assets/tips.js?v=16"></script>
+<script src="/api/assets/tip-sheet.js?v=18"></script>
 <script src="/api/assets/orbits.js?v=4"></script>
+<script src="/api/assets/rings.js?v=1"></script>
 <script src="/api/assets/shell.js?v=7"></script>
 <script src="/api/assets/vault-view.js?v=2"></script>
 <script src="/api/assets/help.js?v=3"></script>
@@ -229,6 +230,7 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
       <button class="ghostbtn" id="opForget">Betreiber-Schlüssel entfernen</button>
     </div>
 
+    <div id="ringsView" data-part="rings"></div>
     <div id="vaultList" data-part="vault"></div>
     <div id="vaultPlay" data-part="vault-play"></div>
     <div id="vaultSetup" data-part="vault-setup"></div>
@@ -437,7 +439,7 @@ function render() {
     unfit, block: justSent ? '' : block, left: justSent ? T('Gesendet, steht in der Warteschlange') : left,
   });
   shell.dot(!!state.helpNews);
-  if (!guest()) { renderSettings(); renderCircles(); shell.refresh(); vault.home(); shell.ring(); }
+  if (!guest()) { renderSettings(); renderCircles(); shell.refresh(); vault.home(); rings.home(); shell.ring(); }
 }
 
 async function api(path, extra) {
@@ -490,8 +492,8 @@ let part = 'more';   // the list "Mehr" or one card of the settings
 const STANDBY_NAMES = { logo: T('Logo'), clock: T('Uhrzeit'), date: T('Datum'), countdown: T('Countdown') };
 const shell = Shell.create({
   settings: $('panel-settings'),
-  parents: { vault: 'tab', 'vault-play': 'vault', 'vault-setup': 'send' },
-  titles: { vault: T('Tresor'), 'vault-setup': T('Kabel und Rätsel'), 'vault-play': T('Dein Kabel') },
+  parents: { rings: 'tab', vault: 'tab', 'vault-play': 'vault', 'vault-setup': 'send' },
+  titles: { rings: T('Jahresringe'), vault: T('Tresor'), 'vault-setup': T('Kabel und Rätsel'), 'vault-play': T('Dein Kabel') },
   // The ring in the middle of the bar (Patch 134): so far only the vault
   ring: () => (state && state.vault ? [{ place: 'vault', label: T('Tresor'), icon: 'vault', badge: state.vault.missing, note: state.vault.missing ? T('{0} wartet auf dein Kabel', state.vault.missing) : T('Kein Kabel fehlt') }] : []),
   onGo(place) {
@@ -717,6 +719,13 @@ const orbits = Orbits.create({
   onPick(c) { if (c.id !== 'home') picker.pick(c.id, targets()); selectTab('send'); render(); },
   onWithdraw: (which) => withdraw(which),
 });
+// ---------- The growth rings (Patch 130, web/shared/rings.js) ----------
+const rings = RingsView.create({
+  box: $('ringsView'), above: orbits.element,
+  on: () => !!(state && state.addons && state.addons.rings),
+  get: async (span) => { const res = await fetch('/api/device/rings?span=' + span, { cache: 'no-store', headers: { Authorization: AUTH } }); return { ok: res.ok, data: I18n.answer(await res.json().catch(() => ({}))) }; },
+  open: () => selectTab('settings', 'rings'),
+});
 // ---------- The vault (Patch 134, web/shared/vault-view.js) ----------
 const vault = VaultView.create({
   list: $('vaultList'), play: $('vaultPlay'), setup: $('vaultSetup'), home: $('pagerHint'), store: 'circlecast-vault-' + device,
@@ -732,6 +741,7 @@ const vault = VaultView.create({
 });
 vault.onHeadline((text, note) => { if (tab === 'settings' && part === 'vault-play') shell.headline(text, note); });
 function renderVault() {
+  if (part === 'rings') rings.show();
   if (part === 'vault' || part === 'vault-play') vault.load();
   if (part === 'vault-setup') vault.renderSetup();
 }
@@ -920,7 +930,7 @@ const tipSheet = TipSheet.create({
     render();
   },
   context: async () => ({
-    images: imagesOn(), vault: !!state.vault, secret: !!(state.vault && state.vault.send), targets: (targets() || []).length, help: !!(state.addons && state.addons.help), join: !!(state.addons && state.addons.join),
+    images: imagesOn(), vault: !!state.vault, secret: !!(state.vault && state.vault.send), targets: (targets() || []).length, help: !!(state.addons && state.addons.help), join: !!(state.addons && state.addons.join), rings: !!(state.addons && state.addons.rings),
     push: !canPush || Notification.permission === 'denied' ? 'none' : (await currentSub()) ? 'on' : 'off',
   }),
   save: async (tipsSeen) => (await api('settings', { tipsSeen })).res.ok,
@@ -937,6 +947,7 @@ const tipSheet = TipSheet.create({
     pagerView() { selectTab('pager'); return $('pagerView'); },
     pagerPush() { selectTab('settings', 'push'); return $('pushCard'); },
     orbits() { selectTab('pager'); return orbits.element; },
+    rings() { selectTab('pager'); return rings.button; },
     composer() { selectTab('send'); render(); return $('text').closest('.cmp-bar'); },
     pictures() { selectTab('send'); render(); return composer.photoButton; },
     severalCircles() {

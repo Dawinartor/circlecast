@@ -51,7 +51,7 @@ async function setMigrated() {
 const isInt = (v) => Number.isInteger(v);
 
 // Add-ons as they are without any setting (lib/addons.js)
-const ADDONS_ON = { channels: true, guests: true, images: false, tips: false, help: false, join: false, vault: false };
+const ADDONS_ON = { channels: true, guests: true, images: false, tips: false, help: false, join: false, vault: false, rings: false };
 
 // Builds the circle from its row (may be null) plus the defaults.
 // addons: the platform switches (lib/addons.js); channelsAllowed/guestsAllowed are what applies
@@ -85,6 +85,8 @@ function fromRow(id, row, addons = ADDONS_ON) {
     joinAllowed: row?.joinAllowed === true && addons.join,
     vaultGranted: row?.vaultAllowed === true,         // secret messages (Patch 133)
     vaultAllowed: row?.vaultAllowed === true && addons.vault,
+    ringsGranted: row?.ringsAllowed === true,         // growth rings (Patch 130)
+    ringsAllowed: row?.ringsAllowed === true && addons.rings,
     vaultPerDay: pick('vaultPerDay', (v) => isInt(v) && v >= VAULT_LIMITS[0] && v <= VAULT_LIMITS[1], VAULT_PER_DAY),
     tag: typeof row?.tag === 'string' ? row.tag : '',
     color: typeof row?.color === 'string' ? row.color : '',
@@ -157,7 +159,7 @@ function validate(patch, { maxLength = RULES.maxLength } = {}) {
   if (patch.private !== undefined) values.private = patch.private === true;
   if (patch.channelsAllowed !== undefined) values.channelsAllowed = patch.channelsAllowed === true;
   if (patch.guestsAllowed !== undefined) values.guestsAllowed = patch.guestsAllowed === true;
-  for (const key of ['imagesAllowed', 'tipsAllowed', 'helpAllowed', 'joinAllowed', 'vaultAllowed']) if (patch[key] !== undefined) values[key] = patch[key] === true;
+  for (const key of ['imagesAllowed', 'tipsAllowed', 'helpAllowed', 'joinAllowed', 'vaultAllowed', 'ringsAllowed']) if (patch[key] !== undefined) values[key] = patch[key] === true;
   if (patch.vaultPerDay !== undefined) {
     const v = Number(patch.vaultPerDay);
     if (!isInt(v) || v < VAULT_LIMITS[0] || v > VAULT_LIMITS[1]) return { error: `Geheime Nachrichten am Tag: ${VAULT_LIMITS[0]} bis ${VAULT_LIMITS[1]}.` };
@@ -265,7 +267,7 @@ async function deleteCircleRow(id) {
 
 // What makes the circle itself and survives "Circle zurücksetzen": name, tag and colour (set by
 // the operator), paused or not, the welcome text, which add-ons are allowed and the moderator link (mod-token.js)
-const IDENTITY = ['name', 'tag', 'color', 'status', 'private', 'welcomeText', 'channelsAllowed', 'guestsAllowed', 'imagesAllowed', 'tipsAllowed', 'helpAllowed', 'joinAllowed', 'vaultAllowed', 'vaultPerDay', 'createdAt', 'modTokenHash', 'modTokenAt', 'modSeenAt', 'modTipsSeen'];
+const IDENTITY = ['name', 'tag', 'color', 'status', 'private', 'welcomeText', 'channelsAllowed', 'guestsAllowed', 'imagesAllowed', 'tipsAllowed', 'helpAllowed', 'joinAllowed', 'vaultAllowed', 'vaultPerDay', 'ringsAllowed', 'createdAt', 'modTokenHash', 'modTokenAt', 'modSeenAt', 'modTipsSeen'];
 
 // Rules, queue settings and the app switch back to the defaults (used by "Circle zurücksetzen").
 // The identity stays, and so does the row: without it the circle would be gone.
