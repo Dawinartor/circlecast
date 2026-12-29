@@ -1,6 +1,7 @@
 #include "display.h"
 #include "feed_icon.h"
 #include "rotation.h"
+#include "vault_marks.h"
 #include "logo.h"
 #include "emoji.h"
 #include <vector>
@@ -86,6 +87,33 @@ static int textWidthE(const String& s) {
     run += s[i++];
   }
   return w + (run.length() ? tft.textWidth(run) : 0);
+}
+
+static uint16_t color565(uint32_t rgb) {
+  return lgfx::color565((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+}
+
+// A secret message (v0.10.0): every letter in the colour of its cable. The font has one width.
+static void drawLineVault(const String& line, int y, vault_marks::Letters& letters) {
+  const int cell = tft.textWidth("00") / 2;
+  int x = 120 - textWidthE(line) / 2;
+  tft.setTextDatum(ML_DATUM);
+  for (size_t i = 0; i < line.length();) {
+    size_t n;
+    const int e = emojiAt(line.c_str(), line.length(), i, &n);
+    if (e < 0) n = vault_marks::charBytes(line.c_str() + i);
+    const uint32_t color = letters.color(line.c_str() + i, n);
+    if (e >= 0) {
+      drawEmoji(e, emojiPx, x + (2 * cell - emojiPx) / 2, y - emojiPx / 2);
+      x += 2 * cell;
+    } else {
+      tft.setTextColor(color565(color), TFT_BLACK);
+      tft.drawString(line.substring(i, i + n), x, y);
+      x += cell;
+    }
+    i += n;
+  }
+  tft.setTextDatum(MC_DATUM);
 }
 
 // Draws one line centered at x = 120, with the emojis as pictures
@@ -178,8 +206,9 @@ static bool layoutText(const String& text, int n, int yShift, std::vector<String
 
 // Draws text with the fewest lines that fit. false = doesn't fit in this font.
 // maxLines and yShift leave room for a header line (sender)
+// vault: the cables of an open secret message, for the colours of its letters
 static bool drawFitted(const String& rawText, uint16_t color, const uint8_t* font,
-                       int maxLines = 8, int yShift = 0) {
+                       int maxLines = 8, int yShift = 0, const vault_marks::Cables* vault = nullptr) {
   logoHide();                                   // text screens replace the logo
   String text = rawText;
   text.replace("\xEF\xB8\x8F", "");             // variation selector U+FE0F, never drawn on its own
@@ -198,8 +227,12 @@ static bool drawFitted(const String& rawText, uint16_t color, const uint8_t* fon
     tft.setTextColor(color, TFT_BLACK);
     tft.setTextDatum(MC_DATUM);
     const int lh = tft.fontHeight() + 4;
+    static const vault_marks::Cables NONE{};
+    vault_marks::Letters letters(text.c_str(), vault ? *vault : NONE);
     for (int i = 0; i < n; i++) {
-      drawLineE(lines[i], 120 + yShift + (i * 2 - (n - 1)) * lh / 2);
+      const int y = 120 + yShift + (i * 2 - (n - 1)) * lh / 2;
+      if (vault) drawLineVault(lines[i], y, letters);
+      else drawLineE(lines[i], y);
     }
     return true;
   }
@@ -228,11 +261,13 @@ int drawTextLine14(const String& text, int y, uint16_t color, int padding) {
   return tft.textWidth(text);
 }
 
-void showMessage(const String& text) {
-  if (drawFitted(text, TFT_WHITE, JetBrainsMono20)) return;
-  if (drawFitted(text, TFT_WHITE, JetBrainsMono14)) return;
+static void showFull(const String& text, const vault_marks::Cables* vault) {
+  if (drawFitted(text, TFT_WHITE, JetBrainsMono20, 8, 0, vault)) return;
+  if (drawFitted(text, TFT_WHITE, JetBrainsMono14, 8, 0, vault)) return;
   showError(Err::MESSAGE_TOO_LONG, String(text.length()) + " Bytes");
 }
+
+void showMessage(const String& text) { showFull(text, nullptr); }
 
 // Dot for own messages: the logo's teal (brand color #1D9E75)
 static const uint16_t COLOR_OWN = lgfx::color565(0x1D, 0x9E, 0x75);
@@ -277,10 +312,10 @@ static void drawChannelTag(const CircleMark& c) {
 // Circle message. Pagers have no names: the sender's own pager marks the message with a teal
 // dot on top (text leaves room for it), every other pager uses the whole circle for the text.
 // Same layout as layout() in backend/src/web/shared/circle-layout.js.
-void showCircleMessage(const String& text, bool own, const CircleMark& circle) {
+static void drawCircleMessage(const String& text, bool own, const CircleMark& circle, const vault_marks::Cables* vault) {
   if (circle.foreign) {
-    bool ok = drawFitted(text, TFT_WHITE, JetBrainsMono20, 5, -14)
-           || drawFitted(text, TFT_WHITE, JetBrainsMono14, 7, -12);
+    bool ok = drawFitted(text, TFT_WHITE, JetBrainsMono20, 5, -14, vault)
+           || drawFitted(text, TFT_WHITE, JetBrainsMono14, 7, -12, vault);
     if (!ok) {
       showError(Err::MESSAGE_TOO_LONG, String(text.length()) + " Bytes");
       return;
@@ -294,16 +329,37 @@ void showCircleMessage(const String& text, bool own, const CircleMark& circle) {
     return;
   }
   if (!own) {
-    showMessage(text);
+    showFull(text, vault);
     return;
   }
-  bool ok = drawFitted(text, TFT_WHITE, JetBrainsMono20, 5, 14)
-         || drawFitted(text, TFT_WHITE, JetBrainsMono14, 7, 12);
+  bool ok = drawFitted(text, TFT_WHITE, JetBrainsMono20, 5, 14, vault)
+         || drawFitted(text, TFT_WHITE, JetBrainsMono14, 7, 12, vault);
   if (!ok) {
     showError(Err::MESSAGE_TOO_LONG, String(text.length()) + " Bytes");
     return;
   }
   tft.fillCircle(120, 30, 4, COLOR_OWN);
+}
+
+// A secret message (Patch 135): on top of the usual layout a dot per cable on the edge, hollow while
+// it is open, filled once it is in, ash when it burnt out. Letters whose cable is in have its colour,
+// the noise is grey. Cracked: the text in white. Lost: everything stays grey.
+void showCircleMessage(const String& text, bool own, const CircleMark& circle, const VaultMark& vault) {
+  vault_marks::Cables cables;
+  if (!vault.state || !vault_marks::parse(vault.seats.c_str(), cables)) {
+    drawCircleMessage(text, own, circle, nullptr);
+    return;
+  }
+  const bool lost = vault.state == 'l';
+  if (lost) for (int i = 0; i < cables.n; i++) cables.list[i].plug = vault_marks::BURNT;
+  drawCircleMessage(text, own, circle, vault.state == 'c' ? nullptr : &cables);
+  for (int i = 0; i < cables.n; i++) {
+    const vault_marks::Cable& c = cables.list[i];
+    const float a = vault_marks::angleOf(c.at) * DEG_TO_RAD;
+    const int x = lroundf(120 + vault_marks::DOT_R * cosf(a)), y = lroundf(120 + vault_marks::DOT_R * sinf(a));
+    tft.fillSmoothCircle(x, y, vault_marks::DOT_SIZE, color565(c.plug == vault_marks::BURNT ? vault_marks::ASH : c.color));
+    if (c.plug == vault_marks::OPEN) tft.fillSmoothCircle(x, y, vault_marks::DOT_SIZE - 2, TFT_BLACK);
+  }
 }
 
 // A picture (Patch 93) fills the display, the corners of the JPEG are outside the circle. No dot for

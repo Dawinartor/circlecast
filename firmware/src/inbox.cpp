@@ -1,6 +1,7 @@
 #include "inbox.h"
 #include <Preferences.h>
 #include <time.h>
+#include "vault_marks.h"
 
 static const char* NS = "inbox";
 static const time_t VALID_TIME = 1700000000;   // clock is set (NTP), same check as in main.cpp
@@ -20,6 +21,8 @@ bool loadLastMessage(PagerMessage& msg) {
     msg.circle.tag     = prefs.getString("ctag", "");
     msg.circle.color   = prefs.getUInt("ccol", 0);
     msg.circle.channel = prefs.getBool("cch", false);
+    msg.vault.state = prefs.getChar("vst", 0);
+    msg.vault.seats = prefs.getString("vseats", "");
   }
   prefs.end();
   return found;
@@ -40,6 +43,13 @@ void saveLastMessage(const PagerMessage& msg) {
   prefs.putString("ctag", msg.circle.tag);
   prefs.putUInt("ccol", msg.circle.color);
   prefs.putBool("cch", msg.circle.channel);
+  if (msg.vault.state) {
+    prefs.putChar("vst", msg.vault.state);
+    prefs.putString("vseats", msg.vault.seats);
+  } else if (prefs.isKey("vst")) {
+    prefs.remove("vst");
+    prefs.remove("vseats");
+  }
   // Send time for the retention period: from the ID, or the receive time for plain text
   time_t now = time(nullptr);
   uint32_t at = messageTime(msg);
@@ -51,7 +61,7 @@ void saveLastMessage(const PagerMessage& msg) {
 void clearLastMessage() {
   Preferences prefs;
   prefs.begin(NS, false);
-  for (const char* key : {"id", "from", "text", "hasFrom", "own", "at", "acked", "cfor", "ctag", "ccol", "image"}) prefs.remove(key);
+  for (const char* key : {"id", "from", "text", "hasFrom", "own", "at", "acked", "cfor", "ctag", "ccol", "cch", "image", "vst", "vseats"}) prefs.remove(key);
   prefs.end();
 }
 
@@ -59,6 +69,15 @@ void clearLastMessage() {
 bool sameMessage(const PagerMessage& a, const PagerMessage& b) {
   if (a.id.length() || b.id.length()) return a.id == b.id;
   return a.text == b.text;
+}
+
+bool isVaultUpdate(const PagerMessage& a, const PagerMessage& b) {
+  if (!a.vault.state || !b.vault.state || !vault_marks::sameKey(a.id.c_str(), b.id.c_str())) return false;
+  if (a.vault == b.vault || b.vault.state != 'o' || a.id < b.id) return false;
+  vault_marks::Cables now, before;
+  vault_marks::parse(a.vault.seats.c_str(), now);
+  vault_marks::parse(b.vault.seats.c_str(), before);
+  return a.vault.state != 'o' || now.done() > before.done();
 }
 
 // Backend IDs start with the send time in ms ("1764488400000-a1b2c3"), so they sort by time

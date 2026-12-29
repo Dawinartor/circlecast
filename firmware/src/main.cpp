@@ -235,7 +235,7 @@ bool overlayShown() {
 // Draws a stored message right away: its text, or its picture from the flash (Patch 93)
 void showMessageNow(const PagerMessage& m) {
   if (!m.image.length()) {
-    showCircleMessage(m.text, m.own, m.circle);
+    showCircleMessage(m.text, m.own, m.circle, m.vault);
     return;
   }
   logoHide();
@@ -261,7 +261,7 @@ void notify(const PagerMessage& m) {
     messageWaiting = true;
     return;
   }
-  logoNotify(m.text, m.own, m.circle, m.image.length() > 0);   // a picture too comes with the logo's animation (Patch 93b)
+  logoNotify(m.text, m.own, m.circle, m.image.length() > 0, m.vault);   // a picture too comes with the logo's animation (Patch 93b)
 }
 
 // A message arrived while an overlay was shown: animate it in now. false = nothing waiting
@@ -497,6 +497,15 @@ void tickPicture() {
   Serial.printf("Picture: %s, trying again in %lu s\n", error.c_str(), (unsigned long)(wait / 1000));
 }
 
+// The secret message on the display changed (v0.10.0): only letters and dots, no animation
+void updateVault(const PagerMessage& m) {
+  storeMessage(m);
+  Serial.printf("Vault: %c\n", m.vault.state);
+  if (messageWaiting || overlayShown() || standbyActive) return;   // shown from the flash when that ends
+  if (logoVisible()) notify(m);   // its arrival is still running
+  else showMessageNow(m);
+}
+
 // New message: store it and show it, unless it is the one already stored (redelivery),
 // an older one (e.g. from the twin after a reconnect) or past the retention period
 void handleMessage(const PagerMessage& m) {
@@ -505,7 +514,12 @@ void handleMessage(const PagerMessage& m) {
     return;
   }
   PagerMessage last;
-  if (loadLastMessage(last) && (sameMessage(m, last) || isOlder(m, last))) {
+  const bool hasLast = loadLastMessage(last);
+  if (hasLast && isVaultUpdate(m, last)) {
+    updateVault(m);
+    return;
+  }
+  if (hasLast && (sameMessage(m, last) || isOlder(m, last))) {
     Serial.println("Message already shown or older, ignored");
     return;
   }
@@ -523,6 +537,10 @@ void finishCatchUp() {
   discardExpiredMessage();
   PagerMessage last;
   bool hasLast = loadLastMessage(last);
+  if (catchUpHasMessage && hasLast && isVaultUpdate(catchUpLatest, last)) {   // cables that went in meanwhile
+    storeMessage(catchUpLatest);
+    last = catchUpLatest;
+  }
   bool fresh = catchUpHasMessage && !(hasLast && (sameMessage(catchUpLatest, last) || isOlder(catchUpLatest, last)));
   if (fresh && pictureMissing(catchUpLatest)) {
     wantPicture(catchUpLatest);  // the stored message shows until it is loaded
@@ -548,10 +566,12 @@ void offerCatchUp(const PagerMessage& m) {
 
 // Reads a circle message object (cloud-to-device message or twin "lastMessage"):
 //   {"id":"…","text":"…","own":true|false,"showSeconds":n,"circle":{"tag":"TIC","color":"#RRGGBB"},
-//    "channel":{"tag":"NEWS","color":"#RRGGBB","type":"rss"},"image":"<circle>.<message>"}
+//    "channel":{"tag":"NEWS","color":"#RRGGBB","type":"rss"},"image":"<circle>.<message>",
+//    "vault":{"state":"open|cracked|lost","seats":"2:00B6E7:1,4:FF699C:0"}}
 // "image" (Patch 93): a picture, "text" is then only for firmware before v0.9.0.
 // "circle" comes on pagers that receive all circles, for messages of other circles, and with a
 // channel message for firmware before v0.8.0; "channel" (Patch 79) wins over it.
+// "vault" (v0.10.0): a secret message, "text" is what may be read of it right now.
 // false = no text, not a message.
 bool readMessage(JsonVariantConst v, PagerMessage& m) {
   if (!v["text"].is<const char*>()) return false;
@@ -572,6 +592,13 @@ bool readMessage(JsonVariantConst v, PagerMessage& m) {
     m.circle.channel = ch.is<JsonObjectConst>();
     m.circle.tag     = c["tag"] | "";
     m.circle.color   = parseCircleColor(c["color"] | "");
+  }
+  m.vault = VaultMark();
+  const char* state = v["vault"]["state"] | "";
+  if (!strcmp(state, "open") || !strcmp(state, "cracked") || !strcmp(state, "lost")) {
+    m.vault.state = state[0];
+    m.vault.seats = v["vault"]["seats"] | "";
+    if (m.vault.seats.length() > 100) m.vault.seats = "";   // 8 cables are 97 characters at most
   }
   return true;
 }
@@ -1017,7 +1044,7 @@ void setup() {
 
   tls.setCACert(root_ca);
   mqtt.setServer(hub.host.c_str(), 8883);
-  mqtt.setBufferSize(2048);   // SAS token, topics and the twin document are longer than the default
+  mqtt.setBufferSize(2560);   // SAS token, topics and the twin document are longer than the default
   mqtt.setKeepAlive(60);
   mqtt.setCallback(onMessage);
   connectMqtt();

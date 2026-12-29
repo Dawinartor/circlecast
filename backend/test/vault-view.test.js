@@ -74,3 +74,13 @@ test('app and send page load it and have its three parts', () => {
   }
   assert.ok(fs.readFileSync(src('web/app/sw.js'), 'utf8').includes('/api/assets/vault-view.js?v=1'));
 });
+
+test('the pager draws it like the preview (firmware/lib/display_logic/vault_marks.h, Patch 135)', () => {
+  const h = fs.readFileSync(src('../../firmware/lib/display_logic/vault_marks.h'), 'utf8');
+  const js = fs.readFileSync(src('web/shared/circle-layout.js'), 'utf8');
+  const [, noise, ash, r] = js.match(/VAULT = \{ noise: '#(\w{6})', ash: '#(\w{6})', dotR: (\d+)/);
+  assert.match(h, new RegExp(`DOT_R = ${r};`));
+  assert.match(h, new RegExp(`NOISE = 0x${noise.toUpperCase()};`));
+  assert.match(h, new RegExp(`ASH = 0x${ash.toUpperCase()};`));
+  assert.match(h, new RegExp(`MAX_CABLES = ${vault.MAX_PLAYERS};`));
+});

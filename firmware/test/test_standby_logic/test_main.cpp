@@ -8,6 +8,7 @@
 #include "standby_layout.h"
 #include "feed_icon.h"
 #include "rotation.h"
+#include "vault_marks.h"
 
 void setUp() {}
 void tearDown() {}
@@ -117,6 +118,44 @@ void test_rotation_steps() {
   TEST_ASSERT_EQUAL_INT(270, rotation::degreesOf(3));
 }
 
+// ---------- Secret messages (v0.10.0) ----------
+void test_vault_cables_from_text() {
+  vault_marks::Cables c;
+  TEST_ASSERT_TRUE(vault_marks::parse("0:EF9F27:1,3:00B6E7:0,10:FF699C:2", c));
+  TEST_ASSERT_EQUAL_INT(3, c.n);
+  TEST_ASSERT_EQUAL_INT(10, c.list[2].at);
+  TEST_ASSERT_EQUAL_HEX32(0x00B6E7, c.list[1].color);
+  TEST_ASSERT_EQUAL_INT(2, c.done());
+  for (const char* bad : {"", "0:EF9F27", "0:EF9F27:3", "12:EF9F27:1", "0:EF9F2:1", "0:EF9F27:1;", "x", "0:EF9F27:11"}) {
+    TEST_ASSERT_FALSE(vault_marks::parse(bad, c));
+    TEST_ASSERT_EQUAL_INT(0, c.n);
+  }
+  TEST_ASSERT_FALSE(vault_marks::parse(nullptr, c));
+  TEST_ASSERT_FALSE(vault_marks::parse("0:EF9F27:0,1:EF9F27:0,2:EF9F27:0,3:EF9F27:0,4:EF9F27:0,5:EF9F27:0,6:EF9F27:0,7:EF9F27:0,8:EF9F27:0", c));
+}
+
+void test_vault_letters_belong_to_the_cables_in_turn() {
+  vault_marks::Cables c;
+  vault_marks::parse("0:EF9F27:1,6:00B6E7:0", c);
+  vault_marks::Letters l("Kä se\nab", c);
+  // Drawn as "Kä s-" / "e" / "ab": the hyphen is the layout's
+  TEST_ASSERT_EQUAL_HEX32(0xEF9F27, l.color("K", 1));
+  TEST_ASSERT_EQUAL_HEX32(vault_marks::NOISE, l.color("ä", 2));
+  TEST_ASSERT_EQUAL_HEX32(vault_marks::NOISE, l.color(" ", 1));
+  TEST_ASSERT_EQUAL_HEX32(0xEF9F27, l.color("s", 1));
+  TEST_ASSERT_EQUAL_HEX32(vault_marks::NOISE, l.color("-", 1));
+  TEST_ASSERT_EQUAL_HEX32(vault_marks::NOISE, l.color("e", 1));
+  TEST_ASSERT_EQUAL_HEX32(0xEF9F27, l.color("a", 1));
+  TEST_ASSERT_EQUAL_INT(2, vault_marks::charBytes("ä"));
+  TEST_ASSERT_EQUAL_INT(1, vault_marks::charBytes("\xC3"));
+}
+
+void test_vault_key_of_a_message() {
+  TEST_ASSERT_TRUE(vault_marks::sameKey("1764488400000-1764480000000-a1b2c3", "1764499900000-1764480000000-a1b2c3"));
+  TEST_ASSERT_FALSE(vault_marks::sameKey("1764488400000-1764480000000-a1b2c3", "1764488400000-1764480000000-a1b2c4"));
+  TEST_ASSERT_FALSE(vault_marks::sameKey("", ""));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_same_day_is_today);
@@ -129,5 +168,8 @@ int main(int, char**) {
   RUN_TEST(test_layout_rows);
   RUN_TEST(test_feed_icon_centred_with_its_tag);
   RUN_TEST(test_rotation_steps);
+  RUN_TEST(test_vault_cables_from_text);
+  RUN_TEST(test_vault_letters_belong_to_the_cables_in_turn);
+  RUN_TEST(test_vault_key_of_a_message);
   return UNITY_END();
 }

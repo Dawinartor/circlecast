@@ -41,6 +41,7 @@ String pendingText;
 bool pendingOwn = false;
 bool pendingPicture = false;   // Patch 93b: the animation ends with the stored picture
 CircleMark pendingCircle;
+VaultMark pendingVault;   // a secret message (v0.10.0)
 
 uint16_t dim(uint32_t rgb, float k) {
   k = constrain(k, 0.0f, 1.0f);
@@ -179,7 +180,8 @@ void logoReady(bool waves) {
   startPhase(Phase::Idle);
 }
 
-void logoNotify(const String& text, bool own, const CircleMark& circle, bool picture) {
+void logoNotify(const String& text, bool own, const CircleMark& circle, bool picture, const VaultMark& vault) {
+  pendingVault = vault;
   pendingText = text;
   pendingPicture = picture;
   pendingOwn = own;
@@ -249,7 +251,7 @@ void logoTick() {
       if (x >= 1) {
         phase = Phase::Hidden;
         if (!pendingPicture) {
-          showCircleMessage(pendingText, pendingOwn, pendingCircle);
+          showCircleMessage(pendingText, pendingOwn, pendingCircle, pendingVault);
         } else if (!imageDrawStored(pendingCircle)) {
           Serial.println("Picture not readable");
           showInfo("Bild nicht\nverfügbar");
