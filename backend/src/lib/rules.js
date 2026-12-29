@@ -101,9 +101,10 @@ async function verifySender(deviceId, token) {
 // Messages a device sent today in its circle (its partition, see messages.js).
 // Messages cancelled by the admin don't count against the daily limit,
 // and neither do messages from before the admin reset the limit (limitResetAt on the device).
+// Secret messages have their own limit (Patch 133): only they with vault: true, never without.
 // circleId: another circle than its home (an operator pager's copies, Patch 88): each circle has
 // its own count; the limit reset is the home circle's.
-async function sentTodayCount(deviceId, { circleId } = {}) {
+async function sentTodayCount(deviceId, { circleId, vault = false } = {}) {
   const { listMessages } = require('./messages');   // here: messages.js needs circles.js, which needs this file
   const { circleOf } = require('./circles');
   const { day } = berlinParts();
@@ -113,7 +114,7 @@ async function sentTodayCount(deviceId, { circleId } = {}) {
   const rows = await listMessages({
     circleIds: [circle], from: deviceId, day, statusNot: 'cancelled', createdAfter: circle === home ? device?.limitResetAt : undefined,
   });
-  return rows.length;
+  return rows.filter((m) => (m.vault === true) === vault).length;
 }
 
 // ---------- Message text ----------

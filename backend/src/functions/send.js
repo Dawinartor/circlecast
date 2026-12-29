@@ -5,6 +5,9 @@
 //                                                         rights there, Patch 91; operator pager with
 //                                                         its key in the header x-operator-key, Patch 88)
 //                         { ..., image: <base64 JPEG> } -> a picture instead of a text (Patch 93, lib/images.js)
+//                         { ..., secret: { theme, variation, order } } -> a secret message (Patch 133,
+//                                                         lib/vault.js): order "random" or the socket of
+//                                                         every cable, in one circle only
 //   POST /api/withdraw    { device, token, sendId }    -> takes back every waiting copy of one send (Patch 89)
 //                         { device, token, id, circleId? } -> only this waiting message (Patch 105)
 //   POST /api/brightness  { device, token, percent }   -> backlight of this pager (5-100 %)
@@ -23,13 +26,13 @@ const { app } = require('@azure/functions');
 const crypto = require('node:crypto');
 const { table, registry } = require('../lib/clients');
 const { queryTwins, quoteId } = require('../lib/twins');
-const { deliverTo } = require('../lib/delivery');
+const { deliverTo, deviceRows } = require('../lib/delivery');
 const { checkText, RULES, quietTwin, berlinParts, sentTodayCount } = require('../lib/rules');
 const { authenticateDevice, GUEST_ID } = require('../lib/auth');
 const { queueSettings, queuedMessages, lastSent, predictedOrder } = require('../lib/queue');
 const { circleOf, getCircle } = require('../lib/circles');
 const { createMessage, listMessages, updateMessage, WAITING } = require('../lib/messages');
-const { ALL, CAN_WRITE, listenOf, listenSince, restingIn } = require('../lib/memberships');
+const { ALL, CAN_WRITE, allMemberships, listenOf, listenSince, restingIn } = require('../lib/memberships');
 const { joinedAtOf } = require('../lib/joined');
 const { countdownOf } = require('../lib/countdown');
 const { activeChannelsFor } = require('../lib/channels');
@@ -38,6 +41,9 @@ const { circlesOf } = require('../lib/my-circles');
 const { subsOf, withChoice } = require('../lib/channel-subs');
 const { keyFrom, operatorKeyValid, isOperatorPager, sendTargets, newSendId, createSendState } = require('../lib/send-targets');
 const { LABEL, readImage, saveImage } = require('../lib/images');
+const vault = require('../lib/vault');
+const { missingFor } = require('../lib/vault-play');
+const { themes } = require('../lib/riddles');
 const { tipsFor, markSeen } = require('../lib/tips');
 
 const BRIGHTNESS_MIN = 5;
@@ -136,6 +142,17 @@ async function listensOf(sender) {
   return list;
 }
 
+// Secret messages in a circle (Patch 133), for the lock on the send page: { perDay, left, seats } with a
+// place and colour per cable, in the order "secret.order" counts them. null: not in this circle, or it
+// has too few or too many players
+async function vaultFor(circle, deviceId, sender) {
+  if (!circle.vaultAllowed || !CAN_WRITE.includes(sender.type || 'pager')) return null;
+  const cables = vault.cables(circle, await deviceRows(), await allMemberships());
+  if (!cables) return null;
+  const sent = await sentTodayCount(deviceId, { circleId: circle.id, vault: true });
+  return { perDay: circle.vaultPerDay, left: Math.max(0, circle.vaultPerDay - sent), seats: cables.seats };
+}
+
 // The circles a device may send to (lib/send-targets.js), each with this device's
 // numbers there: [{ id, name, tag, color, home, waiting, sentToday, maxPerDay, maxWaiting, maxLength }]
 async function targetsOf(deviceId, sender, operatorKey) {
@@ -146,11 +163,11 @@ async function targetsOf(deviceId, sender, operatorKey) {
     if (!c) continue;
     const mine = (await queuedMessages(id)).filter((m) => m.from === deviceId);
     const waiting = mine.length;
-    const waitingToday = mine.filter((m) => m.day === berlinParts().day).length;   // these count in sentToday too
+    const waitingToday = mine.filter((m) => !m.vault && m.day === berlinParts().day).length;   // these count in sentToday too
     const sentToday = await sentTodayCount(deviceId, { circleId: id });
     list.push({
       id, name: c.name, tag: c.tag, color: c.color, home: id === home, waiting, waitingToday, sentToday,
-      maxPerDay: c.maxPerDay, maxWaiting: c.maxWaiting, maxLength: c.maxLength, images: c.imagesAllowed,
+      maxPerDay: c.maxPerDay, maxWaiting: c.maxWaiting, maxLength: c.maxLength, images: c.imagesAllowed, vault: await vaultFor(c, deviceId, sender),
     });
   }
   return list;
@@ -165,7 +182,7 @@ async function copiesOf(deviceId, targets) {
     const ordered = predictedOrder(queue, await queueSettings(t.id), (await lastSent(t.id)).turns);
     for (const m of (ordered ?? queue)) {
       if (m.from !== deviceId || !m.sendId) continue;
-      list.push({ id: m.rowKey, circleId: t.id, tag: t.tag, name: t.name, color: t.color, text: m.text, image: m.image === true, sendId: m.sendId, position: ordered ? ordered.indexOf(m) + 1 : null });
+      list.push({ id: m.rowKey, circleId: t.id, tag: t.tag, name: t.name, color: t.color, text: m.text, image: m.image === true, vault: m.vault === true, sendId: m.sendId, position: ordered ? ordered.indexOf(m) + 1 : null });
     }
   }
   return list.sort((a, b) => String(a.id).localeCompare(String(b.id)));
@@ -195,7 +212,7 @@ async function statusFor(deviceId, sender, { details = false, operatorKey = '' }
   const sentToday = await sentTodayCount(deviceId);
   // Every waiting message of this device with its place (Patch 85: until then only the first)
   const mine = (ordered ?? queue).filter((m) => m.from === deviceId)
-    .map((m) => ({ id: m.rowKey, position: ordered ? ordered.indexOf(m) + 1 : null, text: m.text, ...(m.image ? { image: true } : {}), ...(m.sendId ? { sendId: m.sendId } : {}) }));
+    .map((m) => ({ id: m.rowKey, position: ordered ? ordered.indexOf(m) + 1 : null, text: m.text, ...(m.image ? { image: true } : {}), ...(m.vault ? { vault: true } : {}), ...(m.sendId ? { sendId: m.sendId } : {}) }));
   const status = {
     rules: { maxLength: circle.maxLength, maxPerDay: circle.maxPerDay, maxWaiting: circle.maxWaiting },
     sentToday,
@@ -221,10 +238,14 @@ async function statusFor(deviceId, sender, { details = false, operatorKey = '' }
     // join: the add-on is on at all. Whether it is allowed is up to the circle someone joins (Patch 115)
     // ui: only for an app or a send page that was open before Patch 117, else it falls back to the old look
     status.addons = { ui: true, help: circle.helpAllowed, join: (await getAddons()).join };
+    // The vault (Patch 133): sending in the home circle, and how many wait for this device's cable
+    // (null: none of its circles has it). Never a reason for the status to fail
+    const missing = await missingFor({ ...sender, rowKey: deviceId }).catch(() => null);
+    if (missing !== null) status.vault = { missing, themes: themes(), send: await vaultFor(circle, deviceId, sender).catch(() => null) };
     const circles = await circlesOf({ ...sender, rowKey: deviceId }).catch(() => null);
     if (circles) status.circles = circles;
     if (circle.helpAllowed) status.helpNews = sender.helpNews === true;   // an answer not seen yet (Patch 96)
-    status.waitingToday = queue.filter((m) => m.from === deviceId && m.day === berlinParts().day).length;
+    status.waitingToday = queue.filter((m) => m.from === deviceId && !m.vault && m.day === berlinParts().day).length;
   }
   if (!details) return status;
   if (sender.type === 'guest') {
@@ -317,6 +338,24 @@ app.http('status', {
   },
 });
 
+// The secret part of a request (Patch 133): null for a normal message, { row } for lib/vault.js, or
+// { problem }. Its own limit per day counts instead of the normal one
+async function readSecret(body, circle, sender, text) {
+  if (body.secret === undefined) return null;
+  const refuse = (status, error) => ({ problem: { status, error } });
+  if (!CAN_WRITE.includes(sender.type || 'pager')) return refuse(403, 'Geheime Nachrichten senden können nur Pager und App.');
+  if (!circle.vaultAllowed) return refuse(403, 'Geheime Nachrichten sind in diesem Circle nicht eingeschaltet.');
+  if (body.image !== undefined) return refuse(400, 'Geheim geht nur mit Text.');
+  if (await sentTodayCount(body.device, { circleId: circle.id, vault: true }) >= circle.vaultPerDay) {
+    return refuse(429, 'Heute geht keine geheime Nachricht mehr. Morgen wieder.');
+  }
+  const { row, error, status } = vault.buildVault({
+    circle: await getCircle(circle.id, { fresh: true }), text, secret: body.secret, from: body.device,
+    devices: await deviceRows(), memberships: await allMemberships({ fresh: true }),
+  });
+  return error ? refuse(status, error) : { row };
+}
+
 // What a request wants to send into a circle: { text } or { text: "Bild", bytes } (a picture), or
 // { problem: { status, error } }
 function readContent(body, circle, sender) {
@@ -349,19 +388,23 @@ app.http('send', {
     if (status.waitingCount >= circle.maxWaiting) {
       return { status: 429, jsonBody: { error: 'Deine letzte Nachricht wartet noch. Danach kannst du wieder senden.', status } };
     }
-    if (status.remainingToday <= 0) {
+    const secret = await readSecret(body, circle, sender, text);
+    if (secret?.problem) return { status: secret.problem.status, jsonBody: { error: secret.problem.error, status } };
+    if (!secret && status.remainingToday <= 0) {
       return { status: 429, jsonBody: { error: `Du hast heute schon ${circle.maxPerDay} Nachrichten gesendet.`, status } };
     }
 
     const now = new Date();
     const rowKey = `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`;   // sorted by arrival
     if (bytes) await saveImage(circle.id, rowKey, bytes);
+    if (secret) await vault.saveVault(circle.id, rowKey, secret.row);
     await createMessage({
       rowKey,
       from: body.device,
       circleId: circle.id,
-      text,
+      text: secret ? vault.LABEL : text,
       ...(bytes ? { image: true } : {}),
+      ...(secret ? { vault: true } : {}),
       status: 'queued',
       day: berlinParts(now).day,
       createdAt: now.toISOString(),
@@ -369,7 +412,7 @@ app.http('send', {
       ...(sender.type === 'guest' ? { source: 'guest', guestLabel: sender.label ?? '' } : {}),
     });
 
-    context.log(`Queued ${bytes ? 'picture' : 'message'} from ${body.device}`);
+    context.log(`Queued ${bytes ? 'picture' : secret ? 'secret message' : 'message'} from ${body.device}`);
     const after = await statusFor(body.device, sender);
     if (sender.type === 'pager') await confirmToPager(body.device, circle.id, context);
     return { status: 202, jsonBody: { ok: true, status: after } };
@@ -393,6 +436,7 @@ async function sendCopies(request, body, sender, context) {
     const rejected = isOperatorPager(sender) && keyFrom(request) && !operatorKeyValid(sender, keyFrom(request));
     return { status: 403, jsonBody: { error: 'In diesen Circle darfst du nicht senden.', status: await statusFor(body.device, sender, { operatorKey: keyFrom(request) }), ...(rejected ? { operatorKeyRejected: true } : {}) } };
   }
+  if (body.secret !== undefined && chosen.length > 1) return { status: 400, jsonBody: { error: 'Eine geheime Nachricht geht nur in einen Circle.' } };
   // Check every circle first: if one says no, nothing is queued
   const copies = [];
   for (const id of chosen) {
@@ -405,25 +449,29 @@ async function sendCopies(request, body, sender, context) {
     if (waiting >= circle.maxWaiting) {
       return { status: 429, jsonBody: { error: `In ${label} wartet deine letzte Nachricht noch.`, circleId: id } };
     }
+    const secret = await readSecret(body, circle, sender, text);
+    if (secret?.problem) return { status: secret.problem.status, jsonBody: { error: secret.problem.error, circleId: id } };
     const sentToday = await sentTodayCount(body.device, { circleId: id });
-    if (sentToday >= circle.maxPerDay) {
+    if (!secret && sentToday >= circle.maxPerDay) {
       return { status: 429, jsonBody: { error: `In ${label} hast du heute schon ${sentToday} von ${circle.maxPerDay}.`, circleId: id } };
     }
-    copies.push({ circle, text, bytes });
+    copies.push({ circle, text, bytes, secret });
   }
 
   const now = new Date();
   const sendId = newSendId();
   await createSendState(sendId, chosen, now);
-  for (const { circle, text, bytes } of copies) {
+  for (const { circle, text, bytes, secret } of copies) {
     const rowKey = `${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`;
     if (bytes) await saveImage(circle.id, rowKey, bytes);
+    if (secret) await vault.saveVault(circle.id, rowKey, secret.row);
     await createMessage({
       rowKey,
       from: body.device,
       circleId: circle.id,
-      text,
+      text: secret ? vault.LABEL : text,
       ...(bytes ? { image: true } : {}),
+      ...(secret ? { vault: true } : {}),
       status: 'queued',
       day: berlinParts(now).day,
       createdAt: now.toISOString(),

@@ -1,0 +1,128 @@
+{
+  "id": "physics",
+  "name": "Physik",
+  "lang": "de",
+  "version": 1,
+  "variations": [
+    [
+      {"q":"Nimm die Protonen des Heliums und zieh das Elektron des Wasserstoffs ab.","a":"2 − 1"},
+      {"q":"Acht Newton beschleunigen vier Kilogramm. Zähle die Meter pro Quadratsekunde.","a":"8 N ÷ 4 kg"},
+      {"q":"Zähle die Quarks in einem Proton.","a":"Up, Up, Down: also 3"},
+      {"q":"Du fährst doppelt so schnell. Wievielmal so groß ist deine Bewegungsenergie?","a":"2² = 4"},
+      {"q":"Nimm die Grundkräfte der Natur und leg den Mond der Erde dazu.","a":"4 Kräfte + 1 Mond"},
+      {"q":"Nimm die Protonen des Sauerstoffs und zieh die des Heliums ab.","a":"8 − 2"},
+      {"q":"Nimm die Protonen des Sauerstoffs und zieh das des Wasserstoffs ab.","a":"8 − 1"},
+      {"q":"Nimm die Sorten der Quarks und die Pole eines Magneten zusammen.","a":"6 + 2"}
+    ],
+    [
+      {"q":"Zähle die Down-Quarks in einem Proton.","a":"Up, Up, Down: also 1"},
+      {"q":"Zähle die Up-Quarks in einem Proton.","a":"Up, Up, Down: also 2"},
+      {"q":"Zähle die Gesetze, mit denen Kepler die Planeten bändigte.","a":"3 Keplersche Gesetze"},
+      {"q":"Zähle die Grundkräfte der Natur.","a":"Gravitation, Elektromagnetismus, starke und schwache Kraft: 4"},
+      {"q":"Zähle die Lagrange-Punkte im System von Sonne und Erde.","a":"L1 bis L5"},
+      {"q":"Zähle die Sorten der Quarks.","a":"Up, Down, Charm, Strange, Top, Bottom: 6"},
+      {"q":"Zähle die Basiseinheiten im Internationalen Einheitensystem.","a":"s, m, kg, A, K, mol, cd: 7"},
+      {"q":"Ein Eisenwürfel bekommt doppelt so lange Kanten. Wievielmal so schwer ist er?","a":"2³ = 8"}
+    ],
+    [
+      {"q":"Ein Watt läuft eine Sekunde lang. Zähle die Joule.","a":"1 W × 1 s = 1 J"},
+      {"q":"Sechs Volt treiben Strom durch drei Ohm. Zähle die Ampere.","a":"6 V ÷ 3 Ω"},
+      {"q":"Zähle die Farbladungen der Quarks.","a":"Rot, Grün, Blau: 3"},
+      {"q":"Zähle die Monde, die Galilei beim Jupiter entdeckte.","a":"Io, Europa, Ganymed, Kallisto: 4"},
+      {"q":"Nimm Newtons Axiome und die Pole eines Magneten zusammen.","a":"3 Axiome + 2 Pole"},
+      {"q":"Zwei Ampere fließen durch drei Ohm. Zähle die Volt.","a":"2 A × 3 Ω"},
+      {"q":"Zähle die Farben, die Newton im Regenbogen unterschied.","a":"7 Farben"},
+      {"q":"So viele Minuten braucht das Licht von der Sonne zur Erde, ungefähr.","a":"Gut 8 Minuten"}
+    ],
+    [
+      {"q":"Nimm den Brechungsindex des Vakuums.","a":"n = 1"},
+      {"q":"Zähle die Elektronen, die in die innerste Schale eines Atoms passen.","a":"2 Elektronen"},
+      {"q":"Zähle Newtons Axiome der Bewegung.","a":"3 Axiome"},
+      {"q":"Zähle die Gleichungen, in die Maxwell Strom und Magnetismus fasste.","a":"4 Maxwell-Gleichungen (heutige Form)"},
+      {"q":"Zähle die Planeten, die man ohne Fernrohr gut sehen kann. Die Erde zählt nicht.","a":"Merkur, Venus, Mars, Jupiter, Saturn: 5"},
+      {"q":"Der wievielte Planet von der Sonne aus trägt die auffälligsten Ringe?","a":"Saturn ist der 6."},
+      {"q":"Nimm die Grundkräfte der Natur und die Quarks eines Protons zusammen.","a":"4 + 3"},
+      {"q":"Zähle die Arten der Gluonen.","a":"8 Gluonen"}
+    ],
+    [
+      {"q":"Ein Newton drückt auf einen Quadratmeter. Zähle die Pascal.","a":"1 N ÷ 1 m²"},
+      {"q":"Furcht und Schrecken umkreisen den Mars. Zähle sie.","a":"Phobos und Deimos, 2 Monde"},
+      {"q":"Zähle die Sorten der Neutrinos.","a":"Elektron-, Myon- und Tau-Neutrino: 3"},
+      {"q":"Zähle die Bausteine im Kern eines Alphateilchens.","a":"2 Protonen + 2 Neutronen"},
+      {"q":"Zehn Volt treiben Strom durch zwei Ohm. Zähle die Ampere.","a":"10 V ÷ 2 Ω"},
+      {"q":"So vielmal leichter fühlst du dich auf dem Mond, ungefähr.","a":"Etwa ein Sechstel der Schwerkraft"},
+      {"q":"Vierzehn Newton beschleunigen zwei Kilogramm. Zähle die Meter pro Quadratsekunde.","a":"14 N ÷ 2 kg"},
+      {"q":"Zähle die Elektronen, die in die zweite Schale eines Atoms passen.","a":"8 Elektronen"}
+    ],
+    [
+      {"q":"Zähle die Protonen im Kern des Wasserstoffs.","a":"1 Proton"},
+      {"q":"Welcher Exponent steht in Einsteins berühmtester Formel?","a":"E = mc²"},
+      {"q":"Fest, flüssig und noch einer. Zähle die klassischen Aggregatzustände.","a":"Dazu gasförmig: 3"},
+      {"q":"Nimm die Richtungen des Raums und gib die Zeit dazu.","a":"3 + 1"},
+      {"q":"Der wievielte Planet von der Sonne aus ist der größte?","a":"Jupiter ist der 5."},
+      {"q":"Zwei Kilogramm, beschleunigt mit drei Metern pro Quadratsekunde. Zähle die Newton.","a":"2 kg × 3 m/s²"},
+      {"q":"Welcher pH-Wert ist bei Zimmertemperatur neutral?","a":"pH 7"},
+      {"q":"Zwei Ampere fließen durch vier Ohm. Zähle die Volt.","a":"2 A × 4 Ω"}
+    ],
+    [
+      {"q":"Zähle die Atmosphären, die am Meer ungefähr auf dir lasten.","a":"Etwa 1 Atmosphäre"},
+      {"q":"Zähle die Pole eines Magneten.","a":"Nord und Süd: 2"},
+      {"q":"Zähle die Protonen im Kern des Lithiums.","a":"3 Protonen"},
+      {"q":"Bei wie viel Grad Celsius ist Wasser am dichtesten?","a":"Bei etwa 4 °C"},
+      {"q":"Zähle die Quarks in einem Pentaquark.","a":"4 Quarks + 1 Antiquark"},
+      {"q":"Elektron, Myon, Tau, und zu jedem ein Neutrino. Zähle sie alle.","a":"3 + 3 Leptonen"},
+      {"q":"Der wievielte Planet von der Sonne aus ist Uranus?","a":"Uranus ist der 7."},
+      {"q":"Der wievielte Planet von der Sonne aus ist der letzte?","a":"Neptun ist der 8."}
+    ],
+    [
+      {"q":"Zähle, was die Gezeiten auf der Erde vor allem antreibt.","a":"Der Mond, und davon gibt es 1"},
+      {"q":"Zähle die Protonen im Kern des Heliums.","a":"2 Protonen"},
+      {"q":"Zähle die Richtungen des Raums und lass die Zeit weg.","a":"Länge, Breite, Höhe: 3"},
+      {"q":"Zähle die Gesteinsplaneten im Sonnensystem.","a":"Merkur, Venus, Erde, Mars: 4"},
+      {"q":"Zähle die Protonen im Kern des Bors.","a":"5 Protonen"},
+      {"q":"Zähle die Protonen des Elements, aus dem Diamanten sind.","a":"Kohlenstoff hat 6 Protonen"},
+      {"q":"Zähle die Protonen im Kern des Stickstoffs.","a":"7 Protonen"},
+      {"q":"Zähle die Protonen im Kern des Sauerstoffs.","a":"8 Protonen"}
+    ],
+    [
+      {"q":"Nimm die Quarks eines Protons und zieh die Protonen des Heliums ab.","a":"3 − 2"},
+      {"q":"Zähle die Down-Quarks in einem Neutron.","a":"Up, Down, Down: also 2"},
+      {"q":"Halbiere die Sorten der Quarks.","a":"6 ÷ 2"},
+      {"q":"Nimm die Sorten der Quarks und zieh die Pole eines Magneten ab.","a":"6 − 2"},
+      {"q":"Nimm die Protonen des Kohlenstoffs und zieh das des Wasserstoffs ab.","a":"6 − 1"},
+      {"q":"Verdopple Newtons Axiome der Bewegung.","a":"3 × 2"},
+      {"q":"Nimm die Sorten der Quarks und leg den Mond der Erde dazu.","a":"6 + 1"},
+      {"q":"Verdopple die Grundkräfte der Natur.","a":"4 × 2"}
+    ],
+    [
+      {"q":"Zehn Volt fallen an zehn Ohm ab. Zähle die Ampere.","a":"10 V ÷ 10 Ω"},
+      {"q":"Nimm die Protonen des Lithiums und zieh das des Wasserstoffs ab.","a":"3 − 1"},
+      {"q":"Der wievielte Planet von der Sonne aus ist deine Heimat?","a":"Die Erde ist der 3."},
+      {"q":"Der wievielte Planet von der Sonne aus ist der rote?","a":"Der Mars ist der 4."},
+      {"q":"Zwanzig Newton beschleunigen vier Kilogramm. Zähle die Meter pro Quadratsekunde.","a":"20 N ÷ 4 kg"},
+      {"q":"Nimm die Protonen des Stickstoffs und zieh das des Wasserstoffs ab.","a":"7 − 1"},
+      {"q":"Einundzwanzig Volt treiben Strom durch drei Ohm. Zähle die Ampere.","a":"21 V ÷ 3 Ω"},
+      {"q":"Nimm die Protonen des Kohlenstoffs und die des Heliums zusammen.","a":"6 + 2"}
+    ],
+    [
+      {"q":"Zähle die Sterne in unserem Sonnensystem.","a":"Nur die Sonne: 1"},
+      {"q":"Zähle die Planeten, die der Sonne näher sind als die Erde.","a":"Merkur und Venus: 2"},
+      {"q":"Zwölf Volt treiben Strom durch vier Ohm. Zähle die Ampere.","a":"12 V ÷ 4 Ω"},
+      {"q":"Zähle die Protonen im Kern des Berylliums.","a":"4 Protonen"},
+      {"q":"Nimm die Monde des Mars und die Quarks eines Protons zusammen.","a":"2 + 3"},
+      {"q":"Zwei Newton schieben etwas drei Meter weit. Zähle die Joule.","a":"2 N × 3 m"},
+      {"q":"Nimm die Planeten unseres Sonnensystems und lass die Erde weg.","a":"8 − 1"},
+      {"q":"Vierzig Meter in fünf Sekunden. Zähle die Meter pro Sekunde.","a":"40 m ÷ 5 s"}
+    ],
+    [
+      {"q":"Zähle die Up-Quarks in einem Neutron.","a":"Up, Down, Down: also 1"},
+      {"q":"Zehn Joule fließen in fünf Sekunden. Zähle die Watt.","a":"10 J ÷ 5 s"},
+      {"q":"Zähle die Generationen, in die man Quarks und Leptonen sortiert.","a":"3 Generationen"},
+      {"q":"Du stehst doppelt so weit von einer kleinen Lampe. Wievielmal schwächer ist ihr Licht?","a":"2² = 4"},
+      {"q":"Fünfzig Meter in zehn Sekunden. Zähle die Meter pro Sekunde.","a":"50 m ÷ 10 s"},
+      {"q":"Nimm die Grundkräfte der Natur und die Pole eines Magneten zusammen.","a":"4 + 2"},
+      {"q":"Zähle die Perioden im Periodensystem der Elemente.","a":"7 Perioden"},
+      {"q":"Zähle die Planeten unseres Sonnensystems.","a":"Von Merkur bis Neptun: 8"}
+    ]
+  ]
+}

@@ -29,7 +29,7 @@ const PAGE = `<!doctype html>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/i18n.js?v=2"></script>
-<script src="/api/assets/lang.js?v=4"></script>
+<script src="/api/assets/lang.js?v=5"></script>
 <script src="/api/assets/circle-layout.js?v=10"></script>
 <script src="/api/assets/send-choice.js?v=7"></script>
 <script src="/api/assets/target-picker.js?v=5"></script>

@@ -1,0 +1,128 @@
+{
+  "id": "math",
+  "name": "Mathematik",
+  "lang": "de",
+  "version": 1,
+  "variations": [
+    [
+      {"q":"Nimm Ecken minus Kanten plus Flächen eines Würfels, davon die Hälfte.","a":"(8 − 12 + 6) ÷ 2"},
+      {"q":"Nimm die Ecken eines Würfels und zieh seine Flächen ab.","a":"8 Ecken − 6 Flächen"},
+      {"q":"Teile die Kanten eines Würfels durch die Ecken eines Quadrats.","a":"12 Kanten ÷ 4 Ecken"},
+      {"q":"Zähle die Teiler der Sechs.","a":"1, 2, 3 und 6, also 4"},
+      {"q":"Zwei Katheten messen drei und vier. Wie lang ist die Hypotenuse?","a":"√(9 + 16) = 5"},
+      {"q":"Vier Leute geben sich alle einmal die Hand. Zähle die Handschläge.","a":"3 + 2 + 1"},
+      {"q":"Nimm die Ecken eines Würfels und zieh die Seiten eines Möbiusbands ab.","a":"8 − 1"},
+      {"q":"Nimm die Flächen eines Würfels und die Diagonalen eines Quadrats zusammen.","a":"6 + 2"}
+    ],
+    [
+      {"q":"Zähle die Seiten eines Möbiusbands.","a":"Es hat nur 1 Seite"},
+      {"q":"Teile die Winkelsumme eines Vierecks durch die eines Dreiecks.","a":"360° ÷ 180°"},
+      {"q":"Zieh aus 81 die Wurzel und aus dem Ergebnis noch einmal.","a":"√81 = 9, √9 = 3"},
+      {"q":"So viele Farben genügen für jede Landkarte.","a":"Der Vier-Farben-Satz"},
+      {"q":"Zähle die platonischen Körper.","a":"Tetraeder, Würfel, Oktaeder, Dodekaeder, Ikosaeder: 5"},
+      {"q":"Drei Bücher stehen im Regal. Zähle alle möglichen Reihenfolgen.","a":"3 × 2 × 1"},
+      {"q":"Addiere zwei Seiten eines Spielwürfels, die sich gegenüberliegen.","a":"1 + 6, 2 + 5 oder 3 + 4"},
+      {"q":"Du drehst dich immer um 45 Grad. Wie oft, bis du wieder nach vorne schaust?","a":"360° ÷ 45°"}
+    ],
+    [
+      {"q":"Quadriere Sinus und Kosinus desselben Winkels und addiere sie.","a":"sin² + cos² = 1"},
+      {"q":"Teile den Umfang eines Kreises durch Pi und dann durch den Radius.","a":"2πr ÷ π ÷ r"},
+      {"q":"Zähle die Primzahlen unter sechs.","a":"2, 3 und 5, also 3"},
+      {"q":"Nimm vom kleinsten pythagoreischen Tripel die mittlere Zahl.","a":"3, 4, 5"},
+      {"q":"Addiere die beiden kleinsten Primzahlen.","a":"2 + 3"},
+      {"q":"Gesucht ist die kleinste Zahl, die gleich der Summe ihrer echten Teiler ist.","a":"1 + 2 + 3"},
+      {"q":"Zähle die Königsberger Brücken, über die Euler vergeblich einen Rundgang suchte.","a":"7 Brücken"},
+      {"q":"Eins, zwei, drei, fünf: Setz die Reihe von Fibonacci fort.","a":"3 + 5"}
+    ],
+    [
+      {"q":"Die Wurzel aus neun trifft die kleinste Primzahl. Nimm den Abstand.","a":"3 − 2"},
+      {"q":"Zähle die Lösungen von x² = 9.","a":"3 und −3, also 2"},
+      {"q":"Zähle die Kanten, die sich in einer Würfelecke treffen.","a":"3 Kanten"},
+      {"q":"Zwei plus zwei, zwei mal zwei, zwei hoch zwei: immer dasselbe.","a":"Alles ergibt 4"},
+      {"q":"Zähle die Diagonalen eines Fünfecks.","a":"5 × 2 ÷ 2"},
+      {"q":"Zähle die Kanten eines Tetraeders.","a":"6 Kanten"},
+      {"q":"Teile 22 durch Pi und runde das Ergebnis.","a":"22 ÷ 3,1416 ≈ 7"},
+      {"q":"Gesucht ist die Kubikzahl zwischen zwei und zwanzig.","a":"2³ = 8"}
+    ],
+    [
+      {"q":"Teile die Winkelsumme eines Dreiecks durch zwei rechte Winkel.","a":"180° ÷ 180°"},
+      {"q":"Fibonacci beginnt mit zwei Einsen. Was kommt danach?","a":"1 + 1"},
+      {"q":"Womit musst du die Zwei potenzieren, um acht zu bekommen?","a":"2³ = 8"},
+      {"q":"Zähle die Primzahlen unter zehn.","a":"2, 3, 5 und 7, also 4"},
+      {"q":"Eins, eins, zwei, drei: Setz die Reihe von Fibonacci fort.","a":"2 + 3"},
+      {"q":"Nimm die Ecken eines Achtecks und zieh die einzige gerade Primzahl ab.","a":"8 − 2"},
+      {"q":"168 Stunden sind vergangen. Zähle die Tage.","a":"168 ÷ 24"},
+      {"q":"Zähle die Flächen eines Oktaeders.","a":"8 Dreiecke"}
+    ],
+    [
+      {"q":"Nimm irgendeine Zahl hoch null, nur nicht die Null selbst.","a":"x⁰ = 1"},
+      {"q":"Nimm den Logarithmus von hundert zur Basis zehn.","a":"10² = 100"},
+      {"q":"Runde Pi auf eine ganze Zahl.","a":"3,14 … ≈ 3"},
+      {"q":"Zähle die rechten Winkel in einer vollen Drehung.","a":"360° ÷ 90°"},
+      {"q":"Zähle die Ecken einer Pyramide mit quadratischem Boden.","a":"4 Ecken + 1 Spitze"},
+      {"q":"Zerlege ein regelmäßiges Sechseck in gleichseitige Dreiecke. Wie viele sind nötig?","a":"6 Dreiecke"},
+      {"q":"Nimm die vierte Primzahl.","a":"2, 3, 5, 7"},
+      {"q":"Zähle die Felder in einer Reihe eines Schachbretts.","a":"8 Felder"}
+    ],
+    [
+      {"q":"Zähle die Geraden, die durch zwei verschiedene Punkte passen.","a":"Genau 1 Gerade"},
+      {"q":"Zähle die Diagonalen eines Quadrats.","a":"2 Diagonalen"},
+      {"q":"Zähle die Seiten der Figur, mit der Pythagoras berühmt wurde.","a":"Ein Dreieck, 3 Seiten"},
+      {"q":"Zähle die Flächen eines Tetraeders.","a":"4 Dreiecke"},
+      {"q":"Zähle die Nullen der Zahl hunderttausend.","a":"100.000 hat 5 Nullen"},
+      {"q":"Gauß rechnet klein: Addiere alles von eins bis drei.","a":"1 + 2 + 3"},
+      {"q":"Zieh die Wurzel aus 49.","a":"7 × 7 = 49"},
+      {"q":"Zieh die Wurzel aus 64.","a":"8 × 8 = 64"}
+    ],
+    [
+      {"q":"Zähle die geraden Primzahlen.","a":"Nur die Zahl 2 ist gerade und prim, also 1"},
+      {"q":"Unter allen Primzahlen ist sie die einzige gerade.","a":"Die 2"},
+      {"q":"Addiere die ersten beiden natürlichen Zahlen nach der Null.","a":"1 + 2"},
+      {"q":"Größer als eins und doch nicht prim: Nimm die kleinste solche Zahl.","a":"4 = 2 × 2"},
+      {"q":"Zähle die Symmetrieachsen eines regelmäßigen fünfzackigen Sterns.","a":"5 Achsen"},
+      {"q":"Zähle die Flächen eines Würfels.","a":"6 Flächen"},
+      {"q":"Nimm die kleinste Primzahl, die größer als fünf ist.","a":"6 ist nicht prim, also 7"},
+      {"q":"Zähle die Ecken eines Würfels.","a":"8 Ecken"}
+    ],
+    [
+      {"q":"Nimm die Seiten eines Fünfecks und zieh die eines Vierecks ab.","a":"5 − 4"},
+      {"q":"Nimm die Flächen eines Oktaeders und zieh die eines Würfels ab.","a":"8 − 6"},
+      {"q":"Halbiere die Ecken eines Sechsecks.","a":"6 ÷ 2"},
+      {"q":"Teile die Kanten eines Würfels durch die Seiten eines Dreiecks.","a":"12 ÷ 3"},
+      {"q":"Teile die Kanten eines Dodekaeders durch die Flächen eines Würfels.","a":"30 ÷ 6"},
+      {"q":"Halbiere die Kanten eines Würfels.","a":"12 ÷ 2"},
+      {"q":"Nimm die platonischen Körper und leg die Diagonalen eines Quadrats dazu.","a":"5 + 2"},
+      {"q":"Nimm das Quadrat der Drei und zieh die Seiten eines Möbiusbands ab.","a":"9 − 1"}
+    ],
+    [
+      {"q":"Teile 17 durch 4 und behalte nur den Rest.","a":"17 = 4 × 4 + 1"},
+      {"q":"Zwei Würfel zeigen zusammen die kleinste mögliche Summe. Nimm sie.","a":"1 + 1"},
+      {"q":"Teile die Kanten eines Oktaeders durch die Flächen eines Tetraeders.","a":"12 ÷ 4"},
+      {"q":"Gesucht ist die Quadratzahl zwischen zwei und acht.","a":"2² = 4"},
+      {"q":"Nimm das Quadrat der Drei und zieh das Quadrat der Zwei ab.","a":"9 − 4"},
+      {"q":"Zähle die Ecken eines Oktaeders.","a":"6 Ecken"},
+      {"q":"Teile 23 durch 8 und behalte nur den Rest.","a":"23 = 2 × 8 + 7"},
+      {"q":"Verdopple die Flächen eines Tetraeders.","a":"4 × 2"}
+    ],
+    [
+      {"q":"Zieh von der kleinsten dreistelligen Zahl die größte zweistellige ab.","a":"100 − 99"},
+      {"q":"Teile die Stunden eines Tages durch ein Dutzend.","a":"24 ÷ 12"},
+      {"q":"Addiere die Ziffern der Zahl 111.","a":"1 + 1 + 1"},
+      {"q":"Wie oft passt ein Viertel in ein Ganzes?","a":"1 ÷ ¼"},
+      {"q":"Addiere die Flächen eines Tetraeders und die Seiten eines Möbiusbands.","a":"4 + 1"},
+      {"q":"Zieh vom Quadrat der Drei die Ecken eines Dreiecks ab.","a":"9 − 3"},
+      {"q":"Nimm zwei hoch drei und zieh eins ab.","a":"8 − 1"},
+      {"q":"Zähle die Bits in einem Byte.","a":"8 Bits"}
+    ],
+    [
+      {"q":"Multipliziere eine Zahl mit ihrem Kehrwert. Nur die Null ist tabu.","a":"x × 1/x = 1"},
+      {"q":"Wie oft musst du hundert halbieren, bis 25 übrig bleibt?","a":"100 → 50 → 25"},
+      {"q":"Nimm die kleinste ungerade Primzahl.","a":"2 ist gerade, also 3"},
+      {"q":"Zieh von den Ecken eines Würfels die eines Tetraeders ab.","a":"8 − 4"},
+      {"q":"Welche Zahl steht genau in der Mitte von eins bis neun?","a":"(1 + 9) ÷ 2"},
+      {"q":"Multipliziere die beiden kleinsten Primzahlen.","a":"2 × 3"},
+      {"q":"Addiere die beiden Katheten des Dreiecks drei, vier, fünf.","a":"3 + 4"},
+      {"q":"Teile die Kanten eines Dodekaeders durch fünf und leg die einzige gerade Primzahl dazu.","a":"30 ÷ 5 + 2"}
+    ]
+  ]
+}

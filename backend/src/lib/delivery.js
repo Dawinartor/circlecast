@@ -24,7 +24,7 @@ const { queryTwins, cached } = require('./twins');
 const { circleOf, getCircle } = require('./circles');
 const iotUsage = require('./iot-usage');
 const { mapLimit } = require('./concurrency');
-const { saveLatest, saveChannelLatest } = require('./latest');
+const { saveLatest, changeLatest, saveChannelLatest } = require('./latest');
 const { allMemberships, listenersFor } = require('./memberships');
 const push = require('./push');
 const { decide, rankOf, hold, markShown, heldUntil } = require('./priority');
@@ -33,7 +33,8 @@ const { twinMessage } = require('./twin-message');
 const { getMessage, updateMessage } = require('./messages');
 const { isLinkedHa } = require('./devices');
 const { servedOf, markServed } = require('./send-targets');
-const { PUSH_TEXT, pagerContent } = require('./images');
+const { PUSH_TEXT } = require('./images');
+const { contentOf, openVault } = require('./vault');
 
 const TWIN_ONLY_FROM = '0.6.0';   // first firmware that shows "lastMessage" from a live twin change
 const PARALLEL = 10;              // deliveries at the same time (IoT Hub, twins, Web Push)
@@ -228,6 +229,10 @@ async function sendToPagers(ids, messageFor, context, bucket) {
   const storedIds = new Set();
   const twins = await storeLastMessage(ids, messageFor, context, { bucket, storedIds });
   const reached = new Set(ids.filter((p) => (twinOnly.has(p) ? storedIds.has(p) : deliveredIds.has(p))));
+  // Which message its display shows now, for the changes of a secret one (sendVaultUpdate)
+  const devices = await table('Devices');
+  await mapLimit([...reached], PARALLEL, (deviceId) => devices.updateEntity({ partitionKey: 'device', rowKey: deviceId, shownKey: messageFor(deviceId).id }, 'Merge')
+    .catch((err) => context.warn(`Message shown on ${deviceId} not kept: ${err.message}`)));
   return { reached, twins, twinOnly: twinOnly.size };
 }
 
@@ -246,6 +251,8 @@ async function sendCircleMessage(msg, context, { devices } = {}) {
   // The pager also counts the retention period from it, so a message put aside for weeks doesn't expire on arrival.
   const now = Date.now();
   const id = `${now}-${msg.rowKey}`;
+  if (msg.vault) await openVault(circleId, msg.rowKey, now);   // its 24 hours start (Patch 133)
+  const content = await contentOf(msg, circleId);   // a picture: its reference (Patch 93), a secret message: noise
   const all = await recipientsFor(circleId, { devices });
   // One copy of a message into several circles (Patch 88): a device that already got another
   // copy (in, or reading along in, several of the circles) gets nothing from this one
@@ -256,7 +263,7 @@ async function sendCircleMessage(msg, context, { devices } = {}) {
   // No sender name: the pager only marks its own messages (dot on top). Listeners also learn the circle.
   const messageFor = (deviceId) => ({
     id,
-    ...pagerContent(msg, circleId),   // a picture: its reference (Patch 93)
+    ...content,
     own: deviceId === msg.from,
     ...(listenerIds.has(deviceId) ? { circle: { tag: circle.tag, color: circle.color } } : {}),
   });
@@ -274,13 +281,14 @@ async function sendCircleMessage(msg, context, { devices } = {}) {
   const apps = [...memberApps, ...listeners.filter((d) => typeOf(d) === 'app')];
   const pushFor = (deviceId) => ({
     type: 'message', ...appCircle(messageFor(deviceId), circle, listenerIds.has(deviceId)), ...(msg.image ? { text: PUSH_TEXT } : {}),
+    ...(msg.vault ? { text: msg.text, vault: { state: 'open' } } : {}),   // only that there is one
   });
   const appsReached = await deliverApps(apps, pushFor, context);
   await pushPagers(deliver, reachedPagers, pushFor, context);
 
   // The circle's newest message for app and Home Assistant (GET /api/device/latest), then the
   // nudge so Home Assistant fetches it (after saving, or it would find the one before)
-  await saveLatest(circleId, { rowKey: msg.rowKey, text: msg.text, from: msg.from, image: msg.image === true }, context);
+  await saveLatest(circleId, { rowKey: msg.rowKey, text: content.vault ? content.text : msg.text, from: msg.from, image: msg.image === true, vault: content.vault }, context);
   const memberHa = members.filter(isLinkedHa);
   const haReached = await nudgeHa([...members, ...listeners], context, { bucket: circleId });
 
@@ -406,7 +414,7 @@ async function deliverHeld(device, held, context) {
     const payload = JSON.stringify({ id: msg.rowKey, text: msg.text, own: false, showSeconds: INSTANT_SECONDS, ...mark });
     ok = (await deliverTo([deviceId], () => payload, context, { expiresInMs: INSTANT_SECONDS * 1000, bucket })).delivered > 0;
   } else {
-    const message = { id: `${now}-${msg.rowKey}`, ...pagerContent(msg, circleOf(msg)), own: deviceId === msg.from, ...mark };
+    const message = { id: `${now}-${msg.rowKey}`, ...(await contentOf(msg, circleOf(msg))), own: deviceId === msg.from, ...mark };
     ok = (await sendToPagers([deviceId], () => message, context, bucket)).reached.has(deviceId);
   }
   if (!ok) return false;
@@ -416,7 +424,7 @@ async function deliverHeld(device, held, context) {
     const instant = msg.kind === 'instant';
     const listenerCircle = circle ? { circle: { name: circle.name, tag: circle.tag, color: circle.color } } : {};
     await pushPagers([device], new Set([deviceId]), () => ({
-      type: instant ? 'announce' : 'message', id: msg.rowKey, text: msg.image ? PUSH_TEXT : msg.text, own: deviceId === msg.from, ...listenerCircle,
+      type: instant ? 'announce' : 'message', id: msg.rowKey, text: msg.image ? PUSH_TEXT : msg.text, own: deviceId === msg.from, ...listenerCircle, ...(msg.vault ? { vault: { state: 'open' } } : {}),
     }), context, instant ? { ttlSeconds: INSTANT_SECONDS } : undefined);
   }
   if (!listener) {
@@ -424,6 +432,38 @@ async function deliverHeld(device, held, context) {
       .catch((err) => context.warn(`Count of ${msg.rowKey} not updated: ${err.message}`));
   }
   return true;
+}
+
+// A secret message changed (Patch 133): a cable is in, one burnt out, or the game is over. msg: its
+// Messages row, over: null while it runs, else "cracked" | "lost" | "late" (24 hours, nobody is
+// notified). Only pagers that still show it get the change, a newer message stays.
+//   running  the same message id: firmware v0.10.0 on changes letters and dots without an animation,
+//            older firmware takes it for a repetition and keeps the noise
+//   over     a new id, so older firmware shows the text like a new message
+// App and send page: the newest message for GET /api/device/latest, a notification once it is over.
+async function sendVaultUpdate(msg, over, context) {
+  const circleId = circleOf(msg);
+  const circle = (await getCircle(circleId)) ?? { name: circleId, tag: '', color: '' };
+  const { members, listeners } = await recipientsFor(circleId);
+  const listenerIds = new Set(listeners.map((d) => d.rowKey));
+  const all = [...members, ...listeners];
+  const content = await contentOf(msg, circleId);   // read again: two cables at once both send the newest
+  const now = Date.now();
+  const showing = new Map(all.filter((d) => isPager(d) && String(d.shownKey ?? '').endsWith(`-${msg.rowKey}`)).map((d) => [d.rowKey, d.shownKey]));
+  const messageFor = (deviceId) => ({
+    id: over ? `${now}-${msg.rowKey}` : showing.get(deviceId), ...content, own: deviceId === msg.from,
+    ...(listenerIds.has(deviceId) ? { circle: { tag: circle.tag, color: circle.color } } : {}),
+  });
+  const { reached } = await sendToPagers([...showing.keys()], messageFor, context, circleId);
+  await changeLatest(circleId, msg.rowKey, content, context);
+  if (over) await nudgeHa(all, context, { bucket: circleId });
+  if (over === 'cracked' || over === 'lost') {
+    const pushFor = (deviceId) => appCircle({
+      type: 'message', id: msg.rowKey, text: over === 'cracked' ? content.text : msg.text, own: false, vault: { state: over },
+    }, circle, listenerIds.has(deviceId));
+    await deliverApps(all.filter((d) => typeOf(d) === 'app' || (isPager(d) && d.push)), pushFor, context);
+  }
+  return reached.size;
 }
 
 // Every linked Home Assistant of a circle and its listeners ("*": of every circle), e.g. after
@@ -436,5 +476,5 @@ async function nudgeCircle(circleId, context) {
 module.exports = {
   subscribersOf, nudgeHa, nudgeCircle,
   ALL_CIRCLES, TWIN_ONLY_FROM, INSTANT_SECONDS,
-  deliverTo, deliverToAll, deliverHeld, sendChannelMessage, deviceRows, pairedDeviceIds, recipientsFor, storeLastMessage, sendCircleMessage, versionAtLeast,
+  deliverTo, deliverToAll, deliverHeld, sendChannelMessage, deviceRows, pairedDeviceIds, recipientsFor, storeLastMessage, sendCircleMessage, sendVaultUpdate, versionAtLeast,
 };

@@ -13,7 +13,7 @@
 const crypto = require('node:crypto');
 const { table, registry, getOrNull } = require('./clients');
 const { listMessages, createMessage, updateMessage, deleteMessage } = require('./messages');
-const { allMemberships, listenOf, restingIn, listenersFor, writesOf, writersFor, setAccess, removeCircleMemberships, dropListen } = require('./memberships');
+const { CAN_WRITE, writingIn, allMemberships, listenOf, restingIn, listenersFor, writesOf, writersFor, setAccess, removeCircleMemberships, dropListen } = require('./memberships');
 const { deliverToAll, nudgeHa, ALL_CIRCLES } = require('./delivery');
 const { MAX_DEVICES, FULL, isFull } = require('./circle-size');
 const { onlineFromSeen, hasHubState, removeDevice, cancelWaiting, unpairDevices } = require('./devices');
@@ -32,7 +32,7 @@ const tips = require('./tips');
 const help = require('./help');
 const { checkName, allModerators, removeModerator, removeCircleModerators } = require('./mod-token');
 const { createInvite, openInvites, dropInvite, dropCircleInvites } = require('./invites');
-const { pagerContent } = require('./images');
+const { contentOf, deleteCircleVaults } = require('./vault');
 const CircleLayout = require('../web/shared/circle-layout');
 const {
   FIRST_CIRCLE, circleOf, getCircle, listCircles, saveCircle, isMigrated, createCircle, deleteCircleRow, clearCache: clearCircleCache,
@@ -148,6 +148,8 @@ async function view({ query, context }) {
         // Add-ons (Patch 86): ...Allowed = what applies, ...Granted = the circle's own switch
         channelsAllowed: c.channelsAllowed, channelsGranted: c.channelsGranted, guestsAllowed: c.guestsAllowed, guestsGranted: c.guestsGranted,
         imagesAllowed: c.imagesAllowed, imagesGranted: c.imagesGranted, tipsGranted: c.tipsGranted, helpGranted: c.helpGranted, joinGranted: c.joinGranted,
+        vaultGranted: c.vaultGranted, vaultPerDay: c.vaultPerDay,
+        players: writingIn(c.id, deviceRows, rows).filter((d) => CAN_WRITE.includes(d.type || 'pager')).length,   // who would have a cable (Patch 133)
         // The circle's channels (Patch 78b: the moderator runs them): how many, how many active
         channels: { total: channels.filter((ch) => ch.circleId === c.id).length, active: channels.filter((ch) => ch.circleId === c.id && ch.perDay > 0).length }, rules: { maxPerDay: c.maxPerDay, maxLength: c.maxLength, maxWaiting: c.maxWaiting },
         ...stats.get(c.id),
@@ -171,12 +173,27 @@ async function circleCreate({ body, context }) {
   return { jsonBody: { ok: true, circle } };
 }
 
-const UPDATE_KEYS = ['name', 'tag', 'color', 'status', 'appsAllowed', 'maxPerDay', 'maxLength', 'maxWaiting', 'welcomeText', 'channelsAllowed', 'guestsAllowed', 'imagesAllowed', 'tipsAllowed', 'helpAllowed', 'joinAllowed'];
+// Whether secret messages could bring more than IoT Hub's free tier has a day, or null
+async function vaultTooMuch(circle, patch) {
+  const circles = await listCircles();
+  const args = { devices: await allRows('Devices', "PartitionKey eq 'device'"), grants: await channelsLib.allGrants(), memberships: await allMemberships({ fresh: true }) };
+  const on = (await addons.getAddons()).vault;
+  const next = { ...circle, vaultAllowed: on && (patch.vaultAllowed ?? circle.vaultGranted), vaultPerDay: Number(patch.vaultPerDay ?? circle.vaultPerDay) };
+  const after = await iotBudget.estimateDaily({ ...args, circles: circles.map((c) => (c.id === circle.id ? next : c)) });
+  return after > iotBudget.LIMIT && after > await iotBudget.estimateDaily({ ...args, circles })
+    ? `Das wären im schlimmsten Fall ${after} IoT-Nachrichten am Tag, mehr als ${iotBudget.LIMIT} gehen nicht.` : null;
+}
+
+const UPDATE_KEYS = ['name', 'tag', 'color', 'status', 'appsAllowed', 'maxPerDay', 'maxLength', 'maxWaiting', 'welcomeText', 'channelsAllowed', 'guestsAllowed', 'imagesAllowed', 'tipsAllowed', 'helpAllowed', 'joinAllowed', 'vaultAllowed', 'vaultPerDay'];
 async function circleUpdate({ body, context }) {
   const circle = await getCircle(String(body.circleId ?? ''), { fresh: true });
   if (!circle) return { status: 404, jsonBody: { error: 'Diesen Circle gibt es nicht.' } };
   const patch = Object.fromEntries(UPDATE_KEYS.filter((k) => body[k] !== undefined).map((k) => [k, body[k]]));
   if (!Object.keys(patch).length) return { status: 400, jsonBody: { error: 'Nichts zu speichern.' } };
+  if (patch.vaultAllowed === true || patch.vaultPerDay !== undefined) {   // secret messages are the dearest (Patch 133)
+    const problem = await vaultTooMuch(circle, patch);
+    if (problem) return { status: 409, jsonBody: { error: problem } };
+  }
   const saved = await saveCircle(circle.id, patch);
   if (saved.error) return { status: 400, jsonBody: { error: saved.error } };
   context.log(`Admin updated circle ${circle.id}: ${Object.keys(patch).join(', ')}`);
@@ -205,6 +222,7 @@ async function removeCircleData(id, rows) {
   await channelsLib.removeCircleChannels(id);
   await del('State', 'state', `channel-next-${id}`);
   await deleteChannelLatest(id);
+  await deleteCircleVaults(id);
   await deleteCircleRow(id);
 }
 
@@ -382,11 +400,12 @@ async function deviceUpdate({ body, context }) {
     const newest = !welcome && type === 'pager' ? await readLatest(patch.circleId, context) : null;
     const fresh = newest && Date.parse(newest.sentAt) >= retentionCutoff();
     const lastMessage = welcome ? { id: `${Date.parse(welcomeAt)}-welcome`, text: target.welcomeText, own: false }
-      : fresh ? { id: `${Date.now()}-${newest.rowKey}`, ...pagerContent(newest, patch.circleId), own: newest.from === deviceId }
+      : fresh ? { id: `${Date.now()}-${newest.rowKey}`, ...(await contentOf({ ...newest, vault: !!newest.vault }, patch.circleId)), own: newest.from === deviceId }
       : { id: `${Date.now()}-clear`, clear: true };
     // The new circle's countdown (empty = none) replaces the old one in the same write
     if (type === 'pager') {
       const desired = { countdown: twinValue(target), lastMessage: twinMessage(lastMessage) };
+      await devices.updateEntity({ partitionKey: 'device', rowKey: deviceId, shownKey: lastMessage.id }, 'Merge');
       await registry.updateTwin(deviceId, { properties: { desired } }, '*')
         .catch((err) => context.warn(`Message for ${deviceId} after the move not set: ${err.message}`));
     }

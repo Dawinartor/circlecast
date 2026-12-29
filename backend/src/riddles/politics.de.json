@@ -1,0 +1,128 @@
+{
+  "id": "politics",
+  "name": "Politik",
+  "lang": "de",
+  "version": 1,
+  "variations": [
+    [
+      {"q":"Nimm die Vetomächte der UN und zieh die Amtsjahre eines US-Präsidenten ab.","a":"5 Mächte − 4 Jahre"},
+      {"q":"Nimm die Gewalten im Staat und zieh die gesetzgebende ab.","a":"3 − 1"},
+      {"q":"Nimm die Vetomächte der UN und zieh die Kammern des US-Kongresses ab.","a":"5 − 2"},
+      {"q":"Nimm die Vetomächte der UN und lass China weg.","a":"5 − 1"},
+      {"q":"Nimm die deutschen Stadtstaaten und deine Stimmen bei der Bundestagswahl zusammen.","a":"3 + 2"},
+      {"q":"Halbiere die Sterne auf der Flagge der Europäischen Union.","a":"12 ÷ 2"},
+      {"q":"Nimm die Vetomächte der UN und die Häuser des britischen Parlaments zusammen.","a":"5 + 2"},
+      {"q":"Nimm die Amtssprachen der UN und die Häuser des britischen Parlaments zusammen.","a":"6 + 2"}
+    ],
+    [
+      {"q":"Zähle die Stimmen, die jedes Land in der UN-Vollversammlung hat.","a":"1 Stimme pro Land"},
+      {"q":"Zähle die Staatsoberhäupter, die sich Andorra gleichzeitig leistet.","a":"2 Kofürsten"},
+      {"q":"Montesquieu wollte sie getrennt sehen. Zähle sie.","a":"Legislative, Exekutive, Judikative: 3"},
+      {"q":"Zähle die Jahre zwischen zwei Amtseiden im Weißen Haus.","a":"Eine Amtszeit dauert 4 Jahre"},
+      {"q":"Ein Nein von einem genügt im UN-Sicherheitsrat. Zähle, wer es sagen darf.","a":"5 Vetomächte"},
+      {"q":"Nimm die Staaten der G7 und lass Japan weg.","a":"7 − 1"},
+      {"q":"Nimm die alte G8 und lass Russland weg.","a":"8 − 1"},
+      {"q":"Halbiere die deutschen Bundesländer.","a":"16 ÷ 2"}
+    ],
+    [
+      {"q":"Welcher Artikel des Grundgesetzes schützt die Würde des Menschen?","a":"Artikel 1"},
+      {"q":"Zähle die Kammern, die in Washington jedes Gesetz beschließen müssen.","a":"Senat und Repräsentantenhaus: 2"},
+      {"q":"Zähle die deutschen Länder, die zugleich Stadtstaaten sind.","a":"Berlin, Hamburg, Bremen: 3"},
+      {"q":"Zähle die Landesteile des Vereinigten Königreichs.","a":"England, Schottland, Wales, Nordirland: 4"},
+      {"q":"Welcher Artikel des Grundgesetzes schützt die Meinungsfreiheit?","a":"Artikel 5"},
+      {"q":"Zähle die Gründungsstaaten der Montanunion.","a":"Belgien, Deutschland, Frankreich, Italien, Luxemburg, Niederlande: 6"},
+      {"q":"Zähle die Mitglieder des Schweizer Bundesrats.","a":"7 Mitglieder"},
+      {"q":"Nimm die Nachbarstaaten Deutschlands und lass Dänemark weg.","a":"9 − 1"}
+    ],
+    [
+      {"q":"Zähle die Kammern des dänischen Parlaments.","a":"Nur das Folketing: 1"},
+      {"q":"Zähle die deutschen Staaten im Jahr 1970.","a":"Bundesrepublik und DDR: 2"},
+      {"q":"Freiheit, Gleichheit und noch ein Wert der Französischen Revolution. Zähle sie.","a":"Dazu Brüderlichkeit: 3"},
+      {"q":"Zähle die Landessprachen der Schweiz.","a":"Deutsch, Französisch, Italienisch, Rätoromanisch: 4"},
+      {"q":"Zähle die unabhängigen Staaten des Nordens, von Island bis Finnland.","a":"Island, Norwegen, Schweden, Dänemark, Finnland: 5"},
+      {"q":"Zähle die Jahre einer Amtszeit im US-Senat.","a":"6 Jahre"},
+      {"q":"Zähle die Artikel, aus denen die Verfassung der USA ursprünglich bestand.","a":"7 Artikel"},
+      {"q":"Welcher Artikel des Grundgesetzes schützt die Versammlungsfreiheit?","a":"Artikel 8"}
+    ],
+    [
+      {"q":"So oft darf ein Bundespräsident direkt wiedergewählt werden.","a":"Genau 1-mal, Artikel 54"},
+      {"q":"So oft kann ein US-Präsident höchstens gewählt werden.","a":"2-mal, 22. Zusatzartikel"},
+      {"q":"Bund, Länder und eine Ebene darunter. Zähle die Ebenen.","a":"Dazu die Gemeinden: 3"},
+      {"q":"Waren, Personen, Dienstleistungen und noch etwas. Zähle die Freiheiten im EU-Binnenmarkt.","a":"Dazu Kapital: 4"},
+      {"q":"Für so viele Jahre wird der Bundespräsident gewählt.","a":"5 Jahre"},
+      {"q":"Zähle die Amtssprachen der Vereinten Nationen.","a":"Arabisch, Chinesisch, Englisch, Französisch, Russisch, Spanisch: 6"},
+      {"q":"Nimm die Landessprachen der Schweiz und die deutschen Stadtstaaten zusammen.","a":"4 + 3"},
+      {"q":"Zähle die Jahre von zwei vollen Amtszeiten im Weißen Haus.","a":"4 × 2"}
+    ],
+    [
+      {"q":"Zähle die Amtszeiten von Jimmy Carter im Weißen Haus.","a":"1977 bis 1981: 1 Amtszeit"},
+      {"q":"Zähle die Senatoren, die jeder US-Bundesstaat entsendet.","a":"2 Senatoren"},
+      {"q":"Zähle die Staaten, aus deren Namen Benelux entstand.","a":"Belgien, Niederlande, Luxemburg: 3"},
+      {"q":"Zähle die Besatzungsmächte in Deutschland nach 1945.","a":"USA, Sowjetunion, Großbritannien, Frankreich: 4"},
+      {"q":"Zähle die Sterne auf der Flagge Chinas.","a":"1 großer + 4 kleine"},
+      {"q":"Zähle die Teilrepubliken des sozialistischen Jugoslawien.","a":"6 Teilrepubliken"},
+      {"q":"Zähle die Emirate, aus denen die Vereinigten Arabischen Emirate bestehen.","a":"7 Emirate"},
+      {"q":"Zähle die Nachbarstaaten Österreichs.","a":"Von Deutschland bis Liechtenstein: 8"}
+    ],
+    [
+      {"q":"Nimm deine Stimmen bei der Bundestagswahl und zieh die Erststimme ab.","a":"2 − 1"},
+      {"q":"Zähle die Häuser des britischen Parlaments.","a":"Unterhaus und Oberhaus: 2"},
+      {"q":"Zähle die baltischen Staaten.","a":"Estland, Lettland, Litauen: 3"},
+      {"q":"Zähle die Sterne auf der Flagge Neuseelands.","a":"Das Kreuz des Südens mit 4 Sternen"},
+      {"q":"Zähle die Jahre einer Wahlperiode des Europäischen Parlaments.","a":"5 Jahre"},
+      {"q":"Zähle die Bundesstaaten Australiens und lass die Territorien weg.","a":"6 Bundesstaaten"},
+      {"q":"Zähle die Staaten Zentralamerikas, von Guatemala und Belize bis Panama.","a":"7 Staaten"},
+      {"q":"Nimm die Staaten der G7 und hol Russland zurück.","a":"7 + 1"}
+    ],
+    [
+      {"q":"Zähle die Frauen, die vor 2025 Deutschland als Kanzlerin regierten.","a":"Angela Merkel: 1"},
+      {"q":"Zähle die Kreuze, die du bei der Bundestagswahl machen darfst.","a":"Erst- und Zweitstimme: 2"},
+      {"q":"Zähle die Farben der deutschen Flagge.","a":"Schwarz, Rot, Gold: 3"},
+      {"q":"Verdopple die Kammern des US-Kongresses.","a":"2 × 2"},
+      {"q":"Zähle die Staaten, deren Anfangsbuchstaben BRICS ergeben.","a":"Brasilien, Russland, Indien, China, Südafrika: 5"},
+      {"q":"Zähle die Hauptorgane der Vereinten Nationen.","a":"6 Hauptorgane"},
+      {"q":"Zähle die Zacken am größten Stern auf der Flagge Australiens.","a":"7 Zacken"},
+      {"q":"Verdopple die Landesteile des Vereinigten Königreichs.","a":"4 × 2"}
+    ],
+    [
+      {"q":"Nimm die deutschen Stadtstaaten und zieh die Häuser des britischen Parlaments ab.","a":"3 − 2"},
+      {"q":"Nimm die Vetomächte der UN und zieh die baltischen Staaten ab.","a":"5 − 3"},
+      {"q":"Nimm die Landesteile des Vereinigten Königreichs und lass Schottland weg.","a":"4 − 1"},
+      {"q":"Nimm die Amtssprachen der UN und lass Arabisch und Chinesisch weg.","a":"6 − 2"},
+      {"q":"Nimm die Staaten der G7 und lass die USA und Kanada weg.","a":"7 − 2"},
+      {"q":"Verdopple die baltischen Staaten.","a":"3 × 2"},
+      {"q":"Nimm die Gründungsstaaten der Montanunion und setz Großbritannien dazu.","a":"6 + 1"},
+      {"q":"Nimm die Vetomächte der UN und die baltischen Staaten zusammen.","a":"5 + 3"}
+    ],
+    [
+      {"q":"Zähle die US-Präsidenten, die im 20. Jahrhundert zurücktraten.","a":"Richard Nixon, 1974: 1"},
+      {"q":"Zähle die Sterne auf der Flagge Panamas.","a":"1 blauer + 1 roter"},
+      {"q":"Halbiere die Gründungsstaaten der Montanunion.","a":"6 ÷ 2"},
+      {"q":"Zähle die US-Präsidenten, deren Köpfe im Mount Rushmore stecken.","a":"Washington, Jefferson, Roosevelt, Lincoln: 4"},
+      {"q":"Zähle die neuen Bundesländer, die 1990 dazukamen. Berlin zählt nicht mit.","a":"5 neue Länder"},
+      {"q":"Nimm die Vetomächte der UN und setz Deutschland mit an den Tisch.","a":"5 + 1, wie beim Atomabkommen mit dem Iran"},
+      {"q":"Nimm die Staaten des Nordens und die Kammern des US-Kongresses zusammen.","a":"5 + 2"},
+      {"q":"Nimm die Teilrepubliken des alten Jugoslawien und die Kofürsten Andorras zusammen.","a":"6 + 2"}
+    ],
+    [
+      {"q":"Halbiere die Kammern des US-Kongresses.","a":"2 ÷ 2"},
+      {"q":"Zähle die Jahre zwischen zwei Wahlen zum gesamten US-Repräsentantenhaus.","a":"2 Jahre"},
+      {"q":"Zähle die Großen, die sich 1945 in Jalta trafen.","a":"Churchill, Roosevelt, Stalin: 3"},
+      {"q":"Nimm die unabhängigen Staaten des Nordens und lass Island weg.","a":"5 − 1"},
+      {"q":"So viele Jahre darf ein britisches Unterhaus höchstens bestehen.","a":"5 Jahre"},
+      {"q":"Zähle die Mitglieder des Golf-Kooperationsrats.","a":"Bahrain, Katar, Kuwait, Oman, Saudi-Arabien, VAE: 6"},
+      {"q":"Nimm die Vetomächte der UN und setz Deutschland und Indien dazu.","a":"5 + 2"},
+      {"q":"Nimm die Bundesstaaten Australiens und die Senatoren eines US-Bundesstaats zusammen.","a":"6 + 2"}
+    ],
+    [
+      {"q":"Nimm die Vetomächte der UN und zieh die Landessprachen der Schweiz ab.","a":"5 − 4"},
+      {"q":"Halbiere die Landessprachen der Schweiz.","a":"4 ÷ 2"},
+      {"q":"Zähle die Farben der französischen Flagge.","a":"Blau, Weiß, Rot: 3"},
+      {"q":"Nimm die Amtsjahre im US-Senat und zieh die Kammern des Kongresses ab.","a":"6 − 2"},
+      {"q":"Nimm die baltischen Staaten und die Häuser des britischen Parlaments zusammen.","a":"3 + 2"},
+      {"q":"Nimm die Landessprachen der Schweiz und die Kammern des US-Kongresses zusammen.","a":"4 + 2"},
+      {"q":"Nimm die Hauptorgane der UN und stell den Bundespräsidenten dazu.","a":"6 + 1"},
+      {"q":"Nimm die Jahre einer Wahlperiode im EU-Parlament und die Gewalten im Staat zusammen.","a":"5 + 3"}
+    ]
+  ]
+}

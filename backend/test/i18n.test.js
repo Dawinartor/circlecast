@@ -68,10 +68,10 @@ test('tips stay short in every language', () => {
 
 test('what the backend says to devices, guests and moderators has a row', () => {
   const files = ['functions/send.js', 'functions/claim.js', 'functions/device.js', 'functions/device-circles.js', 'functions/help.js', 'functions/invite.js', 'functions/mod.js',
-    'lib/rules.js', 'lib/images.js', 'lib/circles.js', 'lib/channels.js', 'lib/memberships.js', 'lib/circle-admin.js', 'lib/mod-token.js'];
+    'lib/rules.js', 'lib/images.js', 'lib/circles.js', 'lib/channels.js', 'lib/memberships.js', 'lib/vault.js', 'functions/vault.js', 'lib/vault-play.js', 'lib/circle-admin.js', 'lib/mod-token.js'];
   // Only the operator, Home Assistant or nobody gets to see these
-  const others = [/Ungültiger Wert für „/, /^In andere Circles schreiben/, /^In seinem Heimat-Circle/, /ist privat\. Dazuholen/, /^Willkommensnachricht/, /^Nur für Home Assistant/, /^Verbindung zu CircleCast konnte/];
-  const said = files.flatMap((f) => [...read(f).matchAll(/(?:error|warning): (?:'([^']+)'|`([^`]+)`)/g)].map((m) => m[1] || m[2]));
+  const others = [/Ungültiger Wert für „/, /^In andere Circles schreiben/, /^In seinem Heimat-Circle/, /ist privat\. Dazuholen/, /^Willkommensnachricht/, /^Geheime Nachrichten am Tag/, /^Nur für Home Assistant/, /^Verbindung zu CircleCast konnte/];
+  const said = files.flatMap((f) => [...read(f).matchAll(/(?:error: |warning: |refuse\(\d+, )(?:'([^']+)'|`([^`]+)`)/g)].map((m) => m[1] || m[2]));
   assert.ok(said.length > 100);
   for (const text of new Set(said)) {
     let n = 0;

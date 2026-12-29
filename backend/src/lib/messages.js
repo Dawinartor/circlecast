@@ -6,7 +6,8 @@
 // Fields: rowKey "<ms>-<6 hex>", from (device ID or "admin"), circleId, text, status
 // (queued | parked | sent | cancelled), day (Berlin), createdAt, sentAt, delivered, recipients,
 // order, parkedUntil, kind ("instant" announcement | "priority" sent now), by ("operator" |
-// "moderator", who sent an announcement), image (true: a picture, lib/images.js), source ("member" if missing; later "guest", "channel").
+// "moderator", who sent an announcement), image (true: a picture, lib/images.js),
+// vault (true: a secret message, lib/vault.js), source ("member" if missing; later "guest", "channel").
 const { odata } = require('@azure/data-tables');
 const { table, getOrNull } = require('./clients');
 

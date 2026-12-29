@@ -43,6 +43,15 @@ dialog.addon-win{width:min(92vw,860px);border-radius:18px;max-height:92vh;max-he
 .addon-win .rowc + .rowc{border-top:1px solid var(--line)}
 .addon-win .rowc .name{flex:none;max-width:60%;display:flex}
 .addon-win .rowc .meta{flex:1;min-width:0;text-align:right}
+.addon-win .rowc .meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.addon-win .steps{flex:none;display:flex;align-items:center}
+.addon-win .steps button{width:44px;height:44px;padding:0;background:transparent;color:var(--fg);font:400 24px/1 system-ui,sans-serif}
+.addon-win .steps button:disabled{color:var(--line2);opacity:1}
+.addon-win .steps b{min-width:22px;text-align:center;font-size:17px}
+.addon-win .iot{margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);font-size:14px}
+.addon-win .iot>div{display:flex;justify-content:space-between;gap:10px}
+.addon-win .iot progress{display:block;width:100%;height:8px;margin:9px 0 0;accent-color:var(--teal)}
+.addon-win .iot.warn progress{accent-color:var(--amber)}
 .addon-win .tips{border:1px solid var(--line2);border-radius:12px;padding:0 2px 0 14px}
 .addon-win .tips.off{opacity:.55}
 .addon-win .tips>*+*{border-top:1px solid var(--line)}
@@ -82,6 +91,9 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
       + '<path d="M118 92h206a12 12 0 0 1 12 12v24a12 12 0 0 1-12 12h-10v12l-14-12H118a12 12 0 0 1-12-12v-24a12 12 0 0 1 12-12z" fill="#ef9f27"/><text x="122" y="113" font-size="12" font-weight="600" fill="#0b1210">Ja, wenn es keine Anmelde-</text><text x="122" y="130" font-size="12" font-weight="600" fill="#0b1210">seite hat.</text>',
     join: '<circle cx="128" cy="85" r="62" fill="#141d1a" stroke="#5aa9e6" stroke-width="4"/><circle cx="232" cy="85" r="62" fill="none" stroke="#1d9e75" stroke-width="4"/><path d="M180 51.500a62 62 0 0 1 0 67a62 62 0 0 1 0-67z" fill="#24302c"/>'
       + '<circle cx="96" cy="62" r="11" fill="#5aa9e6"/><circle cx="104" cy="110" r="11" fill="#5aa9e6"/><circle cx="258" cy="58" r="11" fill="#1d9e75"/><circle cx="264" cy="106" r="11" fill="#1d9e75"/><circle cx="180" cy="85" r="15" fill="#ef9f27"/>',
+    vault: [['#ef9f27', 60, 180], ['', 120, 0], ['#ff699c', 180, 60], ['', 240, 0], ['#94b200', 300, 300]].map(([c, x, to]) => '<circle cx="' + x + '" cy="30" r="13" fill="#0b1210" stroke="' + (c || '#53645e') + '" stroke-width="3"/><circle cx="' + x + '" cy="30" r="5" fill="' + (c || '#53645e') + '"/>'
+      + (c ? '<path d="M' + x + ' 30C' + x + ' 88 ' + to + ' 52 ' + to + ' 112" fill="none" stroke="' + c + '" stroke-width="7" stroke-linecap="round"/>' : '')).join('')
+      + '<text class="disp" x="180" y="154" font-size="22" text-anchor="middle" fill="#74857f"><tspan fill="#ef9f27">B</tspan>7<tspan fill="#ff699c">s</tspan>K <tspan fill="#94b200">m</tspan>4<tspan fill="#ef9f27">r</tspan>Q<tspan fill="#ff699c">e</tspan>N</text>',
     tips: '<rect x="62" y="12" width="236" height="146" rx="16" fill="#141d1a" stroke="#1d9e75" stroke-width="2"/><text x="82" y="38" font-size="11" font-weight="700" fill="#5fd3a8">NEU IN CIRCLECAST</text><text x="82" y="62" font-size="16" font-weight="700" fill="#e8efec">Bilder senden</text><text x="82" y="82" font-size="12" fill="#c2cec9">Kamera antippen, Foto wählen.</text><rect x="82" y="100" width="112" height="30" rx="8" fill="#1d9e75"/><text x="138" y="119.5" font-size="12" font-weight="700" text-anchor="middle" fill="#0b1210">Ausprobieren</text><text x="232" y="119.5" font-size="12" text-anchor="middle" fill="#c2cec9">Weiter</text><circle cx="168" cy="145" r="3.5" fill="#5fd3a8"/><circle cx="180" cy="145" r="3.5" fill="#33433e"/><circle cx="192" cy="145" r="3.5" fill="#33433e"/>',
   };
 
@@ -141,6 +153,17 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
       off: 'Aus: Niemand kann neu dazukommen. Wer schon dabei ist, bleibt es.',
       confirm: 'Mehrere Circles für alle ausschalten?\n\nNiemand kann neu dazukommen. Wer schon dabei ist, bleibt es und kann weiter entfernt werden.',
       fact: (c) => { const n = (c.writers || 0) + (c.listeners || 0); return { text: n ? n + (n === 1 ? ' Gerät' : ' Geräte') + ' aus anderen Circles' : '' }; },
+    },
+    {
+      key: 'vault', name: 'Tresor', granted: 'vaultGranted', field: 'vaultAllowed',
+      icon: 'M4 4h16v15H4zM12 8.500a3 3 0 1 0 .01 0zM12 8.500V7M12 16v-1.500M9 11.500H7.500M16.500 11.500H15M7 19v2M17 19v2',
+      picture: 'Bunte Kabel stecken in Buchsen, die Nachricht darunter ist erst halb lesbar',
+      text: 'Geheime Nachrichten, die der Circle gemeinsam mit Kabeln und Rätseln öffnet.',
+      hint: 'Für Circles mit 2 bis 8 Geräten, die schreiben dürfen. Die Zahl gilt pro Gerät und Tag.',
+      off: 'Aus: Niemand kann geheime Nachrichten senden oder Kabel stecken. Deine Auswahl bleibt gespeichert.',
+      confirm: 'Tresor für alle Circles ausschalten?\n\nLaufende Spiele ruhen, ihre 24 Stunden laufen aber weiter.',
+      fact: (c) => { const n = c.players || 0; return { text: n + (n === 1 ? ' Gerät' : ' Geräte'), warn: n < 2 || n > 8 }; },
+      steps: { field: 'vaultPerDay', min: 1, max: 10, label: 'geheime Nachrichten am Tag' },
     },
     {
       key: 'tips', name: 'Tutorial', granted: 'tipsGranted', field: 'tipsAllowed',
@@ -298,6 +321,35 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
       return box;
     }
 
+    // A number per circle with - and + (Patch 133)
+    function stepper(a, c) {
+      const { field, min, max, label } = a.steps;
+      const value = c[field];
+      const box = el('span', 'steps');
+      const btn = (sign, by, word) => {
+        const b = el('button', null, sign); b.type = 'button'; b.dataset.k = 'step' + by + '-' + c.id;
+        b.setAttribute('aria-label', word + ' ' + label + ' für ' + c.name);
+        b.disabled = busy || value + by < min || value + by > max;
+        b.addEventListener('click', () => {
+          for (const x of box.querySelectorAll('button')) x.disabled = true;
+          change([['circle-update', { circleId: c.id, [field]: value + by }]], '„' + c.name + '“: ' + (value + by) + ' am Tag', b.dataset.k);
+        });
+        return b;
+      };
+      const now = el('b', null, String(value)); now.title = value + ' ' + label;
+      box.append(btn('−', -1, 'Weniger'), now, btn('+', 1, 'Mehr'));
+      return box;
+    }
+    // What everything together costs at worst (lib/iot-budget.js); over the limit the backend refuses
+    function iotBox(est) {
+      const n = (v) => Number(v).toLocaleString('de-DE');
+      const box = el('div', 'iot' + (est.daily > est.warn ? ' warn' : ''));
+      const line = el('div'); line.append(el('span', null, 'IoT Hub, höchstens am Tag'), el('b', null, n(est.daily) + ' von ' + n(est.limit)));
+      const bar = el('progress'); bar.max = est.limit; bar.value = Math.min(est.daily, est.limit); bar.setAttribute('aria-hidden', 'true');
+      box.append(line, bar);
+      return box;
+    }
+
     function renderWindow() {
       const a = ADDONS.find((x) => x.key === open);
       if (!a) return;
@@ -336,7 +388,9 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
         const row = el('div', 'rowc');
         const fact = has ? a.fact(c, data, oldPagers) : { text: '' };
         const name = el('span', 'name'); name.append(root.CircleTag.create(c));
-        row.append(name, el('span', 'meta' + (fact.warn ? ' warn' : ''), fact.text),
+        row.append(name, el('span', 'meta' + (fact.warn ? ' warn' : ''), fact.text));
+        if (has && a.steps) row.append(stepper(a, c));
+        row.append(
           toggle('c-' + c.id, a.name + ' für ' + c.name, has, (s) => {
             s.disabled = true;
             change([['circle-update', { circleId: c.id, [a.field]: s.checked }]], a.name + ' für „' + c.name + '“ ' + (s.checked ? 'freigegeben' : 'gesperrt'), 'c-' + c.id);
@@ -344,6 +398,7 @@ dialog.addon-win{width:100vw;max-width:none;margin:auto 0 0;border-radius:18px 1
         rows.append(row);
       }
       right.append(sub, rows);
+      if (on && a.steps && data.iotEstimate) right.append(iotBox(data.iotEstimate));
       if (error) { const m = el('div', 'msg bad', error); m.setAttribute('role', 'alert'); right.append(m); }
       const cols = el('div', 'cols'); cols.append(left, right);
       inner.append(top, cols);

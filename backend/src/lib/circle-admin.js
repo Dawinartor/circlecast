@@ -14,7 +14,7 @@
 const crypto = require('node:crypto');
 const { table, registry, getOrNull } = require('./clients');
 const { listMessages, getMessage, createMessage, updateMessage, deleteMessage, sourceOf } = require('./messages');
-const { allMemberships, listenersFor, writersFor, setAccess, writesOf, CAN_WRITE, MEMBER, membershipOf, withMember, setMember, dropMember } = require('./memberships');
+const { allMemberships, listenersFor, writersFor, setAccess, writesOf, CAN_WRITE, MEMBER, membershipOf, withMember, setMember, dropMember, writingIn } = require('./memberships');
 const { deliverToAll, sendCircleMessage, INSTANT_SECONDS, deviceRows, subscribersOf } = require('./delivery');
 const { removeDevice, cancelWaiting, unpairDevices, onlineFromSeen, hasHubState } = require('./devices');
 const { loadManifest, firmwareInfo } = require('./firmware');
@@ -28,12 +28,13 @@ const { createPin, pinStatus, setPinKind } = require('./pins');
 const { listGuests, revokeGuest } = require('./guests');
 const { countdownOf, pushCountdown } = require('./countdown');
 const { loadImage } = require('./images');
+const { deleteCircleVaults } = require('./vault');
 const { modTipsFor } = require('./tips');
 const channelsLib = require('./channels');
 const { sentToday: channelSentToday, publish } = require('./channel-publish');
 const feeds = require('./feeds');
 const iotBudget = require('./iot-budget');
-const { MAX_DEVICES, FULL, writingIn, isFull } = require('./circle-size');
+const { MAX_DEVICES, FULL, isFull } = require('./circle-size');
 
 const { queueSettings, queuedMessages, parkedMessages, lastSent, lastSentKey, nextSlot, predictedOrder, schedule, sortKey, frontOrder, claimForSending, releaseClaim } = queueLib;
 
@@ -102,6 +103,7 @@ async function recentHistory(circleId) {
       rowKey: m.rowKey,
       sender: senderOf(m),
       text: m.text,
+      vault: m.vault === true,   // a secret message (Patch 133): its text only once it is cracked
       image: m.image === true,   // a picture (Patch 93), its JPEG comes with the action "image"
       sentAt: m.sentAt,
       delivered: m.delivered ?? null,
@@ -173,7 +175,7 @@ async function overview(c) {
   const ordered = predictedOrder(queue, settings, last.turns) ?? queue;
   const etas = schedule(ordered, settings, last);
   const parked = await parkedMessages(circle.id);
-  const shown = (m) => ({ rowKey: m.rowKey, from: m.from, sender: senderOf(m), text: m.text, image: m.image === true, createdAt: m.createdAt, source: sourceOf(m) });
+  const shown = (m) => ({ rowKey: m.rowKey, from: m.from, sender: senderOf(m), text: m.text, image: m.image === true, vault: m.vault === true, createdAt: m.createdAt, source: sourceOf(m) });
   const manifest = operator ? loadManifest() : null;
   const health = await runHealthChecks(context, { summary: false });
   // Tips "Neu in CircleCast" (Patch 112): the operator also gets the drafts, to try them
@@ -842,6 +844,7 @@ async function reset(c) {
     if (scope === 'circle') {
       result.messages = 0;
       for (const m of await listMessages({ circleIds: [circle.id] })) if (await deleteMessage(m)) result.messages++;
+      await deleteCircleVaults(circle.id);
       await resetCircle(circle.id);
     }
   } catch (err) {

@@ -7,13 +7,15 @@
 //   help      questions and answers, requests to the operator (Patch 96), per circle Circles.helpAllowed
 //   join      devices of other circles join with a PIN of the moderator (Patch 115), per circle
 //             Circles.joinAllowed; off: nobody new, who is in stays
+//   vault     secret messages (Patch 133, lib/vault.js), per circle Circles.vaultAllowed and how
+//             many a device may send a day, Circles.vaultPerDay; off: running games rest
 // Stored in State "addons", one column per add-on. Without the row (or the column) channels
 // and guests are on, as before this patch; the others are off until the operator turns them on. Turning one off only rests it: channels, subscriptions, feed state and
 // guest links stay and work again as before once it is back on.
 const { table, getOrNull } = require('./clients');
 
-const ADDONS = ['channels', 'guests', 'images', 'tips', 'help', 'join'];
-const OFF_AT_FIRST = ['images', 'tips', 'help', 'join'];
+const ADDONS = ['channels', 'guests', 'images', 'tips', 'help', 'join', 'vault'];
+const OFF_AT_FIRST = ['images', 'tips', 'help', 'join', 'vault'];
 const ROW = 'addons';
 const CACHE_MS = 60_000;
 let cache = null;   // { value, at }

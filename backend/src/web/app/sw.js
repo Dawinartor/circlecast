@@ -1,10 +1,10 @@
 // Service worker of the CircleCast app: keeps the app shell for offline starts and shows the
 // notifications. API answers are never cached.
 'use strict';
-const CACHE = 'circlecast-app-v35';
+const CACHE = 'circlecast-app-v36';
 const SHELL = [
   '/api/app/start', '/api/app/app.js', '/api/app/app.webmanifest',
-  '/api/assets/i18n.js?v=2', '/api/assets/lang.js?v=4', '/api/assets/circle-layout.js?v=10', '/api/assets/image-crop.js?v=2', '/api/assets/image-editor.js?v=3', '/api/assets/send-choice.js?v=7', '/api/assets/target-picker.js?v=5', '/api/assets/composer.js?v=3', '/api/assets/pager-display.js?v=3', '/api/assets/tips.js?v=14', '/api/assets/tip-sheet.js?v=16', '/api/assets/orbits.js?v=3', '/api/assets/shell.js?v=6', '/api/assets/help.js?v=3', '/api/assets/circles.js?v=3', '/api/assets/JetBrainsMono-SemiBold.woff2', '/api/assets/CircleCastEmoji.woff2',
+  '/api/assets/i18n.js?v=2', '/api/assets/lang.js?v=5', '/api/assets/circle-layout.js?v=10', '/api/assets/image-crop.js?v=2', '/api/assets/image-editor.js?v=3', '/api/assets/send-choice.js?v=7', '/api/assets/target-picker.js?v=5', '/api/assets/composer.js?v=3', '/api/assets/pager-display.js?v=3', '/api/assets/tips.js?v=14', '/api/assets/tip-sheet.js?v=16', '/api/assets/orbits.js?v=3', '/api/assets/shell.js?v=6', '/api/assets/help.js?v=3', '/api/assets/circles.js?v=3', '/api/assets/JetBrainsMono-SemiBold.woff2', '/api/assets/CircleCastEmoji.woff2',
   '/api/assets/icon-192.png',
 ];
 
@@ -31,12 +31,12 @@ self.addEventListener('fetch', (ev) => {
 
 // The language the pages wrote down (web/shared/i18n.js); German until one was opened
 const WORDS = {
-  en: { 'Durchsage': 'Announcement', 'Deine Nachricht ist raus': 'Your message is out', 'Neue Nachricht im Circle': 'New message in the circle', 'Neues Bild': 'New picture' },
-  tr: { 'Durchsage': 'Duyuru', 'Deine Nachricht ist raus': 'Mesajın gönderildi', 'Neue Nachricht im Circle': 'Circle’da yeni mesaj', 'Neues Bild': 'Yeni resim' },
+  en: { 'Durchsage': 'Announcement', 'Deine Nachricht ist raus': 'Your message is out', 'Neue Nachricht im Circle': 'New message in the circle', 'Neues Bild': 'New picture', 'Geheime Nachricht': 'Secret message', 'Geknackt': 'Cracked', 'Kurzschluss im Tresor': 'Short circuit in the vault', 'Die geheime Nachricht ist verloren.': 'The secret message is lost.' },
+  tr: { 'Durchsage': 'Duyuru', 'Deine Nachricht ist raus': 'Mesajın gönderildi', 'Neue Nachricht im Circle': 'Circle’da yeni mesaj', 'Neues Bild': 'Yeni resim', 'Geheime Nachricht': 'Gizli mesaj', 'Geknackt': 'Çözüldü', 'Kurzschluss im Tresor': 'Kasada kısa devre', 'Die geheime Nachricht ist verloren.': 'Gizli mesaj kayboldu.' },
 };
 const language = () => caches.open('circlecast-language').then((c) => c.match('/api/assets/language')).then((r) => (r ? r.text() : 'de')).catch(() => 'de');
 
-// { type: "message", id, text, own, circle? } or { type: "announce", id, text, until, circle? }
+// { type: "message", id, text, own, circle?, vault? } or { type: "announce", id, text, until, circle? }
 self.addEventListener('push', (ev) => {
   let data = {};
   try { data = ev.data ? ev.data.json() : {}; } catch {}
@@ -45,10 +45,12 @@ self.addEventListener('push', (ev) => {
     const announce = data.type === 'announce';
     // A circle the app reads along in: its tag (or name) in the title
     const from = data.circle ? ' · ' + (data.circle.tag || data.circle.name) : '';
-    const title = (announce ? say('Durchsage') : data.own ? say('Deine Nachricht ist raus') : 'CircleCast') + from;
+    // A secret message (Patch 133): that there is one, its text once cracked, or that it is lost
+    const vault = data.vault ? data.vault.state : '';
+    const title = (announce ? say('Durchsage') : vault === 'cracked' ? say('Geknackt') : vault === 'lost' ? say('Kurzschluss im Tresor') : data.own ? say('Deine Nachricht ist raus') : 'CircleCast') + from;
     return Promise.all([
       self.registration.showNotification(title, {
-        body: data.text === 'Neues Bild' ? say(data.text) : data.text || say('Neue Nachricht im Circle'),
+        body: vault === 'lost' ? say('Die geheime Nachricht ist verloren.') : data.text === 'Neues Bild' || vault === 'open' ? say(data.text) : data.text || say('Neue Nachricht im Circle'),
         tag: 'circlecast',          // only the newest, like on the pager
         renotify: !data.own,
         silent: !!data.own,

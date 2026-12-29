@@ -1,0 +1,128 @@
+{
+  "id": "architecture",
+  "name": "Architektur",
+  "lang": "de",
+  "version": 1,
+  "variations": [
+    [
+      {"q":"Nimm die Beine des Eiffelturms und zieh die Seiten des Flatiron-Grundrisses ab.","a":"4 Beine − 3 Seiten"},
+      {"q":"Nimm die Beine des Eiffelturms und zieh die Türme der Tower Bridge ab.","a":"4 − 2"},
+      {"q":"Firmitas, utilitas, venustas. Zähle Vitruvs Prinzipien.","a":"Festigkeit, Nützlichkeit, Schönheit: 3"},
+      {"q":"Nimm die Säulenordnungen der Griechen und stell den Turm von Pisa dazu.","a":"3 + 1"},
+      {"q":"Nimm die Beine des Eiffelturms und stell den Turm von Pisa dazu.","a":"4 Beine + 1 Turm"},
+      {"q":"Nimm die Säulen an der Front des Parthenons und zieh die Türme der Tower Bridge ab.","a":"8 − 2"},
+      {"q":"Nimm die Säulen an der Front des Parthenons und zieh den Turm von Pisa ab.","a":"8 − 1"},
+      {"q":"Nimm die Karyatiden der Akropolis und die Türme der Tower Bridge zusammen.","a":"6 + 2"}
+    ],
+    [
+      {"q":"Zähle die Weltwunder der Antike, die heute noch stehen.","a":"Nur die Cheops-Pyramide: 1"},
+      {"q":"Brunelleschi baute die Kuppel von Florenz in Schalen. Zähle sie.","a":"Innere und äußere Schale: 2"},
+      {"q":"Zähle die Städte, in denen das Bauhaus nacheinander zu Hause war.","a":"Weimar, Dessau, Berlin: 3"},
+      {"q":"Zähle die Minarette der Hagia Sophia.","a":"4 Minarette"},
+      {"q":"Zähle die Punkte, die Le Corbusier für eine neue Architektur aufschrieb.","a":"5 Punkte"},
+      {"q":"Zähle die steinernen Frauen, die auf der Akropolis ein Dach tragen.","a":"6 Karyatiden"},
+      {"q":"Zähle die Hügel, auf denen Rom der Sage nach gebaut wurde.","a":"7 Hügel"},
+      {"q":"Karl der Große ließ in Aachen ein Oktogon bauen. Zähle seine Seiten.","a":"8 Seiten"}
+    ],
+    [
+      {"q":"Zähle die Öffnungen im Scheitel der Kuppel des Pantheons.","a":"1 Opaion"},
+      {"q":"Zähle die Pylone der Golden Gate Bridge.","a":"2 Pylone"},
+      {"q":"Dorisch, ionisch und noch eine. Zähle die Säulenordnungen der Griechen.","a":"Dazu korinthisch: 3"},
+      {"q":"Zähle die Pferde auf dem Brandenburger Tor.","a":"Eine Quadriga hat 4 Pferde"},
+      {"q":"Zähle die Durchfahrten des Brandenburger Tors.","a":"5 Durchfahrten"},
+      {"q":"Zähle die Minarette der Blauen Moschee in Istanbul.","a":"6 Minarette"},
+      {"q":"Zähle die Strahlen an der Krone der Freiheitsstatue.","a":"7 Strahlen"},
+      {"q":"Zähle die Türme des Castel del Monte in Apulien.","a":"8 Türme"}
+    ],
+    [
+      {"q":"Zähle die Turmspitzen, die das Straßburger Münster je bekam.","a":"Nur die nördliche: 1"},
+      {"q":"Zähle die Türme an der Westfassade von Notre-Dame in Paris.","a":"2 Türme"},
+      {"q":"Zähle die Ecken im Grundriss des Flatiron Building.","a":"Ein Dreieck: 3"},
+      {"q":"Zähle die Dachflächen eines Walmdachs.","a":"4 Flächen"},
+      {"q":"Zähle die großen Kuppeln des Markusdoms in Venedig.","a":"5 Kuppeln"},
+      {"q":"Zähle die Säulen an einer Front des Brandenburger Tors.","a":"6 dorische Säulen"},
+      {"q":"Zähle die Moskauer Hochhäuser der Stalinzeit, die man Schwestern nennt.","a":"Die Sieben Schwestern"},
+      {"q":"Zähle die Säulen an der Front des Pantheons.","a":"8 Säulen"}
+    ],
+    [
+      {"q":"Zähle die Schlusssteine, die ein Rundbogen braucht.","a":"1 Schlussstein"},
+      {"q":"Zähle die Dachflächen eines Satteldachs.","a":"2 Flächen"},
+      {"q":"Zähle die Türme, die in Singapur gemeinsam ein Dach in Schiffsform tragen.","a":"Marina Bay Sands: 3"},
+      {"q":"Zähle die Minarette rund um das Grab des Taj Mahal.","a":"4 Minarette"},
+      {"q":"Zu drei griechischen Säulenordnungen kamen Toskanisch und Komposit. Zähle alle.","a":"3 + 2"},
+      {"q":"Ein Tempel heißt Hexastylos. Zähle die Säulen an seiner Front.","a":"Griechisch hexa: 6"},
+      {"q":"Nimm die Beine des Eiffelturms und die großen Pyramiden von Gizeh zusammen.","a":"4 + 3"},
+      {"q":"Nimm die Minarette der Hagia Sophia und die des Taj Mahal zusammen.","a":"4 + 4"}
+    ],
+    [
+      {"q":"Halbiere die großen Türme des Kölner Doms.","a":"2 ÷ 2"},
+      {"q":"Zähle die großen Türme des Kölner Doms.","a":"2 Türme"},
+      {"q":"Zähle die Portale an der Westfassade von Notre-Dame in Paris.","a":"3 Portale"},
+      {"q":"Zähle die Ecktürme des Reichstagsgebäudes.","a":"4 Ecktürme"},
+      {"q":"Nimm die großen Pyramiden von Gizeh und die Türme der Tower Bridge zusammen.","a":"3 + 2"},
+      {"q":"Nimm die Beine des Eiffelturms und die großen Türme des Kölner Doms zusammen.","a":"4 + 2"},
+      {"q":"Zähle die Kirchtürme, für die das alte Lübeck berühmt ist.","a":"Die Stadt der Sieben Türme"},
+      {"q":"Zähle die Seiten am Grundriss des Baptisteriums von Florenz.","a":"8 Seiten"}
+    ],
+    [
+      {"q":"Zähle die Geschosse eines klassischen Bungalows.","a":"1 Geschoss"},
+      {"q":"In Kuala Lumpur verbindet eine Brücke berühmte Türme. Zähle sie.","a":"Petronas Towers: 2"},
+      {"q":"Zähle die Etagen des Eiffelturms, die Besucher betreten dürfen.","a":"3 Etagen"},
+      {"q":"Zähle die Seiten der Grundfläche der Cheops-Pyramide.","a":"Ein Quadrat: 4"},
+      {"q":"Zähle die Ringe, in denen die Flure des Pentagons liegen.","a":"Ringe A bis E: 5"},
+      {"q":"Nimm die Kuppeln des Markusdoms und die der Dresdner Frauenkirche zusammen.","a":"5 + 1"},
+      {"q":"Nimm die Durchfahrten des Brandenburger Tors und die Türme der Tower Bridge zusammen.","a":"5 + 2"},
+      {"q":"Ein Tempel heißt Oktastylos. Zähle die Säulen an seiner Front.","a":"Griechisch okto: 8"}
+    ],
+    [
+      {"q":"Zähle die Türme, für die Pisa weltberühmt ist.","a":"1 schiefer Turm"},
+      {"q":"Zähle die Türme der Tower Bridge.","a":"2 Türme"},
+      {"q":"Zähle die großen Pyramiden von Gizeh.","a":"Cheops, Chephren, Mykerinos: 3"},
+      {"q":"Zähle die Beine des Eiffelturms.","a":"4 Beine"},
+      {"q":"Zähle die Außenseiten des Pentagons.","a":"5 Seiten"},
+      {"q":"Verdopple die Säulenordnungen der Griechen.","a":"3 × 2"},
+      {"q":"Zähle die Weltwunder der Antike.","a":"7 Weltwunder"},
+      {"q":"Zähle die Säulen an der Front des Parthenons.","a":"8 Säulen"}
+    ],
+    [
+      {"q":"Nimm die Türme des Marina Bay Sands und zieh die der Tower Bridge ab.","a":"3 − 2"},
+      {"q":"Nimm die Säulenordnungen der Griechen und lass die dorische weg.","a":"3 − 1"},
+      {"q":"Halbiere die Minarette der Blauen Moschee in Istanbul.","a":"6 ÷ 2"},
+      {"q":"Nimm die Kuppeln des Markusdoms und zieh den Turm von Pisa ab.","a":"5 − 1"},
+      {"q":"Nimm die Karyatiden der Akropolis und zieh den Turm von Pisa ab.","a":"6 − 1"},
+      {"q":"Verdopple die großen Pyramiden von Gizeh.","a":"3 × 2"},
+      {"q":"Nimm die Minarette der Blauen Moschee und stell den Turm von Pisa dazu.","a":"6 + 1"},
+      {"q":"Nimm die Kuppeln des Markusdoms und die großen Pyramiden von Gizeh zusammen.","a":"5 + 3"}
+    ],
+    [
+      {"q":"Zähle die Glaspyramiden, durch die man den Louvre betritt.","a":"1 große Pyramide"},
+      {"q":"Halbiere die Pferde auf dem Brandenburger Tor.","a":"4 ÷ 2"},
+      {"q":"Nimm die Durchfahrten des Brandenburger Tors und zieh die Türme der Tower Bridge ab.","a":"5 − 2"},
+      {"q":"Zähle die Stockwerke an der Außenwand des Kolosseums.","a":"4 Stockwerke"},
+      {"q":"Nimm Vitruvs Prinzipien und die Türme der Petronas Towers zusammen.","a":"3 + 2"},
+      {"q":"Nimm die Minarette der Hagia Sophia und die Pylone der Golden Gate Bridge zusammen.","a":"4 + 2"},
+      {"q":"Nimm die Kuppeln des Markusdoms und die Türme der Münchner Frauenkirche zusammen.","a":"5 + 2"},
+      {"q":"Nimm die Weltwunder der Antike und stell den Eiffelturm dazu.","a":"7 + 1"}
+    ],
+    [
+      {"q":"Zähle die Dachflächen eines Pultdachs.","a":"1 geneigte Fläche"},
+      {"q":"Zähle die Türme der Münchner Frauenkirche.","a":"2 Türme"},
+      {"q":"Zähle die Bogenreihen, die beim Pont du Gard übereinander stehen.","a":"3 Reihen"},
+      {"q":"Zähle die Zifferblätter am Turm von Big Ben.","a":"4 Zifferblätter"},
+      {"q":"Zähle die Stockwerke am Palast der Winde in Jaipur.","a":"5 Stockwerke"},
+      {"q":"Nimm die Säulen an der Front des Pantheons und zieh die Flächen eines Satteldachs ab.","a":"8 − 2"},
+      {"q":"Nimm die Karyatiden der Akropolis und die Kuppel des Pantheons zusammen.","a":"6 + 1"},
+      {"q":"Nimm die Minarette der Blauen Moschee und die Türme der Petronas Towers zusammen.","a":"6 + 2"}
+    ],
+    [
+      {"q":"Nimm die Durchfahrten des Brandenburger Tors und zieh seine Pferde ab.","a":"5 − 4"},
+      {"q":"Zähle die steinernen Türme der Brooklyn Bridge.","a":"2 Türme"},
+      {"q":"Zähle die Durchgänge des Konstantinsbogens in Rom.","a":"3 Durchgänge"},
+      {"q":"Verdopple die großen Türme des Kölner Doms.","a":"2 × 2"},
+      {"q":"Nimm die Minarette der Hagia Sophia und stell den Turm von Pisa dazu.","a":"4 + 1"},
+      {"q":"Nimm die Seiten des Pentagons und stell den Turm von Pisa dazu.","a":"5 + 1"},
+      {"q":"Verdopple die Säulenordnungen der Griechen und stell den Turm von Pisa dazu.","a":"3 × 2 + 1"},
+      {"q":"Verdopple die Beine des Eiffelturms.","a":"4 × 2"}
+    ]
+  ]
+}

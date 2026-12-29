@@ -17,6 +17,7 @@ const { odata } = require('@azure/data-tables');
 const { table } = require('./clients');
 const { sendCircleMessage, recipientsFor, deviceRows, deliverHeld } = require('./delivery');
 const { takeHeld } = require('./priority');
+const { loseExpired } = require('./vault-play');
 const { dispatchChannels } = require('./channel-publish');
 const { isQuiet, messageTime } = require('./rules');
 const { listCircles } = require('./circles');
@@ -109,6 +110,13 @@ async function runDispatch(context) {
     if (held) context.log(`dispatch: ${held} held message(s) delivered`);
   } catch (err) {
     context.error(`dispatch: held messages not readable: ${err.message}`);
+  }
+
+  try {
+    const late = await loseExpired(context);   // secret messages nobody cracked in 24 hours (Patch 133)
+    if (late) context.log(`dispatch: ${late} vault(s) closed for good`);
+  } catch (err) {
+    context.error(`dispatch: vaults not readable: ${err.message}`);
   }
 
   // Devices: read once per run, and only if something goes out

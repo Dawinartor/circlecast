@@ -51,6 +51,9 @@ async function announceFor(circleId) {
   return { id: row.id, text: row.text, until: row.until, circleId };
 }
 
+// So the pages notice a cable that was plugged: how many characters of the ETag change with it
+const vaultMark = (vault) => (vault ? `:${vault.state}:${String(vault.seats).split(',').map((s) => s.split(':')[2]).join('')}` : '');
+
 // The circle of a message from a circle the device reads along in (null for its home)
 async function circleField(circleId, home) {
   if (circleId === home) return null;
@@ -66,8 +69,9 @@ async function shown(m, circleId, home, deviceId) {
   }
   const circle = await circleField(circleId, home);
   // own: this device sent it (the app marks it like the pager's dot)
+  // A secret message (Patch 133): "text" is what may be read right now, "vault" its cables
   // A picture (Patch 93): "image" for GET /api/device/image, "text" says that it is one
-  return { id: m.rowKey, ...appContent(m, circleId), own: m.from === deviceId, at: m.sentAt, source: sourceOf(m), ...(circle ? { circle } : {}) };
+  return { id: m.rowKey, ...appContent(m, circleId), ...(m.vault ? { vault: typeof m.vault === 'object' ? m.vault : null } : {}), own: m.from === deviceId, at: m.sentAt, source: sourceOf(m), ...(circle ? { circle } : {}) };
 }
 
 app.http('device-latest', {
@@ -104,7 +108,7 @@ app.http('device-latest', {
     const welcome = Boolean(homeCircle?.welcomeText && joined) && !(newestAt && String(newestAt) > joined)
       ? { id: `welcome-${auth.deviceId}-${Date.parse(joined)}`, text: homeCircle.welcomeText, own: false, at: joined } : null;
 
-    const etag = `"${welcome ? `welcome-${crypto.createHash('sha256').update(welcome.text).digest('hex').slice(0, 8)}` : newest?.latest.rowKey ?? '-'}|${announce?.id ?? '-'}"`;
+    const etag = `"${welcome ? `welcome-${crypto.createHash('sha256').update(welcome.text).digest('hex').slice(0, 8)}` : newest ? newest.latest.rowKey + vaultMark(newest.latest.vault) : '-'}|${announce?.id ?? '-'}"`;
     const headers = { ETag: etag, 'Cache-Control': 'no-store' };
     if (request.headers.get('if-none-match') === etag) return { status: 304, headers };
 

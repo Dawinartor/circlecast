@@ -6,6 +6,7 @@
 //   Copies    State "send-<sendId>" of a message into several circles (Patch 88) older than RETENTION_DAYS
 //   Pairings  PINs past their 15 minutes, redeemed or not (a redeemed pager is in Devices)
 //   Throttle  failed-PIN and moderator-link counters whose minute is long over, IoT usage counters older than a week
+//   Vaults    secret messages a day after their 24 hours, or when their message is gone (lib/vault.js)
 //   Messages  sent and cancelled messages older than RETENTION_DAYS; queued and parked ones always stay
 //   Twins     "lastMessage" older than RETENTION_DAYS is removed; "retentionDays" is kept in
 //             sync, so the pagers drop their stored message after the same time, and "quiet"
@@ -23,6 +24,7 @@ const iotUsage = require('../lib/iot-usage');
 const { beat } = require('../lib/heartbeat');
 const { removeDevice, unpairDevices } = require('../lib/devices');
 const { deleteOrphans } = require('../lib/images');
+const { deleteOldVaults } = require('../lib/vault');
 const { RULES, quietTwin, berlinParts, retentionCutoff, messageTime } = require('../lib/rules');
 const { deleteOldInvites } = require('../lib/invites');
 const { deleteExpiredGuests } = require('../lib/guests');
@@ -199,6 +201,8 @@ async function runCleanup(context) {
   if (invites) context.log(`Cleanup deleted ${invites} old invitation(s)`);
   const pictures = await step('Images', () => deleteOrphans(), context);   // after the messages they belong to
   if (pictures) context.log(`Cleanup deleted ${pictures} picture(s)`);
+  const vaults = await step('Vaults', () => deleteOldVaults(), context);
+  if (vaults) context.log(`Cleanup deleted ${vaults} vault(s)`);
   const pointers = await step('State (latest)', () => deleteOldLatest(), context);
   if (pointers) context.log(`Cleanup deleted ${pointers} newest-message pointer(s)`);
   // Patch 88: which devices got a copy, once the copies are past the retention. A copy that is

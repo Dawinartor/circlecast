@@ -113,6 +113,9 @@ function writersFor(circleId, devices, rows) {
   return devices.filter((d) => circleOf(d) !== circleId && canWrite(d) && ids.has(d.rowKey));
 }
 
+// Everybody who may write in the circle (Patch 133): its own devices, then those of other circles. No guests.
+const writingIn = (circleId, devices, rows) => [...devices.filter((d) => circleOf(d) === circleId && d.type !== 'guest'), ...writersFor(circleId, devices, rows)];
+
 // Sets what a device may do in other circles. Only the given parts change:
 //   listen  "*" or a list of circle IDs it only reads along in
 //   write   a list of circle IDs it reads and writes in (wins over listen, never "*"). A circle
@@ -209,7 +212,7 @@ const removeCircleMemberships = (circleId) => deleteRows(odata`PartitionKey eq $
 const dropListen = (deviceId, circleId) => deleteRows(odata`PartitionKey eq ${String(circleId)} and RowKey eq ${String(deviceId)}`);
 
 module.exports = {
-  ALL, ROLE, MEMBER, CAN_WRITE, clearCache, allMemberships, listenOf, listenSince, listenersFor, writesOf, writersFor,
+  ALL, ROLE, MEMBER, CAN_WRITE, clearCache, allMemberships, listenOf, listenSince, listenersFor, writesOf, writersFor, writingIn,
   audienceCircles, restingIn, setAccess, setListen, MAX_OTHERS, membershipOf, joinProblem, withMember, setMember, dropMember,
   removeDeviceMemberships, removeCircleMemberships, dropListen,
 };
