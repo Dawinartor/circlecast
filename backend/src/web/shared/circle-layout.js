@@ -207,7 +207,9 @@
   // (no own dot). With an announcement: header, text in the middle, tag.
   // channel { tag, color } (Patch 79): a channel message, the same place for the text, at the
   // bottom the feed symbol and the tag in the channel's colour, no ring.
-  function render(canvas, { text = '', kind = 'message', admin = false, circle = null, channel = null } = {}) {
+  // vault { state, seats } (Patch 134): a secret message, "text" is what may be read right now. Its cables
+  // are dots on the edge, a letter whose cable is in has the colour of the cable (firmware v0.10.0).
+  function render(canvas, { text = '', kind = 'message', admin = false, circle = null, channel = null, vault = null } = {}) {
     if (channel) circle = null;
     const strict = layout(text, true, { admin, footer: kind === 'announce' });
     const result = !strict.fits ? strict
@@ -236,7 +238,10 @@
       ctx.fillStyle = COLORS.text;
       ctx.font = font(result.font);
       if (result.big) drawEmoji(ctx, result.big, 120 - EMOJI_PX.big / 2, 120 + result.yShift - EMOJI_PX.big / 2, EMOJI_PX.big);
-      for (const l of result.lines) drawLine(ctx, l.text, l.y, FONTS[result.font]);
+      const cables = vault ? vaultSeats(vault) : [];
+      const letters = cables.length && vault.state !== 'cracked' ? vaultLetters(text, cables, vault.state) : null;
+      for (const l of result.lines) drawLine(ctx, l.text, l.y, FONTS[result.font], letters);
+      for (const s of cables) drawCable(ctx, s, vault.state);
 
       if (circle) {                  // another circle: its tag at the bottom, ring in its colour
         const color = circle.color || COLORS.foreign;
@@ -325,12 +330,40 @@
   }
 
   // One line centered at x = 120, emojis as pictures in a cell two characters wide (like drawLineE)
-  function drawLine(ctx, text, y, font) {
-    if (![...text].some((ch) => EMOJI.has(ch))) { ctx.fillText(text, 120, y); return; }
+  // ---------- Secret messages (backend/src/lib/vault.js vaultView) ----------
+  const VAULT = { noise: '#8f8c82', ash: '#5c5a52', dotR: 114, dot: 5.5 };
+  // "2:00B6E7:1,4:FF699C:0" -> [{ at, color, plug }], plug: 0 open, 1 right, 2 burnt
+  const vaultSeats = (vault) => String(vault.seats || '').split(',').map((s) => s.match(/^(\d{1,2}):([0-9A-F]{6}):([012])$/i)).filter(Boolean)
+    .map((m) => ({ at: Number(m[1]), color: '#' + m[2], plug: Number(m[3]) }));
+  // Gives every letter its colour, in the order they are drawn. The i-th one that is no space belongs
+  // to the cable i % n; a hyphen the layout put in at the end of a line belongs to none.
+  function vaultLetters(text, cables, state) {
+    const all = [...normalize(text)].filter((ch) => ch !== ' ' && ch !== '\n');
+    let i = 0;
+    return (ch) => {
+      if (ch === ' ' || ch !== all[i]) return VAULT.noise;
+      const c = cables[i++ % cables.length];
+      return state === 'open' && c.plug === 1 ? c.color : VAULT.noise;
+    };
+  }
+  function drawCable(ctx, s, state) {
+    const a = (s.at * 30 - 120) * Math.PI / 180;
+    ctx.beginPath();
+    ctx.arc(120 + VAULT.dotR * Math.cos(a), 120 + VAULT.dotR * Math.sin(a), VAULT.dot - 1, 0, Math.PI * 2);
+    ctx.fillStyle = state === 'lost' || s.plug === 2 ? VAULT.ash : s.plug === 1 ? s.color : '#000';
+    ctx.strokeStyle = state === 'lost' || s.plug === 2 ? VAULT.ash : s.color;
+    ctx.lineWidth = 2;
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  function drawLine(ctx, text, y, font, colorOf = null) {
+    if (!colorOf && ![...text].some((ch) => EMOJI.has(ch))) { ctx.fillText(text, 120, y); return; }
     let x = 120 - Math.trunc(width(text, font) / 2);
     const px = EMOJI_PX[font.size];
     ctx.textAlign = 'left';
     for (const ch of text) {
+      if (colorOf) ctx.fillStyle = colorOf(ch);
       if (EMOJI.has(ch)) drawEmoji(ctx, ch, x + (2 * font.advance - px) / 2, y - Math.trunc(px / 2), px);
       else ctx.fillText(ch, x, y);
       x += cells(ch) * font.advance;
@@ -469,6 +502,6 @@
     return say('noch {0} Tage', Math.min(days, COUNTDOWN_MAX_DAYS));
   }
 
-  return { STANDBY_LAYOUT, COUNTDOWN_LABEL_MAX, COUNTDOWN_MAX_DAYS, standbyLayout, daysUntil, countdownText,
+  return { vaultSeats, STANDBY_LAYOUT, COUNTDOWN_LABEL_MAX, COUNTDOWN_MAX_DAYS, standbyLayout, daysUntil, countdownText,
     EMOJIS, CIRCLE_COLORS, TAG_MAX, FEED_ICON, emojisFor, normalize, length, unsupported, letterHint, emojiOnly, layout, fits, render, setAssetBase, loadEmojis, emojiPicker };
 });

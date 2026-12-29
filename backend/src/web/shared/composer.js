@@ -35,6 +35,21 @@
 .cmp-x{position:absolute;right:2px;top:2px;width:44px;height:44px;display:grid;place-items:center;padding:0;border:1px solid #3a3a37;border-radius:50%;background:var(--card);color:var(--fg);cursor:pointer}
 .cmp-x svg{width:18px;height:18px}
 .ui2 .cmp-note{display:block;min-height:40px;padding:2px 8px;text-align:center;font-size:14px;line-height:1.35;color:var(--muted)}
+/* The lock of a secret message (Patch 134, vault-view.js) sits on the lower edge of the display */
+.cmp-locked .cmp-round{width:min(100cqw - 24px,100cqh - 54px,304px);height:min(100cqw - 24px,100cqh - 54px,304px);margin-bottom:30px}
+.cmp-lock{position:absolute;left:50%;bottom:-32px;width:72px;height:72px;margin-left:-36px;display:grid;place-items:center;padding:0;border:6px solid var(--bg);border-radius:50%;background:#1f1f1d;color:var(--amber);box-shadow:inset 0 0 0 2px #6b5228;cursor:pointer}
+.cmp-lock[hidden],.cmp-setup[hidden]{display:none}
+.cmp-lock svg{width:32px;height:32px}
+.cmp-lock[aria-checked=true]{background:var(--amber);color:#0b0b0b;box-shadow:inset 0 0 0 2px var(--amber)}
+.cmp-lock:disabled{color:var(--muted);box-shadow:inset 0 0 0 2px #45443f;cursor:default}
+.cmp-setup{width:100%;min-height:64px;margin:0 0 10px;padding:8px 16px;display:flex;align-items:center;gap:14px;border:1px solid #33332f;border-radius:14px;background:var(--card);color:var(--fg);font:15px/1.4 system-ui,sans-serif;text-align:left;cursor:pointer}
+.cmp-setup i{flex:none;width:7px;height:32px;margin-right:-10px;border-radius:4px;background:var(--c);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+.cmp-setup span{flex:1;min-width:0;margin-left:10px;color:var(--muted)}
+.cmp-setup span b{display:block;color:var(--fg)}
+.cmp-setup em{font-style:normal;font-weight:600;color:var(--teal-fg)}
+.cmp-secret .cmp-bar textarea,.cmp-secret .cmp-bar textarea:focus{border-color:var(--amber)}
+.cmp-secret .cmp-bar #send:not(:disabled){background:var(--amber);color:#0b0b0b}
+.ui2.cmp-typing .cmp-setup{display:none}
 .cmp-note.warn{color:var(--amber)}
 .cmp-note.bad{color:#ff8d88}
 .ui2 .cmp .msg{margin:0 0 10px}
@@ -87,11 +102,13 @@
   // The one line under the display. Pure, shared with the backend tests.
   // image/photo: a picture is chosen; busy: it is being cut; n, max: characters; unfit: why the
   // text can't be shown; block: why it can't be sent now; left: "Heute noch 2 Nachrichten"
-  function noteFor({ image, busy, error, n, max, unfit, block, left }) {
+  // secret: a line that stands there instead while the lock is closed
+  function noteFor({ image, busy, error, n, max, unfit, block, left, secret }) {
     if (error) return { text: error, tone: 'bad' };
     if (!image && unfit) return { text: unfit, tone: 'bad' };
     if (!image && n > max) return { text: T('{0} von {1} Zeichen, bitte kürzen', n, max), tone: 'bad' };
     if (block) return { text: block, tone: 'warn' };
+    if (secret && n <= max * 0.9) return { text: secret, tone: 'warn' };
     if (image) return { text: busy ? T('Wird zugeschnitten …') : T('Ziehen zum Verschieben'), tone: '' };
     if (n) return { text: T('{0} von {1} Zeichen', n, max), tone: n > max * 0.9 ? 'warn' : '' };
     return { text: left, tone: '' };
@@ -100,7 +117,8 @@
   // section: the page's "Senden". Its elements by their IDs: targetMenu, textPart
   // (with text), imagePart, previewBox, send. editor: ImageEditor. picker: TargetPicker.
   // onKind('text' | 'image'): a photo was chosen or removed. onChange(): render again.
-  function create({ section, editor, picker, onKind, onChange }) {
+  // lock: the lock of the vault (vault-view.js), or none.
+  function create({ section, editor, picker, onKind, onChange, lock = null }) {
     const $ = (id) => document.getElementById(id);
     const html = document.documentElement;
     document.head.append(el('style', null, CSS));
@@ -166,6 +184,7 @@
     round.insertBefore($('previewBox'), ghost);
     round.insertBefore($('imagePart'), ghost);
     bar.append($('textPart'), editor.zoomRow, $('send'));
+    if (lock) { round.append(lock.button); note.after(lock.card); }
     measure();
     grow();
 
@@ -180,7 +199,10 @@
         toButton.replaceChildren(...list.slice(0, 5).map((x) => { const i = el('i'); if (x.color) i.style.setProperty('--c', x.color); return i; }), el('span', null, names), icon('down'));
         toButton.setAttribute('aria-label', T('An {0}, ändern', names));
       }
-      const line = noteFor(v);
+      const secret = lock ? lock.update({ canvas: $('preview'), text: $('text').value, image: v.image, n: v.n }) : null;
+      section.classList.toggle('cmp-locked', !!(secret && secret.shown));
+      section.classList.toggle('cmp-secret', !!(secret && secret.on));
+      const line = noteFor({ ...v, left: secret && secret.hint ? v.left + ' · ' + secret.hint : v.left, secret: secret && secret.on ? secret.line : '' });
       if (note.textContent !== line.text) note.textContent = line.text;
       note.className = 'cmp-note' + (line.tone ? ' ' + line.tone : '');
       ghost.hidden = v.image || v.n > 0;

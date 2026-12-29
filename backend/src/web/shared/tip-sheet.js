@@ -54,6 +54,35 @@
 
   // ---------- The animations: 240 x 240 units, t = seconds since the step opened ----------
   const DEMOS = {
+    // The ring closes in amber, letters turn to noise
+    secret(ctx, t) {
+      const p = ease((t % 4 - 0.8) / 1.2);
+      ctx.strokeStyle = '#2c2c2a'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(120, 112, 78, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#ef9f27'; ctx.beginPath(); ctx.arc(120, 112, 78, Math.PI / 2, Math.PI / 2 + Math.PI * 2 * p); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '600 28px "JetBrains Mono", ui-monospace, monospace';
+      ctx.fillText([...hello()].map((ch, i) => (p * 6 > i + 0.5 ? 'X7QK4ZT'[i % 7] : ch)).join(''), 120, 108);
+      disc(ctx, 120, 190, 29, '#0b0b0b'); disc(ctx, 120, 190, 24, p > 0.95 ? '#ef9f27' : '#1f1f1d');
+      const ink = p > 0.95 ? '#0b0b0b' : '#ef9f27';
+      ctx.strokeStyle = ink; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(120, 184, 6.5, Math.PI, p > 0.95 ? 0 : -0.7); ctx.stroke();
+      box(ctx, 109, 185, 22, 16, 4, ink);
+    },
+    // A cable finds its socket, its letters become readable
+    cables(ctx, t) {
+      const p = ease((t % 4 - 0.6) / 1);
+      const xs = [62, 101, 140, 179];
+      for (const x of xs) box(ctx, x - 14, 40, 28, 34, 7, '#2c2c2a');
+      ctx.lineCap = 'round'; ctx.lineWidth = 9;
+      for (const [from, to, color, q] of [[62, 140, '#ff699c', 1], [140, 62, '#ef9f27', p]]) {
+        const x = from + (to - from) * q; const y = 128 - 68 * q;
+        ctx.strokeStyle = color; ctx.beginPath(); ctx.moveTo(from, 172); ctx.bezierCurveTo(from, 128, x, y + 40, x, y); ctx.stroke();
+      }
+      ctx.lineCap = 'butt'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '600 24px "JetBrains Mono", ui-monospace, monospace';
+      [...hello()].forEach((ch, i, all) => {
+        const mine = i % 2 === 0; const open = mine ? p > 0.95 : true;
+        ctx.fillStyle = open ? (mine ? '#ef9f27' : '#ff699c') : '#8f8c82';
+        ctx.fillText(open ? ch : 'X7QK4ZT'[i % 7], 120 + (i - (all.length - 1) / 2) * 16, 200);
+      });
+    },
     // A photo is moved until its motif sits in the middle
     picture(ctx, t) {
       const x = -70 * (1 - ease((t % 4 - 0.6) / 1.4));

@@ -10,6 +10,7 @@
   // The words in the page's language (i18n.js); without it they stay German
   const I = typeof self !== 'undefined' ? self.I18n : null;
   const T = I ? I.t : (text, ...v) => text.replace(/\{(\d)\}/g, (all, i) => v[i] ?? all);
+  // The ring (Patch 134): the round button in the middle of the bar opens a ring with six places
   const CSS = `
 .cc-shell{display:none}
 html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c5bc;--card:#1a1a19;--line:#2c2c2a;--teal-fg:#5fd3a8;--teal-bg:#0f3b2e;--err-bg:#3a1515;--idea-fg:#c7b0f7;--idea-bg:#2b2147}
@@ -48,13 +49,34 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
 .cc-row[aria-checked=true] i{background:var(--teal);justify-content:flex-end}
 .cc-row:disabled{opacity:.5}
 .cc-offline{margin:0 0 14px;padding:10px 12px;border-radius:10px;border:1px solid var(--amber);font-size:14px}
-.cc-offline[hidden]{display:none}`;
+.cc-offline[hidden]{display:none}
+.ui2.cc-withbar[data-place=other] .cc-bar{display:flex!important}
+.cc-sub .cc-note{margin-left:auto;font-size:14px;color:var(--muted)}
+.cc-bar .cc-ring{position:relative;flex:none;width:76px;height:76px;min-height:0;margin:-28px 0 0;border:5px solid #141413;border-radius:50%;background:var(--teal-bg);color:var(--fg)}
+.cc-bar .cc-ring[hidden]{display:none}
+.cc-bar .cc-ring svg{width:46px;height:46px}
+.cc-bar .cc-ring[aria-expanded=true] svg{width:28px;height:28px}
+.cc-ring b{position:absolute;right:-6px;top:-6px;min-width:25px;height:25px;padding:0 5px;border-radius:13px;background:var(--amber);color:#0b0b0b;font:700 14px/25px system-ui,sans-serif;text-align:center}
+.ui2.cc-hasring[data-place=send] main{padding-bottom:calc(112px + env(safe-area-inset-bottom))}
+.ui2.cc-hasring.cmp-typing[data-place=send] main{padding-bottom:0}
+.cc-ringmenu{position:fixed;inset:0;z-index:4;display:grid;place-items:center;padding-bottom:calc(86px + env(safe-area-inset-bottom));background:rgba(8,8,8,.97)}
+.cc-ringmenu[hidden]{display:none}
+.cc-ringmenu>div{position:relative;width:min(320px,82vw);aspect-ratio:1;animation:cc-grow .28s ease-out}
+.cc-ringmenu>div>svg{position:absolute;inset:0;width:100%;height:100%}
+.cc-ringmenu button{position:absolute;width:26.25%;height:26.25%;transform:translate(-50%,-50%);display:grid;place-items:center;padding:0;border:5px solid #0b0b0b;border-radius:50%;background:var(--amber);color:#0b0b0b;cursor:pointer}
+.cc-ringmenu button svg{width:50%;height:50%}
+.cc-ringmenu p{position:absolute;inset:0;display:grid;place-content:center;margin:0 23%;text-align:center;color:var(--soft);font-size:14px;line-height:1.4;pointer-events:none}
+.cc-ringmenu p b{font-size:21px;color:var(--fg)}
+@keyframes cc-grow{from{transform:rotate(-50deg) scale(.7)}}
+@media (prefers-reduced-motion:reduce){.cc-ringmenu>div{animation:none}}`;
   const PATHS = {
     pager: '<circle cx="12" cy="12" r="9"/><path d="M8.5 10.5h7M10 14h4"/>',
     circle: '<circle cx="12" cy="13" r="8"/><circle cx="12" cy="5" r="2.4" fill="currentColor"/>',
     devices: '<circle cx="9" cy="10" r="6"/><path d="M16.5 8.500H21V21h-7v-3.500M17.5 18h.01"/>',
     send: '<path d="M20.5 3.5L10.5 13.5M20.5 3.5L14.2 20.5L10.5 13.5L3.5 9.8z"/>',
     gear: '<path d="M19 10L21.7 10.5L21.7 13.5L19 14L18.4 15.5L19.9 17.8L17.8 19.9L15.5 18.4L14 19L13.5 21.7L10.5 21.7L10 19L8.5 18.4L6.2 19.9L4.1 17.8L5.6 15.5L5 14L2.3 13.5L2.3 10.5L5 10L5.6 8.5L4.1 6.2L6.2 4.1L8.5 5.6L10 5L10.5 2.3L13.5 2.3L14 5L15.5 5.6L17.8 4.1L19.9 6.2L18.4 8.5z"/><circle cx="12" cy="12" r="3"/>',
+    close: '<path d="M6 6l12 12M18 6L6 18"/>',
+    vault: '<rect x="3" y="3.5" width="18" height="16" rx="2.500"/><circle cx="12" cy="11.500" r="3.600"/><path d="M12 7.900V6.700M12 16.300v-1.200M8.400 11.500H7.200M16.800 11.500h-1.200M6.500 19.500V21M17.500 19.500V21"/>',
     back: '<path d="M15 5l-7 7 7 7"/>',
     next: '<path d="M9 5l7 7-7 7"/>',
   };
@@ -74,8 +96,11 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
   // onGo(place): the page switches to a tab, 'more' or a part, then calls sync(place).
   // groups(): [{ title, rows: [{ part, label, value?, note?, danger?, onClick?, toggle?: { on, set } }] }]
   // tabs: [[place, label]] of the bar, each with an icon in PATHS. direct: a part opened from a tab
-  // goes back to that tab, not to the list.
-  function create({ settings, onGo, groups, tabs = [['pager', T('Pager')], ['send', T('Senden')]], direct = false }) {
+  // goes back to that tab, not to the list. titles: { part: title } of parts that are not in the list.
+  // parents: { part: place } parts that are not in the list "Mehr" and where back leads from them; 'tab':
+  // to the tab it was opened from, with the bar still there.
+  // ring(): the places of the ring [{ place, label, icon, note, badge }], an empty one means no button.
+  function create({ settings, onGo, groups, tabs = [['pager', T('Pager')], ['send', T('Senden')]], direct = false, titles = {}, parents = {}, ring = null }) {
     const isTab = (p) => tabs.some(([name]) => name === p);
     const html = document.documentElement;
     const main = document.querySelector('main');
@@ -93,7 +118,8 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
     back.setAttribute('aria-label', T('Zurück'));
     back.append(icon('back'));
     const title = el('h1');
-    sub.append(back, title);
+    const subNote = el('span', 'cc-note');
+    sub.append(back, title, subNote);
     header.after(sub);
 
     const offline = el('div', 'cc-offline', T('Keine Verbindung. Du siehst den letzten Stand.'));
@@ -116,6 +142,59 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
       bar.append(b);
     }
     document.body.append(bar);
+
+    // ---------- The ring ----------
+    const SPOTS = [[72, 36.860], [168, 36.860], [216, 120], [168, 203.140], [72, 203.140], [24, 120]];   // like the logo
+    const LOGO = '<svg viewBox="0 0 240 240" aria-hidden="true"><circle cx="120" cy="120" r="88" fill="none" stroke="#5fd3a8" stroke-width="12"/>'
+      + SPOTS.map(([x, y], i) => '<circle cx="' + (120 + (x - 120) * 0.917) + '" cy="' + (120 + (y - 120) * 0.917) + '" r="' + (i ? 20 : 28) + '" fill="' + (i ? '#5fd3a8' : '#EF9F27') + '"/>').join('') + '</svg>';
+    const ringButton = el('button', 'cc-ring');
+    ringButton.hidden = true;
+    const ringMenu = el('div', 'cc-shell cc-ringmenu');
+    ringMenu.hidden = true;
+    let ringOpen = false;
+    if (ring) {
+      bar.insertBefore(ringButton, bar.children[Math.ceil(tabs.length / 2)] || null);
+      document.body.append(ringMenu);
+      ringButton.addEventListener('click', () => toggleRing(!ringOpen));
+      ringMenu.addEventListener('click', (e) => { if (e.target === ringMenu) toggleRing(false); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ringOpen) { toggleRing(false); ringButton.focus(); } });
+    }
+    function toggleRing(on) {
+      ringOpen = on;
+      renderRing();
+      if (on) ringMenu.querySelector('button').focus({ preventScroll: true });
+    }
+    function renderRing() {
+      if (!ring) return;
+      const items = ring().slice(0, 6);
+      if (!items.length) ringOpen = false;
+      ringButton.hidden = !items.length;
+      html.classList.toggle('cc-hasring', items.length > 0);
+      const badge = items.reduce((n, x) => n + (x.badge || 0), 0);
+      ringButton.setAttribute('aria-expanded', String(ringOpen));
+      ringButton.setAttribute('aria-label', ringOpen ? T('Ringmenü schließen') : badge ? T('Ringmenü öffnen, {0} offen', badge) : T('Ringmenü öffnen'));
+      ringButton.innerHTML = ringOpen ? '' : LOGO;   // fixed markup from this file
+      if (ringOpen) ringButton.append(icon('close'));
+      else if (badge) ringButton.append(el('b', null, String(badge)));
+      ringMenu.hidden = !ringOpen;
+      if (!ringOpen) return;
+      const at = (i) => [((SPOTS[i][0] - 120) * 0.92 + 120) / 2.4, ((SPOTS[i][1] - 120) * 0.92 + 120) / 2.4];
+      const box = el('div');
+      box.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="36.800" fill="none" stroke="#1D9E75" stroke-width="2.500"/>'
+        + SPOTS.map((_, i) => i).slice(items.length).map((i) => '<circle cx="' + at(i)[0] + '" cy="' + at(i)[1] + '" r="7.500" fill="#0b0b0b" stroke="#5c5a52" stroke-width=".7" stroke-dasharray="1.600 1.600"/>').join('') + '</svg>';
+      items.forEach((x, i) => {
+        const b = el('button');
+        b.style.left = at(i)[0] + '%'; b.style.top = at(i)[1] + '%';
+        b.setAttribute('aria-label', x.label + (x.note ? ', ' + x.note : ''));
+        b.append(icon(x.icon));
+        b.addEventListener('click', () => { toggleRing(false); onGo(x.place); });
+        box.append(b);
+      });
+      const text = el('p');
+      text.append(el('b', null, items[0].label), items[0].note || '');
+      box.append(text);
+      ringMenu.replaceChildren(box);
+    }
 
     let place = null;
     let before = tabs[0][0];   // where the gear was tapped
@@ -157,14 +236,18 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
       const moved = next !== place;
       if (moved) origin = direct && isTab(place) ? place : 'more';
       if (isTab(next)) before = next;
+      if (parents[next]) origin = parents[next] === 'tab' ? before : parents[next];
+      if (ringOpen) toggleRing(false);
       place = next;
       html.dataset.place = next === null ? 'none' : isTab(next) ? next : 'other';
       for (const b of bar.children) {
         if (b.dataset.place === next) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
       }
+      html.classList.toggle('cc-withbar', parents[next] === 'tab');
+      subNote.textContent = '';
       if (html.dataset.place === 'other') renderMenu();
       menu.style.display = next === 'more' ? '' : 'none';
-      title.textContent = next === 'more' ? T('Mehr') : labels.get(next) || '';
+      title.textContent = next === 'more' ? T('Mehr') : labels.get(next) || titles[next] || '';
       for (const p of settings.querySelectorAll('[data-part]')) p.classList.toggle('on', p.dataset.part === next);
       if (moved) root.scrollTo(0, 0);
     }
@@ -174,6 +257,10 @@ html.ui2{color-scheme:dark;--bg:#0b0b0b;--fg:#f1efe8;--muted:#a5a298;--soft:#c8c
       alone(on) { html.classList.toggle('cc-alone', on); },
       sync,
       get place() { return place; },
+      // The number at the ring and what stands in it
+      ring: renderRing,
+      // Headline and the small text beside it, for a part whose name changes
+      headline(text, note = '') { title.textContent = text; subNote.textContent = note; },
       refresh() { if (place === 'more') renderMenu(); },
       dot(on) {
         const d = gear.querySelector('.cc-dot');

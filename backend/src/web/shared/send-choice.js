@@ -69,12 +69,12 @@
   }
 
   // Why it can't go now, or null: the first chosen circle at its daily or waiting limit, or, for a
-  // picture, without the add-on (Patch 93)
-  function blocked(chosen, targets, { image = false } = {}) {
+  // picture, without the add-on (Patch 93). secret: that has its own daily limit (Patch 134)
+  function blocked(chosen, targets, { image = false, secret = false } = {}) {
     for (const t of targets) {
       if (!chosen.includes(t.id)) continue;
       if (image && !t.images) return T('In {0} sind Bilder nicht eingeschaltet.', label(t));
-      if (t.sentToday >= t.maxPerDay) return T('In {0} hast du heute schon {1} von {2}.', label(t), t.sentToday, t.maxPerDay);
+      if (!secret && t.sentToday >= t.maxPerDay) return T('In {0} hast du heute schon {1} von {2}.', label(t), t.sentToday, t.maxPerDay);
       if (t.waiting >= t.maxWaiting) return T('In {0} wartet deine letzte Nachricht noch.', label(t));
     }
     return null;

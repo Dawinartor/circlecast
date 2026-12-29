@@ -32,8 +32,12 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/api/app/sw.
 let part = 'more';       // the list "Mehr" or one card of the settings
 let circleParts = {};    // which of the cards "Deine Circles" and "Circle beitreten" there are
 let pushState = 'none';  // 'on', 'off' (can be switched on) or 'none' (not possible, the card says why)
+const VAULT_PARENTS = { vault: 'tab', 'vault-play': 'vault', 'vault-setup': 'send' };
 const shell = Shell.create({
   settings: document.querySelector('[data-view="settings"]'),
+  parents: VAULT_PARENTS, titles: { vault: T('Tresor'), 'vault-setup': T('Kabel und Rätsel'), 'vault-play': T('Dein Kabel') },
+  // The ring in the middle of the bar (Patch 134): so far only the vault
+  ring: () => (status && status.vault ? [{ place: 'vault', label: T('Tresor'), icon: 'vault', badge: status.vault.missing, note: status.vault.missing ? T('{0} wartet auf dein Kabel', status.vault.missing) : T('Kein Kabel fehlt') }] : []),
   onGo(place) {
     previewing = false;
     if (place === 'pager') show('home');
@@ -75,6 +79,7 @@ function show(name) {
   if (name === 'settings') renderSettings();
   shell.sync(placeOf(name));
   if (name === 'settings') renderHelp();
+  if (name === 'settings') renderVault();
 }
 
 let toastTimer = null;
@@ -131,6 +136,7 @@ async function refresh({ details = false, tips = false } = {}) {
       // Targets and copies come with every status while it may write elsewhere (Patch 91/92): gone means gone
       status.targets = s.data.targets;
       status.copies = s.data.copies;
+      status.vault = s.data.vault;
     }
     reached = s.res.ok;
     if (l.res.status === 200) { latest = l.data; etag = l.res.headers.get('ETag'); }
@@ -140,7 +146,8 @@ async function refresh({ details = false, tips = false } = {}) {
   shell.offline(!reached);
   if (view === 'home') drawPager();
   if (view === 'send') renderSend();
-  if (view === 'settings') { renderInfo(); renderCircles(); shell.refresh(); }
+  if (view === 'settings') { renderInfo(); renderCircles(); shell.refresh(); if (part === 'vault' || part === 'vault-play') vault.load(); }
+  shell.ring();
   if (tips) offerTips();
 }
 
@@ -150,6 +157,27 @@ const orbits = Orbits.create({
   onPick(c) { if (c.id !== 'home') picker.pick(c.id, targets()); show('send'); },
   onWithdraw: (which) => withdraw(which),
 });
+
+// ---------- The vault (Patch 134, web/shared/vault-view.js) ----------
+const vault = VaultView.create({
+  list: $('vaultList'), play: $('vaultPlay'), setup: $('vaultSetup'), home: $('pagerHint'), store: 'circlecast-app-vault',
+  call: async (path, body) => { const { res, data } = await call(path, { body }); return { ok: res.ok, data }; },
+  go(place) { if (place === 'send') show('send'); else { part = place; show('settings'); } },
+  state: () => status && status.vault,
+  info() {   // the circle chosen under "Senden": secret goes into one only
+    if (!status || !status.vault || picker.chosen.length > 1) return null;
+    return picker.chosen.length ? (targets().find((t) => t.id === picker.chosen[0]) || {}).vault : status.vault.send;
+  },
+  onMissing(n) { if (status && status.vault) status.vault.missing = n; vault.home(); shell.ring(); },
+  changed: () => { if (view === 'send') renderSend(); },
+});
+vault.onHeadline((text, note) => { if (view === 'settings' && part === 'vault-play') shell.headline(text, note); });
+function renderVault() {
+  if (part === 'vault' || part === 'vault-play') vault.load();
+  if (part === 'vault-setup') vault.renderSetup();
+}
+// Others plug too: look again while the game is on screen
+setInterval(() => { if (!document.hidden && me && view === 'settings' && part === 'vault-play') vault.load(); }, 15_000);
 
 // ---------- The round display (web/shared/pager-display.js, Patch 92) ----------
 const display = PagerDisplay.create($('pager'), {
@@ -180,6 +208,7 @@ function drawPager() {
   if (status) {
     shell.dot(!!status.helpNews);
     orbits.render(status);
+    vault.home();
   }
 }
 
@@ -187,7 +216,7 @@ function drawPager() {
 async function withdraw(which) {
   try {
     const { res, data } = await call('withdraw', { body: typeof which === 'string' ? { sendId: which } : which });
-    if (data && data.status) status = { ...status, ...data.status, targets: data.status.targets, copies: data.status.copies, device: { ...(status.device || {}), ...(data.status.device || {}) } };
+    if (data && data.status) status = { ...status, ...data.status, targets: data.status.targets, copies: data.status.copies, vault: data.status.vault, device: { ...(status.device || {}), ...(data.status.device || {}) } };
     toast(res.ok ? T('Zurückgezogen') : (data && data.error) || T('Zurückziehen fehlgeschlagen'));
   } catch (err) {
     if (err.message !== 'gone') toast(T('Keine Verbindung'));
@@ -298,7 +327,7 @@ const editor = ImageEditor.create($('imagePart'), { onChange: () => renderSend()
 // The layout (Patch 104): takes the elements above into one bar under the display
 const composer = Composer.create({
   section: document.querySelector('[data-view="send"]'), editor, picker,
-  onKind(next) { kind = next; $('sendMsg').classList.add('hidden'); }, onChange: () => renderSend(),
+  onKind(next) { kind = next; $('sendMsg').classList.add('hidden'); }, onChange: () => renderSend(), lock: vault.lock,
 });
 
 function renderSend() {
@@ -317,7 +346,7 @@ function renderSend() {
   const content = asImage() ? !editor.jpeg() : !n || n > r.maxLength || !preview.fits;
   if (chosen.length) {
     // Into several circles: each chosen circle's own limits (send-choice.js)
-    const block = SendChoice.blocked(chosen, targets(), { image: asImage() });
+    const block = SendChoice.blocked(chosen, targets(), { image: asImage(), secret: vault.secret });
     if (!block) left = chosen.length > 1 ? T('An {0} Circles', chosen.length) : SendChoice.left(targets().find((t) => t.id === chosen[0]));
     $('send').textContent = SendChoice.buttonText(chosen, targets());
     $('send').disabled = content || !!block;
@@ -327,9 +356,9 @@ function renderSend() {
   const waitingFull = status.waitingCount >= r.maxWaiting;
   // Pictures only in another circle: that one has to be chosen first
   const notHere = asImage() && !status.images;
-  $('send').disabled = content || notHere || waitingFull || status.remainingToday <= 0;
+  $('send').disabled = content || notHere || waitingFull || (!vault.secret && status.remainingToday <= 0);
   $('send').textContent = waitingFull ? T('Deine Nachricht wartet noch') : asImage() ? T('Bild senden') : T('Senden');
-  compose(notHere ? T('In deinem Circle sind Bilder aus, bitte einen anderen wählen') : waitingFull ? T('Deine letzte Nachricht wartet noch') : status.remainingToday <= 0 ? T('Für heute hast du alles gesendet') : '');
+  compose(notHere ? T('In deinem Circle sind Bilder aus, bitte einen anderen wählen') : waitingFull ? T('Deine letzte Nachricht wartet noch') : status.remainingToday <= 0 && !vault.secret ? T('Für heute hast du alles gesendet') : '');
 
   function compose(block) {
     composer.update({
@@ -352,16 +381,19 @@ $('send').addEventListener('click', async () => {
     const image = asImage() ? editor.jpeg() : null;
     const circles = picker.chosen.length ? picker.chosen : null;
     const content = image ? { image: ImageEditor.base64(image.bytes) } : { text: $('text').value };
-    const { res, data } = await call('send', { body: { ...content, ...(circles ? { circles } : {}) } });
+    const secret = !image && vault.secret;
+    const { res, data } = await call('send', { body: { ...content, ...(circles ? { circles } : {}), ...(secret ? { secret: vault.payload() } : {}) } });
     // Targets and copies come with every status: gone means gone (like the send page)
-    if (data && data.status) status = { ...status, ...data.status, targets: data.status.targets, copies: data.status.copies, device: { ...(status.device || {}), ...(data.status.device || {}) } };
+    if (data && data.status) status = { ...status, ...data.status, targets: data.status.targets, copies: data.status.copies, vault: data.status.vault, device: { ...(status.device || {}), ...(data.status.device || {}) } };
     if (res.ok) {
       if (image) { editor.clear(); kind = 'text'; } else $('text').value = '';
+      if (secret) { vault.sent(); toast(T('Geheime Nachricht eingereiht')); }
       picker.reset();
       $('sendMsg').classList.add('hidden');
       orbits.expect();   // the way onto the orbit says it all
       show('home');
     } else {
+      if (secret && res.status === 409) vault.refused();
       message('sendMsg', (data && data.error) || T('Senden fehlgeschlagen.'), false);
       renderSend();
     }
@@ -555,7 +587,7 @@ const tipSheet = TipSheet.create({
     part = place.part;
     show(place.view);
   },
-  context: () => ({ images: imagesOn(), targets: (targets() || []).length, help: !!(status && status.addons && status.addons.help), join: !!(status && status.addons && status.addons.join), push: 'none' }),
+  context: () => ({ images: imagesOn(), vault: !!(status && status.vault), secret: !!(status && status.vault && status.vault.send), targets: (targets() || []).length, help: !!(status && status.addons && status.addons.help), join: !!(status && status.addons && status.addons.join), push: 'none' }),
   save: async (tipsSeen) => (await call('settings', { body: { tipsSeen } })).res.ok,
   // "Ausprobieren": goes there and returns what to mark
   actions: {
@@ -566,6 +598,8 @@ const tipSheet = TipSheet.create({
     language() { part = 'language'; show('settings'); return $('languageCard'); },
     newLook() { show('home'); return [...document.querySelectorAll('.cc-gear, .cc-bar button')]; },
     orbits() { show('home'); return orbits.element; },
+    vault() { show('send'); return vault.lock.button; },
+    vaultRing() { show('home'); return document.querySelector('.cc-ring'); },
     composer() { show('send'); return $('text').closest('.cmp-bar'); },
     pictures() { show('send'); return composer.photoButton; },
     severalCircles() {

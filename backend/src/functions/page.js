@@ -29,16 +29,17 @@ const PAGE = `<!doctype html>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/i18n.js?v=2"></script>
-<script src="/api/assets/lang.js?v=5"></script>
-<script src="/api/assets/circle-layout.js?v=10"></script>
-<script src="/api/assets/send-choice.js?v=7"></script>
+<script src="/api/assets/lang.js?v=6"></script>
+<script src="/api/assets/circle-layout.js?v=11"></script>
+<script src="/api/assets/send-choice.js?v=8"></script>
 <script src="/api/assets/target-picker.js?v=5"></script>
-<script src="/api/assets/composer.js?v=3"></script>
-<script src="/api/assets/pager-display.js?v=3"></script>
-<script src="/api/assets/tips.js?v=14"></script>
-<script src="/api/assets/tip-sheet.js?v=16"></script>
-<script src="/api/assets/orbits.js?v=3"></script>
-<script src="/api/assets/shell.js?v=6"></script>
+<script src="/api/assets/composer.js?v=4"></script>
+<script src="/api/assets/pager-display.js?v=4"></script>
+<script src="/api/assets/tips.js?v=15"></script>
+<script src="/api/assets/tip-sheet.js?v=17"></script>
+<script src="/api/assets/orbits.js?v=4"></script>
+<script src="/api/assets/shell.js?v=7"></script>
+<script src="/api/assets/vault-view.js?v=1"></script>
 <script src="/api/assets/help.js?v=3"></script>
 <script src="/api/assets/circles.js?v=3"></script>
 <script src="/api/assets/image-crop.js?v=2"></script>
@@ -228,6 +229,9 @@ dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
       <button class="ghostbtn" id="opForget">Betreiber-Schlüssel entfernen</button>
     </div>
 
+    <div id="vaultList" data-part="vault"></div>
+    <div id="vaultPlay" data-part="vault-play"></div>
+    <div id="vaultSetup" data-part="vault-setup"></div>
     <div class="card hidden" id="circlesCard" data-part="circles"><h2>Deine Circles</h2></div>
     <div class="card hidden" id="joinCard" data-part="join"><h2>Circle beitreten</h2></div>
     <div class="card" id="languageCard" data-part="language"><h2>Sprache</h2><p class="hint" style="margin:0 0 12px">Die Texte, die andere schreiben, bleiben, wie sie sind. Auch der Pager selbst zeigt seine eigenen Hinweise weiter auf Deutsch.</p></div>
@@ -416,7 +420,7 @@ function render() {
   let block = '';
   if (chosen.length) {
     // Into several circles: each chosen circle's own limits (Patch 89)
-    block = SendChoice.blocked(chosen, targets(), { image: asImage() });
+    block = SendChoice.blocked(chosen, targets(), { image: asImage(), secret: vault.secret });
     left = chosen.length > 1 ? T('An {0} Circles', chosen.length) : SendChoice.left(targets().find((t) => t.id === chosen[0]));
     $('send').textContent = SendChoice.buttonText(chosen, targets());
     $('send').disabled = (asImage() ? !editor.jpeg() : !n || n > r.maxLength || !preview.fits) || !!block;
@@ -425,15 +429,15 @@ function render() {
     // Pictures only in another circle: that one has to be chosen first
     const notHere = asImage() && !state.images;
     $('send').textContent = waitingFull ? T('Gesendet') : asImage() ? T('Bild senden') : T('Senden');
-    $('send').disabled = (asImage() ? !editor.jpeg() : !n || n > r.maxLength || !preview.fits) || notHere || waitingFull || state.remainingToday <= 0;
-    block = notHere ? T('In deinem Circle sind Bilder aus, bitte einen anderen wählen') : waitingFull ? T('Deine letzte Nachricht wartet noch') : state.remainingToday <= 0 ? T('Für heute hast du alles gesendet') : '';
+    $('send').disabled = (asImage() ? !editor.jpeg() : !n || n > r.maxLength || !preview.fits) || notHere || waitingFull || (!vault.secret && state.remainingToday <= 0);
+    block = notHere ? T('In deinem Circle sind Bilder aus, bitte einen anderen wählen') : waitingFull ? T('Deine letzte Nachricht wartet noch') : state.remainingToday <= 0 && !vault.secret ? T('Für heute hast du alles gesendet') : '';
   }
   composer.update({
     targets: targets(), images: imagesOn(), image: asImage(), busy: editor.busy, error: editor.error, n, max: r.maxLength,
     unfit, block: justSent ? '' : block, left: justSent ? T('Gesendet, steht in der Warteschlange') : left,
   });
   shell.dot(!!state.helpNews);
-  if (!guest()) { renderSettings(); renderCircles(); shell.refresh(); }
+  if (!guest()) { renderSettings(); renderCircles(); shell.refresh(); vault.home(); shell.ring(); }
 }
 
 async function api(path, extra) {
@@ -453,6 +457,7 @@ function applyStatus(s) {
   // Targets and copies come with every status while the key works; gone means gone
   state.targets = s.targets;
   state.copies = s.copies;
+  state.vault = s.vault;
 }
 async function load({ tips = false } = {}) {
   if (!device || !token) { $('who').textContent = T('Kein Sende-Link. Bitte den QR-Code am Pager scannen.'); return; }
@@ -474,6 +479,7 @@ async function load({ tips = false } = {}) {
   }
   render();
   if (!guest()) loadLatest();
+  if (tab === 'settings' && (part === 'vault' || part === 'vault-play')) vault.load();
   if (first || tips) offerTips();
 }
 
@@ -484,6 +490,10 @@ let part = 'more';   // the list "Mehr" or one card of the settings
 const STANDBY_NAMES = { logo: T('Logo'), clock: T('Uhrzeit'), date: T('Datum'), countdown: T('Countdown') };
 const shell = Shell.create({
   settings: $('panel-settings'),
+  parents: { vault: 'tab', 'vault-play': 'vault', 'vault-setup': 'send' },
+  titles: { vault: T('Tresor'), 'vault-setup': T('Kabel und Rätsel'), 'vault-play': T('Dein Kabel') },
+  // The ring in the middle of the bar (Patch 134): so far only the vault
+  ring: () => (state && state.vault ? [{ place: 'vault', label: T('Tresor'), icon: 'vault', badge: state.vault.missing, note: state.vault.missing ? T('{0} wartet auf dein Kabel', state.vault.missing) : T('Kein Kabel fehlt') }] : []),
   onGo(place) {
     previewing = false;
     if (place === 'pager' || place === 'send') selectTab(place);
@@ -531,7 +541,7 @@ function selectTab(name, which = 'more') {
   if (name === 'pager') { drawPagerTab(); loadLatest(); }
   if (name === 'settings') renderPush();
   shell.sync(name === 'settings' ? part : name);
-  if (name === 'settings') renderHelp();
+  if (name === 'settings') { renderHelp(); renderVault(); }
 }
 
 // ---------- Brightness ----------
@@ -707,6 +717,26 @@ const orbits = Orbits.create({
   onPick(c) { if (c.id !== 'home') picker.pick(c.id, targets()); selectTab('send'); render(); },
   onWithdraw: (which) => withdraw(which),
 });
+// ---------- The vault (Patch 134, web/shared/vault-view.js) ----------
+const vault = VaultView.create({
+  list: $('vaultList'), play: $('vaultPlay'), setup: $('vaultSetup'), home: $('pagerHint'), store: 'circlecast-vault-' + device,
+  call: async (path, body) => { const { res, data } = await api(path, body); return { ok: res.ok, data }; },
+  go(place) { if (place === 'send') { selectTab('send'); render(); } else selectTab('settings', place); },
+  state: () => state && state.vault,
+  info() {   // the circle chosen under "Senden": secret goes into one only
+    if (!state || !state.vault || picker.chosen.length > 1) return null;
+    return picker.chosen.length ? (targets().find((t) => t.id === picker.chosen[0]) || {}).vault : state.vault.send;
+  },
+  onMissing(n) { if (state && state.vault) state.vault.missing = n; vault.home(); shell.ring(); },
+  changed: () => render(),
+});
+vault.onHeadline((text, note) => { if (tab === 'settings' && part === 'vault-play') shell.headline(text, note); });
+function renderVault() {
+  if (part === 'vault' || part === 'vault-play') vault.load();
+  if (part === 'vault-setup') vault.renderSetup();
+}
+// Others plug too: look again while the game is on screen
+setInterval(() => { if (!document.hidden && state && tab === 'settings' && part === 'vault-play') vault.load(); }, 15000);
 const display = PagerDisplay.create($('pagerView'), { authHeader: () => AUTH, onChange: () => drawPagerTab() });
 function drawPagerTab() {
   if (tab !== 'pager' || !state || guest()) return;
@@ -816,7 +846,7 @@ const editor = ImageEditor.create($('imagePart'), { onChange: () => render(), on
 // The layout (Patch 104): takes text field, preview, photo and button into one bar
 const composer = Composer.create({
   section: $('panel-send'), editor, picker,
-  onKind(next) { kind = next; $('feedback').className = 'msg hidden'; }, onChange: () => render(),
+  onKind(next) { kind = next; $('feedback').className = 'msg hidden'; }, onChange: () => render(), lock: vault.lock,
 });
 $('text').addEventListener('input', () => {
   justSent = false;
@@ -833,9 +863,12 @@ $('send').addEventListener('click', async () => {
   const image = asImage() ? editor.jpeg() : null;
   const content = image ? { image: ImageEditor.base64(image.bytes) } : { text: $('text').value };
   const sent = () => { if (image) { editor.clear(); kind = 'text'; } else $('text').value = ''; };
-  const { res, data } = await api('send', { ...content, ...(circles ? { circles } : {}) });
+  const secret = !image && vault.secret;
+  const { res, data } = await api('send', { ...content, ...(circles ? { circles } : {}), ...(secret ? { secret: vault.payload() } : {}) });
   if (data.status) applyStatus(data.status);
+  if (secret && res.status === 409) vault.refused();
   if (res.ok) {
+    if (secret) vault.sent();
     sent();
     picker.reset();
     $('feedback').className = 'msg hidden';
@@ -887,7 +920,7 @@ const tipSheet = TipSheet.create({
     render();
   },
   context: async () => ({
-    images: imagesOn(), targets: (targets() || []).length, help: !!(state.addons && state.addons.help), join: !!(state.addons && state.addons.join),
+    images: imagesOn(), vault: !!state.vault, secret: !!(state.vault && state.vault.send), targets: (targets() || []).length, help: !!(state.addons && state.addons.help), join: !!(state.addons && state.addons.join),
     push: !canPush || Notification.permission === 'denied' ? 'none' : (await currentSub()) ? 'on' : 'off',
   }),
   save: async (tipsSeen) => (await api('settings', { tipsSeen })).res.ok,
@@ -897,6 +930,8 @@ const tipSheet = TipSheet.create({
     helpDesk() { selectTab('settings', 'faq'); return $('faqCard'); },
     ideas() { selectTab('settings', 'requests'); help.choose('idea'); return $('askCard'); },
     joinCircle() { selectTab('settings', 'join'); return $('joinCard'); },
+    vault() { selectTab('send'); render(); return vault.lock.button; },
+    vaultRing() { selectTab('pager'); return document.querySelector('.cc-ring'); },
     language() { selectTab('settings', 'language'); return $('languageCard'); },
     newLook() { selectTab('pager'); return [...document.querySelectorAll('.cc-gear, .cc-bar button')]; },
     pagerView() { selectTab('pager'); return $('pagerView'); },

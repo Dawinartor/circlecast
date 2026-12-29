@@ -27,7 +27,7 @@
     const targets = status.targets && status.targets.length > 1 ? status.targets : null;
     const list = targets ? targets.map((t) => ({ id: t.id, name: t.name, color: t.color || TEAL, home: t.home === true, free: Math.max(0, t.maxPerDay - t.sentToday), mine: [] }))
       : [{ id: 'home', name: (status.device && status.device.circle) || T('Dein Circle'), color: TEAL, home: true, free: Math.max(0, status.remainingToday ?? 0), mine: [] }];
-    const message = (m) => ({ id: m.id || '', place: m.position || null, text: m.text || '', image: m.image === true });
+    const message = (m) => ({ id: m.id || '', place: m.position || null, text: m.vault ? T('Geheime Nachricht') : m.text || '', image: m.image === true });
     // Everything waiting in the home circle, copies of a send into several circles too
     const home = list.find((c) => c.home);
     const waiting = status.waitingList || (status.waiting ? [status.waiting] : []);

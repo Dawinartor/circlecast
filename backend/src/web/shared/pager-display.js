@@ -186,7 +186,7 @@
       if (msg && msg.image) return drawPicture(msg);
       if (msg) {
         // From a circle it reads along in: tag and colour of that circle; a channel: feed symbol
-        root.CircleLayout.render(canvas, { text: msg.text, kind: msg.own ? 'own' : 'message', circle: msg.circle || null, channel: msg.channel || null });
+        root.CircleLayout.render(canvas, { text: msg.text, kind: msg.own ? 'own' : 'message', circle: msg.circle || null, channel: msg.channel || null, vault: msg.vault || null });
         return '';
       }
       drawLogo(blank(canvas), 120, 120, 200);
