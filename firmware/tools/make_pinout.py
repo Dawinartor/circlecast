@@ -11,7 +11,7 @@ DE={
  '1.28″ round':'1,28″ rund',
  '240 × 240 pixels':'240 × 240 Pixel',
  'Connect by label, not by position:':'Nach Beschriftung verbinden, nicht nach Position:',
- 'the 7-pin module has a different order':'das 7-Pin-Modul hat eine andere Reihenfolge',
+ 'other boards may use a different order':'andere Platinen können anders belegt sein',
  'Antenna':'Antenne',
  'not connected':'nicht verbunden',
  'reserved':'reserviert',
@@ -40,7 +40,7 @@ disp=[('GND','green','G'),('VCC','red','3.3'),('SCL','yellow','GPIO 4'),('SDA','
 for i,(n,c,g) in enumerate(disp):
     y=Y(i); pin(234,y,C[c]); t(264,y+4,n,13,600); wire(302,334,y,C[c]); t(342,y+4,g)
 t(234,466,'Connect by label, not by position:',11.5,fill=QUIET,a='middle')
-t(234,482,'the 7-pin module has a different order',11.5,fill=QUIET,a='middle')
+t(234,482,'other boards may use a different order',11.5,fill=QUIET,a='middle')
 t(550,124,'ESP32-C3 SuperMini',13,600,a='middle')
 o.append(f'<rect x="470" y="152" width="160" height="308" rx="8" fill="none" stroke="{EDGE}" stroke-width="1.25"/>')
 o.append(f'<rect x="520" y="140" width="60" height="24" rx="4" fill="{TINT}" stroke="{EDGE}" stroke-width="1.25"/>')

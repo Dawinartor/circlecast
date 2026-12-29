@@ -26,8 +26,12 @@ Diese Anleitung führt von losen Teilen bis zur ersten Nachricht in deiner eigen
 | Teil | Hinweise |
 |---|---|
 | ESP32-C3 SuperMini | USB-C, nur 2,4-GHz-WLAN |
-| Rundes 1,28″-TFT, Controller GC9A01, 240 × 240, SPI | Empfohlen: das 8-Pin-Modul mit `BLK`-Pin (Hintergrundlicht), damit die Firmware die Helligkeit einstellen kann. Das verbreitete 7-Pin-Modul ohne `BLK` geht auch, leuchtet aber immer mit voller Helligkeit. |
-| 8 Jumper-Kabel (Buchse–Buchse) oder ein Steckbrett | 7 beim 7-Pin-Modul |
+| Rundes 1,28″-TFT, Controller GC9A01, 240 × 240, SPI | Das 8-Pin-Modul mit `BLK`-Pin (Hintergrundlicht), damit die Firmware die Helligkeit einstellen kann. |
+| 8 dünne Litzen | Gelötet für das magnetische Case; zum Ausprobieren reichen Jumper-Kabel (Buchse–Buchse) oder ein Steckbrett |
+| 4 Senkkopfschrauben M2 × 8 | Beide Cases, halten das Display |
+| 4 Muttern M2 | Prototyp-Case, hinten auf die Schrauben |
+| 4 Schmelzgewinde M2, 3 mm lang, 3,5 mm Außendurchmesser | Magnetisches Case, werden in den Deckel eingeschmolzen |
+| 2 Magnete 6 × 2 mm | Magnetisches Case, werden hinten eingeklebt |
 | USB-C-Kabel und USB-Netzteil | Der Pager läuft am USB-Strom, einen Akku gibt es nicht. |
 
 **Einmal für die Runde**
@@ -41,7 +45,7 @@ Der Free-Tarif zählt in Blöcken von 0,5 KB, auch beim Lesen und Ändern von Tw
 
 ## 2. Pager verkabeln
 
-Acht Kabel (sieben beim 7-Pin-Modul), Display direkt an den ESP32-C3. Die vollständige Tabelle, die Pin-Reihenfolge beider Module und Hinweise zu den Strapping-Pins stehen in [PINOUT.de.md](../firmware/docs/PINOUT.de.md).
+Acht Kabel, Display direkt an den ESP32-C3. Die vollständige Tabelle, die Pin-Reihenfolge des Displays und Hinweise zu den Strapping-Pins stehen in [PINOUT.de.md](../firmware/docs/PINOUT.de.md).
 
 ![Pinout: 8-Pin-Display GC9A01 und ESP32-C3 SuperMini](../firmware/docs/pinout.de.png)
 
@@ -54,11 +58,24 @@ Acht Kabel (sieben beim 7-Pin-Modul), Display direkt an den ESP32-C3. Die vollst
 | RES / RST | GPIO 3 |
 | DC | GPIO 10 |
 | CS | GPIO 7 |
-| BLK (nur 8-Pin-Modul) | GPIO 5 |
+| BLK | GPIO 5 |
 
-> **Nach der Beschriftung auf der Display-Platine verbinden, nicht nach Position.** 8-Pin- und 7-Pin-Modul haben eine unterschiedliche Pin-Reihenfolge (das 8-Pin-Modul beginnt mit GND, das 7-Pin-Modul mit VCC). Wer die Verkabelung des einen Moduls auf das andere überträgt, polt die Versorgung um und verschiebt die Datenleitungen.
+> **Nach der Beschriftung auf der Display-Platine verbinden, nicht nach Position.** Andere Platinen können eine andere Reihenfolge haben; wer nach Position verkabelt, polt womöglich die Versorgung um und verschiebt die Datenleitungen.
 
 `SDA` und `SCL` sind bei diesem Display trotz ihrer Namen SPI-Leitungen. Der BOOT-Taster am ESP32 (GPIO 9) ist die einzige Taste des Pagers.
+
+### Case
+
+Beide Druckdateien liegen in [`case/`](../case):
+
+| Case | Größe | Datei |
+|---|---|---|
+| Magnetisches Case, geschlossen, für den Kühlschrank | 52 × 52 × 15,1 mm | [`circlecast-magnetic-v5.2.5-15.1mm.3mf`](../case/circlecast-magnetic-v5.2.5-15.1mm.3mf) |
+| Prototyp-Case, offener Ständer aus einem Stück | 48 × 50 × 76 mm | [`circlecast-prototyping-case-esp32c3-v1.3mf`](../case/circlecast-prototyping-case-esp32c3-v1.3mf) |
+
+**Schmelzgewinde (magnetisches Case):** Alle vier vor dem Zusammenbau einsetzen. Ein Gewinde auf das Loch in einer Säule des Deckels setzen, mit dem Lötkolben langsam und gerade hineindrücken, bis es bündig sitzt, und vor dem Schrauben abkühlen lassen. Die Schrauben M2 × 8 gehen durch die Front und die Befestigungslöcher des Displays in diese Gewinde.
+
+**Display anschrauben (Prototyp-Case):** Das Display von hinten an die Öffnung halten, die vier Schrauben M2 × 8 von vorne durch Case und Display stecken und hinten mit den Muttern M2 festziehen, nur handfest. Schmelzgewinde braucht dieses Case nicht.
 
 ## 3. Azure-Ressourcen anlegen
 
@@ -192,7 +209,7 @@ Solange deine Nachricht wartet, zeigt die Sende-Seite **Deine Nachricht wartet**
 
 Der Pager zeigt immer die neueste Nachricht, auch nach einem Neustart (kein Quittieren mehr seit Firmware v0.7.0). Ein kurzer Druck beendet nur eine Durchsage, die Sende-Bestätigung oder die Standby-Vorschau früher.
 
-**Einstellungen und Geräteinfo:** Die Sende-Seite hat einen zweiten Tab, **Einstellungen**. Dort stellst du die Helligkeit ein (5–100 %, nur 8-Pin-Modul), drehst das Display (**Display drehen**: 0°, 90°, 180° oder 270° im Uhrzeigersinn, für ein falsch herum oder seitlich eingebautes Display; ab Firmware v0.8.1, Patch 89c, desired property `rotation`), wählst, was der Pager in der Nachtruhe zeigt (**Anzeige in der Nachtruhe**: unter *Pager Hintergrund* Logo, Uhrzeit, Datum und **Countdown** einzeln an- und abwählen (den Countdown nur, solange der Moderator des Circles einen gesetzt hat, ab Firmware v0.7.0; das Layout passt sich der Auswahl an), ohne Auswahl bleibt das Display dunkel; das Uhrzeit Format 14:05, 14:05:30 oder 2:05 PM, das Datum Format 24.12., Do, 24. Dez. oder 24.12.2026, und die Helligkeit in dieser Zeit, ab Werk 20 %; der Augen-Knopf in der Ecke dieser Karte zeigt den Standby 15 Sekunden lang am Pager, auch tagsüber, ein kurzer Druck am Pager beendet ihn früher), und siehst Online-Status, Geräte-ID, WLAN, Firmware-Version und Kopplungsdatum des Pagers. Beides erreicht den Pager über seinen Device Twin, wirkt sofort und bleibt nach einem Neustart erhalten.
+**Einstellungen und Geräteinfo:** Die Sende-Seite hat einen zweiten Tab, **Einstellungen**. Dort stellst du die Helligkeit ein (5–100 %), drehst das Display (**Display drehen**: 0°, 90°, 180° oder 270° im Uhrzeigersinn, für ein falsch herum oder seitlich eingebautes Display; ab Firmware v0.8.1, Patch 89c, desired property `rotation`), wählst, was der Pager in der Nachtruhe zeigt (**Anzeige in der Nachtruhe**: unter *Pager Hintergrund* Logo, Uhrzeit, Datum und **Countdown** einzeln an- und abwählen (den Countdown nur, solange der Moderator des Circles einen gesetzt hat, ab Firmware v0.7.0; das Layout passt sich der Auswahl an), ohne Auswahl bleibt das Display dunkel; das Uhrzeit Format 14:05, 14:05:30 oder 2:05 PM, das Datum Format 24.12., Do, 24. Dez. oder 24.12.2026, und die Helligkeit in dieser Zeit, ab Werk 20 %; der Augen-Knopf in der Ecke dieser Karte zeigt den Standby 15 Sekunden lang am Pager, auch tagsüber, ein kurzer Druck am Pager beendet ihn früher), und siehst Online-Status, Geräte-ID, WLAN, Firmware-Version und Kopplungsdatum des Pagers. Beides erreicht den Pager über seinen Device Twin, wirkt sofort und bleibt nach einem Neustart erhalten.
 
 ## 8. Regeln des Circles
 

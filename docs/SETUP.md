@@ -28,8 +28,12 @@ The user interface is in German. Wherever you see German text on the pager or a 
 | Part | Notes |
 |---|---|
 | ESP32-C3 SuperMini | USB-C, 2.4 GHz Wi-Fi only |
-| Round 1.28″ TFT, GC9A01 controller, 240 × 240, SPI | Recommended: the 8-pin module with a `BLK` (backlight) pin, so the firmware can set the brightness. The common 7-pin module without `BLK` works too, its backlight is always at full brightness. |
-| 8 jumper wires (female–female) or a breadboard | 7 for the 7-pin module |
+| Round 1.28″ TFT, GC9A01 controller, 240 × 240, SPI | The 8-pin module with a `BLK` (backlight) pin, so the firmware can set the brightness. |
+| 8 thin wires | Soldered for the magnetic case; jumper wires (female–female) or a breadboard are enough to try it out |
+| 4 M2 × 8 countersunk screws | Both cases, they hold the display |
+| 4 M2 nuts | Prototype case, on the screws at the back |
+| 4 M2 heat-set inserts, 3 mm long, 3.5 mm outer diameter | Magnetic case, melted into the lid |
+| 2 magnets, 6 × 2 mm | Magnetic case, glued into the back |
 | USB-C cable and a USB power supply | The pager runs on USB power, there is no battery. |
 
 **Once, for the circle**
@@ -43,7 +47,7 @@ The free tier counts in 0.5 KB blocks, also twin reads and updates. A full twin 
 
 ## 2. Wire the pager
 
-Eight wires (seven for the 7-pin module), display directly to the ESP32-C3. The full table, the pin order of both modules and notes on strapping pins are in [PINOUT.md](../firmware/docs/PINOUT.md).
+Eight wires, display directly to the ESP32-C3. The full table, the pin order of the display and notes on strapping pins are in [PINOUT.md](../firmware/docs/PINOUT.md).
 
 ![Pinout: 8-pin GC9A01 display and ESP32-C3 SuperMini](../firmware/docs/pinout.png)
 
@@ -56,11 +60,24 @@ Eight wires (seven for the 7-pin module), display directly to the ESP32-C3. The 
 | RES / RST | GPIO 3 |
 | DC | GPIO 10 |
 | CS | GPIO 7 |
-| BLK (8-pin module only) | GPIO 5 |
+| BLK | GPIO 5 |
 
-> **Connect by the labels on the display board, not by position.** The 8-pin and the 7-pin module have different pin orders (the 8-pin module starts with GND, the 7-pin module with VCC). Copying the wiring from one to the other reverses the power supply and shifts the data lines.
+> **Connect by the labels on the display board, not by position.** Other boards may use a different order; wired by position, the power supply can end up reversed and the data lines shifted.
 
 `SDA` and `SCL` are SPI lines on this display despite their names. The BOOT button on the ESP32 (GPIO 9) is the pager's only button.
+
+### Case
+
+Both print files are in [`case/`](../case):
+
+| Case | Size | File |
+|---|---|---|
+| Magnetic case, closed, for the fridge | 52 × 52 × 15.1 mm | [`circlecast-magnetic-v5.2.5-15.1mm.3mf`](../case/circlecast-magnetic-v5.2.5-15.1mm.3mf) |
+| Prototype case, open stand in one piece | 48 × 50 × 76 mm | [`circlecast-prototyping-case-esp32c3-v1.3mf`](../case/circlecast-prototyping-case-esp32c3-v1.3mf) |
+
+**Heat-set inserts (magnetic case):** set all four before assembling. Put an insert on the hole in a pillar of the lid, press it in slowly and straight with a soldering iron until it is flush, and let it cool down before driving in a screw. The M2 × 8 screws go through the front and the mounting holes of the display into these inserts.
+
+**Fastening the display (prototype case):** hold the display against the opening from behind, put the four M2 × 8 screws through the case and the display from the front and tighten the M2 nuts at the back, only finger-tight. This case needs no heat-set inserts.
 
 ## 3. Create the Azure resources
 
@@ -194,7 +211,7 @@ While your message waits, the send page shows **Deine Nachricht wartet** (your m
 
 The pager always shows the newest message, also after a restart (no acknowledging since firmware v0.7.0). A short press only ends an announcement, the send confirmation or the standby preview early.
 
-**Settings and device info:** The send page has a second tab, **Einstellungen** (settings). There you set the brightness (5–100 %, 8-pin module only), turn the display (**Display drehen**: 0°, 90°, 180° or 270° clockwise, for a display mounted the wrong way round or sideways; firmware v0.8.1 on, Patch 89c, desired property `rotation`), choose what the pager shows during the quiet hours (**Anzeige in der Nachtruhe**: under *Pager Hintergrund* switch logo, clock, date and **Countdown** on and off one by one (the countdown only while the circle's moderator has set one, from firmware v0.7.0; the layout adapts to what is chosen), nothing at all keeps the display dark; the clock format 14:05, 14:05:30 or 2:05 PM, the date format 24.12., Do, 24. Dez. or 24.12.2026, and the brightness during that time, 20 % by default; the eye button in the corner of that card shows the standby on the pager for 15 seconds, also during the day, and a short press on the pager ends it early), and see the pager's online state, device ID, Wi-Fi, firmware version and pairing date. Both settings go to the pager through its device twin, take effect immediately and survive a restart.
+**Settings and device info:** The send page has a second tab, **Einstellungen** (settings). There you set the brightness (5–100 %), turn the display (**Display drehen**: 0°, 90°, 180° or 270° clockwise, for a display mounted the wrong way round or sideways; firmware v0.8.1 on, Patch 89c, desired property `rotation`), choose what the pager shows during the quiet hours (**Anzeige in der Nachtruhe**: under *Pager Hintergrund* switch logo, clock, date and **Countdown** on and off one by one (the countdown only while the circle's moderator has set one, from firmware v0.7.0; the layout adapts to what is chosen), nothing at all keeps the display dark; the clock format 14:05, 14:05:30 or 2:05 PM, the date format 24.12., Do, 24. Dez. or 24.12.2026, and the brightness during that time, 20 % by default; the eye button in the corner of that card shows the standby on the pager for 15 seconds, also during the day, and a short press on the pager ends it early), and see the pager's online state, device ID, Wi-Fi, firmware version and pairing date. Both settings go to the pager through its device twin, take effect immediately and survive a restart.
 
 ## 8. Rules of the circle
 

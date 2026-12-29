@@ -49,7 +49,6 @@ public:
 extern LGFX tft;
 
 // Backlight in percent (5-100). Set from the send page via the device twin, kept in flash.
-// No effect on 7-pin modules without a BLK pin.
 constexpr uint8_t BRIGHTNESS_MIN     = 5;
 constexpr uint8_t BRIGHTNESS_DEFAULT = 60;
 uint8_t loadBrightness();                  // stored value, or the default

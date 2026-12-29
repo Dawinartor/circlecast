@@ -4,37 +4,37 @@
 
 ## Overview
 
-A CircleCast pager is an ESP32-C3 SuperMini and a round GC9A01 display, connected via SPI. The firmware supports two display modules: the 8-pin module with a backlight pin (recommended) and the older 7-pin module without one.
+A CircleCast pager is an ESP32-C3 SuperMini and a round GC9A01 display, connected via SPI. The display module has 8 pins, one of them (`BLK`) for the backlight.
 
 | Part | Details |
 | --- | --- |
 | Microcontroller | ESP32-C3 SuperMini, USB-C (USB-JTAG/serial, VID:PID 303A:1001), 2.4 GHz Wi-Fi only |
-| Display | 1.28″ round TFT, GC9A01 controller, 240 × 240 pixels, SPI, 8 pins (with `BLK`) or 7 pins |
+| Display | 1.28″ round TFT, GC9A01 controller, 240 × 240 pixels, SPI, 8 pins (with `BLK`) |
 | Power | 3.3 V from the ESP32 pin `3.3`, ESP32 powered via USB-C |
 | Controls | BOOT button on the ESP32 (GPIO 9): short = acknowledge message, hold 2 s = send QR / back, hold 8 s = setup |
 
-## Display modules
+## Display module
 
-Both modules use the same controller and the same ESP32 pins, but **the pin order on the board is different**. Always connect by the label printed on the board, never by position or by copying the wiring of another module.
+Pin order on the board, from top to bottom in the diagram below:
 
-| Position | 8-pin module (with backlight) | 7-pin module |
-| --- | --- | --- |
-| 1 | GND | VCC |
-| 2 | VCC | GND |
-| 3 | SCL | SCL |
-| 4 | SDA | SDA |
-| 5 | RES | DC |
-| 6 | DC | CS |
-| 7 | CS | RST |
-| 8 | BLK | – |
+| Position | Pin |
+| --- | --- |
+| 1 | GND |
+| 2 | VCC |
+| 3 | SCL |
+| 4 | SDA |
+| 5 | RES |
+| 6 | DC |
+| 7 | CS |
+| 8 | BLK |
 
-`RES` and `RST` are the same signal (reset). Other sellers may use yet another order, so check the labels on your board even if it looks like one of these.
+Other sellers may use another order or call `RES` `RST` (the same signal, reset). Always connect by the label printed on the board, never by position.
 
-| | 8-pin module | 7-pin module |
-| --- | --- | --- |
-| Supply | 3–5 V (voltage regulator on the board) | 3.3 V only |
-| Backlight | `BLK` on GPIO 5, brightness set by the firmware | always on, full brightness |
-| Board | about 38 × 45.5 mm, 4 mounting holes | smaller, round with a tab |
+| | |
+| --- | --- |
+| Supply | 3–5 V (voltage regulator on the board) |
+| Backlight | `BLK` on GPIO 5, brightness set by the firmware |
+| Board | about 38 × 45.5 mm, 4 mounting holes for M2 screws |
 
 ## Wiring display → ESP32-C3
 
@@ -49,7 +49,7 @@ Despite their names, the display's `SDA` and `SCL` pins are SPI lines, not I2C.
 | RES / RST | reset | GPIO 3 | blue |
 | DC | data/command | GPIO 10 | black |
 | CS | chip select | GPIO 7 | purple |
-| BLK | backlight (PWM), 8-pin module only | GPIO 5 | pink |
+| BLK | backlight (PWM) | GPIO 5 | pink |
 
 The wire colors are a suggestion that matches the diagram below. Any colors work as long as each display pin reaches the right ESP32 pin.
 
@@ -57,7 +57,7 @@ The wire colors are a suggestion that matches the diagram below. Any colors work
 
 ![Pinout: 8-pin GC9A01 display and ESP32-C3 SuperMini](pinout.png)
 
-Each color is one wire: the display pin and the ESP32 pin with the same color belong together. Hollow circles on the ESP32 are not connected. With the 7-pin module, leave out the pink `BLK` wire and follow the labels on its board.
+Each color is one wire: the display pin and the ESP32 pin with the same color belong together. Hollow circles on the ESP32 are not connected.
 
 The diagram is generated in English and German (run from `firmware/`):
 
@@ -70,7 +70,7 @@ rsvg-convert -z 2 docs/pinout.de.svg -o docs/pinout.de.png
 
 ## ESP32-C3 SuperMini pin map
 
-8 of the 16 pins are used (7 with the 7-pin module), GPIO 0 and 1 are free for extensions. Positions count from the USB-C end.
+8 of the 16 pins are used, GPIO 0 and 1 are free for extensions. Positions count from the USB-C end.
 
 **Row A (ends with "0")**
 
@@ -89,7 +89,7 @@ rsvg-convert -z 2 docs/pinout.de.svg -o docs/pinout.de.png
 
 | Pos. | Pin | Used for | Status |
 | --- | --- | --- | --- |
-| 1 | GPIO 5 | display BLK (backlight PWM) | used (8-pin module) |
+| 1 | GPIO 5 | display BLK (backlight PWM) | used |
 | 2 | GPIO 6 | display SDA (SPI data) | used |
 | 3 | GPIO 7 | display CS | used |
 | 4 | GPIO 8 | onboard LED | reserved (strapping pin) |
@@ -100,11 +100,11 @@ rsvg-convert -z 2 docs/pinout.de.svg -o docs/pinout.de.png
 
 ## Build notes
 
-- **Power:** display VCC goes to `3.3`. The 8-pin module also accepts `5V`, the 7-pin module does not.
+- **Power:** display VCC goes to `3.3`. The module also accepts `5V`.
 - **Check GND and VCC before plugging in USB.** Reversed, they short the 3.3 V supply: the ESP32 doesn't start and its USB port disappears from the computer.
 - **Breadboard:** the two pin rows of the ESP32 must sit on different sides of the center channel, otherwise opposite pins are shorted.
 - **Strapping pins GPIO 2, 8, 9:** they select the boot mode at power-up. Don't connect anything that pulls them to a fixed level at startup.
-- **Backlight:** the 8-pin module has a pull-up on `BLK`, so the backlight is on when `BLK` is not connected. On GPIO 5, the firmware sets the brightness. Firmware with backlight control runs unchanged on the 7-pin module: GPIO 5 just stays unconnected.
+- **Backlight:** the module has a pull-up on `BLK`, so the backlight is on when `BLK` is not connected. On GPIO 5, the firmware sets the brightness.
 - **Wi-Fi:** 2.4 GHz only. Many SuperMini boards need reduced transmit power (`WiFi.setTxPower(WIFI_POWER_8_5dBm)`, already set in the firmware), otherwise the connection fails.
 - **Upload problems:** hold BOOT, press RST briefly, release BOOT. Close the serial monitor first.
 
@@ -113,9 +113,8 @@ rsvg-convert -z 2 docs/pinout.de.svg -o docs/pinout.de.png
 | Symptom | Cause and fix |
 | --- | --- |
 | ESP32 not found on USB once the display is connected, found without it | GND and VCC reversed, or a short on the breadboard. Unplug, check both against the board labels. |
-| Display lit but no picture | Backlight works, data lines are wrong. Usually `RES`, `DC` and `CS` are shifted because the wiring of the other module was copied. Rewire by label. |
+| Display lit but no picture | Backlight works, data lines are wrong. Usually `RES`, `DC` and `CS` are shifted because the board was wired by position. Rewire by label. |
 | Display dark, picture visible from the side | Backlight off: `BLK` is connected but nothing drives it, or the module switches the backlight on LOW (set `l.invert = true` in `src/display.h`). |
-| Old 7-pin module works, new module doesn't | Not the firmware. Check the wiring of the new module by label. |
 
 ## Software configuration
 
@@ -127,7 +126,7 @@ constexpr int PIN_MOSI = 6;   // display SDA (SPI data)
 constexpr int PIN_CS   = 7;
 constexpr int PIN_DC   = 10;
 constexpr int PIN_RST  = 3;
-constexpr int PIN_BL   = 5;   // display BL/BLK (backlight, PWM). Unused on 7-pin modules
+constexpr int PIN_BL   = 5;   // display BL/BLK (backlight, PWM)
 constexpr int PIN_BTN  = 9;   // BOOT button
 ```
 

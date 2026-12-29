@@ -69,12 +69,13 @@ Handy ── Sende-Seite ──► Azure Function App ──► Warteschlange (T
 |---|---|
 | [`firmware/`](firmware) | ESP32-C3 SuperMini + rundes GC9A01-Display (PlatformIO, Arduino, LovyanGFX) |
 | [`backend/`](backend) | Azure Function App (Node.js 22): Kopplung, Senden, Warteschlange, Betreiber- und Moderator-Seite |
+| [`case/`](case) | Cases aus dem 3D-Drucker (3MF) |
 | [`brand/`](brand) | Logo, Farben und Web-Icons |
 | [`docs/`](docs) | Anleitung zu Nachbau und Einrichtung |
 
 ## Selbst bauen
 
-Du brauchst einen ESP32-C3 SuperMini, ein rundes 1,28″-GC9A01-Display (am besten das 8-Pin-Modul mit regelbarer Helligkeit), acht Jumper-Kabel und ein Azure-Abonnement. Für eine kleine Runde kostet der Azure-Teil fast nichts (IoT Hub Free-Tarif, Freikontingent der Functions, ein paar Cent für Table Storage). Die vollständige Anleitung von der Verkabelung bis zur ersten Nachricht steht in **[docs/SETUP.de.md](docs/SETUP.de.md)**.
+Du brauchst einen ESP32-C3 SuperMini, ein rundes 1,28″-GC9A01-Display (das 8-Pin-Modul mit regelbarer Helligkeit), acht Kabel und ein Azure-Abonnement. Für eine kleine Runde kostet der Azure-Teil fast nichts (IoT Hub Free-Tarif, Freikontingent der Functions, ein paar Cent für Table Storage). Die vollständige Anleitung von der Verkabelung bis zur ersten Nachricht steht in **[docs/SETUP.de.md](docs/SETUP.de.md)**.
 
 <p align="center">
   <a href="firmware/docs/PINOUT.de.md"><img src="firmware/docs/pinout.de.png" alt="Pinout: 8-Pin-Display GC9A01 und ESP32-C3 SuperMini" width="560"></a>

@@ -69,12 +69,13 @@ Phone ── send page ──► Azure Function App ──► queue (Table Stora
 |---|---|
 | [`firmware/`](firmware) | ESP32-C3 SuperMini + round GC9A01 display (PlatformIO, Arduino, LovyanGFX) |
 | [`backend/`](backend) | Azure Function App (Node.js 22): pairing, sending, queue, operator and moderator pages |
+| [`case/`](case) | 3D-printed cases (3MF) |
 | [`brand/`](brand) | Logo, colors and web icons |
 | [`docs/`](docs) | Build and setup guide |
 
 ## Build your own
 
-You need an ESP32-C3 SuperMini, a round 1.28″ GC9A01 display (ideally the 8-pin module with backlight control), eight jumper wires and an Azure subscription. For a small circle, the Azure part costs next to nothing (IoT Hub free tier, Functions free grant, a few cents for Table Storage). The full walkthrough, from wiring to the first message, is in **[docs/SETUP.md](docs/SETUP.md)**.
+You need an ESP32-C3 SuperMini, a round 1.28″ GC9A01 display (the 8-pin module with backlight control), eight wires and an Azure subscription. For a small circle, the Azure part costs next to nothing (IoT Hub free tier, Functions free grant, a few cents for Table Storage). The full walkthrough, from wiring to the first message, is in **[docs/SETUP.md](docs/SETUP.md)**.
 
 <p align="center">
   <a href="firmware/docs/PINOUT.md"><img src="firmware/docs/pinout.png" alt="Pinout: 8-pin GC9A01 display and ESP32-C3 SuperMini" width="560"></a>

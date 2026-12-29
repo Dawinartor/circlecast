@@ -4,37 +4,37 @@
 
 ## Überblick
 
-Ein CircleCast-Pager besteht aus einem ESP32-C3 SuperMini und einem runden GC9A01-Display, verbunden per SPI. Die Firmware unterstützt zwei Display-Module: das 8-Pin-Modul mit Pin fürs Hintergrundlicht (empfohlen) und das ältere 7-Pin-Modul ohne.
+Ein CircleCast-Pager besteht aus einem ESP32-C3 SuperMini und einem runden GC9A01-Display, verbunden per SPI. Das Display-Modul hat 8 Pins, einer davon (`BLK`) ist fürs Hintergrundlicht.
 
 | Teil | Details |
 | --- | --- |
 | Mikrocontroller | ESP32-C3 SuperMini, USB-C (USB-JTAG/Serial, VID:PID 303A:1001), nur 2,4-GHz-WLAN |
-| Display | 1,28″ rundes TFT, Controller GC9A01, 240 × 240 Pixel, SPI, 8 Pins (mit `BLK`) oder 7 Pins |
+| Display | 1,28″ rundes TFT, Controller GC9A01, 240 × 240 Pixel, SPI, 8 Pins (mit `BLK`) |
 | Versorgung | 3,3 V vom ESP32-Pin `3.3`, ESP32 über USB-C versorgt |
 | Bedienung | BOOT-Taster am ESP32 (GPIO 9): kurz = Nachricht quittieren, 2 s halten = Sende-QR / zurück, 8 s halten = Setup |
 
-## Display-Module
+## Display-Modul
 
-Beide Module nutzen denselben Controller und dieselben ESP32-Pins, aber **die Pin-Reihenfolge auf der Platine ist verschieden**. Immer nach der aufgedruckten Beschriftung verbinden, nie nach Position und nie die Verkabelung eines anderen Moduls übernehmen.
+Pin-Reihenfolge auf der Platine, im Diagramm unten von oben nach unten:
 
-| Position | 8-Pin-Modul (mit Hintergrundlicht) | 7-Pin-Modul |
-| --- | --- | --- |
-| 1 | GND | VCC |
-| 2 | VCC | GND |
-| 3 | SCL | SCL |
-| 4 | SDA | SDA |
-| 5 | RES | DC |
-| 6 | DC | CS |
-| 7 | CS | RST |
-| 8 | BLK | – |
+| Position | Pin |
+| --- | --- |
+| 1 | GND |
+| 2 | VCC |
+| 3 | SCL |
+| 4 | SDA |
+| 5 | RES |
+| 6 | DC |
+| 7 | CS |
+| 8 | BLK |
 
-`RES` und `RST` sind dasselbe Signal (Reset). Andere Händler verwenden womöglich noch eine andere Reihenfolge, also die Beschriftung deiner Platine prüfen, auch wenn sie wie eines dieser Module aussieht.
+Andere Händler verwenden womöglich eine andere Reihenfolge oder nennen `RES` `RST` (dasselbe Signal, Reset). Immer nach der aufgedruckten Beschriftung verbinden, nie nach Position.
 
-| | 8-Pin-Modul | 7-Pin-Modul |
-| --- | --- | --- |
-| Versorgung | 3–5 V (Spannungsregler auf der Platine) | nur 3,3 V |
-| Hintergrundlicht | `BLK` an GPIO 5, Helligkeit über die Firmware | immer an, volle Helligkeit |
-| Platine | ca. 38 × 45,5 mm, 4 Befestigungslöcher | kleiner, rund mit Lasche |
+| | |
+| --- | --- |
+| Versorgung | 3–5 V (Spannungsregler auf der Platine) |
+| Hintergrundlicht | `BLK` an GPIO 5, Helligkeit über die Firmware |
+| Platine | ca. 38 × 45,5 mm, 4 Befestigungslöcher für M2-Schrauben |
 
 ## Verkabelung Display → ESP32-C3
 
@@ -49,7 +49,7 @@ Trotz ihrer Namen sind die Pins `SDA` und `SCL` des Displays SPI-Leitungen, kein
 | RES / RST | Reset | GPIO 3 | blau |
 | DC | Daten/Befehl | GPIO 10 | schwarz |
 | CS | Chip Select | GPIO 7 | lila |
-| BLK | Hintergrundlicht (PWM), nur 8-Pin-Modul | GPIO 5 | pink |
+| BLK | Hintergrundlicht (PWM) | GPIO 5 | pink |
 
 Die Kabelfarben sind ein Vorschlag passend zum Diagramm unten. Jede Farbe geht, solange jeder Display-Pin am richtigen ESP32-Pin landet.
 
@@ -57,7 +57,7 @@ Die Kabelfarben sind ein Vorschlag passend zum Diagramm unten. Jede Farbe geht, 
 
 ![Pinout: 8-Pin-Display GC9A01 und ESP32-C3 SuperMini](pinout.de.png)
 
-Jede Farbe ist ein Kabel: Display-Pin und ESP32-Pin mit derselben Farbe gehören zusammen. Hohle Kreise am ESP32 sind nicht verbunden. Beim 7-Pin-Modul das pinke `BLK`-Kabel weglassen und der Beschriftung auf seiner Platine folgen.
+Jede Farbe ist ein Kabel: Display-Pin und ESP32-Pin mit derselben Farbe gehören zusammen. Hohle Kreise am ESP32 sind nicht verbunden.
 
 Das Diagramm wird erzeugt, auf Englisch und Deutsch (aus `firmware/` heraus):
 
@@ -70,7 +70,7 @@ rsvg-convert -z 2 docs/pinout.de.svg -o docs/pinout.de.png
 
 ## Pin-Belegung ESP32-C3 SuperMini
 
-8 der 16 Pins sind belegt (7 beim 7-Pin-Modul), GPIO 0 und 1 sind frei für Erweiterungen. Positionen gezählt vom USB-C-Ende.
+8 der 16 Pins sind belegt, GPIO 0 und 1 sind frei für Erweiterungen. Positionen gezählt vom USB-C-Ende.
 
 **Reihe A (endet mit „0“)**
 
@@ -89,7 +89,7 @@ rsvg-convert -z 2 docs/pinout.de.svg -o docs/pinout.de.png
 
 | Pos. | Pin | Verwendet für | Status |
 | --- | --- | --- | --- |
-| 1 | GPIO 5 | Display BLK (Hintergrundlicht, PWM) | belegt (8-Pin-Modul) |
+| 1 | GPIO 5 | Display BLK (Hintergrundlicht, PWM) | belegt |
 | 2 | GPIO 6 | Display SDA (SPI-Daten) | belegt |
 | 3 | GPIO 7 | Display CS | belegt |
 | 4 | GPIO 8 | Onboard-LED | reserviert (Strapping-Pin) |
@@ -100,11 +100,11 @@ rsvg-convert -z 2 docs/pinout.de.svg -o docs/pinout.de.png
 
 ## Hinweise zum Aufbau
 
-- **Versorgung:** Display-VCC an `3.3`. Das 8-Pin-Modul verträgt auch `5V`, das 7-Pin-Modul nicht.
+- **Versorgung:** Display-VCC an `3.3`. Das Modul verträgt auch `5V`.
 - **GND und VCC prüfen, bevor USB eingesteckt wird.** Vertauscht schließen sie die 3,3-V-Versorgung kurz: Der ESP32 startet nicht, und sein USB-Port verschwindet vom Rechner.
 - **Steckbrett:** Die beiden Pin-Reihen des ESP32 müssen auf verschiedenen Seiten der Mittelrinne sitzen, sonst sind gegenüberliegende Pins kurzgeschlossen.
 - **Strapping-Pins GPIO 2, 8, 9:** Sie bestimmen beim Einschalten den Boot-Modus. Nichts anschließen, was sie beim Start auf einen festen Pegel zieht.
-- **Hintergrundlicht:** Das 8-Pin-Modul hat einen Pull-up an `BLK`, das Licht ist also an, wenn `BLK` nicht verbunden ist. An GPIO 5 stellt die Firmware die Helligkeit ein. Firmware mit Helligkeitssteuerung läuft unverändert auf dem 7-Pin-Modul: GPIO 5 bleibt dann einfach unbeschaltet.
+- **Hintergrundlicht:** Das Modul hat einen Pull-up an `BLK`, das Licht ist also an, wenn `BLK` nicht verbunden ist. An GPIO 5 stellt die Firmware die Helligkeit ein.
 - **WLAN:** nur 2,4 GHz. Viele SuperMini-Boards brauchen reduzierte Sendeleistung (`WiFi.setTxPower(WIFI_POWER_8_5dBm)`, in der Firmware bereits gesetzt), sonst klappt die Verbindung nicht.
 - **Upload-Probleme:** BOOT halten, RST kurz drücken, BOOT loslassen. Vorher den Serial Monitor schließen.
 
@@ -113,9 +113,8 @@ rsvg-convert -z 2 docs/pinout.de.svg -o docs/pinout.de.png
 | Symptom | Ursache und Lösung |
 | --- | --- |
 | ESP32 mit angeschlossenem Display nicht am USB zu finden, ohne Display schon | GND und VCC vertauscht oder Kurzschluss auf dem Steckbrett. Abstecken, beide mit der Platinenbeschriftung vergleichen. |
-| Display leuchtet, aber kein Bild | Hintergrundlicht geht, Datenleitungen falsch. Meist sind `RES`, `DC` und `CS` verschoben, weil die Verkabelung des anderen Moduls übernommen wurde. Nach Beschriftung neu verkabeln. |
+| Display leuchtet, aber kein Bild | Hintergrundlicht geht, Datenleitungen falsch. Meist sind `RES`, `DC` und `CS` verschoben, weil nach Position verkabelt wurde. Nach Beschriftung neu verkabeln. |
 | Display dunkel, Bild von der Seite sichtbar | Hintergrundlicht aus: `BLK` ist verbunden, wird aber nicht angesteuert, oder das Modul schaltet das Licht bei LOW ein (`l.invert = true` in `src/display.h` setzen). |
-| Altes 7-Pin-Modul geht, neues Modul nicht | Nicht die Firmware. Verkabelung des neuen Moduls nach Beschriftung prüfen. |
 
 ## Software-Konfiguration
 
@@ -127,7 +126,7 @@ constexpr int PIN_MOSI = 6;   // display SDA (SPI data)
 constexpr int PIN_CS   = 7;
 constexpr int PIN_DC   = 10;
 constexpr int PIN_RST  = 3;
-constexpr int PIN_BL   = 5;   // display BL/BLK (backlight, PWM). Unused on 7-pin modules
+constexpr int PIN_BL   = 5;   // display BL/BLK (backlight, PWM)
 constexpr int PIN_BTN  = 9;   // BOOT button
 ```
 
