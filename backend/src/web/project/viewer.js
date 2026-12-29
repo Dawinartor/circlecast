@@ -46,8 +46,8 @@ void main() {
   gl_FragColor = vec4(pow(c, vec3(.86)), 1.);
 }`;
   const COLORS = { display: [0.10, 0.20, 0.34], esp: [0.20, 0.23, 0.29], inserts: [0.95, 0.68, 0.28], screws: [0.74, 0.76, 0.78], nuts: [0.74, 0.76, 0.78] };
-  const SHADE = { lid: 0.88, clips: 1.35, rings: 1.35 };   // a little darker or lighter than the case
-  const FRAME = { magnet: [42, 17], proto: [50, 7] };       // half the visible height in mm, closed and added when open
+  const SHADE = { lid: 0.88, holder: 1.35, rings: 1.35 };   // a little darker or lighter than the case
+  const FRAME = { magnet: [42, 21], proto: [50, 7] };       // half the visible height in mm, closed and added when open
 
   const decode = (text, Type) => new Type(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer);
   const rgb = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 1.15);

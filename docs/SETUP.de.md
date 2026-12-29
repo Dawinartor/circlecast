@@ -70,7 +70,7 @@ Beide Druckdateien liegen in [`case/`](../case):
 
 | Case | Größe | Datei |
 |---|---|---|
-| Magnetisches Case, geschlossen, für den Kühlschrank | 52 × 52 × 15,1 mm | [`circlecast-magnetic-v5.2.5-15.1mm.3mf`](../case/circlecast-magnetic-v5.2.5-15.1mm.3mf) |
+| Magnetisches Case, geschlossen, für den Kühlschrank | 52 × 52 × 20 mm | [`circlecast-magnetic-20mm.3mf`](../case/circlecast-magnetic-20mm.3mf) |
 | Prototyp-Case, offener Ständer aus einem Stück | 48 × 50 × 76 mm | [`circlecast-prototyping-case-esp32c3-v1.3mf`](../case/circlecast-prototyping-case-esp32c3-v1.3mf) |
 
 **Schmelzgewinde (magnetisches Case):** Alle vier vor dem Zusammenbau einsetzen. Ein Gewinde auf das Loch in einer Säule des Deckels setzen, mit dem Lötkolben langsam und gerade hineindrücken, bis es bündig sitzt, und vor dem Schrauben abkühlen lassen. Die Schrauben M2 × 8 gehen durch die Front und die Befestigungslöcher des Displays in diese Gewinde.

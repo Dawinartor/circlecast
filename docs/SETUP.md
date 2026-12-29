@@ -72,7 +72,7 @@ Both print files are in [`case/`](../case):
 
 | Case | Size | File |
 |---|---|---|
-| Magnetic case, closed, for the fridge | 52 × 52 × 15.1 mm | [`circlecast-magnetic-v5.2.5-15.1mm.3mf`](../case/circlecast-magnetic-v5.2.5-15.1mm.3mf) |
+| Magnetic case, closed, for the fridge | 52 × 52 × 20 mm | [`circlecast-magnetic-20mm.3mf`](../case/circlecast-magnetic-20mm.3mf) |
 | Prototype case, open stand in one piece | 48 × 50 × 76 mm | [`circlecast-prototyping-case-esp32c3-v1.3mf`](../case/circlecast-prototyping-case-esp32c3-v1.3mf) |
 
 **Heat-set inserts (magnetic case):** set all four before assembling. Put an insert on the hole in a pillar of the lid, press it in slowly and straight with a soldering iron until it is flush, and let it cool down before driving in a screw. The M2 × 8 screws go through the front and the mounting holes of the display into these inserts.

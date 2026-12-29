@@ -28,7 +28,8 @@
       <svg width="34" height="34" viewBox="-4 -4 248 248" aria-hidden="true"><circle cx="120" cy="120" r="96" fill="none" stroke="#2fc393" stroke-width="9"/><circle cx="72" cy="36.9" r="24" fill="#ef9f27"/><g fill="#2fc393"><circle cx="168" cy="36.9" r="18"/><circle cx="216" cy="120" r="18"/><circle cx="168" cy="203" r="18"/><circle cx="72" cy="203" r="18"/><circle cx="24" cy="120" r="18"/></g></svg>
       <span>CircleCast</span>
     </a>
-    <nav aria-label="Hauptmenü">
+    <button type="button" class="menu" id="menu" aria-expanded="false" aria-controls="nav"><span>Menü</span><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path class="upper" d="M3 7.5h16"/><path class="lower" d="M3 14.5h16"/></svg></button>
+    <nav id="nav" aria-label="Hauptmenü">
       <a href="#demo">Ausprobieren</a>
       <a href="#komponenten">Komponenten</a>
       <a href="#case">Case</a>
@@ -147,13 +148,13 @@
       </div>
       <div class="stack">
         <div class="choice" id="cases" role="group" aria-label="Case wählen">
-          <button type="button" data-case="magnet" aria-pressed="true"><strong>Magnetisches Case</strong><span>52 × 52 × 15,1 mm</span></button>
+          <button type="button" data-case="magnet" aria-pressed="true"><strong>Magnetisches Case</strong><span>52 × 52 × 20 mm</span></button>
           <button type="button" data-case="proto" aria-pressed="false"><strong>Prototyp-Case</strong><span>48 × 50 × 76 mm</span></button>
         </div>
         <div class="stack" data-for="magnet">
-          <p>Klein, geschlossen und hält am Kühlschrank. USB-C kommt seitlich heraus, BOOT erreichst du durch ein Fenster in der Rückseite. Zwei Klammern halten den ESP32-C3 ohne Kleber.</p>
-          <dl><dt>Teile</dt><dd>Front, Deckel, 2 Klammern, 4 Ringe</dd><dt>Schrauben</dt><dd>4 × M2 × 8, Senkkopf</dd><dt>Schmelzgewinde</dt><dd>4 × M2, 3 mm lang, 3,5 mm außen</dd><dt>Magnete</dt><dd>2 × 6 × 2 mm, eingeklebt</dd></dl>
-          <div class="row"><a class="button teal" href="/api/projekt/circlecast-magnetic-v5.2.5-15.1mm.3mf" download>3MF herunterladen (234 KB)</a></div>
+          <p>Klein, geschlossen und hält am Kühlschrank. USB-C kommt seitlich heraus, BOOT erreichst du durch ein Fenster in der Rückseite. Eine Halteplatte hält den ESP32-C3 ohne Kleber.</p>
+          <dl><dt>Teile</dt><dd>Front, Deckel, Halteplatte, 4 Ringe</dd><dt>Schrauben</dt><dd>4 × M2 × 8, Senkkopf</dd><dt>Schmelzgewinde</dt><dd>4 × M2, 3 mm lang, 3,5 mm außen</dd><dt>Magnete</dt><dd>2 × 6 × 2 mm, eingeklebt</dd></dl>
+          <div class="row"><a class="button teal" href="/api/projekt/circlecast-magnetic-20mm.3mf" download>3MF herunterladen (261 KB)</a></div>
         </div>
         <div class="stack" data-for="proto" hidden>
           <p>Ein offener, schräger Ständer aus einem Stück. Schnell gedruckt und ideal zum Testen, weil du an alles herankommst.</p>

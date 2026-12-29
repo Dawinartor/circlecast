@@ -22,6 +22,19 @@
     });
   }
 
+  // ---------- Menu on a phone ----------
+  const menu = $('menu');
+  const openMenu = (on) => menu.setAttribute('aria-expanded', String(on));
+  const menuOpen = () => menu.getAttribute('aria-expanded') === 'true';
+  menu.addEventListener('click', () => openMenu(!menuOpen()));
+  $('nav').addEventListener('click', (ev) => { if (ev.target.closest('a')) openMenu(false); });
+  document.addEventListener('click', (ev) => { if (!ev.target.closest('header')) openMenu(false); });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape' || !menuOpen()) return;
+    openMenu(false);
+    menu.focus();
+  });
+
   // ---------- Pager on top and the demo ----------
   const HERO = ['Kaffee um vier bei mir?', 'Bin gut angekommen ❤️', 'Heute Abend Pizza? 🍕'];
   const hero = pager($('hero'));
