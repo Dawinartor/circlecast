@@ -2,12 +2,12 @@
 // Patch 142; until then only the home), for app and pager (Patch 130, lib/rings.js):
 //   GET  /api/device/rings?span=week|month|year|total   -> the picture. &for=pager: ready to draw,
 //                                    with the words in the person's language (lib/rings-pager.js)
-//   POST /api/rings          { device, token, on?, style?, lang?, plans? }   -> the style, and when this
+//   POST /api/rings          { device, token, style?, lang?, plans? }   -> the style, and when this
 //                                    pager shows them by itself (Patch 131/132, lib/rings-plan.js); only
 //                                    what is in it changes. An app only has the style
 //   POST /api/rings/preview  { device, token, span? }   -> shows them on this pager for 15 s now
 // Signed in in the header like GET /api/device/latest: an app by its token, a pager by its send
-// token. Only while the add-on "Jahresringe" is on in the home circle. Only counts, never a text or name.
+// token. Only while the add-on "Rückblick" is on in the home circle. Only counts, never a text or name.
 const { app } = require('@azure/functions');
 const { table, registry } = require('../lib/clients');
 const { authenticateDevice } = require('../lib/auth');
@@ -28,7 +28,7 @@ async function caller(request, body, context) {
   if (!auth) return answer(401, 'Dieses Gerät ist nicht mehr im Circle.');
   if (!CAN_WRITE.includes(auth.sender.type || 'pager')) return answer(403, 'Das geht nur mit Pager und App.');
   const circle = await getCircle(circleOf(auth.sender));
-  if (!circle?.ringsAllowed) return answer(403, 'Die Jahresringe sind in deinem Circle nicht eingeschaltet.');
+  if (!circle?.ringsAllowed) return answer(403, 'Der Rückblick ist in deinem Circle nicht eingeschaltet.');
   return { ...auth, circle, circles: await audienceCircles({ ...auth.sender, rowKey: auth.deviceId }) };
 }
 
@@ -59,14 +59,14 @@ app.http('rings', {
     const who = await caller(request, body, context);
     if (who.answer) return who.answer;
     const pager = who.sender.type === 'pager';
-    if (!pager && (body.on !== undefined || body.plans !== undefined)) return answer(400, 'Diese Einstellung gibt es nur für Pager.').answer;
+    if (!pager && body.plans !== undefined) return answer(400, 'Diese Einstellung gibt es nur für Pager.').answer;
     const before = planOf(who.sender);
     const { plan, error } = withChange(before, body);
     if (error) return answer(400, error).answer;
     // The twin first, it costs an IoT Hub message: only if the pager's rules change
     const since = await sinceOf(who.circles) ?? today();
     const rules = rulesFor(plan, since);
-    if (pager && (!who.sender.rings || JSON.stringify(rules) !== JSON.stringify(rulesFor(before, since)))) {
+    if (pager && JSON.stringify(rules) !== JSON.stringify(rulesFor(before, since))) {
       try {
         await registry.updateTwin(who.deviceId, { properties: { desired: { rings: rules } } }, '*');
       } catch (err) {

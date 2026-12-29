@@ -1,6 +1,6 @@
-// When a pager shows the growth rings by itself (Patch 131). Chosen on the send page, kept in
+// When a pager shows the growth rings ("Rückblick") by itself (Patch 131). Chosen on the send page, kept in
 // Devices.rings:
-//   { on, style, lang, plans: { week: { on, own, day, minute }, month: …, year: …, total: … } }
+//   { style, lang, plans: { week: { on, own, day, minute }, month: …, year: …, total: … } }
 // style: "rings" or "wave", also for the phone; an app without a pager only has this one (Patch 132).
 // own: false = right before the quiet hours on the usual day, true = day and minute of its own:
 //   week: 0 = Monday to 6 = Sunday · month: 0 = last day, 1 = the first day after it ·
@@ -18,16 +18,19 @@ const DAYS = { week: 7, month: 2, year: 2, total: 2 };   // how many there are t
 const STEP = 15;                                         // minutes
 const RUN_MINUTES = 2;                                   // 90 seconds
 const DEFAULT = () => ({
-  on: false, style: 'rings', lang: 'de',
-  plans: Object.fromEntries(SPANS.map((s) => [s, { on: true, own: false, day: s === 'week' ? 6 : 0, minute: 19 * 60 }])),
+  style: 'rings', lang: 'de',
+  plans: Object.fromEntries(SPANS.map((s) => [s, { on: false, own: false, day: s === 'week' ? 6 : 0, minute: 19 * 60 }])),
 });
-const ERROR = 'Ungültige Auswahl für die Jahresringe.';
+const ERROR = 'Ungültige Auswahl für den Rückblick.';
 
 // The setting of a device; anything unreadable counts as the default
 function planOf(row) {
   let saved = null;
   try { saved = row?.rings ? JSON.parse(row.rings) : null; } catch { /* default */ }
-  return withChange(DEFAULT(), saved ?? {}, { stored: true }).plan ?? DEFAULT();
+  const plan = withChange(DEFAULT(), saved ?? {}, { stored: true }).plan ?? DEFAULT();
+  // Until Patch 143 there was one switch above the four; where it was off, all of them are
+  if (saved?.on === false) for (const s of SPANS) plan.plans[s].on = false;
+  return plan;
 }
 
 // Whether they would be over before the quiet hours begin, and not start in them
@@ -44,10 +47,6 @@ function awake(minute) {
 function withChange(plan, change, { stored = false } = {}) {
   const next = structuredClone(plan);
   if (change === null || typeof change !== 'object') return { error: ERROR };
-  if (change.on !== undefined) {
-    if (typeof change.on !== 'boolean') return { error: ERROR };
-    next.on = change.on;
-  }
   if (change.style !== undefined) {
     if (!STYLES.includes(change.style)) return { error: ERROR };
     next.style = change.style;
@@ -75,7 +74,7 @@ function rulesFor(plan, since) {
   const days = { week: ['w0', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6'], month: ['ml', 'm1'], year: ['y12-31', 'y01-01'], total: ['y' + start, 'y12-31'] };
   return Object.fromEntries(SPANS.map((s) => {
     const p = plan.plans[s];
-    if (!plan.on || !p.on) return [s, 'off'];
+    if (!p.on) return [s, 'off'];
     return [s, p.own ? `${days[s][p.day]}@${p.minute}` : `${s === 'week' ? 'w6' : days[s][0]}@night`];
   }));
 }

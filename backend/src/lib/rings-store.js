@@ -1,4 +1,4 @@
-// The counters behind the growth rings ("Jahresringe", Patch 129): how many messages appeared in a
+// The counters behind the growth rings ("Rückblick", Patch 129): how many messages appeared in a
 // circle, per day and hour. Only the time a message appeared, no text, no sender. They outlive the
 // messages: a day's row stays RINGS_YEARS (default 5), the sum of a year for good.
 //

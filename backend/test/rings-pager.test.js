@@ -23,6 +23,7 @@ beforeEach((t) => {
   env.addDevice('pager-b1', { circleId: 'c-b', connected: true });
   env.t('Rings').put({ partitionKey: 'c-a', rowKey: 'meta', since: '2026-05-01', countedUntil: '2026-12-29' });
 });
+const ON = { plans: Object.fromEntries(SPANS.map((s) => [s, { on: true }])) };
 const count = (day, hours) => {
   const list = Array(24).fill(0);
   for (const [h, n] of Object.entries(hours)) list[h] = n;
@@ -33,19 +34,19 @@ const post = (name, body = {}, id = 'pager-a1') => handlers.get(name)(request({ 
 
 test('rules for the pager: only what it can follow without knowing more', () => {
   const plan = planOf({});
+  const all = withChange(plan, ON).plan;
   assert.deepEqual(Object.values(rulesFor(plan, '2026-05-01')), ['off', 'off', 'off', 'off'], 'off at first');
-  assert.deepEqual(rulesFor({ ...plan, on: true }, '2026-05-01'), { week: 'w6@night', month: 'ml@night', year: 'y12-31@night', total: 'y05-01@night' });
-  assert.equal(rulesFor({ ...plan, on: true }, '2028-02-29').total, 'y02-28@night', 'every year');
-  const { plan: less } = withChange({ ...plan, on: true }, { plans: { month: { on: false } } });
+  assert.deepEqual(rulesFor(all, '2026-05-01'), { week: 'w6@night', month: 'ml@night', year: 'y12-31@night', total: 'y05-01@night' });
+  assert.equal(rulesFor(all, '2028-02-29').total, 'y02-28@night', 'every year');
+  const { plan: less } = withChange(all, { plans: { month: { on: false } } });
   assert.deepEqual(Object.values(rulesFor(less, '2026-05-01')).filter((r) => r === 'off').length, 1);
   // The firmware's tests read the same kind of text (firmware/test/test_rings_logic)
-  for (const r of Object.values(rulesFor({ ...plan, on: true }, null))) assert.match(r, /^(w[0-6]|m[1l]|y\d\d-\d\d)@night$/);
+  for (const r of Object.values(rulesFor(all, null))) assert.match(r, /^(w[0-6]|m[1l]|y\d\d-\d\d)@night$/);
 });
 
 test('saving: twin and table; the twin only when the rules change', async () => {
-  const res = await post('rings', { on: true, lang: 'en' });
+  const res = await post('rings', { ...ON, lang: 'en' });
   assert.equal(res.jsonBody.ok, true, JSON.stringify(res.jsonBody));
-  assert.equal(res.jsonBody.rings.on, true);
   assert.deepEqual(planOf(env.t('Devices').get('device', 'pager-a1')), res.jsonBody.rings);
   assert.deepEqual(env.iot.twinUpdates.at(-1).patch.properties.desired.rings, { week: 'w6@night', month: 'ml@night', year: 'y12-31@night', total: 'y05-01@night' });
   const before = env.iot.twinUpdates.length;
@@ -54,20 +55,20 @@ test('saving: twin and table; the twin only when the rules change', async () => 
   await post('rings', { plans: { year: { on: false } } });
   assert.equal(env.iot.twinUpdates.length, before + 1);
   env.iot.failTwin.add('pager-a1');
-  assert.equal((await post('rings', { on: false })).status, 503);
+  assert.equal((await post('rings', { plans: { week: { on: false } } })).status, 503);
   const plan = planOf(env.t('Devices').get('device', 'pager-a1'));
-  assert.deepEqual([plan.lang, plan.on, plan.plans.year.on, plan.plans.week.on], ['tr', true, false, true]);
+  assert.deepEqual([plan.lang, plan.plans.year.on, plan.plans.week.on], ['tr', false, true]);
 });
 
 test('who may: only pagers, only with the add-on, only sensible choices', async () => {
-  assert.equal((await post('rings', { on: true }, 'pager-b1')).status, 403);
-  assert.equal((await post('rings', { on: 'yes' })).status, 400);
+  assert.equal((await post('rings', ON, 'pager-b1')).status, 403);
+  assert.equal((await post('rings', { plans: { week: { on: 'yes' } } })).status, 400);
   assert.equal((await post('rings', { lang: 'fr' })).status, 400);
   assert.equal((await post('rings', { plans: { day: { on: true } } })).status, 400);
   assert.equal((await post('rings', { plans: { week: true } })).status, 400);
   const t = newToken();
   env.addDevice('app-aaaaaa1', { circleId: 'c-a', type: 'app', tokenHash: hashToken(t) });
-  const app = (name, body = { on: true }) => handlers.get(name)(request({ body, headers: { authorization: `Bearer app-aaaaaa1:${t}` } }), context());
+  const app = (name, body = ON) => handlers.get(name)(request({ body, headers: { authorization: `Bearer app-aaaaaa1:${t}` } }), context());
   assert.equal((await app('rings')).status, 400);
   assert.equal((await app('ringsPreview')).status, 400);
   // The style is for the phone too (Patch 132), and never touches a twin
@@ -81,13 +82,13 @@ test('the status brings the setting, the start day and whether the firmware can'
   const status = async (id) => (await post('status', { details: true }, id)).jsonBody;
   const a = await status('pager-a1');
   assert.equal(a.addons.rings, true);
-  assert.deepEqual([a.settings.rings.on, a.settings.rings.since, a.settings.rings.ready], [false, '2026-05-01', true]);
+  assert.deepEqual([a.settings.rings.plans.week.on, a.settings.rings.since, a.settings.rings.ready], [false, '2026-05-01', true]);
   assert.equal((await status('pager-b1')).settings.rings, undefined, 'add-on off');
   assert.deepEqual(['v0.11.0', 'v0.11.2', 'v1.0.0', 'v0.10.1-6-gabc1234-dirty', 'v0.10.1', 'v0.9.0', null, 'Nov 30 2026'].map(ready), [true, true, true, true, false, false, false, false]);
 });
 
 test('the preview: a control message with the first span that is on', async () => {
-  await post('rings', { on: true, plans: { week: { on: false } } });
+  await post('rings', { plans: { month: { on: true }, year: { on: true } } });
   const res = await post('ringsPreview');
   assert.deepEqual(res.jsonBody, { ok: true, span: 'month', seconds: 15 });
   assert.deepEqual(JSON.parse(env.iot.sent[0].payload), { type: 'rings-preview', span: 'month', seconds: 15 });
@@ -143,7 +144,7 @@ test('all words fit the pager, in every language, span and month', async () => {
 
 test('a day and time of its own (Patch 132)', async () => {
   const own = (span, day, minute) => ({ plans: { [span]: { own: true, day, minute } } });
-  const { plan } = withChange(planOf({}), { on: true, plans: { ...own('week', 4, 1140).plans, ...own('month', 1, 600).plans, ...own('year', 1, 1080).plans, ...own('total', 1, 1200).plans } });
+  const { plan } = withChange(withChange(planOf({}), ON).plan, { plans: { ...own('week', 4, 1140).plans, ...own('month', 1, 600).plans, ...own('year', 1, 1080).plans, ...own('total', 1, 1200).plans } });
   assert.deepEqual(rulesFor(plan, '2026-05-01'), { week: 'w4@1140', month: 'm1@600', year: 'y01-01@1080', total: 'y12-31@1200' });
   // Back to "before the quiet hours": the usual day, the chosen one is kept for later
   const { plan: night } = withChange(plan, { plans: { week: { own: false } } });
@@ -167,13 +168,13 @@ test('the wave reaches the pager with its style', async () => {
 
 test('the page: when in words, and only times outside the quiet hours', () => {
   const Setup = require(src('web/shared/rings-setup'));
-  const setting = { ...planOf({}), on: true, since: '2026-05-01' };
+  const setting = { ...withChange(planOf({}), ON).plan, since: '2026-05-01' };
   assert.deepEqual(SPANS.map((s) => Setup.whenText(s, setting)), ['Sonntag, vor der Nachtruhe', 'Letzter Tag, vor der Nachtruhe', '31. Dezember, vor der Nachtruhe', '1. Mai, vor der Nachtruhe']);
   setting.plans.week = { on: true, own: true, day: 4, minute: 1140 };
   assert.equal(Setup.whenText('week', setting), 'Freitag, 19:00 Uhr');
   setting.plans.month.on = false;
   assert.equal(Setup.summary(setting), 'Woche, Jahr, Gesamt');
-  assert.equal(Setup.summary({ ...setting, on: false }), 'Aus');
+  assert.equal(Setup.summary(planOf({})), 'Aus');
   assert.equal(Setup.summary({ style: 'wave' }), 'Welle');
   const night = { from: 22, until: 6 };
   assert.equal(Setup.step(night, 21 * 60 + 45, 15), null, 'nothing later on this day');
@@ -183,4 +184,14 @@ test('the page: when in words, and only times outside the quiet hours', () => {
   // The same rule as the backend's
   const { awake } = require(src('lib/rings-plan'));
   for (let m = 0; m < 1440; m += 15) assert.equal(awake(m), !Setup.isQuiet({ from: 22, until: 7 }, m), String(m));
+});
+
+test('no switch above the four periods any more (Patch 143)', async () => {
+  // Saved before: switched off stays off, switched on keeps its periods
+  const old = (on) => planOf({ rings: JSON.stringify({ on, style: 'wave', lang: 'tr', plans: { week: { on: true, own: true, day: 4, minute: 1140 }, month: { on: false, own: false, day: 0, minute: 1140 } } }) });
+  assert.deepEqual(Object.values(rulesFor(old(false), '2026-05-01')), ['off', 'off', 'off', 'off']);
+  assert.deepEqual([old(false).style, old(false).plans.week.minute], ['wave', 1140], 'the rest stays');
+  assert.equal(rulesFor(old(true), '2026-05-01').week, 'w4@1140');
+  await post('rings', { style: 'wave' });
+  assert.equal(env.iot.twinUpdates.length, 0, 'the style alone never reaches the twin');
 });

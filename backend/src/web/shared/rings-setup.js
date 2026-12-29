@@ -1,4 +1,4 @@
-// The setting "Jahresringe" behind the gear: the style, and when the pager shows the growth rings by
+// The setting of "Rückblick": the style, and when the pager shows the growth rings by
 // itself (Patch 131/132). An app without a pager only has the style. Saved on every tap with
 // POST /api/rings, which only takes what changed; the sheet for a day and time saves when it closes,
 // so choosing a time costs one IoT Hub message and not one per tap.
@@ -26,7 +26,6 @@
 .rst-row>i::after{content:"";width:24px;height:24px;border-radius:50%;background:#fff}
 .rst-row[aria-checked=true]>i{background:var(--teal);justify-content:flex-end}
 .rst-row:disabled{cursor:default}
-.rst-off{opacity:.4}
 .rst p{margin:8px 4px 0;font-size:14px;line-height:1.4;color:var(--muted)}
 .rst p:empty{display:none}
 .rst p.bad{color:var(--err)}
@@ -96,11 +95,11 @@
   // For the list "Mehr" and the card under the rings: "Aus" or "Woche, Monat"; in the app the style
   function summary(setting) {
     if (setting && !setting.plans) return styleName(setting.style);
-    const on = setting && setting.on ? SPANS.filter((s) => setting.plans[s].on) : [];
+    const on = setting ? SPANS.filter((s) => setting.plans[s].on) : [];
     return on.length === SPANS.length ? T('Alle') : on.map(spanName).join(', ') || T('Aus');
   }
 
-  // get(): { on, style, lang, plans, since, ready, connected, quiet: { from, until } }, an app only
+  // get(): { style, lang, plans, since, ready, connected, quiet: { from, until } }, an app only
   // { style }, or null. save(change), preview(): { ok, data }. onChange(): the page shows it elsewhere too.
   // draw: RingsView.draw for the two little pictures.
   function create({ box, get, save, preview, onChange = () => {}, draw = null }) {
@@ -165,17 +164,11 @@
     }
 
     // ---------- Switches ----------
-    function toggle(name, note, on, flip, disabled, label) {
+    function toggle(on, flip, label) {
       const b = button('rst-row');
       b.setAttribute('role', 'switch');
       b.setAttribute('aria-checked', String(on));
-      b.disabled = disabled;
-      if (label) b.setAttribute('aria-label', label);
-      if (name) {
-        const text = el('span', null, name);
-        if (note) text.append(el('small', null, note));
-        b.append(text);
-      }
+      b.setAttribute('aria-label', label);
       b.append(el('i'));
       b.addEventListener('click', () => { if (!busy) { b.setAttribute('aria-checked', String(!on)); flip(); } });
       return b;
@@ -185,28 +178,22 @@
       if (!s) { box.replaceChildren(); return; }
       const parts = [];
       if (s.ready === false) parts.push(el('p', 'new', T('Dein Pager braucht erst ein Update.')));
-      if (s.plans) {
-        const main = el('div', 'rst-list');
-        main.append(toggle(T('Auf dem Pager zeigen'), T('Gilt nur für deinen Pager'), s.on, () => change({ on: !s.on }), false));
-        parts.push(main);
-      }
       if (draw) parts.push(looks(s));
 
       const foot = el('div');
       if (s.plans) {
-        const when = el('section', s.on ? '' : 'rst-off');
+        const when = el('section');
         const list = el('div', 'rst-list');
         for (const span of SPANS) {
           const row = el('div', 'rst-when');
           const open = button('rst-row');
-          open.disabled = !s.on;
           const note = el('small', null, whenText(span, s));
           note.insertAdjacentHTML('beforeend', PEN);   // fixed markup from this file
           const text = el('span', null, planName(span));
           text.append(note);
           open.append(text);
           open.addEventListener('click', () => sheet(span, open));
-          row.append(open, toggle('', '', s.plans[span].on, () => change({ plans: { [span]: { on: !s.plans[span].on } } }), !s.on, planName(span)));
+          row.append(open, toggle(s.plans[span].on, () => change({ plans: { [span]: { on: !s.plans[span].on } } }), planName(span)));
           list.append(row);
         }
         when.append(el('h2', null, T('Wann')), list,
@@ -251,7 +238,7 @@
         back.remove();
         const again = [...box.querySelectorAll('.rst-when .rst-row:first-child')][SPANS.indexOf(span)];
         (from.isConnected ? from : again || box).focus({ preventScroll: true });
-        if (keep && (p.own !== first.own || (p.own && (p.day !== first.day || p.minute !== first.minute)))) change({ plans: { [span]: p } });
+        if (keep && (p.own !== first.own || (p.own && (p.day !== first.day || p.minute !== first.minute)))) change({ plans: { [span]: { ...p, on: true } } });   // who chooses a time wants to see it
       }
       function key(e) {
         if (e.key === 'Escape') close(false);
@@ -318,7 +305,7 @@
     // The words on the pager follow the language chosen here
     function sync() {
       const s = get();
-      if (s && s.on && I && s.lang !== I.lang && !busy) change({});
+      if (s && s.plans && SPANS.some((x) => s.plans[x].on) && I && s.lang !== I.lang && !busy) change({});
     }
     return {
       render() { if (!busy) render(); },

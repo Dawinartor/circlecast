@@ -29,17 +29,17 @@ const PAGE = `<!doctype html>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/i18n.js?v=2"></script>
-<script src="/api/assets/lang.js?v=10"></script>
+<script src="/api/assets/lang.js?v=11"></script>
 <script src="/api/assets/circle-layout.js?v=12"></script>
 <script src="/api/assets/send-choice.js?v=8"></script>
 <script src="/api/assets/target-picker.js?v=5"></script>
 <script src="/api/assets/composer.js?v=4"></script>
 <script src="/api/assets/pager-display.js?v=4"></script>
-<script src="/api/assets/tips.js?v=19"></script>
+<script src="/api/assets/tips.js?v=20"></script>
 <script src="/api/assets/tip-sheet.js?v=20"></script>
 <script src="/api/assets/orbits.js?v=4"></script>
-<script src="/api/assets/rings.js?v=3"></script>
-<script src="/api/assets/rings-setup.js?v=2"></script>
+<script src="/api/assets/rings.js?v=4"></script>
+<script src="/api/assets/rings-setup.js?v=3"></script>
 <script src="/api/assets/shell.js?v=8"></script>
 <script src="/api/assets/vault-view.js?v=2"></script>
 <script src="/api/assets/help.js?v=3"></script>
@@ -441,7 +441,7 @@ function render() {
     unfit, block: justSent ? '' : block, left: justSent ? T('Gesendet, steht in der Warteschlange') : left,
   });
   shell.dot(!!state.helpNews);
-  if (!guest()) { renderSettings(); renderCircles(); shell.refresh(); vault.home(); rings.home(); shell.ring(); }
+  if (!guest()) { renderSettings(); renderCircles(); shell.refresh(); vault.home(); shell.ring(); }
 }
 
 async function api(path, extra) {
@@ -495,8 +495,8 @@ let part = 'more';   // the list "Mehr" or one card of the settings
 const STANDBY_NAMES = { logo: T('Logo'), clock: T('Uhrzeit'), date: T('Datum'), countdown: T('Countdown') };
 const shell = Shell.create({
   settings: $('panel-settings'),
-  parents: { rings: 'tab', 'rings-setup': (from) => (from === 'rings' ? 'rings' : 'more'), vault: 'tab', 'vault-play': 'vault', 'vault-setup': 'send' },
-  titles: { rings: T('Jahresringe'), vault: T('Tresor'), 'vault-setup': T('Kabel und Rätsel'), 'vault-play': T('Dein Kabel') },
+  parents: { 'rings-setup': 'rings', vault: 'tab', 'vault-play': 'vault', 'vault-setup': 'send' },
+  titles: { 'rings-setup': T('Auf dem Pager'), vault: T('Tresor'), 'vault-setup': T('Kabel und Rätsel'), 'vault-play': T('Dein Kabel') },
   // The ring in the middle of the bar (Patch 134): so far only the vault
   ring: () => (state && state.vault ? [{ place: 'vault', label: T('Tresor'), icon: 'vault', badge: state.vault.missing, note: state.vault.missing ? T('{0} wartet auf dein Kabel', state.vault.missing) : T('Kein Kabel fehlt') }] : []),
   onGo(place) {
@@ -517,7 +517,7 @@ const shell = Shell.create({
         { part: 'bright', label: T('Helligkeit'), value: st.brightness ? st.brightness + ' %' : '' },
         { part: 'rotation', label: T('Display drehen'), value: (st.rotation || 0) + '°' },
         { part: 'standby', label: T('Nachtruhe'), value: parts.length > 2 ? T('{0} Anzeigen', parts.length) : parts.map((p) => STANDBY_NAMES[p]).join(', ') || T('dunkel') },
-        state && state.addons && state.addons.rings && st.rings ? { part: 'rings-setup', label: T('Jahresringe'), value: RingsSetup.summary(st.rings) } : null,
+        state && state.addons && state.addons.rings && st.rings ? { part: 'rings', label: T('Rückblick'), value: RingsSetup.summary(st.rings) } : null,
         state && (state.channels || []).length ? { part: 'channels', label: T('Kanäle') } : null,
         opKey ? { part: 'operator', label: T('Betreiber-Pager') } : null,
       ] },
@@ -725,12 +725,10 @@ const orbits = Orbits.create({
 });
 // ---------- The growth rings (Patch 130, web/shared/rings.js) ----------
 const rings = RingsView.create({
-  box: $('ringsView'), above: orbits.element,
-  on: () => !!(state && state.addons && state.addons.rings),
+  box: $('ringsView'),
   get: async (span) => { const res = await fetch('/api/device/rings?span=' + span, { cache: 'no-store', headers: { Authorization: AUTH } }); return { ok: res.ok, data: I18n.answer(await res.json().catch(() => ({}))) }; },
-  open: () => selectTab('settings', 'rings'),
   style: () => (ringsSetting() || {}).style,
-  pager: { text: () => RingsSetup.summary(ringsSetting()), open: () => selectTab('settings', 'rings-setup') },
+  more: { label: T('Auf dem Pager'), text: () => RingsSetup.summary(ringsSetting()), open: () => selectTab('settings', 'rings-setup') },
 });
 // When the pager shows them by itself (Patch 131, web/shared/rings-setup.js)
 function ringsSetting() {
@@ -970,7 +968,7 @@ const tipSheet = TipSheet.create({
     pagerView() { selectTab('pager'); return $('pagerView'); },
     pagerPush() { selectTab('settings', 'push'); return $('pushCard'); },
     orbits() { selectTab('pager'); return orbits.element; },
-    rings() { selectTab('pager'); return rings.button; },
+    rings() { selectTab('settings', 'rings'); return rings.canvas; },
     ringsNight() { selectTab('settings', 'rings-setup'); return ringsSetup.list; },
     ringsStyle() { selectTab('settings', 'rings-setup'); return ringsSetup.looks; },
     composer() { selectTab('send'); render(); return $('text').closest('.cmp-bar'); },

@@ -423,8 +423,8 @@
     ['Hinter dem Ring liegt der Tresor. Löse dein Rätsel und steck dein Kabel in die richtige Buchse.', 'The vault is behind the ring. Solve your riddle and plug your cable into the right socket.', 'Kasa halkanın arkasında. Bilmeceni çöz ve kablonu doğru yuvaya tak.'],
 
     // ---------- The growth rings (Patch 130) ----------
-    ['Jahresringe', 'Growth rings', 'Yıl halkaları'],
-    ['Jede Nachricht wird ein Strich. Im Tab „Pager“ siehst du, welches Muster deine Circles bekommen.', 'Every message becomes a stroke. In the “Pager” tab you can watch your circles’ pattern grow.', 'Her mesaj bir çizgi olur. “Pager” sekmesinde Circle’larının deseninin nasıl büyüdüğünü görürsün.'],
+    ['Rückblick', 'Recap', 'Özet'],
+    ['Jede Nachricht wird ein Strich. Hinter dem Zahnrad siehst du, welches Muster deine Circles bekommen.', 'Every message becomes a stroke. Behind the gear you can watch your circles’ pattern grow.', 'Her mesaj bir çizgi olur. Dişlinin arkasında Circle’larının deseninin nasıl büyüdüğünü görürsün.'],
     ['Deine {0} Circles zusammen', 'Your {0} circles together', '{0} Circle’ın bir arada'],
     ['Zeitraum', 'Period', 'Dönem'],
     ['Woche', 'Week', 'Hafta'],
@@ -459,13 +459,11 @@
     ['Aus', 'Off', 'Kapalı'],
     ['Dein Pager braucht erst ein Update.', 'Your pager needs an update first.', 'Pager’ının önce bir güncellemeye ihtiyacı var.'],
     ['Auf dem Pager', 'On the pager', 'Pager’da'],
-    ['Auf dem Pager zeigen', 'Show on the pager', 'Pager’da göster'],
-    ['Gilt nur für deinen Pager', 'Only for your pager', 'Yalnızca senin Pager’ın için geçerli'],
     ['Wann', 'When', 'Ne zaman'],
     ['Läuft jetzt auf deinem Pager', 'Now running on your pager', 'Şimdi Pager’ında çalışıyor'],
     ['Gezählt wird nur, wann eine Nachricht erscheint. Kein Text, kein Name.', 'Only the time a message appears is counted. No text, no name.', 'Yalnızca mesajın göründüğü zaman sayılır. Metin yok, isim yok.'],
     ['Eure Woche zum Abend', 'Your week in the evening', 'Akşama haftanız'],
-    ['Sonntags zeigt dein Pager vor der Nachtruhe eure Ringe. Einschalten: Zahnrad → „Jahresringe“.', 'On Sundays your pager shows your rings before quiet hours. Turn it on: gear → “Growth rings”.', 'Pazar günleri Pager sessiz saatlerden önce halkalarını gösterir. Açmak için: dişli → “Yıl halkaları”.'],
+    ['Sonntags zeigt dein Pager vor der Nachtruhe eure Ringe. Einschalten: Zahnrad → „Rückblick“.', 'On Sundays your pager shows your rings before quiet hours. Turn it on: gear → “Recap”.', 'Pazar günleri Pager sessiz saatlerden önce halkalarını gösterir. Açmak için: dişli → “Özet”.'],
     ['Stil', 'Style', 'Stil'],
     ['Ringe', 'Rings', 'Halkalar'],
     ['Welle', 'Wave', 'Dalga'],
@@ -484,7 +482,7 @@
     ['Dein Stil, deine Zeit', 'Your style, your time', 'Senin stilin, senin saatin'],
     ['Ringe oder Welle? Und wann? Stil, Tag und Uhrzeit wählst du hinter dem Zahnrad.', 'Rings or wave? And when? Choose style, day and time behind the gear.', 'Halka mı, dalga mı? Ne zaman? Stil, gün ve saati dişlinin arkasında seçersin.'],
     ['Ringe oder Welle?', 'Rings or wave?', 'Halka mı, dalga mı?'],
-    ['Deine Jahresringe gibt es in zwei Stilen. Deinen wählst du hinter dem Zahnrad.', 'Your growth rings come in two styles. Choose yours behind the gear.', 'Yıl halkalarının iki stili var. Seninkini dişlinin arkasında seçersin.'],
+    ['Den Rückblick gibt es in zwei Stilen. Deinen wählst du hinter dem Zahnrad.', 'The recap comes in two styles. Choose yours behind the gear.', 'Özetin iki stili var. Seninkini dişlinin arkasında seçersin.'],
   ];
 
   // What the backend answers (always German, "error" and "warning"); I18n.said finds the row, also
@@ -493,8 +491,8 @@
     // Access
     ['Dieser Sende-Link ist ungültig. Bitte den QR-Code am Pager neu scannen.', 'This send link is not valid. Please scan the QR code on the pager again.', 'Bu gönderme bağlantısı geçersiz. Lütfen Pager’daki QR kodunu yeniden tara.'],
     ['Dieses Gerät ist nicht mehr im Circle.', 'This device is no longer in the circle.', 'Bu cihaz artık Circle’da değil.'],
-    ['Die Jahresringe sind in deinem Circle nicht eingeschaltet.', 'The growth rings are not turned on in your circle.', 'Circle’ında yıl halkaları açık değil.'],
-    ['Ungültige Auswahl für die Jahresringe.', 'Invalid choice for the growth rings.', 'Yıl halkaları için geçersiz seçim.'],
+    ['Der Rückblick ist in deinem Circle nicht eingeschaltet.', 'The recap is not turned on in your circle.', 'Circle’ında özet açık değil.'],
+    ['Ungültige Auswahl für den Rückblick.', 'Invalid choice for the recap.', 'Özet için geçersiz seçim.'],
     ['Die Uhrzeit muss außerhalb der Nachtruhe liegen.', 'The time has to be outside the quiet hours.', 'Saat, sessiz saatlerin dışında olmalı.'],
     ['Diesen Zeitraum gibt es nicht.', 'This period does not exist.', 'Böyle bir dönem yok.'],
     ['Dieser Link ist abgelaufen.', 'This link has expired.', 'Bu bağlantının süresi doldu.'],

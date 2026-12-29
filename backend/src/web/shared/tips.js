@@ -60,14 +60,14 @@
     },
     {
       id: 'rings', patch: '130', for: ['app', 'pager'], demo: 'rings',
-      title: 'Jahresringe',
-      text: 'Jede Nachricht wird ein Strich. Im Tab „Pager“ siehst du, welches Muster deine Circles bekommen.',
+      title: 'Rückblick',
+      text: 'Jede Nachricht wird ein Strich. Hinter dem Zahnrad siehst du, welches Muster deine Circles bekommen.',
       when: (ctx) => ctx.rings === true,
     },
     {
       id: 'ringsNight', patch: '131', for: ['pager'], demo: 'evening',
       title: 'Eure Woche zum Abend',
-      text: 'Sonntags zeigt dein Pager vor der Nachtruhe eure Ringe. Einschalten: Zahnrad → „Jahresringe“.',
+      text: 'Sonntags zeigt dein Pager vor der Nachtruhe eure Ringe. Einschalten: Zahnrad → „Rückblick“.',
       when: (ctx) => ctx.ringsPager === true,
     },
     {
@@ -79,7 +79,7 @@
     {
       id: 'ringsLook', patch: '132', for: ['app'], demo: 'ringwave',
       title: 'Ringe oder Welle?',
-      text: 'Deine Jahresringe gibt es in zwei Stilen. Deinen wählst du hinter dem Zahnrad.',
+      text: 'Den Rückblick gibt es in zwei Stilen. Deinen wählst du hinter dem Zahnrad.',
       when: (ctx) => ctx.rings === true,
     },
     {

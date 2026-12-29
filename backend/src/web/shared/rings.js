@@ -1,5 +1,5 @@
-// "Jahresringe" (growth rings, Patch 130): how many messages appeared in the circle, as rings.
-// The button above the round display in the tab "Pager" opens the view: week, month, year, all.
+// "Rückblick" (growth rings, Patch 130, until 143 "Jahresringe"): how many messages appeared in the circle, as rings.
+// The row "Rückblick" behind the gear opens the view: week, month, year, all.
 // The places of the strokes come from the server (GET /api/device/rings, lib/rings.js), so the
 // phone and the pager show the same pattern. Two styles: "rings", and "wave" (one closed line).
 // read(), geometry() and wave() are pure and tested in the backend; the firmware has the same numbers.
@@ -158,10 +158,6 @@
   }
 
   const CSS = `
-.rng-open{display:flex;align-items:center;gap:9px;width:auto;min-height:44px;margin:0 auto 14px;padding:0 14px 0 12px;border:1px solid var(--teal);border-radius:99px;background:var(--teal-bg);color:var(--fg);font:600 15px system-ui,sans-serif;cursor:pointer}
-.rng-open[hidden]{display:none}
-.rng-open svg{width:22px;height:22px}
-.rng-open svg+svg,.rng-open span+svg{width:16px;height:16px}
 .rng-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:3px;border-radius:14px;background:var(--card)}
 .rng-tabs button{min-width:0;min-height:44px;margin:0;padding:0;border:0;border-radius:11px;background:transparent;color:var(--soft);font:600 15px system-ui,sans-serif;cursor:pointer}
 .rng-tabs button[aria-pressed=true]{background:var(--teal);color:#06110d}
@@ -188,24 +184,14 @@
 .rng-card span{flex:1}
 .rng-card b{font-weight:600;color:var(--amber)}
 .rng-slide[hidden],.rng-ends[hidden],.rng-card[hidden]{display:none}`;
-  const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="2.500" stroke="#5fd3a8"/><circle cx="12" cy="12" r="6.200" stroke="#ef9f27"/><circle cx="12" cy="12" r="10" stroke="#5fd3a8"/></svg>';
   const NEXT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
 
-  // pager: { text(), open() } for the row "Auf dem Pager" (Patch 131), only on a pager's page.
-  // box: the empty element of the view. above: the round display, the button goes over it.
-  // on(): whether the add-on is on. style(): 'rings' or 'wave'. get(span): { ok, data }. open(): shows the view.
-  function create({ box, above, on, style = () => 'rings', get, open, pager = null }) {
+  // more: { label, text(), open() } for the last row: "Auf dem Pager", in the app "Stil".
+  // box: the empty element of the view. style(): 'rings' or 'wave'. get(span): { ok, data }.
+  function create({ box, style = () => 'rings', get, more = null }) {
     const doc = document;
     const el = (tag, cls, text) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
     doc.head.append(el('style', null, CSS));
-    const button = el('button', 'rng-open');
-    button.type = 'button';
-    button.hidden = true;
-    button.innerHTML = ICON;   // fixed markup from this file
-    button.append(el('span', null, T('Jahresringe')));
-    button.insertAdjacentHTML('beforeend', NEXT);
-    button.addEventListener('click', () => open());
-    above.before(button);
 
     box.classList.add('rng');
     const tabs = el('div', 'rng-tabs');
@@ -239,14 +225,14 @@
     const bestText = el('b');
     best.append(el('i'), bestLabel, bestText);
     card.append(best);
-    const onPager = el('button');
-    const onPagerText = el('small');
-    if (pager) {
-      onPager.type = 'button';
-      onPager.append(el('span', null, T('Auf dem Pager')), onPagerText);
-      onPager.insertAdjacentHTML('beforeend', NEXT);
-      onPager.addEventListener('click', () => pager.open());
-      card.append(onPager);
+    const moreRow = el('button');
+    const moreText = el('small');
+    if (more) {
+      moreRow.type = 'button';
+      moreRow.append(el('span', null, more.label), moreText);
+      moreRow.insertAdjacentHTML('beforeend', NEXT);
+      moreRow.addEventListener('click', () => more.open());
+      card.append(moreRow);
     }
     box.append(tabs, when, together, canvas, how, slide, ends, card);
 
@@ -285,8 +271,8 @@
       const any = !!(d && d.total);
       slide.hidden = ends.hidden = !any || d.rings.length < 2;
       best.hidden = !any;
-      card.hidden = !any && !pager;
-      if (pager) onPagerText.textContent = pager.text();
+      card.hidden = !any && !more;
+      if (more) moreText.textContent = more.text();
       canvas.setAttribute('aria-label', d ? periodName(d) + ', ' + centre(d).join(' ') : '');
       if (!any) return;
       const n = d.rings.length;
@@ -322,11 +308,8 @@
     }
 
     return {
-      button,
       canvas,
       card,
-      // With every status: the button only while the add-on is on
-      home() { button.hidden = !on(); },
       // Whenever the view comes on screen
       show() { pick = -1; start(); load(); },
       refresh() { words(); paint(); },

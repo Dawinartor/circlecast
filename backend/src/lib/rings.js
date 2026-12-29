@@ -1,4 +1,4 @@
-// Growth rings ("Jahresringe", Patch 130): the counters of lib/rings-store.js as a picture. Every
+// Growth rings ("Rückblick", Patch 130): the counters of lib/rings-store.js as a picture. Every
 // message is a stroke; when it appeared decides where it stands. Phone and pager draw the same
 // data, so the places of the strokes are only worked out here.
 //   week    a ring per day (Monday inside), once around = the hours without quiet hours
