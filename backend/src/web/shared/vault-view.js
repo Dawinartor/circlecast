@@ -32,8 +32,15 @@
     for (const t of item.me ? item.me.tried : []) { if (t.hint === 'right') lo = Math.max(lo, t.socket); else hi = Math.min(hi, t.socket); }
     return Array.from({ length: n }, (_, i) => i + 1).filter((s) => !taken.has(s) && s > lo && s < hi);
   }
-  // Where the own cable is: 'missing' | 'right' | 'burnt' | 'none' (the message is older than the device)
+  // Where the own cable is: 'missing' | 'right' | 'burnt' | 'none' (item.why says the reason)
   const mine = (item) => (!item.me ? 'none' : item.seats[item.me.seat].state === 'open' ? 'missing' : item.seats[item.me.seat].state);
+  // Why there is no own cable (lib/vault.js, itemFor): in the list, and under the board (Patch 144)
+  const WHY = {
+    reads: () => [T('Du liest nur mit'), T('Du liest hier nur mit. Ein Kabel bekommt, wer in diesem Circle auch schreiben darf.')],
+    operator: () => [T('Du liest nur mit'), T('Du liest hier nur mit. Dein Betreiber-Pager bekommt ein Kabel, wenn du selbst eine geheime Nachricht sendest.')],
+    late: () => [T('Vor deiner Zeit'), T('Als sie gesendet wurde, durftest du hier noch nicht schreiben. Deshalb hast du kein Kabel.')],
+  };
+  const why = (item) => (WHY[item.why] || WHY.late)();
   function leftText(until, now = Date.now()) {
     const min = Math.max(0, Math.ceil((Date.parse(until) - now) / 60_000));
     return min > 60 ? T('noch {0} Std.', Math.floor(min / 60)) : T('noch {0} Min.', min);
@@ -45,7 +52,7 @@
     const m = mine(item);
     if (m === 'missing') return { text: T('Dein Kabel fehlt'), tone: 'wait' };
     if (m === 'burnt') return { text: T('Durchgebrannt'), tone: 'bad' };
-    return { text: m === 'right' ? T('Dein Kabel steckt') : T('Ohne dich'), tone: '' };
+    return { text: m === 'right' ? T('Dein Kabel steckt') : why(item)[0], tone: '' };
   }
   const progress = (item) => T('{0} von {1} Kabeln richtig', item.right, item.seats.length);
   const ruleText = (item) => (item.need === item.seats.length ? T('Erst mit allen Kabeln öffnet sie sich.') : T('Ab {0} Kabeln öffnet sie sich für alle.', item.need));
@@ -58,7 +65,7 @@
     const wait = miss === 1 ? T('Es fehlt noch ein Kabel.') : T('Es fehlen noch {0} Kabel.', miss);
     if (m === 'right') return { text: T('Strom fließt, dein Teil ist lesbar.') + ' ' + wait, tone: 'good' };
     if (m === 'burnt') return { text: T('Dein Kabel ist durchgebrannt. Jetzt müssen es die anderen schaffen.') + ' ' + wait, tone: 'bad' };
-    if (m === 'none') return { text: T('Diese Nachricht kam vor deiner Zeit. Du hast hier kein Kabel.'), tone: '' };
+    if (m === 'none') return { text: why(item)[1], tone: '' };
     const last = item.me.tried.at(-1);
     if (last) return { text: last.hint === 'right' ? T('Buchse {0} war falsch. Dein Kabel gehört weiter nach rechts.', last.socket) : T('Buchse {0} war falsch. Dein Kabel gehört weiter nach links.', last.socket), tone: '' };
     return { text: T('Löse das Rätsel und zieh dein Kabel in die Buchse mit dieser Nummer.'), tone: '' };
@@ -79,7 +86,7 @@
 .vlt-item>div{display:flex;align-items:center;gap:14px}
 .vlt-item svg{flex:none;width:62px;height:62px}
 .vlt-item .vhead{display:flex;justify-content:space-between;gap:8px;font-size:14px;color:var(--muted)}
-.vlt-item .vhead b{color:var(--fg)}
+.vlt-item .vhead b{color:var(--fg)}.vlt-item .vhead span{flex:none}
 .vlt .good,.vlt-item .vhead b.good{color:var(--teal-fg);background:none}.vlt .bad,.vlt-item .vhead b.bad{color:#ff8f78;background:none}.vlt-item .vhead b.wait{color:var(--amber)}
 .vtext{font-family:"CircleCast Emoji","JetBrains Mono",ui-monospace,monospace;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere}
 .vlt-item .vtext{margin-top:4px;font-size:14px;line-height:1.4}
@@ -560,7 +567,7 @@
       },
       // The page puts headline and time into the bar of the part vault-play
       onHeadline(f) {
-        headline = () => { const it = item(); if (it) f(it.state === 'cracked' ? T('Geknackt') : it.state === 'lost' ? T('Kurzschluss') : T('Dein Kabel'), it.state === 'open' ? leftText(it.until) : ''); };
+        headline = () => { const it = item(); if (it) f(it.state === 'cracked' ? T('Geknackt') : it.state === 'lost' ? T('Kurzschluss') : it.me ? T('Dein Kabel') : T('Geheime Nachricht'), it.state === 'open' ? leftText(it.until) : ''); };
         headline();
       },
       get secret() { return secret; },

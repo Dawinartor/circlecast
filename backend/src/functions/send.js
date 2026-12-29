@@ -149,7 +149,7 @@ async function listensOf(sender) {
 // has too few or too many players
 async function vaultFor(circle, deviceId, sender) {
   if (!circle.vaultAllowed || !CAN_WRITE.includes(sender.type || 'pager')) return null;
-  const cables = vault.cables(circle, await deviceRows(), await allMemberships());
+  const cables = vault.cables(circle, await deviceRows(), await allMemberships(), deviceId);
   if (!cables) return null;
   const sent = await sentTodayCount(deviceId, { circleId: circle.id, vault: true });
   return { perDay: circle.vaultPerDay, left: Math.max(0, circle.vaultPerDay - sent), seats: cables.seats };
@@ -243,7 +243,8 @@ async function statusFor(deviceId, sender, { details = false, operatorKey = '' }
     // The vault (Patch 133): sending in the home circle, and how many wait for this device's cable
     // (null: none of its circles has it). Never a reason for the status to fail
     const missing = await missingFor({ ...sender, rowKey: deviceId }).catch(() => null);
-    if (missing !== null) status.vault = { missing, themes: themes(), send: await vaultFor(circle, deviceId, sender).catch(() => null) };
+    // An operator pager may send one where it doesn't read along, so its other circles count too
+    if (missing !== null || status.targets?.some((t) => t.vault)) status.vault = { missing: missing ?? 0, themes: themes(), send: await vaultFor(circle, deviceId, sender).catch(() => null) };
     const circles = await circlesOf({ ...sender, rowKey: deviceId }).catch(() => null);
     if (circles) status.circles = circles;
     if (circle.helpAllowed) status.helpNews = sender.helpNews === true;   // an answer not seen yet (Patch 96)

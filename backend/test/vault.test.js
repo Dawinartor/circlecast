@@ -317,3 +317,63 @@ test('resetting the circle deletes its vaults', async () => {
   await ACTIONS.reset({ circle: await getCircle('c-v', { fresh: true }), body: { scope: 'circle', confirm: 'ZURÜCKSETZEN' }, query: new URLSearchParams(), context: context(), role: 'moderator' });
   assert.equal(env.t('Vaults').all().length, 0);
 });
+
+// ---------- Without a cable, and operator pagers (Patch 144) ----------
+
+test('who has no cable learns why: reads along, or may write only since then', async () => {
+  env.addCircle('c-x', { name: 'Anderswo', vaultAllowed: true });
+  env.addDevice('pager-r', { circleId: 'c-x', connected: true });
+  env.addDevice('pager-op', { circleId: 'c-x', connected: true, operator: true });
+  for (const id of ['pager-r', 'pager-op']) env.t('Memberships').put({ partitionKey: 'c-v', rowKey: id, role: 'listen' });
+  memberships.clearCache();
+  await sent();
+  assert.equal(JSON.parse(row().players).length, 4, 'reading along gives no cable');
+  assert.equal((await mine('pager-r')).why, 'reads');
+  assert.equal((await mine('pager-op')).why, 'operator');
+  assert.equal((await mine('pager-1')).why, undefined);
+  env.addDevice('pager-5', { circleId: 'c-v', connected: true });
+  assert.equal((await mine('pager-5')).why, 'late');
+  await memberships.setAccess({ rowKey: 'pager-r', circleId: 'c-x', type: 'pager' }, { write: ['c-v'] });
+  assert.equal((await mine('pager-r')).why, 'late');
+  assert.equal((await plug('pager-r', 1)).status, 403);
+});
+
+test('an operator pager that sends a secret message into another circle gets a cable there', async () => {
+  const key = newToken();
+  env.addCircle('c-x', { name: 'Anderswo' });   // its home: no vault there, and it reads along nowhere
+  env.addDevice('pager-op', { circleId: 'c-x', connected: true, operator: true, operatorKeyHash: hashToken(key) });
+  const headers = { 'x-operator-key': key };
+  const status = (await post('status', as('pager-op'), headers)).jsonBody;
+  assert.equal(status.targets.find((t) => t.id === 'c-v').vault.seats.length, 5, 'the lock shows its cable too');
+  assert.equal(status.vault.themes.length, 4);
+  assert.equal(status.vault.missing, 0);
+
+  const secret = { ...SECRET, order: [2, 1, 4, 3, 5] };
+  const body = { ...as('pager-op'), text: TEXT, circles: ['c-v'], secret };
+  assert.equal((await post('send', body)).status, 403, 'not without its key');
+  const res = await post('send', body, headers);
+  assert.equal(res.status, 202, JSON.stringify(res.jsonBody));
+  await runDispatch(context());
+  const seat = seatOf('pager-op');
+  assert.ok(seat >= 0);
+  const item = await mine('pager-op');
+  assert.ok(item.own && item.me.seat === seat && item.circle.id === 'c-v');
+  assert.equal((await post('status', as('pager-op'))).jsonBody.vault.missing, 1);
+  assert.equal((await plug('pager-op', secret.order[seat])).jsonBody.outcome, 'right');
+
+  // What others send there stays theirs
+  clock.tick(60 * 60_000);
+  await sent('pager-1');
+  const rows = env.t('Vaults').all();
+  assert.deepEqual(rows.map((r) => JSON.parse(r.players).length).sort(), [4, 5]);
+  assert.equal((await post('vault', as('pager-op'))).jsonBody.items.length, 1);
+});
+
+test('with 8 players there is no room for the operator pager', () => {
+  const devices = Array.from({ length: 8 }, (_, i) => ({ rowKey: 'p' + i, circleId: 'c-v' }));
+  const op = { rowKey: 'op', circleId: 'c-x', operator: true };
+  assert.equal(vault.cables({ id: 'c-v' }, [...devices, op], [], 'op'), null);
+  assert.equal(vault.cables({ id: 'c-v' }, [...devices, op], [], 'p0').ids.length, 8);
+  assert.equal(vault.cables({ id: 'c-v' }, [devices[0], op], [], 'op').ids.length, 2);
+  assert.equal(vault.cables({ id: 'c-v' }, [devices[0], { ...op, operator: false }], [], 'op'), null, 'only operator pagers');
+});

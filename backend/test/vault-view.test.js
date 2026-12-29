@@ -39,7 +39,12 @@ test('what the list says', () => {
   assert.equal(say(), 'Dein Kabel fehlt');
   assert.equal(say({ tries: '[{"seat":0,"socket":3}]' }), 'Dein Kabel steckt');
   assert.equal(say({ tries: '[{"seat":0,"socket":1},{"seat":0,"socket":2}]' }), 'Durchgebrannt');
-  assert.equal(say({}, 'pager-9'), 'Ohne dich');
+  assert.equal(say({}, 'pager-9'), 'Vor deiner Zeit');
+  for (const [why, short, long] of [['reads', 'Du liest nur mit', /auch schreiben darf/], ['operator', 'Du liest nur mit', /selbst eine geheime Nachricht sendest/], ['late', 'Vor deiner Zeit', /noch nicht schreiben/]]) {
+    const it = vault.itemFor(row({}), 'pager-9', why);
+    assert.equal(V.statusOf(it).text, short);
+    assert.match(V.hintFor(it).text, long);
+  }
   assert.equal(say({ state: 'cracked' }), 'Geknackt');
   assert.equal(say({ state: 'lost' }), 'Kurzschluss');
   const now = Date.parse('2027-01-05T09:00:00Z');
@@ -85,7 +90,7 @@ test('app and send page load it and have its three parts', () => {
     for (const part of ['vault', 'vault-play', 'vault-setup']) assert.ok(page.includes(`data-part="${part}"`), f + ' ' + part);
     assert.ok(page.indexOf('/vault-view.js?') > page.indexOf('/circle-layout.js?'));
   }
-  assert.ok(fs.readFileSync(src('web/app/sw.js'), 'utf8').includes('/api/assets/vault-view.js?v=2'));
+  assert.ok(fs.readFileSync(src('web/app/sw.js'), 'utf8').includes('/api/assets/vault-view.js?v=3'));
 });
 
 test('the pager draws it like the preview (firmware/lib/display_logic/vault_marks.h, Patch 140)', () => {

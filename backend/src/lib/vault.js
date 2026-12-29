@@ -99,8 +99,11 @@ const spread = (n) => Array.from({ length: n }, (_, i) => ({ at: Math.round((i *
 
 // Who plays in the circle and with which cables: { ids, seats: [{ at, color }] } or null when it has too
 // few or too many. Whose cable is whose is drawn anew for every message, so nobody can tell who wrote it.
-function cables(circle, devices, memberships) {
+// from: who sends it. An operator pager writes with its key wherever it wants (lib/send-targets.js) and
+// only plays in another circle when it sent the message itself (Patch 144)
+function cables(circle, devices, memberships, from) {
   const ids = writingIn(circle.id, devices, memberships).filter((d) => CAN_WRITE.includes(d.type || 'pager')).map((d) => d.rowKey);
+  if (!ids.includes(from) && devices.some((d) => d.rowKey === from && d.operator === true && CAN_WRITE.includes(d.type || 'pager'))) ids.push(from);
   return ids.length < MIN_PLAYERS || ids.length > MAX_PLAYERS ? null : { ids, seats: spread(ids.length) };
 }
 
@@ -117,7 +120,7 @@ function shuffle(items) {
 // Checks what the sender chose and builds the row without its keys: { row } or { error, status }.
 // secret: { theme, variation, order: 'random' | [socket per cable] } (cables: as the status gave them)
 function buildVault({ circle, text, secret, from, devices, memberships }) {
-  const c = cables(circle, devices, memberships);
+  const c = cables(circle, devices, memberships, from);
   if (!c) return { status: 409, error: `Für geheime Nachrichten braucht der Circle ${MIN_PLAYERS} bis ${MAX_PLAYERS} Geräte, die schreiben dürfen.` };
   const n = c.ids.length;
   const riddles = riddlesOf(secret?.theme, secret?.variation, n);
@@ -185,6 +188,8 @@ async function expiredVaults(now = Date.now()) {
   return rows;
 }
 
+const hasCable = (row, deviceId) => list(row.players).some((p) => p.id === deviceId);
+
 // Does this device still have to plug its cable?
 function isMissing(row, deviceId, g = game(row)) {
   const seat = g.players.findIndex((p) => p.id === deviceId);
@@ -192,8 +197,9 @@ function isMissing(row, deviceId, g = game(row)) {
 }
 
 // What a device sees of a vault. Never in it while the game runs: the text, the order, the solutions,
-// who has which cable and what others tried in vain.
-function itemFor(row, deviceId) {
+// who has which cable and what others tried in vain. why: the reason if it has no cable (Patch 144):
+// reads (only reads along) | operator (an operator pager, somebody else sent it) | late (may write since then)
+function itemFor(row, deviceId, why = 'late') {
   const g = game(row);
   const over = row.state !== 'open';
   const riddles = list(row.riddles);
@@ -207,6 +213,7 @@ function itemFor(row, deviceId) {
       at: p.at, color: p.color, state: g.seats[i].ok ? 'right' : g.seats[i].burnt ? 'burnt' : 'open',
       socket: g.seats[i].ok ? g.order[i] : null, ...(over ? { solution: g.order[i] } : {}),
     })),
+    ...(mine ? {} : { why }),
     me: mine && {
       seat, fuses: mine.fuses, tried: mine.tried.filter((s) => s !== g.order[seat]).map((s) => ({ socket: s, hint: g.order[seat] > s ? 'right' : 'left' })),
       riddle: riddles[g.order[seat] - 1]?.q ?? '', ...(over ? { solution: { socket: g.order[seat], text: riddles[g.order[seat] - 1]?.a ?? '' } } : {}),
@@ -223,7 +230,7 @@ async function plug(circleId, rowKey, deviceId, socket, now = Date.now()) {
     if (isOver(row, now)) return { status: 409, error: 'Dieses Spiel ist schon vorbei.', row };
     const g = game(row);
     const seat = g.players.findIndex((p) => p.id === deviceId);
-    if (seat < 0) return { status: 403, error: 'Diese Nachricht kam vor deiner Zeit. Du hast hier kein Kabel.' };
+    if (seat < 0) return { status: 403, error: 'Bei dieser Nachricht hast du kein Kabel.' };
     const s = g.seats[seat];
     if (s.ok || s.burnt) return { status: 409, error: s.ok ? 'Dein Kabel steckt schon.' : 'Dein Kabel ist durchgebrannt.', row };
     if (!Number.isInteger(socket) || socket < 1 || socket > g.n) return { status: 400, error: 'Bitte eine Buchse wählen.', row };
@@ -287,5 +294,5 @@ const deleteCircleVaults = (circleId) => deleteWhere('Vaults', odata`PartitionKe
 module.exports = {
   LABEL, MIN_PLAYERS, MAX_PLAYERS, PLAY_MS, COLORS,
   need, fatal, fusesFor, game, noise, readableText, vaultView, cables, buildVault, saveVault, getVault, openVault, contentOf,
-  vaultsOf, expiredVaults, isMissing, itemFor, plug, expire, deleteOldVaults, deleteCircleVaults,
+  vaultsOf, expiredVaults, hasCable, isMissing, itemFor, plug, expire, deleteOldVaults, deleteCircleVaults,
 };
