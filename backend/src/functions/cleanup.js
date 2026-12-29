@@ -7,6 +7,8 @@
 //   Pairings  PINs past their 15 minutes, redeemed or not (a redeemed pager is in Devices)
 //   Throttle  failed-PIN and moderator-link counters whose minute is long over, IoT usage counters older than a week
 //   Vaults    secret messages a day after their 24 hours, or when their message is gone (lib/vault.js)
+//   Rings     counts the finished days of every circle from the history (lib/rings-store.js), before
+//             the messages go; if that fails they stay until the next run
 //   Messages  sent and cancelled messages older than RETENTION_DAYS; queued and parked ones always stay
 //   Twins     "lastMessage" older than RETENTION_DAYS is removed; "retentionDays" is kept in
 //             sync, so the pagers drop their stored message after the same time, and "quiet"
@@ -28,6 +30,7 @@ const { deleteOldVaults } = require('../lib/vault');
 const { RULES, quietTwin, berlinParts, retentionCutoff, messageTime } = require('../lib/rules');
 const { deleteOldInvites } = require('../lib/invites');
 const { deleteExpiredGuests } = require('../lib/guests');
+const { countFinishedDays } = require('../lib/rings-store');
 const { deleteOldSendStates } = require('../lib/send-targets');
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -180,6 +183,9 @@ async function runCleanup(context) {
   const now = Date.now();
   const nowIso = new Date(now).toISOString();
   const throttleBefore = new Date(now - THROTTLE_KEEP_MS).toISOString().slice(0, 16);   // row keys start with the minute (lib/throttle.js)
+  // First of all: what is counted for the rings comes from the messages deleted below
+  const rings = await step('Rings', () => countFinishedDays(context, now), context);
+  if (rings?.days || rings?.dropped) context.log(`Cleanup counted ${rings.days} day(s) for the rings, dropped ${rings.dropped} old one(s)`);
   const result = {
     devices: await step('Devices', () => removeOfflineDevices(context), context),
     pairings: await step('Pairings', () => deleteWhere('Pairings', odata`PartitionKey eq 'pin' and expiresAt lt ${nowIso}`), context),
@@ -189,7 +195,7 @@ async function runCleanup(context) {
       await deleteWhere('Throttle', odata`PartitionKey eq ${iotUsage.PARTITION} and RowKey lt ${iotUsage.utcDay(new Date(now - IOT_USAGE_KEEP_DAYS * 86_400_000))}`), context),
     // Row keys start with the time in ms ("1764488400000-a1b2c3"), so they compare like times
     // In every partition (one per circle, also of circles that were deleted meanwhile)
-    messages: await step('Messages', () => deleteWhere('Messages',
+    messages: rings && await step('Messages', () => deleteWhere('Messages',
       odata`RowKey lt ${String(retentionCutoff())} and status ne 'queued' and status ne 'parked'`), context),
     twins: await step('Twins', () => cleanTwins(context), context),
   };

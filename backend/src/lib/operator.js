@@ -33,6 +33,7 @@ const help = require('./help');
 const { checkName, allModerators, removeModerator, removeCircleModerators } = require('./mod-token');
 const { createInvite, openInvites, dropInvite, dropCircleInvites } = require('./invites');
 const { contentOf, deleteCircleVaults } = require('./vault');
+const { removeRings } = require('./rings-store');
 const CircleLayout = require('../web/shared/circle-layout');
 const {
   FIRST_CIRCLE, circleOf, getCircle, listCircles, saveCircle, isMigrated, createCircle, deleteCircleRow, clearCache: clearCircleCache,
@@ -223,6 +224,7 @@ async function removeCircleData(id, rows) {
   await del('State', 'state', `channel-next-${id}`);
   await deleteChannelLatest(id);
   await deleteCircleVaults(id);
+  await removeRings(id);
   await deleteCircleRow(id);
 }
 

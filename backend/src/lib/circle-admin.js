@@ -29,6 +29,7 @@ const { listGuests, revokeGuest } = require('./guests');
 const { countdownOf, pushCountdown } = require('./countdown');
 const { loadImage } = require('./images');
 const { deleteCircleVaults } = require('./vault');
+const { removeRings } = require('./rings-store');
 const { modTipsFor } = require('./tips');
 const channelsLib = require('./channels');
 const { sentToday: channelSentToday, publish } = require('./channel-publish');
@@ -845,6 +846,7 @@ async function reset(c) {
       result.messages = 0;
       for (const m of await listMessages({ circleIds: [circle.id] })) if (await deleteMessage(m)) result.messages++;
       await deleteCircleVaults(circle.id);
+      await removeRings(circle.id);
       await resetCircle(circle.id);
     }
   } catch (err) {
