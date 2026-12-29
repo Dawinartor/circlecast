@@ -67,9 +67,13 @@ test('who may: only pagers, only with the add-on, only sensible choices', async 
   assert.equal((await post('rings', { plans: { week: true } })).status, 400);
   const t = newToken();
   env.addDevice('app-aaaaaa1', { circleId: 'c-a', type: 'app', tokenHash: hashToken(t) });
-  const app = (name) => handlers.get(name)(request({ body: { on: true }, headers: { authorization: `Bearer app-aaaaaa1:${t}` } }), context());
+  const app = (name, body = { on: true }) => handlers.get(name)(request({ body, headers: { authorization: `Bearer app-aaaaaa1:${t}` } }), context());
   assert.equal((await app('rings')).status, 400);
   assert.equal((await app('ringsPreview')).status, 400);
+  // The style is for the phone too (Patch 132), and never touches a twin
+  assert.deepEqual((await app('rings', { style: 'wave', lang: 'de' })).jsonBody, { ok: true, rings: { style: 'wave', lang: 'de' } });
+  assert.equal(env.iot.twinUpdates.length, 0);
+  assert.deepEqual((await app('status', { details: true })).jsonBody.settings.rings, { style: 'wave' });
   assert.equal((await handlers.get('rings')(request({ body: { device: 'pager-a1', token: 'x'.repeat(16) } }), context())).status, 401);
 });
 
@@ -135,4 +139,48 @@ test('all words fit the pager, in every language, span and month', async () => {
   const bytes = Buffer.from([...font.matchAll(/0x([0-9a-f]{2})/g)].map((m) => parseInt(m[1], 16)));
   const has = new Set(Array.from({ length: bytes.readInt32BE(0) }, (_, i) => String.fromCodePoint(bytes.readInt32BE(24 + i * 28))));
   for (const w of seen) if (w.length <= 5) for (const c of w) assert.ok(has.has(c) || c === "'", `font: ${c} in ${w}`);
+});
+
+test('a day and time of its own (Patch 132)', async () => {
+  const own = (span, day, minute) => ({ plans: { [span]: { own: true, day, minute } } });
+  const { plan } = withChange(planOf({}), { on: true, plans: { ...own('week', 4, 1140).plans, ...own('month', 1, 600).plans, ...own('year', 1, 1080).plans, ...own('total', 1, 1200).plans } });
+  assert.deepEqual(rulesFor(plan, '2026-05-01'), { week: 'w4@1140', month: 'm1@600', year: 'y01-01@1080', total: 'y12-31@1200' });
+  // Back to "before the quiet hours": the usual day, the chosen one is kept for later
+  const { plan: night } = withChange(plan, { plans: { week: { own: false } } });
+  assert.equal(rulesFor(night, '2026-05-01').week, 'w6@night');
+  assert.equal(night.plans.week.day, 4);
+  for (const [span, day, minute] of [['week', 7, 1140], ['month', 2, 1140], ['week', -1, 1140], ['week', 1.5, 1140], ['week', 1, 1141], ['week', 1, 1440], ['week', 1, -15], ['week', 1, '1140']]) {
+    assert.equal((await post('rings', own(span, day, minute))).status, 400, `${span} ${day} ${minute}`);
+  }
+  assert.match((await post('rings', own('week', 1, 22 * 60))).jsonBody.error, /außerhalb der Nachtruhe/, 'quiet from 22 to 7');
+  assert.equal((await post('rings', own('week', 1, 6 * 60 + 45))).status, 400);
+  assert.equal((await post('rings', own('week', 1, 7 * 60))).jsonBody.ok, true);
+  assert.equal((await post('rings', own('week', 1, 21 * 60 + 45))).jsonBody.ok, true);
+});
+
+test('the wave reaches the pager with its style', async () => {
+  await post('rings', { style: 'wave' });
+  assert.equal((await post('rings', { style: 'rays' })).status, 400);
+  const req = request({ method: 'GET', headers: { authorization: `Bearer pager-a1:${token('pager-a1')}` }, query: { span: 'week', for: 'pager' } });
+  assert.equal((await handlers.get('device-rings')(req, context())).jsonBody.style, 'wave');
+});
+
+test('the page: when in words, and only times outside the quiet hours', () => {
+  const Setup = require(src('web/shared/rings-setup'));
+  const setting = { ...planOf({}), on: true, since: '2026-05-01' };
+  assert.deepEqual(SPANS.map((s) => Setup.whenText(s, setting)), ['Sonntag, vor der Nachtruhe', 'Letzter Tag, vor der Nachtruhe', '31. Dezember, vor der Nachtruhe', '1. Mai, vor der Nachtruhe']);
+  setting.plans.week = { on: true, own: true, day: 4, minute: 1140 };
+  assert.equal(Setup.whenText('week', setting), 'Freitag, 19:00 Uhr');
+  setting.plans.month.on = false;
+  assert.equal(Setup.summary(setting), 'Woche, Jahr, Gesamt');
+  assert.equal(Setup.summary({ ...setting, on: false }), 'Aus');
+  assert.equal(Setup.summary({ style: 'wave' }), 'Welle');
+  const night = { from: 22, until: 6 };
+  assert.equal(Setup.step(night, 21 * 60 + 45, 15), null, 'nothing later on this day');
+  assert.equal(Setup.step(night, 6 * 60, -15), null);
+  assert.equal(Setup.step({ from: 1, until: 5 }, 45, 15), 300, 'jumps over the quiet hours');
+  assert.equal(Setup.step({ from: 7, until: 7 }, 1425, 15), null);
+  // The same rule as the backend's
+  const { awake } = require(src('lib/rings-plan'));
+  for (let m = 0; m < 1440; m += 15) assert.equal(awake(m), !Setup.isQuiet({ from: 22, until: 7 }, m), String(m));
 });

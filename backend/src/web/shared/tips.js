@@ -71,6 +71,18 @@
       when: (ctx) => ctx.ringsPager === true,
     },
     {
+      id: 'ringsStyle', patch: '132', for: ['pager'], demo: 'ringwave',
+      title: 'Dein Stil, deine Zeit',
+      text: 'Ringe oder Welle? Und wann? Stil, Tag und Uhrzeit wählst du hinter dem Zahnrad.',
+      when: (ctx) => ctx.ringsPager === true,
+    },
+    {
+      id: 'ringsLook', patch: '132', for: ['app'], demo: 'ringwave',
+      title: 'Ringe oder Welle?',
+      text: 'Deine Jahresringe gibt es in zwei Stilen. Deinen wählst du hinter dem Zahnrad.',
+      when: (ctx) => ctx.rings === true,
+    },
+    {
       id: 'vault', patch: '134', for: ['app', 'pager'], demo: 'secret',
       title: 'Geheim senden',
       text: 'Tippe auf das Schloss am Display. Deine Nachricht kommt als Buchstabensalat an.',

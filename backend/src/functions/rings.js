@@ -1,8 +1,9 @@
 // The growth rings of the device's home circle (Patch 130, lib/rings.js), for app and pager:
 //   GET  /api/device/rings?span=week|month|year|total   -> the picture. &for=pager: ready to draw,
 //                                    with the words in the person's language (lib/rings-pager.js)
-//   POST /api/rings          { device, token, on?, lang?, plans? }   -> when this pager shows them by
-//                                    itself (Patch 131, lib/rings-plan.js); only what is in it changes
+//   POST /api/rings          { device, token, on?, style?, lang?, plans? }   -> the style, and when this
+//                                    pager shows them by itself (Patch 131/132, lib/rings-plan.js); only
+//                                    what is in it changes. An app only has the style
 //   POST /api/rings/preview  { device, token, span? }   -> shows them on this pager for 15 s now
 // Signed in in the header like GET /api/device/latest: an app by its token, a pager by its send
 // token. Only while the add-on "Jahresringe" is on in the circle. Only counts, never a text or name.
@@ -56,14 +57,15 @@ app.http('rings', {
     const body = await request.json().catch(() => ({}));
     const who = await caller(request, body, context);
     if (who.answer) return who.answer;
-    if (who.sender.type !== 'pager') return answer(400, 'Diese Einstellung gibt es nur für Pager.').answer;
+    const pager = who.sender.type === 'pager';
+    if (!pager && (body.on !== undefined || body.plans !== undefined)) return answer(400, 'Diese Einstellung gibt es nur für Pager.').answer;
     const before = planOf(who.sender);
     const { plan, error } = withChange(before, body);
     if (error) return answer(400, error).answer;
     // The twin first, it costs an IoT Hub message: only if the pager's rules change
     const since = await sinceOf(who.circle.id) ?? today();
     const rules = rulesFor(plan, since);
-    if (!who.sender.rings || JSON.stringify(rules) !== JSON.stringify(rulesFor(before, since))) {
+    if (pager && (!who.sender.rings || JSON.stringify(rules) !== JSON.stringify(rulesFor(before, since)))) {
       try {
         await registry.updateTwin(who.deviceId, { properties: { desired: { rings: rules } } }, '*');
       } catch (err) {
@@ -72,8 +74,8 @@ app.http('rings', {
       }
     }
     await (await table('Devices')).updateEntity({ partitionKey: 'device', rowKey: who.deviceId, rings: JSON.stringify(plan) }, 'Merge');
-    context.log(`Rings of ${who.deviceId}: ${SPANS.map((s) => `${s} ${rules[s]}`).join(', ')}`);
-    return { jsonBody: { ok: true, rings: plan } };
+    context.log(`Rings of ${who.deviceId}: ${plan.style}${pager ? ', ' : ''}${!pager ? '' : SPANS.map((s) => `${s} ${rules[s]}`).join(', ')}`);
+    return { jsonBody: { ok: true, rings: pager ? plan : { style: plan.style, lang: plan.lang } } };
   },
 });
 

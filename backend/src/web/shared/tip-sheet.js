@@ -54,6 +54,30 @@
 
   // ---------- The animations: 240 x 240 units, t = seconds since the step opened ----------
   const DEMOS = {
+    // Rings and wave take turns
+    ringwave(ctx, t) {
+      const k = t % 6;
+      const wave = ease((k - 2.4) / 0.6) * (1 - ease((k - 5.4) / 0.6));
+      const bars = [5, 7, 4, 9, 6];
+      ctx.save();
+      ctx.lineCap = 'round'; ctx.lineWidth = 7;
+      bars.forEach((n, i) => {
+        ctx.strokeStyle = i === 3 ? '#ef9f27' : i < 2 ? '#1d9e75' : '#5fd3a8';
+        ctx.globalAlpha = 1 - wave;
+        for (let j = 0; j < n; j++) {
+          const a = ((j + 0.3 * Math.sin(j * 7 + i * 3)) / n + i * 0.07) * Math.PI * 2 - Math.PI / 2;
+          const r = 44 + i * 15;
+          ctx.beginPath(); ctx.moveTo(120 + (r - 4) * Math.cos(a), 120 + (r - 4) * Math.sin(a)); ctx.lineTo(120 + (r + 4) * Math.cos(a), 120 + (r + 4) * Math.sin(a)); ctx.stroke();
+        }
+      });
+      const out = (x) => { const i = Math.floor(x * 5) % 5; const q = (1 - Math.cos((x * 5 % 1) * Math.PI)) / 2; return (bars[i] * (1 - q) + bars[(i + 1) % 5] * q - 3) / 6; };
+      const at = (x) => { const a = x * Math.PI * 2 - Math.PI / 2; const r = 56 + 40 * out(x) * wave + 1.5 * Math.sin(5 * a + t * 1.4); return [120 + r * Math.cos(a), 120 + r * Math.sin(a)]; };
+      ctx.globalAlpha = wave;
+      ctx.beginPath(); for (let q = 0; q < 120; q++) ctx[q ? 'lineTo' : 'moveTo'](...at(q / 120)); ctx.closePath();
+      ctx.fillStyle = 'rgba(29,158,117,.25)'; ctx.fill(); ctx.strokeStyle = '#5fd3a8'; ctx.lineWidth = 5; ctx.stroke();
+      disc(ctx, ...at(0.6), 9, '#ef9f27');
+      ctx.restore();
+    },
     // The rings stand for a while, then the clock of the quiet hours takes over
     evening(ctx, t) {
       const k = t % 6;

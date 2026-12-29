@@ -29,17 +29,17 @@ const PAGE = `<!doctype html>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preload" href="/api/assets/JetBrainsMono-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/api/assets/i18n.js?v=2"></script>
-<script src="/api/assets/lang.js?v=8"></script>
+<script src="/api/assets/lang.js?v=9"></script>
 <script src="/api/assets/circle-layout.js?v=12"></script>
 <script src="/api/assets/send-choice.js?v=8"></script>
 <script src="/api/assets/target-picker.js?v=5"></script>
 <script src="/api/assets/composer.js?v=4"></script>
 <script src="/api/assets/pager-display.js?v=4"></script>
-<script src="/api/assets/tips.js?v=17"></script>
-<script src="/api/assets/tip-sheet.js?v=19"></script>
+<script src="/api/assets/tips.js?v=18"></script>
+<script src="/api/assets/tip-sheet.js?v=20"></script>
 <script src="/api/assets/orbits.js?v=4"></script>
 <script src="/api/assets/rings.js?v=2"></script>
-<script src="/api/assets/rings-setup.js?v=1"></script>
+<script src="/api/assets/rings-setup.js?v=2"></script>
 <script src="/api/assets/shell.js?v=8"></script>
 <script src="/api/assets/vault-view.js?v=2"></script>
 <script src="/api/assets/help.js?v=3"></script>
@@ -729,12 +729,13 @@ const rings = RingsView.create({
   on: () => !!(state && state.addons && state.addons.rings),
   get: async (span) => { const res = await fetch('/api/device/rings?span=' + span, { cache: 'no-store', headers: { Authorization: AUTH } }); return { ok: res.ok, data: I18n.answer(await res.json().catch(() => ({}))) }; },
   open: () => selectTab('settings', 'rings'),
+  style: () => (ringsSetting() || {}).style,
   pager: { text: () => RingsSetup.summary(ringsSetting()), open: () => selectTab('settings', 'rings-setup') },
 });
 // When the pager shows them by itself (Patch 131, web/shared/rings-setup.js)
 function ringsSetting() {
   const s = state && state.settings;
-  return s && s.rings ? { ...s.rings, quiet: s.quietFrom !== s.quietUntil, connected: state.device.connected } : null;
+  return s && s.rings ? { ...s.rings, quiet: { from: s.quietFrom, until: s.quietUntil }, connected: state.device.connected } : null;
 }
 const ringsSetup = RingsSetup.create({
   box: $('ringsSetup'), get: ringsSetting,
@@ -744,7 +745,7 @@ const ringsSetup = RingsSetup.create({
     return { ok: res.ok, data };
   },
   preview: async () => { const { res, data } = await api('rings/preview'); return { ok: res.ok, data }; },
-  onChange: () => shell.refresh(),
+  onChange: () => shell.refresh(), draw: RingsView.draw,
 });
 // ---------- The vault (Patch 134, web/shared/vault-view.js) ----------
 const vault = VaultView.create({
@@ -970,7 +971,8 @@ const tipSheet = TipSheet.create({
     pagerPush() { selectTab('settings', 'push'); return $('pushCard'); },
     orbits() { selectTab('pager'); return orbits.element; },
     rings() { selectTab('pager'); return rings.button; },
-    ringsNight() { selectTab('settings', 'rings-setup'); return ringsSetup.element(); },
+    ringsNight() { selectTab('settings', 'rings-setup'); return ringsSetup.list; },
+    ringsStyle() { selectTab('settings', 'rings-setup'); return ringsSetup.looks; },
     composer() { selectTab('send'); render(); return $('text').closest('.cmp-bar'); },
     pictures() { selectTab('send'); render(); return composer.photoButton; },
     severalCircles() {

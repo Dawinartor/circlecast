@@ -264,6 +264,7 @@ async function statusFor(deviceId, sender, { details = false, operatorKey = '' }
   if (sender.type !== 'pager') {
     // App and Home Assistant: no twin, no brightness; the standby choice stays on the phone
     status.settings = { quietFrom: RULES.quietFrom, quietUntil: RULES.quietUntil };
+    if (circle.ringsAllowed) status.settings.rings = { style: planOf(sender).style };   // only the style (Patch 132)
     // Since when it is in its home circle and which circles it reads along in, each with the
     // date (Patch 72b, dates since Patch 80): the app's device info, attributes in Home Assistant
     const joinedAt = joinedAtOf(sender);

@@ -32,7 +32,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/api/app/sw.
 let part = 'more';       // the list "Mehr" or one card of the settings
 let circleParts = {};    // which of the cards "Deine Circles" and "Circle beitreten" there are
 let pushState = 'none';  // 'on', 'off' (can be switched on) or 'none' (not possible, the card says why)
-const PARENTS = { rings: 'tab', vault: 'tab', 'vault-play': 'vault', 'vault-setup': 'send' };
+const PARENTS = { rings: 'tab', 'rings-setup': (from) => (from === 'rings' ? 'rings' : 'more'), vault: 'tab', 'vault-play': 'vault', 'vault-setup': 'send' };
 const shell = Shell.create({
   settings: document.querySelector('[data-view="settings"]'),
   parents: PARENTS, titles: { rings: T('Jahresringe'), vault: T('Tresor'), 'vault-setup': T('Kabel und Rätsel'), 'vault-play': T('Dein Kabel') },
@@ -49,6 +49,7 @@ const shell = Shell.create({
       pushState === 'none' ? { part: 'push', label: T('Mitteilungen'), value: T('nicht möglich') }
         : { part: 'push', label: T('Mitteilungen'), toggle: { on: pushState === 'on', set: setPush } },
       { part: 'standby', label: T('Anzeige in der Nachtruhe') },
+      status && status.addons && status.addons.rings && ringsSetting() ? { part: 'rings-setup', label: T('Jahresringe'), value: RingsSetup.summary(ringsSetting()) } : null,
       status && (status.channels || []).length ? { part: 'channels', label: T('Kanäle') } : null,
     ] },
     { title: T('Circles'), rows: [
@@ -164,6 +165,18 @@ const rings = RingsView.create({
   on: () => !!(status && status.addons && status.addons.rings),
   get: async (span) => { const { res, data } = await call('device/rings?span=' + span, { method: 'GET' }); return { ok: res.ok, data }; },
   open() { part = 'rings'; show('settings'); },
+  style: () => (ringsSetting() || {}).style,
+});
+// Only the style here, the time belongs to a pager (Patch 132, web/shared/rings-setup.js)
+const ringsSetting = () => (status && status.settings && status.settings.rings) || null;
+const ringsSetup = RingsSetup.create({
+  box: $('ringsSetup'), get: ringsSetting,
+  save: async (change) => {
+    const { res, data } = await call('rings', { body: change });
+    if (res.ok && ringsSetting()) Object.assign(status.settings.rings, data.rings);
+    return { ok: res.ok, data };
+  },
+  onChange: () => shell.refresh(), draw: RingsView.draw,
 });
 
 // ---------- The vault (Patch 134, web/shared/vault-view.js) ----------
@@ -182,6 +195,7 @@ const vault = VaultView.create({
 vault.onHeadline((text, note) => { if (view === 'settings' && part === 'vault-play') shell.headline(text, note); });
 function renderVault() {
   if (part === 'rings') rings.show();
+  if (part === 'rings-setup') ringsSetup.render();
   if (part === 'vault' || part === 'vault-play') vault.load();
   if (part === 'vault-setup') vault.renderSetup();
 }
@@ -609,6 +623,7 @@ const tipSheet = TipSheet.create({
     newLook() { show('home'); return [...document.querySelectorAll('.cc-gear, .cc-bar button')]; },
     orbits() { show('home'); return orbits.element; },
     rings() { show('home'); return rings.button; },
+    ringsLook() { part = 'rings-setup'; show('settings'); return ringsSetup.looks; },
     vault() { show('send'); return vault.lock.button; },
     vaultRing() { show('home'); return document.querySelector('.cc-ring'); },
     composer() { show('send'); return $('text').closest('.cmp-bar'); },

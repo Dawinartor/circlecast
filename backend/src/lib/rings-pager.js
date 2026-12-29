@@ -36,9 +36,9 @@ function wordsFor(data, lang, today) {
   return [title, count, data.best < 0 ? count : [ringName(data, data.best, lang), w.best]];
 }
 
-function forPager(data, { lang, today }) {
+function forPager(data, { style = 'rings', lang, today }) {
   return {
-    style: 'rings', total: data.total, best: data.best,
+    style, total: data.total, best: data.best,
     words: wordsFor(data, lang, today),
     rings: data.rings.map((r) => r.at),
     bars: data.wave.map((b) => b.n),
